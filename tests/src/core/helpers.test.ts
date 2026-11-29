@@ -62,6 +62,7 @@ import {
 	selectHostPaths,
 	ScaffoldError,
 	serializeTypeScriptString,
+	srcToRoot,
 	SURFACE_EDIT_LENGTH,
 	TAB_WIDTH,
 	WORKSPACE_OWNED_PATHS,
@@ -614,6 +615,18 @@ describe('nameToGuide', () => {
 	it('derives one mirror path per name', () => {
 		expect(nameToGuide('@orkestrel/router')).toBe('guides/router.md')
 		expect(nameToGuide('scaffold')).toBe('guides/scaffold.md')
+	})
+})
+
+describe('srcToRoot', () => {
+	it('names the one published environment as the package root', () => {
+		expect(srcToRoot(['browser'])).toBe('browser')
+		expect(srcToRoot(['core'])).toBe('core')
+	})
+
+	it('returns undefined when no environment or more than one is published', () => {
+		expect(srcToRoot([])).toBeUndefined()
+		expect(srcToRoot(['core', 'server'])).toBeUndefined()
 	})
 })
 
