@@ -65,14 +65,48 @@
 // other than 0 or 1, a diagnostic of another rule (a parse error included), a malformed record, a
 // file the locator read no record of, a text whose length differs from the one the locator read,
 // and a block span that does not begin with `{` and end with `}` exit 2.
+// Sweep: node .agents/skills/orkestrel-falsify/scripts/mutate.ts --sweep PATH [--sweep PATH ...] [--budget MS] -- COMMAND [ARGS...]
+// locates the bodies as `--list` does and refuses as it refuses, refuses while a run directory
+// remains, then makes a fresh `sweep-` directory under `tmp/probes/mutate/` for its logs and runs the
+// command once on the unmutated tree, its output in `baseline.log` there. A baseline that does not
+// exit 0, or that runs past `--budget`, refuses the sweep with exit 2 before any write, because a
+// red baseline reads every mutant killed. The script then prints on standard error the count of
+// bodies it empties and an estimate, that count times the baseline's duration, and empties each
+// body without `skip` in turn, in file and offset order: it saves the file's original bytes in a run
+// directory, writes the body as `{}` (`block`) or `undefined` (`expression`) under the `--edits`
+// guard and write rule, runs the command with its output in `<index>.log`, where `index` counts the
+// rows from 0, ends the command's whole process tree when the budget runs out (`taskkill /T /F` on
+// Windows; elsewhere `SIGKILL` to the command and each descendant `ps -A -o pid= -o ppid=` lists),
+// and restores and proves the file's digest under the `--edits` restore rule before the next body.
+// A restore that is not proven stops the sweep at once with exit 2 and the `--restore` line; a file
+// that no longer holds the bytes the locate read, a mutated write the host refuses, and a command
+// that cannot start stop it with exit 2 too. Each row prints when its body is done, the `--list`
+// row plus `outcome` (`killed` when the command exited other than 0 or a signal ended it,
+// `survived` when it exited 0, `timeout` when the budget ended it, `skipped` for a `skip` row),
+// `duration` in milliseconds (0 on a `skipped` row), `note` on a survivor, and `log` on every row but
+// a `skipped` one, which ran no command:
+// `{...,"outcome":"survived","duration":N,"note":"...","log":"tmp/probes/mutate/sweep-NAME/0.log"}`;
+// then one summary line:
+// `{"bodies":N,"killed":N,"survived":N,"timeout":N,"skipped":N,"baseline":MS,"budget":MS,"derived":true,"duration":MS,"logs":"tmp/probes/mutate/sweep-NAME"}`.
+// A sweep where no mutant ran the command to an exit, because every row is `skipped`, no body was
+// located, or every emptied body read `timeout`, read no test verdict: after the summary it says so
+// with the counts by outcome and exits 2.
+// `--budget MS` bounds the baseline and each mutant's run, 1 to 2147483647 ms, the most a Node timer
+// holds. Without it the baseline runs unbounded, and each mutant's budget is 3 times the baseline's
+// duration plus 30000 ms (`derived` is true): the factor admits
+// a mutant slowed by the peers the lane runs beside it, the margin covers a short baseline whose
+// process start and failure report take longer under that load, and a mutant that hangs, such as an
+// emptied loop guard, still ends.
 // The script reads its flags before the first bare `--` with `parseArgs` in strict mode, and passes
 // every argument after it to the command.
 // Exit 0 when the mutated run failed and the restored run passed (or a `--restore` is proven, or a
-// `--list` printed its rows), 3 when either did not, 2 when a restore is not proven or the command
-// cannot start or a log cannot be opened or the locator fails, 64 on usage, an edit that does not
-// resolve, a file that changed after the edits resolved, a run directory an earlier run left, or a
-// `--sweep` path the locator does not read, 128 plus the number of a signal that ended the run
-// after a proven restore.
+// `--list` printed its rows, or a sweep read a verdict and left no survivor), 3 when either did not
+// (or a sweep row survived), 2 when a restore is not proven or the command cannot start or a log
+// cannot be opened or the locator fails, or a sweep's baseline is red, a file changed after its
+// locate, or the sweep read no test verdict, 64 on usage,
+// an edit that does not resolve, a file that changed after the edits resolved, a run directory an
+// earlier run left, or a `--sweep` path the locator does not read, 128 plus the number of a signal
+// that ended the run after a proven restore.
 import type { ChildProcess } from 'node:child_process'
 import type { ParseArgsOptionsConfig } from 'node:util'
 import { spawn, spawnSync } from 'node:child_process'
@@ -97,7 +131,7 @@ import { parseArgs } from 'node:util'
 
 /** Holds the usage line printed when a call names no edit file or no command. */
 export const USAGE =
-	'usage: mutate.ts --edits EDITS.md -- COMMAND [ARGS...] | mutate.ts --restore tmp/probes/mutate/run-NAME | mutate.ts --sweep PATH [--sweep PATH ...] --list'
+	'usage: mutate.ts --edits EDITS.md -- COMMAND [ARGS...] | mutate.ts --restore tmp/probes/mutate/run-NAME | mutate.ts --sweep PATH [--sweep PATH ...] --list | mutate.ts --sweep PATH [--sweep PATH ...] [--budget MS] -- COMMAND [ARGS...]'
 
 /** Declares every flag the script reads, for `parseArgs`. */
 export const OPTIONS: ParseArgsOptionsConfig = Object.freeze({
@@ -105,6 +139,7 @@ export const OPTIONS: ParseArgsOptionsConfig = Object.freeze({
 	restore: Object.freeze({ type: 'string' }),
 	sweep: Object.freeze({ type: 'string', multiple: true }),
 	list: Object.freeze({ type: 'boolean' }),
+	budget: Object.freeze({ type: 'string' }),
 })
 
 /** Describes the arguments `parseArgs` read: each flag's value by name, and the positionals. */
@@ -251,6 +286,16 @@ export interface Resolution {
 export interface Finish {
 	readonly exit: number | undefined
 	readonly error: string | undefined
+}
+
+/**
+ * Describes one bounded command run: how it finished, whether it started, whether the budget ended
+ * its process tree, and how many milliseconds it took.
+ */
+export interface Run extends Finish {
+	readonly started: boolean
+	readonly timeout: boolean
+	readonly duration: number
 }
 
 /**
@@ -457,31 +502,122 @@ export function openLog(log: string): number | string {
  * @param command - The executable to run.
  * @param args - The arguments after the executable.
  * @param log - The path of the log file.
+ * @param budget - The milliseconds after which {@link endTree} ends the command's process tree.
+ * Default: no bound.
  * @remarks
  * The command runs without blocking the event loop, so the guard's signal listeners run while it
  * does.
  *
  * @returns The exit code, or undefined with the reason when the log cannot be opened, the command
- * cannot start, or a signal ended it.
+ * cannot start, or a signal ended it; whether it started, whether the budget ended it, and its
+ * duration in whole milliseconds.
  */
 export async function runCommand(
 	command: string,
 	args: readonly string[],
 	log: string,
-): Promise<Finish> {
+	budget?: number,
+): Promise<Run> {
 	const descriptor = openLog(log)
-	if (typeof descriptor === 'string') return { exit: undefined, error: descriptor }
+	if (typeof descriptor === 'string') {
+		return { exit: undefined, error: descriptor, started: false, timeout: false, duration: 0 }
+	}
+	const ended = new AbortController()
+	const start = performance.now()
 	try {
-		return await waitForChild(
-			spawn(command, args, {
-				stdio: ['ignore', descriptor, descriptor],
-				windowsHide: true,
-				shell: false,
-			}),
-		)
+		const child = spawn(command, args, {
+			stdio: ['ignore', descriptor, descriptor],
+			windowsHide: true,
+			shell: false,
+		})
+		const timer = budget === undefined ? undefined : setTimeout(() => endTree(child, ended), budget)
+		const finish = await waitForChild(child)
+		clearTimeout(timer)
+		return {
+			...finish,
+			started: child.pid !== undefined,
+			timeout: ended.signal.aborted,
+			duration: Math.round(performance.now() - start),
+		}
 	} finally {
 		closeSync(descriptor)
 	}
+}
+
+/**
+ * Ends a command that is still running, with every process it started, and aborts the controller
+ * to say the budget ended it.
+ *
+ * @remarks
+ * The budget's timer is cleared when the command closes, so a command that exited on its own and
+ * has not closed yet is left alone: the controller aborts only while it still runs.
+ *
+ * @param child - The running command.
+ * @param ended - The controller that aborts when the budget ended the command.
+ */
+export function endTree(child: ChildProcess, ended: AbortController): void {
+	if (child.pid !== undefined && child.exitCode === null && child.signalCode === null) {
+		ended.abort()
+		killTree(child.pid, process.platform)
+	}
+}
+
+/**
+ * Kills a process and every process it started, at once and without a chance to clean up.
+ *
+ * @remarks
+ * Platform-defined: Windows ends a tree with `taskkill /T /F`; another host has no tree kill, so
+ * the script lists the table with `ps -A -o pid= -o ppid=`, collects the process and each
+ * descendant before it kills any, and sends each `SIGKILL`. A process that is already gone is not an
+ * error.
+ *
+ * @param pid - The process to kill.
+ * @param platform - The host platform, as `process.platform` names it.
+ */
+export function killTree(pid: number, platform: string): void {
+	if (platform === 'win32') {
+		spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
+		return
+	}
+	const listing = spawnSync('ps', ['-A', '-o', 'pid=', '-o', 'ppid='], { encoding: 'utf8' })
+	for (const member of collectTree(pid, extractProcessPairs(listing.stdout ?? ''))) {
+		try {
+			process.kill(member, 'SIGKILL')
+		} catch {}
+	}
+}
+
+/**
+ * Reads the process id and parent id of each line `ps -A -o pid= -o ppid=` prints.
+ *
+ * @param text - The listing.
+ * @returns Each `[pid, ppid]` pair of a line holding two whole numbers, in listing order.
+ */
+export function extractProcessPairs(text: string): ReadonlyArray<readonly [number, number]> {
+	return text.split(/\r\n|\n/u).flatMap((line) => {
+		const match = /^\s*(\d+)\s+(\d+)\s*$/u.exec(line)
+		return match === null ? [] : [[Number(match[1]), Number(match[2])] as const]
+	})
+}
+
+/**
+ * Collects a process and each of its descendants from a process table.
+ *
+ * @param pid - The process the tree starts at.
+ * @param pairs - The table's `[pid, ppid]` pairs.
+ * @returns The process, then each child's tree in table order; a pair naming itself as its parent
+ * adds nothing.
+ */
+export function collectTree(
+	pid: number,
+	pairs: ReadonlyArray<readonly [number, number]>,
+): readonly number[] {
+	return [
+		pid,
+		...pairs
+			.filter(([child, parent]) => parent === pid && child !== pid)
+			.flatMap(([child]) => collectTree(child, pairs)),
+	]
 }
 
 /**
@@ -695,8 +831,7 @@ export function renderRefusal(
 			: []),
 	]
 	if (parts.length === 0) return undefined
-	const name = relative(root, directory).split(sep).join('/')
-	return `mutate: restore not proven: ${parts.join('; ')}. The originals stay under ${directory}; restore with: node .agents/skills/orkestrel-falsify/scripts/mutate.ts --restore ${name}`
+	return `mutate: restore not proven: ${parts.join('; ')}. The originals stay under ${directory}; restore with: node .agents/skills/orkestrel-falsify/scripts/mutate.ts --restore ${renderRelative(root, directory)}`
 }
 
 /**
@@ -771,13 +906,30 @@ export function settleGuard(
 }
 
 /**
+ * Adds a process listener that the signal removes when it aborts.
+ *
+ * @param event - The process event: `exit` or a signal's name.
+ * @param listener - The listener.
+ * @param signal - The signal whose abort removes the listener.
+ */
+export function listenUntil(
+	event: string,
+	listener: (code: number) => void,
+	signal: AbortSignal,
+): void {
+	process.on(event, listener)
+	signal.addEventListener('abort', () => process.off(event, listener), { once: true })
+}
+
+/**
  * Guards a run directory: until the guard is aborted, the process's `exit` and each signal
  * {@link readSignals} lists restore the run synchronously.
  *
  * @remarks
- * A signal listener exits 128 plus the signal's number after a proven restore, 2 after a refused
- * one, and 128 plus the number after the guard was released, as the signal's default action would.
- * The `exit` listener sets the exit code to 2 after a refused restore.
+ * A signal listener exits 128 plus the signal's number after a proven restore, and 2 after a refused
+ * one. The `exit` listener sets the exit code to 2 after a refused restore. Aborting the guard
+ * removes every listener it added, so a signal after the release takes its default action, and a
+ * sweep that guards each mutant in turn holds one guard's listeners at a time.
  *
  * @param root - The working directory the run directory sits under.
  * @param directory - The run directory.
@@ -790,16 +942,24 @@ export function guardRun(
 	entries: readonly ManifestEntry[],
 	guard: AbortController,
 ): void {
-	process.on('exit', (code) => {
-		if (settleGuard(root, directory, entries, guard, `exit ${String(code)}`) === 2) {
-			process.exitCode = 2
-		}
-	})
+	listenUntil(
+		'exit',
+		(code) => {
+			if (settleGuard(root, directory, entries, guard, `exit ${String(code)}`) === 2) {
+				process.exitCode = 2
+			}
+		},
+		guard.signal,
+	)
 	for (const signal of readSignals(process.platform)) {
-		process.on(signal, () => {
-			const code = settleGuard(root, directory, entries, guard, signal)
-			process.exit(code === 2 ? 2 : 128 + constants.signals[signal])
-		})
+		listenUntil(
+			signal,
+			() => {
+				const code = settleGuard(root, directory, entries, guard, signal)
+				process.exit(code === 2 ? 2 : 128 + constants.signals[signal])
+			},
+			guard.signal,
+		)
 	}
 }
 
@@ -1723,7 +1883,7 @@ export function buildRows(
 	records: readonly LocatorRecord[],
 ): FileRows {
 	const shift = text.startsWith('\uFEFF') ? 1 : 0
-	const shown = relative(root, resolve(root, path)).split(sep).join('/')
+	const shown = renderRelative(root, resolve(root, path))
 	const lengths = records.flatMap((record) => (record.record === 'file' ? [record.length] : []))
 	if (lengths.some((length) => length !== text.length - shift)) {
 		return {
@@ -1799,6 +1959,72 @@ export function locateBodies(
 	}
 }
 
+/** Describes one swept file: the bytes the locate read and the rows built from them. */
+export interface SweptFile {
+	readonly original: Buffer
+	readonly rows: readonly BodyRow[]
+}
+
+/** Describes what locating the `--sweep` paths found: each file's rows, or the exit code to return. */
+export type FilesResult =
+	| { readonly success: true; readonly value: readonly SweptFile[] }
+	| { readonly success: false; readonly error: number }
+
+/**
+ * Locates each function body in the named files and builds their rows, writing no source file and
+ * printing each refusal.
+ *
+ * @param root - The working directory the paths resolve against.
+ * @param paths - The `--sweep` paths as the caller gave them.
+ * @param locate - The run that reads the paths with the written config. Default: {@link runLocator}.
+ * @returns Each file's bytes and rows in path order, or exit 2 when the locator fails or a span does
+ * not match its form, and 64 when a path is one the locator does not read.
+ */
+export function collectFiles(
+	root: string,
+	paths: readonly string[],
+	locate: Locate = runLocator,
+): FilesResult {
+	const problems = readSweepProblems(root, paths)
+	if (problems.length > 0) {
+		console.error(`mutate: no body was listed and nothing was written: ${problems.join('; ')}`)
+		return { success: false, error: 64 }
+	}
+	const linter = join(root, LINTER)
+	if (!existsSync(linter)) {
+		console.error(
+			`mutate: --sweep needs ${quote(LINTER)} in the working directory; run from the checkout root after npm ci`,
+		)
+		return { success: false, error: 2 }
+	}
+	const located = locateBodies(root, linter, paths, locate)
+	if (!located.success) {
+		console.error(`mutate: the locator failed, so no body was listed: ${located.error}`)
+		return { success: false, error: 2 }
+	}
+	const files = paths.map((path) => {
+		const original = readFileSync(resolve(root, path))
+		return {
+			original,
+			...buildRows(
+				path,
+				root,
+				original.toString('utf8'),
+				located.value.get(resolve(root, path)) ?? [],
+			),
+		}
+	})
+	const refused = files.flatMap((file) => file.problems)
+	if (refused.length > 0) {
+		console.error(`mutate: the locator's ranges disagree with the text: ${refused.join('; ')}`)
+		return { success: false, error: 2 }
+	}
+	return {
+		success: true,
+		value: files.map((file) => ({ original: file.original, rows: file.rows })),
+	}
+}
+
 /**
  * Lists each function body the sweep empties in the named files, writing no source file and running
  * no command.
@@ -1814,37 +2040,9 @@ export function listSweep(
 	paths: readonly string[],
 	locate: Locate = runLocator,
 ): number {
-	const problems = readSweepProblems(root, paths)
-	if (problems.length > 0) {
-		console.error(`mutate: no body was listed and nothing was written: ${problems.join('; ')}`)
-		return 64
-	}
-	const linter = join(root, LINTER)
-	if (!existsSync(linter)) {
-		console.error(
-			`mutate: --list needs ${quote(LINTER)} in the working directory; run from the checkout root after npm ci`,
-		)
-		return 2
-	}
-	const located = locateBodies(root, linter, paths, locate)
-	if (!located.success) {
-		console.error(`mutate: the locator failed, so no body was listed: ${located.error}`)
-		return 2
-	}
-	const files = paths.map((path) =>
-		buildRows(
-			path,
-			root,
-			readFileSync(resolve(root, path), 'utf8'),
-			located.value.get(resolve(root, path)) ?? [],
-		),
-	)
-	const refused = files.flatMap((file) => file.problems)
-	if (refused.length > 0) {
-		console.error(`mutate: the locator's ranges disagree with the text: ${refused.join('; ')}`)
-		return 2
-	}
-	const rows = files.flatMap((file) => file.rows)
+	const collected = collectFiles(root, paths, locate)
+	if (!collected.success) return collected.error
+	const rows = collected.value.flatMap((file) => file.rows)
 	for (const row of rows) console.log(JSON.stringify(row))
 	const skipped = rows.filter((row) => row.skip !== undefined).length
 	console.error(
@@ -1853,15 +2051,290 @@ export function listSweep(
 	return 0
 }
 
+/** Holds the name each sweep's log directory under {@link BACKUP_ROOT} opens with. */
+export const SWEEP_PREFIX = 'sweep-'
+
+/** Holds the factor the derived budget multiplies the baseline's duration by. */
+export const BUDGET_FACTOR = 3
+
+/** Holds the milliseconds the derived budget adds to the scaled baseline. */
+export const BUDGET_MARGIN_MS = 30_000
+
+/** Holds the most milliseconds a budget can hold: the longest delay a Node timer keeps. */
+export const BUDGET_LIMIT_MS = 2_147_483_647
+
+/** Holds the note a survivor's row carries. */
+export const SURVIVOR_NOTE =
+	'the emptied body failed no test: the body is uncovered, or its tests run it and assert nothing its emptying changes (pseudo-tested); the sweep cannot tell which'
+
+/** Names what one emptied body did to the command. */
+export type SweepOutcome = 'killed' | 'survived' | 'timeout' | 'skipped'
+
+/** Describes one row the sweep prints: the listed body, its outcome, and where its run logged. */
+export interface SweepRow extends BodyRow {
+	readonly outcome: SweepOutcome
+	readonly duration: number
+	readonly note?: string
+	readonly log?: string
+}
+
+/** Describes one body the sweep finished, or the exit code that stops the sweep. */
+export type SweepStep =
+	| { readonly success: true; readonly value: SweepRow }
+	| { readonly success: false; readonly error: number }
+
+/**
+ * Parses a `--budget` value.
+ *
+ * @param text - The value as the caller gave it.
+ * @returns The milliseconds, a whole number from 1 to {@link BUDGET_LIMIT_MS}, or undefined for any
+ * other text.
+ */
+export function parseBudget(text: string): number | undefined {
+	if (!/^[1-9]\d*$/u.test(text)) return undefined
+	const value = Number(text)
+	return value <= BUDGET_LIMIT_MS ? value : undefined
+}
+
+/**
+ * Derives a mutant's budget from the baseline's duration.
+ *
+ * @param baseline - The baseline run's duration in milliseconds.
+ * @returns {@link BUDGET_FACTOR} times the baseline plus {@link BUDGET_MARGIN_MS}, rounded up and at
+ * most {@link BUDGET_LIMIT_MS}.
+ */
+export function inferBudget(baseline: number): number {
+	return Math.min(BUDGET_LIMIT_MS, Math.ceil(baseline * BUDGET_FACTOR) + BUDGET_MARGIN_MS)
+}
+
+/**
+ * Describes the run directories an earlier run left, with the line that restores each.
+ *
+ * @param leftovers - The run directories' names.
+ * @returns The refusal.
+ */
+export function describeLeftovers(leftovers: readonly string[]): string {
+	return `mutate: an earlier run left its saved originals, so the tree may still be mutated; no file was touched and no command ran. Restore it first: ${leftovers.map((name) => `mutate.ts --restore ${BACKUP_ROOT}/${name}`).join('; ')}`
+}
+
+/**
+ * Describes why a baseline run refuses the sweep.
+ *
+ * @param baseline - The baseline run.
+ * @param budget - The `--budget` the baseline ran under, or undefined.
+ * @returns The reason, or undefined when the baseline exited 0 inside its budget.
+ */
+export function describeBaseline(baseline: Run, budget: number | undefined): string | undefined {
+	if (!baseline.started) return `could not start: ${baseline.error ?? 'unknown'}`
+	if (baseline.timeout) return `ran past the --budget of ${String(budget)} ms`
+	if (baseline.exit === undefined) return `did not exit: ${baseline.error ?? 'unknown'}`
+	return baseline.exit === 0 ? undefined : `exited ${String(baseline.exit)}`
+}
+
+/**
+ * Writes one body's emptied text into a slice of its file's original text.
+ *
+ * @param text - The file's original text.
+ * @param row - The body's row.
+ * @returns The text with the body's range replaced by `{}` for a `block` and `undefined` for an
+ * `expression`.
+ */
+export function renderMutant(text: string, row: BodyRow): string {
+	return `${text.slice(0, row.range[0])}${row.form === 'block' ? '{}' : 'undefined'}${text.slice(row.range[1])}`
+}
+
+/**
+ * Names a path under the working directory with forward slashes.
+ *
+ * @param root - The working directory.
+ * @param path - The path.
+ * @returns The path relative to the working directory, slash-separated.
+ */
+export function renderRelative(root: string, path: string): string {
+	return relative(root, path).split(sep).join('/')
+}
+
+/**
+ * Empties one body under the guard, runs the command under the budget, and restores and proves the
+ * file before it returns.
+ *
+ * @param root - The working directory the row's path resolves against.
+ * @param row - The body's row, without `skip`.
+ * @param original - The bytes the locate read from the body's file.
+ * @param command - The executable and its arguments.
+ * @param budget - The milliseconds the command may run.
+ * @param log - The path of the run's log.
+ * @param writer - The mutated write to attempt; the restore writes with `writeFileSync`. Default:
+ * `writeFileSync`.
+ * @returns The finished row, or exit 2 after printing why the sweep stops: a file that changed after
+ * the locate, a refused write, a restore not proven, or a command that cannot start.
+ */
+export async function sweepBody(
+	root: string,
+	row: BodyRow,
+	original: Buffer,
+	command: readonly string[],
+	budget: number,
+	log: string,
+	writer: Writer = writeFileSync,
+): Promise<SweepStep> {
+	const [executable = '', ...args] = command
+	const mutation = {
+		path: row.path,
+		original,
+		mutated: renderMutant(original.toString('utf8'), row),
+	}
+	const saved = saveOriginals(root, [mutation])
+	const guard = new AbortController()
+	guardRun(root, saved.directory, saved.entries, guard)
+	const written = writeMutations(root, [mutation], writer)
+	if (written.stale.length > 0) {
+		guard.abort()
+		rmSync(saved.directory, { recursive: true, force: true, maxRetries: REMOVE_RETRIES })
+		console.error(
+			`mutate: ${row.path} no longer holds the bytes the locate read, so ${row.name} was not emptied and the sweep stopped; rerun when no other writer edits it`,
+		)
+		return { success: false, error: 2 }
+	}
+	const run =
+		written.error === undefined ? await runCommand(executable, args, log, budget) : undefined
+	const refusal = closeRun(root, saved.directory, saved.entries)
+	guard.abort()
+	if (refusal !== undefined) {
+		console.error(`mutate: the sweep stopped at ${row.name} in ${row.path}`)
+		console.error(refusal)
+		return { success: false, error: 2 }
+	}
+	if (run === undefined || !run.started) {
+		console.error(
+			`mutate: ${run === undefined ? `the host refused the mutated write of ${row.path} (${written.error ?? 'unknown'})` : `the command could not start (${run.error ?? 'unknown'})`}; the file is restored and proven, and the sweep stopped at ${row.name}`,
+		)
+		return { success: false, error: 2 }
+	}
+	const outcome = run.timeout ? 'timeout' : run.exit === 0 ? 'survived' : 'killed'
+	return {
+		success: true,
+		value: {
+			...row,
+			outcome,
+			duration: run.duration,
+			...(outcome === 'survived' ? { note: SURVIVOR_NOTE } : {}),
+			log: renderRelative(root, log),
+		},
+	}
+}
+
+/**
+ * Empties each function body the named files hold, one at a time, and reports which emptied body
+ * fails no test of the command.
+ *
+ * @param root - The working directory the paths resolve against.
+ * @param paths - The `--sweep` paths as the caller gave them.
+ * @param budget - The `--budget` milliseconds, or undefined to derive the budget from the baseline.
+ * @param command - The executable and its arguments, at least the executable.
+ * @param locate - The run that reads the paths with the written config. Default: {@link runLocator}.
+ * @returns The exit code: 0 when a mutant read `killed` and no row survived, 3 when one survived, 2
+ * when the locator fails, the baseline is red, a body stops the sweep, or no mutant ran the command
+ * to an exit, 64 when a path is one the locator does not read or a run directory an earlier run left
+ * remains.
+ */
+export async function runSweep(
+	root: string,
+	paths: readonly string[],
+	budget: number | undefined,
+	command: readonly string[],
+	locate: Locate = runLocator,
+): Promise<number> {
+	const [executable = '', ...args] = command
+	const leftovers = readLeftovers(root)
+	if (leftovers.length > 0) {
+		console.error(describeLeftovers(leftovers))
+		return 64
+	}
+	const collected = collectFiles(root, paths, locate)
+	if (!collected.success) return collected.error
+	const base = resolve(root, BACKUP_ROOT)
+	mkdirSync(base, { recursive: true })
+	const logs = mkdtempSync(join(base, SWEEP_PREFIX))
+	const started = performance.now()
+	const baseline = await runCommand(executable, args, join(logs, 'baseline.log'), budget)
+	const red = describeBaseline(baseline, budget)
+	if (red !== undefined) {
+		console.error(
+			`mutate: the baseline run on the unmutated tree ${red}, so every mutant would read killed; no body was emptied. Read ${renderRelative(root, join(logs, 'baseline.log'))}`,
+		)
+		return 2
+	}
+	const bound = budget ?? inferBudget(baseline.duration)
+	const bodies = collected.value.flatMap((file) =>
+		file.rows.map((row) => ({ row, original: file.original })),
+	)
+	const count = bodies.filter((body) => body.row.skip === undefined).length
+	console.error(
+		`mutate: the baseline passed in ${String(baseline.duration)} ms; the sweep empties ${String(count)} of ${String(bodies.length)} bodies, about ${String(count * baseline.duration)} ms at the baseline's pace, each bounded at ${String(bound)} ms (${budget === undefined ? `${String(BUDGET_FACTOR)} times the baseline plus ${String(BUDGET_MARGIN_MS)} ms` : '--budget'}); logs in ${renderRelative(root, logs)}`,
+	)
+	const rows: SweepRow[] = []
+	for (const [index, body] of bodies.entries()) {
+		const step: SweepStep =
+			body.row.skip === undefined
+				? await sweepBody(
+						root,
+						body.row,
+						body.original,
+						command,
+						bound,
+						join(logs, `${String(index)}.log`),
+					)
+				: { success: true, value: { ...body.row, outcome: 'skipped', duration: 0 } }
+		if (!step.success) return step.error
+		rows.push(step.value)
+		console.log(JSON.stringify(step.value))
+	}
+	console.log(
+		JSON.stringify({
+			bodies: rows.length,
+			killed: countOutcome(rows, 'killed'),
+			survived: countOutcome(rows, 'survived'),
+			timeout: countOutcome(rows, 'timeout'),
+			skipped: countOutcome(rows, 'skipped'),
+			baseline: baseline.duration,
+			budget: bound,
+			derived: budget === undefined,
+			duration: Math.round(performance.now() - started),
+			logs: renderRelative(root, logs),
+		}),
+	)
+	if (countOutcome(rows, 'killed') + countOutcome(rows, 'survived') === 0) {
+		console.error(
+			`mutate: the sweep read no test verdict: no emptied body ran the command to an exit (killed 0, survived 0, timeout ${String(countOutcome(rows, 'timeout'))}, skipped ${String(countOutcome(rows, 'skipped'))}), so no row rules a body tested or untested`,
+		)
+		return 2
+	}
+	return countOutcome(rows, 'survived') > 0 ? 3 : 0
+}
+
+/**
+ * Counts the rows of one outcome.
+ *
+ * @param rows - The sweep's rows.
+ * @param outcome - The outcome to count.
+ * @returns How many rows carry the outcome.
+ */
+export function countOutcome(rows: readonly SweepRow[], outcome: SweepOutcome): number {
+	return rows.filter((row) => row.outcome === outcome).length
+}
+
 /**
  * Runs the script on its arguments.
  *
  * @param argv - The arguments after the script path.
  * @returns The exit code: 0 when the mutated run failed and the restored run passed, a `--restore`
- * is proven, or a `--list` printed its rows, 3 when either run did not, 2 when a restore is not
- * proven, the command cannot start, or the locator fails, 64 on usage, an edit that does not
- * resolve, a file that changed after the edits resolved, a run directory an earlier run left, or a
- * `--sweep` path the locator does not read.
+ * is proven, a `--list` printed its rows, or a sweep read a verdict and left no survivor, 3 when
+ * either run did not or a sweep row survived, 2 when a restore is not proven, the command cannot
+ * start, the locator fails, a sweep's baseline is red, a swept file changed after its locate, or a
+ * sweep read no test verdict, 64 on usage, an edit that
+ * does not resolve, a file that changed after the edits resolved, a run directory an earlier run
+ * left, or a `--sweep` path the locator does not read.
  */
 export async function main(argv: readonly string[]): Promise<number> {
 	const end = argv.indexOf('--')
@@ -1878,24 +2351,43 @@ export async function main(argv: readonly string[]): Promise<number> {
 	const sweep = Array.isArray(values.sweep)
 		? values.sweep.filter((path) => typeof path === 'string')
 		: []
-	if (sweep.length > 0 || values.list === true) {
+	const budget = typeof values.budget === 'string' ? values.budget : undefined
+	if (sweep.length > 0 || values.list === true || budget !== undefined) {
 		if (source !== undefined || restore !== undefined) {
 			console.error(
-				`mutate: --sweep with --list is one mode and ${source === undefined ? '--restore' : '--edits'} is another; name one; ${USAGE}`,
+				`mutate: --sweep is one mode and ${source === undefined ? '--restore' : '--edits'} is another; name one; ${USAGE}`,
 			)
 			return 64
 		}
-		if (sweep.length === 0 || values.list !== true) {
+		if (sweep.length === 0) {
 			console.error(
-				`mutate: ${sweep.length === 0 ? '--list needs at least one --sweep PATH' : '--sweep runs only with --list, which lists the bodies the sweep empties'}; ${USAGE}`,
+				`mutate: ${values.list === true ? '--list' : '--budget'} needs at least one --sweep PATH; ${USAGE}`,
 			)
 			return 64
 		}
-		if (end !== -1) {
-			console.error(`mutate: --list runs no command; drop the -- and what follows it; ${USAGE}`)
+		if (values.list === true) {
+			if (end !== -1 || budget !== undefined) {
+				console.error(
+					`mutate: --list runs no command; drop ${budget === undefined ? 'the -- and what follows it' : '--budget'}; ${USAGE}`,
+				)
+				return 64
+			}
+			return listSweep(process.cwd(), sweep)
+		}
+		if (command.length === 0) {
+			console.error(
+				`mutate: --sweep needs --list, or a command after -- that runs on each emptied body; ${USAGE}`,
+			)
 			return 64
 		}
-		return listSweep(process.cwd(), sweep)
+		const bound = budget === undefined ? undefined : parseBudget(budget)
+		if (budget !== undefined && bound === undefined) {
+			console.error(
+				`mutate: --budget MS takes a whole number of milliseconds from 1 to ${String(BUDGET_LIMIT_MS)}, not ${quote(budget)}; ${USAGE}`,
+			)
+			return 64
+		}
+		return runSweep(process.cwd(), sweep, bound, command)
 	}
 	if (restore !== undefined) {
 		if (end !== -1 || source !== undefined) {
@@ -1946,9 +2438,7 @@ export async function runEdits(
 	const [executable = '', ...args] = command
 	const leftovers = readLeftovers(root)
 	if (leftovers.length > 0) {
-		console.error(
-			`mutate: an earlier run left its saved originals, so the tree may still be mutated; no file was touched and no command ran. Restore it first: ${leftovers.map((name) => `mutate.ts --restore ${BACKUP_ROOT}/${name}`).join('; ')}`,
-		)
+		console.error(describeLeftovers(leftovers))
 		return 64
 	}
 	const resolution = resolveMutations(root, edits)

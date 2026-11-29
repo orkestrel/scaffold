@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { closeSync, readdirSync, writeFileSync } from 'node:fs'
+import { closeSync, openSync, readdirSync, writeFileSync } from 'node:fs'
 import { constants } from 'node:os'
 import { basename, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -26,10 +26,15 @@ import {
 	applyEdits,
 	buildRows,
 	closeRun,
+	collectTree,
 	countOccurrences,
+	describeBaseline,
 	digestBytes,
 	digestFile,
+	extractProcessPairs,
 	foldPath,
+	guardRun,
+	inferBudget,
 	indexLines,
 	isInside,
 	isLocatorRecord,
@@ -39,6 +44,7 @@ import {
 	matchesSpan,
 	openLog,
 	parseArguments,
+	parseBudget,
 	parseEdits,
 	quote,
 	readDiagnostics,
@@ -49,6 +55,7 @@ import {
 	readSignals,
 	readStrays,
 	readTail,
+	renderMutant,
 	renderRefusal,
 	resolveMutations,
 	restoreFile,
@@ -57,6 +64,7 @@ import {
 	runCommand,
 	writeMutations,
 	saveOriginals,
+	sweepBody,
 	waitDelay,
 } from '../../../../../.agents/skills/orkestrel-falsify/scripts/mutate.ts'
 
@@ -531,6 +539,9 @@ describe('mutate.ts', () => {
 			expect(await runCommand(process.execPath, ['-e', 'process.exit(4)'], log)).toStrictEqual({
 				exit: 4,
 				error: undefined,
+				started: true,
+				timeout: false,
+				duration: expect.any(Number),
 			})
 			expect((await runCommand(process.execPath, ['-e', '0'], log)).exit).toBe(0)
 			expect(
@@ -1787,7 +1798,7 @@ describe('mutate.ts', () => {
 				scratch.write('edits.md', MUTATE_BREAK_EDIT)
 				const before = readTreeDigest(scratch.path)
 				const cases: ReadonlyArray<readonly [readonly string[], string]> = [
-					[['--sweep', 'module.ts'], '--sweep runs only with --list'],
+					[['--sweep', 'module.ts'], '--sweep needs --list, or a command after --'],
 					[['--list'], '--list needs at least one --sweep PATH'],
 					[
 						['--sweep', 'module.ts', '--list', '--', process.execPath, '-e', '0'],
@@ -1821,7 +1832,7 @@ describe('mutate.ts', () => {
 					cwd: scratch.path,
 				})
 				expect(missing.status).toBe(2)
-				expect(missing.stderr).toContain('--list needs "node_modules/oxlint/bin/oxlint"')
+				expect(missing.stderr).toContain('--sweep needs "node_modules/oxlint/bin/oxlint"')
 				expect(missing.stdout).toBe('')
 				scratch.link('node_modules', join(WORKSPACE_ROOT, 'node_modules'))
 				const broken = runSkillScript(
@@ -2036,6 +2047,641 @@ describe('mutate.ts', () => {
 				readDiagnostics('{"diagnostics":[{"message":"m","filename":"f.ts"},7]}'),
 			).toStrictEqual([{ code: '', file: 'f.ts', message: 'm' }])
 			expect(readPlace(indexLines('ab\ncd\r\nef'), 7)).toStrictEqual({ line: 3, column: 1 })
+		})
+	})
+
+	describe('the --sweep run mode', () => {
+		it('empties each body in turn and reads it killed, survived, timed out, or skipped, and ends a hung command’s whole process tree', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-mutate-sweep-outcomes-' })
+			const started: number[] = []
+			try {
+				scratch.link('node_modules', join(WORKSPACE_ROOT, 'node_modules'))
+				const subject = [
+					'export function double(value) {',
+					'\treturn value * 2',
+					'}',
+					'export const shout = (text) => text.toUpperCase()',
+					'export function settle() {',
+					'\treturn true',
+					'}',
+					'export const nothing = () => undefined',
+					'',
+				].join('\n')
+				scratch.write('subject.mjs', subject)
+				scratch.write(
+					'check.mjs',
+					[
+						"import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'",
+						"import { spawn } from 'node:child_process'",
+						"import { double, shout, settle } from './subject.mjs'",
+						"const estimate = readFileSync('sweep.err', 'utf8').includes('the sweep empties')",
+						"appendFileSync('seen.jsonl', JSON.stringify({ subject: readFileSync('subject.mjs', 'utf8'), estimate }) + '\\n')",
+						'if (double(2) !== 4) process.exit(1)',
+						"shout('quiet')",
+						'if (settle() !== true) {',
+						// Detached, so the job object libuv ends with its parent on Windows leaves it to the tree kill.
+						"\tconst grandchild = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', windowsHide: true, detached: true })",
+						"\twriteFileSync('tree.json', JSON.stringify({ child: process.pid, grandchild: grandchild.pid }))",
+						'\tsetInterval(() => {}, 1000)',
+						'}',
+					].join('\n'),
+				)
+				const errors = openSync(join(scratch.path, 'sweep.err'), 'w')
+				const run = spawnSync(
+					process.execPath,
+					[
+						join(WORKSPACE_ROOT, MUTATE_SCRIPT),
+						'--sweep',
+						'subject.mjs',
+						'--budget',
+						'6000',
+						'--',
+						process.execPath,
+						'check.mjs',
+					],
+					{
+						cwd: scratch.path,
+						encoding: 'utf8',
+						stdio: ['ignore', 'pipe', errors],
+						windowsHide: true,
+					},
+				)
+				closeSync(errors)
+				const stderr = scratch.read('sweep.err')
+				const tree: unknown = scratch.has('tree.json')
+					? JSON.parse(scratch.read('tree.json') ?? 'null')
+					: undefined
+				const pids =
+					typeof tree === 'object' && tree !== null && 'child' in tree && 'grandchild' in tree
+						? [tree.child, tree.grandchild].filter((pid): pid is number => typeof pid === 'number')
+						: []
+				const alive = pids.filter((pid) => {
+					try {
+						process.kill(pid, 0)
+						return true
+					} catch {
+						return false
+					}
+				})
+				started.push(...alive)
+				expect(pids, 'the hung command recorded itself and its child').toHaveLength(2)
+				expect(alive, 'every process of the hung tree is gone').toStrictEqual([])
+				expect.soft(run.status, stderr).toBe(3)
+				const lines = run.stdout
+					.split(/\r\n|\n/u)
+					.filter((line) => line !== '')
+					.map((line): unknown => JSON.parse(line))
+				const [double, shout, settle, nothing] = [
+					['{\n\treturn value * 2\n}', 'double'],
+					['text.toUpperCase()', 'shout'],
+					['{\n\treturn true\n}', 'settle'],
+					['undefined', 'nothing'],
+				].map(([body = '', from = '']) => [
+					subject.indexOf(body, subject.indexOf(from)),
+					subject.indexOf(body, subject.indexOf(from)) + body.length,
+				])
+				expect(lines.slice(0, 4)).toStrictEqual([
+					{
+						path: 'subject.mjs',
+						name: 'double',
+						line: 1,
+						column: 8,
+						range: double,
+						form: 'block',
+						outcome: 'killed',
+						duration: expect.any(Number),
+						log: expect.stringMatching(/^tmp\/probes\/mutate\/sweep-[^/]+\/0\.log$/u),
+					},
+					{
+						path: 'subject.mjs',
+						name: 'shout',
+						line: 4,
+						column: 14,
+						range: shout,
+						form: 'expression',
+						outcome: 'survived',
+						duration: expect.any(Number),
+						note: expect.stringMatching(/uncovered[\s\S]*pseudo-tested[\s\S]*cannot tell which/u),
+						log: expect.stringMatching(/^tmp\/probes\/mutate\/sweep-[^/]+\/1\.log$/u),
+					},
+					{
+						path: 'subject.mjs',
+						name: 'settle',
+						line: 5,
+						column: 8,
+						range: settle,
+						form: 'block',
+						outcome: 'timeout',
+						duration: expect.any(Number),
+						log: expect.stringMatching(/^tmp\/probes\/mutate\/sweep-[^/]+\/2\.log$/u),
+					},
+					{
+						path: 'subject.mjs',
+						name: 'nothing',
+						line: 8,
+						column: 14,
+						range: nothing,
+						form: 'expression',
+						skip: 'empty',
+						outcome: 'skipped',
+						duration: 0,
+					},
+				])
+				expect(
+					[double, shout, settle, nothing].flat().filter((offset) => (offset ?? -1) < 0),
+				).toStrictEqual([])
+				const timed = lines[2]
+				expect(
+					typeof timed === 'object' && timed !== null && 'duration' in timed
+						? timed.duration
+						: undefined,
+				).toBeGreaterThanOrEqual(5990)
+				const summary = lines[4]
+				expect(lines).toHaveLength(5)
+				expect(summary).toStrictEqual({
+					bodies: 4,
+					killed: 1,
+					survived: 1,
+					timeout: 1,
+					skipped: 1,
+					baseline: expect.any(Number),
+					budget: 6000,
+					derived: false,
+					duration: expect.any(Number),
+					logs: expect.stringMatching(/^tmp\/probes\/mutate\/sweep-[^/]+$/u),
+				})
+				const baseline =
+					typeof summary === 'object' && summary !== null && 'baseline' in summary
+						? summary.baseline
+						: undefined
+				expect(stderr).toContain(
+					`mutate: the baseline passed in ${String(baseline)} ms; the sweep empties 3 of 4 bodies, about ${String(3 * Number(baseline))} ms at the baseline's pace, each bounded at 6000 ms (--budget)`,
+				)
+				expect(
+					(scratch.read('seen.jsonl') ?? '')
+						.split(/\r\n|\n/u)
+						.filter((line) => line !== '')
+						.map((line): unknown => JSON.parse(line)),
+				).toStrictEqual([
+					{ subject, estimate: false },
+					{ subject: subject.replace('{\n\treturn value * 2\n}', '{}'), estimate: true },
+					{ subject: subject.replace('text.toUpperCase()', 'undefined'), estimate: true },
+					{ subject: subject.replace('{\n\treturn true\n}', '{}'), estimate: true },
+				])
+				expect(scratch.read('subject.mjs')).toBe(subject)
+				expect(scratch.names('tmp/probes/mutate')).toStrictEqual([
+					expect.stringMatching(/^sweep-/u),
+				])
+			} finally {
+				for (const pid of started) process.kill(pid)
+				scratch.destroy()
+			}
+		})
+
+		it('exits 0 when no row survives, with each mutant’s budget derived from the baseline', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-mutate-sweep-derived-' })
+			try {
+				scratch.link('node_modules', join(WORKSPACE_ROOT, 'node_modules'))
+				const subject = 'export function double(value) {\n\treturn value * 2\n}\n'
+				scratch.write('subject.mjs', subject)
+				scratch.write(
+					'check.mjs',
+					"import { double } from './subject.mjs'\nprocess.exit(double(2) === 4 ? 0 : 1)\n",
+				)
+				const run = runSkillScript(
+					MUTATE_SCRIPT,
+					['--sweep', 'subject.mjs', '--', process.execPath, 'check.mjs'],
+					{ cwd: scratch.path },
+				)
+				expect.soft(run.status, run.stderr).toBe(0)
+				const lines = run.stdout
+					.split(/\r\n|\n/u)
+					.filter((line) => line !== '')
+					.map((line): unknown => JSON.parse(line))
+				expect(lines).toHaveLength(2)
+				expect(lines[0]).toMatchObject({ name: 'double', outcome: 'killed' })
+				const summary = lines[1]
+				expect(summary).toMatchObject({ bodies: 1, killed: 1, survived: 0, derived: true })
+				const [budget, baseline] =
+					typeof summary === 'object' &&
+					summary !== null &&
+					'budget' in summary &&
+					'baseline' in summary
+						? [summary.budget, summary.baseline]
+						: []
+				expect(typeof baseline).toBe('number')
+				expect(budget).toBe(Math.ceil(Number(baseline) * 3) + 30_000)
+				expect(run.stderr).toContain('(3 times the baseline plus 30000 ms)')
+				expect(scratch.read('subject.mjs')).toBe(subject)
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('refuses the sweep with exit 2 before any write when the baseline fails, cannot start, or runs past --budget', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-mutate-sweep-red-' })
+			try {
+				scratch.link('node_modules', join(WORKSPACE_ROOT, 'node_modules'))
+				const subject = 'export function double(value) {\n\treturn value * 2\n}\n'
+				scratch.write('subject.mjs', subject)
+				scratch.write(
+					'red.mjs',
+					"import { appendFileSync } from 'node:fs'\nappendFileSync('runs.txt', 'x')\nprocess.exit(1)\n",
+				)
+				scratch.write(
+					'slow.mjs',
+					"import { appendFileSync } from 'node:fs'\nappendFileSync('runs.txt', 'x')\nsetInterval(() => {}, 1000)\n",
+				)
+				const cases: ReadonlyArray<readonly [readonly string[], string]> = [
+					[['--', process.execPath, 'red.mjs'], 'exited 1'],
+					[['--', 'orkestrel-no-such-command'], 'could not start: '],
+					[
+						['--budget', '1500', '--', process.execPath, 'slow.mjs'],
+						'ran past the --budget of 1500 ms',
+					],
+				]
+				for (const [args, part] of cases) {
+					scratch.remove('runs.txt')
+					scratch.remove('tmp')
+					const run = runSkillScript(MUTATE_SCRIPT, ['--sweep', 'subject.mjs', ...args], {
+						cwd: scratch.path,
+					})
+					expect.soft(run.status, part).toBe(2)
+					expect
+						.soft(run.stderr, part)
+						.toContain(`mutate: the baseline run on the unmutated tree ${part}`)
+					expect.soft(run.stderr, part).toContain('so every mutant would read killed')
+					expect.soft(run.stdout, part).toBe('')
+					expect
+						.soft(scratch.has('runs.txt') ? scratch.read('runs.txt') : '', part)
+						.toBe(part === 'could not start: ' ? '' : 'x')
+					expect.soft(scratch.read('subject.mjs'), part).toBe(subject)
+					expect
+						.soft(scratch.names('tmp/probes/mutate'), part)
+						.toStrictEqual([expect.stringMatching(/^sweep-/u)])
+				}
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('stops at once with exit 2, naming the file and the --restore line, when a restore is not proven', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-mutate-sweep-unproven-' })
+			try {
+				scratch.link('node_modules', join(WORKSPACE_ROOT, 'node_modules'))
+				const subject = 'export function first() {\n\treturn 1\n}\n'
+				const other = 'export function second() {\n\treturn 2\n}\n'
+				scratch.write('subject.mjs', subject)
+				scratch.write('other.mjs', other)
+				scratch.write(
+					'check.mjs',
+					[
+						"import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'",
+						"appendFileSync('runs.txt', 'x')",
+						"if (readFileSync('subject.mjs', 'utf8').includes('first() {}')) {",
+						"\twriteFileSync('subject.mjs', 'peer edit\\n')",
+						'\tprocess.exit(1)',
+						'}',
+						"process.exit(readFileSync('other.mjs', 'utf8').includes('second() {}') ? 1 : 0)",
+					].join('\n'),
+				)
+				const run = runSkillScript(
+					MUTATE_SCRIPT,
+					['--sweep', 'subject.mjs', '--sweep', 'other.mjs', '--', process.execPath, 'check.mjs'],
+					{ cwd: scratch.path },
+				)
+				expect.soft(run.status, run.stderr).toBe(2)
+				expect(run.stderr).toContain('mutate: the sweep stopped at first in subject.mjs')
+				expect(run.stderr).toContain(
+					'mutate: restore not proven: subject.mjs no longer holds the mutated bytes',
+				)
+				expect(run.stderr).toMatch(
+					/restore with: node \.agents\/skills\/orkestrel-falsify\/scripts\/mutate\.ts --restore tmp\/probes\/mutate\/run-\S+$/mu,
+				)
+				expect(run.stdout).toBe('')
+				expect(scratch.read('runs.txt')).toBe('xx')
+				expect(scratch.read('subject.mjs')).toBe('peer edit\n')
+				expect(scratch.read('other.mjs')).toBe(other)
+				expect(
+					scratch
+						.names('tmp/probes/mutate')
+						.filter((name) => !name.startsWith('sweep-'))
+						.map((name) => name.startsWith('run-')),
+				).toStrictEqual([true])
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('stops with exit 2 and writes nothing into a file another writer changed after the locate', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-mutate-sweep-stale-' })
+			try {
+				scratch.link('node_modules', join(WORKSPACE_ROOT, 'node_modules'))
+				const subject = 'export function first() {\n\treturn 1\n}\n'
+				scratch.write('subject.mjs', subject)
+				scratch.write('other.mjs', 'export function second() {\n\treturn 2\n}\n')
+				scratch.write(
+					'check.mjs',
+					[
+						"import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'",
+						"appendFileSync('runs.txt', 'x')",
+						"if (readFileSync('subject.mjs', 'utf8').includes('first() {}')) {",
+						"\twriteFileSync('other.mjs', 'peer edit\\n')",
+						'\tprocess.exit(1)',
+						'}',
+					].join('\n'),
+				)
+				const run = runSkillScript(
+					MUTATE_SCRIPT,
+					['--sweep', 'subject.mjs', '--sweep', 'other.mjs', '--', process.execPath, 'check.mjs'],
+					{ cwd: scratch.path },
+				)
+				expect.soft(run.status, run.stderr).toBe(2)
+				expect(run.stderr).toContain(
+					'mutate: other.mjs no longer holds the bytes the locate read, so second was not emptied and the sweep stopped',
+				)
+				const lines = run.stdout.split(/\r\n|\n/u).filter((line) => line !== '')
+				expect(lines.map((line): unknown => JSON.parse(line))).toStrictEqual([
+					expect.objectContaining({ name: 'first', outcome: 'killed' }),
+				])
+				expect(scratch.read('runs.txt')).toBe('xx')
+				expect(scratch.read('subject.mjs')).toBe(subject)
+				expect(scratch.read('other.mjs')).toBe('peer edit\n')
+				expect(scratch.names('tmp/probes/mutate')).toStrictEqual([
+					expect.stringMatching(/^sweep-/u),
+				])
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('guards each mutant: an exit while the command runs on an emptied body restores the file', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-mutate-sweep-guard-' })
+			const started: number[] = []
+			try {
+				scratch.link('node_modules', join(WORKSPACE_ROOT, 'node_modules'))
+				const subject = 'export function first() {\n\treturn 1\n}\n'
+				scratch.write('subject.mjs', subject)
+				scratch.write(
+					'hold.mjs',
+					[
+						"import { readFileSync, writeFileSync } from 'node:fs'",
+						"const text = readFileSync('subject.mjs', 'utf8')",
+						"if (text.includes('first() {}')) {",
+						"\twriteFileSync('seen.txt', text)",
+						"\twriteFileSync('marker', String(process.pid))",
+						'\tsetInterval(() => {}, 1000)',
+						'}',
+					].join('\n'),
+				)
+				const code = [
+					`const m = await import(${JSON.stringify(pathToFileURL(join(WORKSPACE_ROOT, MUTATE_SCRIPT)).href)})`,
+					"const fs = await import('node:fs')",
+					"fs.watch('.', (event, name) => { if (name === 'marker') process.exit(7) })",
+					`void m.runSweep(process.cwd(), ['subject.mjs'], 20000, [${JSON.stringify(process.execPath)}, 'hold.mjs'])`,
+				].join('\n')
+				const run = spawnSync(process.execPath, ['--input-type=module', '-e', code], {
+					cwd: scratch.path,
+					encoding: 'utf8',
+					windowsHide: true,
+				})
+				started.push(...(scratch.has('marker') ? [Number(scratch.read('marker'))] : []))
+				expect(started).toHaveLength(1)
+				expect.soft(run.status, run.stderr).toBe(7)
+				expect(scratch.read('seen.txt')).toBe('export function first() {}\n')
+				expect(scratch.read('subject.mjs')).toBe(subject)
+				expect(
+					scratch.names('tmp/probes/mutate').filter((name) => name.startsWith('run-')),
+				).toStrictEqual([])
+				expect(run.stderr).toContain('exit 7 ended the run before its restore')
+			} finally {
+				for (const pid of started) {
+					try {
+						process.kill(pid)
+					} catch {}
+				}
+				scratch.destroy()
+			}
+		})
+
+		it('removes every listener the guard added when the guard aborts', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-mutate-sweep-release-' })
+			const guard = new AbortController()
+			try {
+				const events = ['exit', ...readSignals(process.platform)]
+				const before = events.map((event) => process.listenerCount(event))
+				guardRun(scratch.path, join(scratch.path, 'run-none'), [], guard)
+				const during = events.map((event) => process.listenerCount(event))
+				guard.abort()
+				const after = events.map((event) => process.listenerCount(event))
+				expect(during).toStrictEqual(before.map((count) => count + 1))
+				expect(after).toStrictEqual(before)
+			} finally {
+				guard.abort()
+				scratch.destroy()
+			}
+		})
+
+		it('stops with exit 2 and leaves the file at its original digest when the command cannot start or the host refuses the mutated write', async () => {
+			const scratch = createScratch({ prefix: 'orkestrel-mutate-sweep-body-' })
+			try {
+				const text = 'export function first() {\n\treturn 1\n}\n'
+				scratch.write('subject.mjs', text)
+				const original = Buffer.from(text, 'utf8')
+				const row = {
+					path: 'subject.mjs',
+					name: 'first',
+					line: 1,
+					column: 8,
+					range: [text.indexOf('{'), text.lastIndexOf('}') + 1],
+					form: 'block',
+				} as const
+				const missing = await sweepBody(
+					scratch.path,
+					row,
+					original,
+					['orkestrel-no-such-command'],
+					5000,
+					join(scratch.path, 'missing.log'),
+				)
+				expect(missing).toStrictEqual({ success: false, error: 2 })
+				expect(digestFile(join(scratch.path, 'subject.mjs'))).toBe(digestBytes(original))
+				expect(scratch.names('tmp/probes/mutate')).toStrictEqual([])
+				const refused = await sweepBody(
+					scratch.path,
+					row,
+					original,
+					[process.execPath, '-e', '0'],
+					5000,
+					join(scratch.path, 'refused.log'),
+					() => {
+						throw new Error('EACCES: refused, open')
+					},
+				)
+				expect(refused).toStrictEqual({ success: false, error: 2 })
+				expect(digestFile(join(scratch.path, 'subject.mjs'))).toBe(digestBytes(original))
+				expect(scratch.names('tmp/probes/mutate')).toStrictEqual([])
+				expect(scratch.has('refused.log')).toBe(false)
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('exits 2 with no test verdict when every row is skipped or no body is located', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-mutate-sweep-skipped-' })
+			try {
+				scratch.link('node_modules', join(WORKSPACE_ROOT, 'node_modules'))
+				scratch.write('skipped.mjs', 'export function none() {}\n')
+				scratch.write('bare.mjs', 'export const value = 1\n')
+				const cases: ReadonlyArray<readonly [string, number, readonly unknown[]]> = [
+					['skipped.mjs', 1, [expect.objectContaining({ name: 'none', outcome: 'skipped' })]],
+					['bare.mjs', 0, []],
+				]
+				for (const [path, skipped, rows] of cases) {
+					const run = runSkillScript(
+						MUTATE_SCRIPT,
+						['--sweep', path, '--', process.execPath, '-e', '0'],
+						{ cwd: scratch.path },
+					)
+					expect.soft(run.status, `${path}: ${run.stderr}`).toBe(2)
+					expect
+						.soft(run.stderr, path)
+						.toContain(
+							`mutate: the sweep read no test verdict: no emptied body ran the command to an exit (killed 0, survived 0, timeout 0, skipped ${String(skipped)})`,
+						)
+					expect
+						.soft(
+							run.stdout
+								.split(/\r\n|\n/u)
+								.filter((line) => line !== '')
+								.map((line): unknown => JSON.parse(line)),
+							path,
+						)
+						.toStrictEqual([
+							...rows,
+							expect.objectContaining({ bodies: skipped, killed: 0, survived: 0, skipped }),
+						])
+				}
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('exits 2 with no test verdict when every emptied body reads timeout, and restores the file', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-mutate-sweep-timeouts-' })
+			try {
+				scratch.link('node_modules', join(WORKSPACE_ROOT, 'node_modules'))
+				const subject = 'export function settle() {\n\treturn true\n}\n'
+				scratch.write('subject.mjs', subject)
+				scratch.write(
+					'hang.mjs',
+					"import { settle } from './subject.mjs'\nif (settle() !== true) setInterval(() => {}, 1000)\n",
+				)
+				const run = runSkillScript(
+					MUTATE_SCRIPT,
+					['--sweep', 'subject.mjs', '--budget', '3000', '--', process.execPath, 'hang.mjs'],
+					{ cwd: scratch.path },
+				)
+				expect.soft(run.status, run.stderr).toBe(2)
+				expect(run.stderr).toContain(
+					'mutate: the sweep read no test verdict: no emptied body ran the command to an exit (killed 0, survived 0, timeout 1, skipped 0)',
+				)
+				expect(
+					run.stdout
+						.split(/\r\n|\n/u)
+						.filter((line) => line !== '')
+						.map((line): unknown => JSON.parse(line)),
+				).toStrictEqual([
+					expect.objectContaining({ name: 'settle', outcome: 'timeout' }),
+					expect.objectContaining({ bodies: 1, killed: 0, survived: 0, timeout: 1 }),
+				])
+				expect(scratch.read('subject.mjs')).toBe(subject)
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('refuses a --budget out of range, a --budget beside --list or with no --sweep, a sweep with no command, and a run directory left behind, with exit 64', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-mutate-sweep-usage-' })
+			try {
+				scratch.link('node_modules', join(WORKSPACE_ROOT, 'node_modules'))
+				scratch.write('module.ts', 'export function kept(): number {\n\treturn 1\n}\n')
+				scratch.write('runs.cjs', "require('node:fs').appendFileSync('runs.txt', 'x')\n")
+				const command = ['--', process.execPath, 'runs.cjs']
+				const cases: ReadonlyArray<readonly [readonly string[], string]> = [
+					...['0', 'abc', '1.5', '2147483648', ''].map(
+						(value): readonly [readonly string[], string] => [
+							['--sweep', 'module.ts', `--budget=${value}`, ...command],
+							`--budget MS takes a whole number of milliseconds from 1 to 2147483647, not ${JSON.stringify(value)}`,
+						],
+					),
+					[['--sweep', 'module.ts', '--list', '--budget', '5'], 'drop --budget'],
+					[['--budget', '5', ...command], '--budget needs at least one --sweep PATH'],
+					[['--sweep', 'module.ts', '--'], '--sweep needs --list, or a command after --'],
+				]
+				for (const [args, part] of cases) {
+					const run = runSkillScript(MUTATE_SCRIPT, args, { cwd: scratch.path })
+					expect.soft(run.status, args.join(' ')).toBe(64)
+					expect.soft(run.stderr, args.join(' ')).toContain(part)
+				}
+				scratch.write('tmp/probes/mutate/run-left/manifest.json', '[]')
+				const left = runSkillScript(MUTATE_SCRIPT, ['--sweep', 'module.ts', ...command], {
+					cwd: scratch.path,
+				})
+				expect(left.status).toBe(64)
+				expect(left.stderr).toContain('mutate.ts --restore tmp/probes/mutate/run-left')
+				expect(scratch.has('runs.txt')).toBe(false)
+				expect(scratch.names('tmp/probes/mutate')).toStrictEqual(['run-left'])
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('parses a budget, derives one, writes a mutant, describes a red baseline, and collects a process tree from a ps listing', () => {
+			expect(
+				['1', '2147483647', '0', '01', '-1', '1e3', '2147483648'].map(parseBudget),
+			).toStrictEqual([1, 2_147_483_647, undefined, undefined, undefined, undefined, undefined])
+			expect(inferBudget(1000)).toBe(33_000)
+			expect(inferBudget(0.4)).toBe(30_002)
+			expect(inferBudget(1e12)).toBe(2_147_483_647)
+			const row = {
+				path: 'a.ts',
+				name: 'f',
+				line: 1,
+				column: 1,
+				range: [4, 9],
+				form: 'block',
+			} as const
+			expect(renderMutant('abc {xyz} z', row)).toBe('abc {} z')
+			expect(renderMutant('x => (a + b)', { ...row, range: [6, 11], form: 'expression' })).toBe(
+				'x => (undefined)',
+			)
+			const run = { exit: 0, error: undefined, started: true, timeout: false, duration: 5 }
+			expect(describeBaseline(run, undefined)).toBeUndefined()
+			expect(describeBaseline({ ...run, exit: 4 }, undefined)).toBe('exited 4')
+			expect(describeBaseline({ ...run, exit: undefined, timeout: true }, 50)).toBe(
+				'ran past the --budget of 50 ms',
+			)
+			expect(
+				describeBaseline({ ...run, exit: undefined, started: false, error: 'spawn x ENOENT' }, 50),
+			).toBe('could not start: spawn x ENOENT')
+			expect(describeBaseline({ ...run, exit: undefined, error: 'ended by SIGKILL' }, 50)).toBe(
+				'did not exit: ended by SIGKILL',
+			)
+			const pairs = extractProcessPairs(
+				'  10     1\r\n  11    10\n 12 11\n13 1\nPID PPID\n 14 12 \n0 0\n',
+			)
+			expect(pairs).toStrictEqual([
+				[10, 1],
+				[11, 10],
+				[12, 11],
+				[13, 1],
+				[14, 12],
+				[0, 0],
+			])
+			expect(collectTree(10, pairs)).toStrictEqual([10, 11, 12, 14])
+			expect(collectTree(13, pairs)).toStrictEqual([13])
+			expect(collectTree(0, pairs)).toStrictEqual([0])
 		})
 	})
 
