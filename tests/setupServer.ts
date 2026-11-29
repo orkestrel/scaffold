@@ -5748,10 +5748,212 @@ export const DISCOVERY_REFUSED_ARGUMENTS: ReadonlyArray<readonly string[]> = Obj
 	['--project', 'core'],
 	['--jsno'],
 	['--json=1'],
+	['--cases=1'],
 	['--config'],
+	['--out'],
 	['--projects', '--json'],
 	['stray'],
 ])
+
+/**
+ * Reads the case register's rows of one file from a parsed `discovery.ts --cases --json` report.
+ *
+ * @param report - The parsed report.
+ * @param file - The file the rows name.
+ * @returns The rows of that file in report order; none when the report carries no `cases` array.
+ */
+export function readCaseRows(report: unknown, file: string): readonly unknown[] {
+	const cases = isRecord(report) ? report.cases : undefined
+	return isArray(cases) ? cases.filter((row) => isRecord(row) && row.file === file) : []
+}
+
+/** Holds the case register's forms fixture: every registration form, glyphs before its cases. */
+export const DISCOVERY_CASE_FORMS: string = [
+	"import { describe, expect, it, test } from 'vitest'",
+	'const spec = it',
+	"const testRoot = test.extend<{ root: string }>({ root: async ({}, use) => { await use('fixture-root') } })",
+	"const rootTest = test.extend<{ root: string }>({ root: async ({}, use) => { await use('fixture-root') } })",
+	"const withRoot = test.extend<{ root: string }>({ root: async ({}, use) => { await use('fixture-root') } })",
+	"const label = 'runtime label'",
+	'const enabled = true',
+	"const glyphs = 'ünïcode    '",
+	"describe('Forms', () => {",
+	"\tit('returns a literal title', () => expect(glyphs.length).toBeGreaterThan(0))",
+	'\tit(`returns a plain template title`, () => expect(1).toBe(1), 5_000)',
+	'\tit(`returns a template title with ${label}`, () => expect(1).toBe(1))',
+	"\tit('returns a concatenated title with ' + label, () => expect(1).toBe(1))",
+	'\tit(label, () => expect(1).toBe(1))',
+	"\tit.each([[1, 2], [2, 3]])('adds one to %i giving %i', (input, output) => expect(input + 1).toBe(output))",
+	'\tit.each`',
+	'\t\tinput | output',
+	'\t\t${1}  | ${2}',
+	"\t`('adds one to $input giving $output', ({ input, output }) => expect(input + 1).toBe(output))",
+	"\ttest.for([[1, 2]])('pairs %i with %i through test.for', ([input, output]) => expect(output - input).toBe(1))",
+	"\ttestRoot('reads the root through a test-prefixed extend', ({ root }) => expect(root).toBe('fixture-root'))",
+	"\trootTest('reads the root through a Test-suffixed extend', ({ root }) => expect(root).toBe('fixture-root'))",
+	"\twithRoot('reads the root through an unprefixed extend', ({ root }) => expect(root).toBe('fixture-root'))",
+	"\tspec('runs through a const alias of it', () => expect(1).toBe(1))",
+	"\tit.todo('lists a todo case')",
+	"\tit.skip('lists a skipped case', () => expect(1).toBe(1))",
+	"\tit.skipIf(enabled)('lists a skipIf case whose condition holds', () => expect(1).toBe(1))",
+	"\tit.skipIf(!enabled)('lists a skipIf case whose condition fails', () => expect(1).toBe(1))",
+	"\tit.runIf(enabled)('lists a runIf case whose condition holds', () => expect(1).toBe(1))",
+	"\tit.runIf(!enabled)('lists a runIf case whose condition fails', () => expect(1).toBe(1))",
+	"\tit('returns a glyph title \u{1F600}', () => expect(1).toBe(1)); it('returns the case after the glyph', { retry: 2 }, () => expect(1).toBe(1))",
+	'})',
+	"describe.each([['alpha'], ['beta']])('Each suite %s', (name) => {",
+	"\tit('reads the suite parameter', () => expect(name.length).toBeGreaterThan(0))",
+	'})',
+	'',
+].join('\n')
+
+/**
+ * Builds the case register's scratch workspace: two projects, the forms fixture, and one file per
+ * flag beside the conforming twin that carries none.
+ *
+ * @remarks
+ * Project `alpha` collects every test file and project `beta` collects `tests/src/`, so the mirrored
+ * widget proof lists under both. The lint config loads this checkout's policy plugin by its absolute
+ * path, so the title rule runs in the scratch directory.
+ *
+ * @returns Each file's path relative to the workspace root, with its text.
+ */
+export function buildDiscoveryCaseFiles(): Readonly<Record<string, string>> {
+	const policy = join(WORKSPACE_ROOT, 'configs/policy.ts').replaceAll('\\', '/')
+	return {
+		'package.json': JSON.stringify({ type: 'module', scripts: { test: 'vitest run' } }),
+		'vite.config.ts':
+			"export default { test: { projects: [{ test: { name: 'alpha', include: ['tests/**/*.test.ts'] } }, { test: { name: 'beta', include: ['tests/src/**/*.test.ts'] } }] } }\n",
+		'.oxlintrc.json': JSON.stringify({ jsPlugins: [{ name: 'policy', specifier: policy }] }),
+		'tests/forms.test.ts': DISCOVERY_CASE_FORMS,
+		'src/widget.ts':
+			"export class Widget {\n\treadonly name = 'widget'\n}\nexport function readWidget(name: string): string {\n\treturn name\n}\n",
+		'src/barrel.ts': "export * from './widget.ts'\n",
+		'tests/src/widget.test.ts': [
+			"import { describe, expect, it } from 'vitest'",
+			"describe('Widget', () => {",
+			"\tit('returns its name', () => expect('widget').toBe('widget'))",
+			'})',
+			"describe('readWidget over a name', () => {",
+			"\tit('returns the name it reads', () => expect('name').toBe('name'))",
+			'})',
+			"describe('widget module', () => {",
+			"\tit('reads the module by its stem', () => expect(1).toBe(1))",
+			'})',
+			"describe('Gadget', () => {",
+			"\tit('returns a gadget', () => expect(1).toBe(1))",
+			'})',
+			'',
+		].join('\n'),
+		'tests/src/barrel.test.ts': [
+			"import { describe, expect, it } from 'vitest'",
+			"describe('Anything', () => {",
+			"\tit('reads a barrel that re-exports every name', () => expect(1).toBe(1))",
+			'})',
+			'',
+		].join('\n'),
+		'tests/title.test.ts': [
+			"import { describe, expect, it } from 'vitest'",
+			"describe('Title', () => {",
+			"\tit('should return one', () => expect(1).toBe(1))",
+			"\tit('returns one', () => expect(1).toBe(1))",
+			'})',
+			'',
+		].join('\n'),
+		'tests/dup/first.test.ts': [
+			"import { describe, expect, it } from 'vitest'",
+			"describe('Shared', () => {",
+			"\tit('returns the shared value', () => expect(1).toBe(1))",
+			"\tit.each([1])('returns the table value %i', (value) => expect(value).toBe(1))",
+			"\tit('returns the first value', () => expect(1).toBe(1))",
+			'})',
+			'',
+		].join('\n'),
+		'tests/dup/second.test.ts': [
+			"import { describe, expect, it } from 'vitest'",
+			"describe('Shared', () => {",
+			"\tit.each([1])('returns the table value %i', (value) => expect(value).toBe(1))",
+			"\tit('returns the second value', () => expect(1).toBe(1))",
+			"\tit('returns the shared value', () => expect(1).toBe(1))",
+			'})',
+			'',
+		].join('\n'),
+		'tests/assert.test.ts': [
+			"import { assert, describe, expect, expectTypeOf, it } from 'vitest'",
+			'const check = (): void => {',
+			'\texpect(1).toBe(1)',
+			'}',
+			"describe('Assertions', () => {",
+			"\tit('returns nothing it checks', () => {",
+			'\t\tvoid check',
+			'\t})',
+			"\tit('returns one', () => expect(1).toBe(1))",
+			"\tit('asserts through assert', () => assert.ok(true))",
+			"\tit('checks a type', () => expectTypeOf(1).toBeNumber())",
+			"\tit('reads a callback passed by reference', check)",
+			'})',
+			'',
+		].join('\n'),
+		'tests/delay.test.ts': [
+			"import { describe, expect, it } from 'vitest'",
+			"describe('Delays', () => {",
+			"\tit('waits a fixed time', async () => {",
+			'\t\tawait new Promise((done) => setTimeout(done, 1))',
+			'\t\texpect(1).toBe(1)',
+			'\t})',
+			"\tit('waits on a settled promise', async () => {",
+			'\t\tawait Promise.resolve()',
+			'\t\texpect(1).toBe(1)',
+			'\t})',
+			'})',
+			'',
+		].join('\n'),
+		'tests/helpers.test.ts': [
+			"import { describe, expect, it } from 'vitest'",
+			"const tested = ['alpha']",
+			'const testName = (name: string): string => name',
+			"describe('Helpers', () => {",
+			"\tit('reads two list-only calls', () => {",
+			"\t\texpect(tested.includes('alpha')).toBe(true)",
+			"\t\texpect(testName('beta')).toBe('beta')",
+			'\t})',
+			'})',
+			'',
+		].join('\n'),
+		'tests/drift.test.ts': [
+			"import { describe, expect, it } from 'vitest'",
+			"describe('Drift', () => {",
+			"\t;(0, it)('runs through a comma callee', () => expect(1).toBe(1))",
+			"\tit('runs through a named import', () => expect(1).toBe(1))",
+			'})',
+			'',
+		].join('\n'),
+		'tests/namespace.test.ts': [
+			"import * as testing from 'vitest'",
+			"import * as vitest from 'vitest'",
+			"testing.describe('Namespace', () => {",
+			"\ttesting.it('runs through a test-named namespace', () => testing.expect(1).toBe(1))",
+			"\tvitest.it.skip('skips through another namespace', () => vitest.expect(1).toBe(1))",
+			"\tvitest.test('runs through another namespace', () => vitest.expect(1).toBe(1))",
+			'})',
+			'',
+		].join('\n'),
+		'tests/support.ts': [
+			"import { test } from 'vitest'",
+			"export const testRoot = test.extend<{ root: string }>({ root: async ({}, use) => { await use('fixture-root') } })",
+			'',
+		].join('\n'),
+		'tests/alias.test.ts': [
+			"import { describe, expect, it as spec } from 'vitest'",
+			"import { testRoot as withRoot } from './support.ts'",
+			"describe('Alias', () => {",
+			"\tspec('runs through an import alias', () => expect(1).toBe(1))",
+			"\twithRoot('runs through an alias of another module', ({ root }) => expect(root).toBe('fixture-root'))",
+			'})',
+			'',
+		].join('\n'),
+	}
+}
 
 /** Supplies each titles argument list `parseArgs` refuses: an unread flag, a value given to a switch, a flag with no value, and a positional. */
 export const TITLES_REFUSED_ARGUMENTS: ReadonlyArray<readonly string[]> = Object.freeze([

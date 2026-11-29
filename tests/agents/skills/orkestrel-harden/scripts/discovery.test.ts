@@ -1,10 +1,18 @@
-import type { Option } from '../../../../../.agents/skills/orkestrel-harden/scripts/discovery.ts'
+import type { TestSkillRun } from '../../../../setupServer.js'
+import type {
+	CaseRow,
+	Option,
+} from '../../../../../.agents/skills/orkestrel-harden/scripts/discovery.ts'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { isArray, isRecord } from '@orkestrel/contract'
 import { createScratch } from '@orkestrel/test/server'
+import { Buffer } from 'node:buffer'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
 import {
+	buildDiscoveryCaseFiles,
+	readCaseRows,
 	DISCOVERY_COMMAND_SHAPES,
 	DISCOVERY_MARKER_CASES,
 	DISCOVERY_MARKER_FIXTURE,
@@ -19,8 +27,16 @@ import { TestHolder } from '../../../../setup.js'
 import {
 	OPTIONS,
 	CodeScanner,
+	chunkPaths,
+	indexLines,
+	isReaderRecord,
 	listFiles,
 	listInvocations,
+	listMirrors,
+	matchesSubject,
+	readPlace,
+	readTextOffset,
+	renderReport,
 	matchesProjectFilter,
 	matchesWildcard,
 	narrowGates,
@@ -2194,6 +2210,436 @@ export default ({ mode }) => {
 			scratch.destroy()
 		}
 	})
+})
+
+describe('readPlace', () => {
+	it('counts lines by line feeds alone and columns in UTF-16 code units after U+2028 and an astral glyph', () => {
+		const text = 'a b\n\u{1F600}x'
+		const lines = indexLines(text)
+		expect(lines).toEqual([0, 4])
+		expect(readPlace(lines, 0)).toEqual({ line: 1, column: 1 })
+		expect(readPlace(lines, 2)).toEqual({ line: 1, column: 3 })
+		expect(readPlace(lines, 3)).toEqual({ line: 1, column: 4 })
+		expect(readPlace(lines, 6)).toEqual({ line: 2, column: 3 })
+	})
+
+	it('converts an Oxlint label byte offset to the UTF-16 offset it marks', () => {
+		const bytes = Buffer.from('ü\u{1F600}x', 'utf8')
+		expect(readTextOffset(bytes, 0)).toBe(0)
+		expect(readTextOffset(bytes, 2)).toBe(1)
+		expect(readTextOffset(bytes, 6)).toBe(3)
+	})
+})
+
+describe('listMirrors', () => {
+	it('resolves the module each test file mirrors and leaves an unmirrored file without one', () => {
+		expect(listMirrors('tests/src/core/Abort.test.ts')).toEqual([
+			'src/core/Abort.ts',
+			'src/core/Abort.tsx',
+			'src/core/Abort.mts',
+			'src/core/Abort.cts',
+		])
+		expect(listMirrors('tests/app/server/handlers.test.ts')[0]).toBe('app/server/handlers.ts')
+		expect(listMirrors('tests/agents/skills/orkestrel-harden/scripts/discovery.test.ts')).toEqual([
+			'.agents/skills/orkestrel-harden/scripts/discovery.ts',
+		])
+		expect(listMirrors('tests/setupServer.test.ts')).toEqual(['tests/setupServer.ts'])
+		expect(listMirrors('tests/src/core/integration.test.ts')).toEqual([])
+		expect(listMirrors('tests/integration.test.ts')).toEqual([])
+		expect(listMirrors('tests/config.test.ts')).toEqual([])
+	})
+
+	it('matches a subject by any identifier word it holds', () => {
+		const names = new Set(['Widget', 'readWidget', 'widget'])
+		expect(matchesSubject('readWidget over a name', names)).toBe(true)
+		expect(matchesSubject('`Widget`#name', names)).toBe(true)
+		expect(matchesSubject('Gadget', names)).toBe(false)
+		expect(matchesSubject('the readWidgets', names)).toBe(false)
+	})
+})
+
+describe('renderReport', () => {
+	it('writes the report as JSON with one case per line, and splits linted paths by a budget', () => {
+		const row: CaseRow = {
+			project: 'alpha',
+			file: 'tests/a.test.ts',
+			line: 2,
+			column: 2,
+			path: ['A'],
+			title: 'returns one',
+			form: 'literal',
+			markers: [],
+			listed: true,
+			flags: [],
+		}
+		const text = renderReport({ config: 'vite.config.ts' }, [row, { ...row, line: 3 }])
+		expect(JSON.parse(text)).toEqual({
+			config: 'vite.config.ts',
+			cases: [row, { ...row, line: 3 }],
+		})
+		expect(text.split('\n').filter((line) => line.startsWith('{"project"'))).toHaveLength(2)
+		expect(JSON.parse(renderReport({ config: 'x' }, []))).toEqual({ config: 'x', cases: [] })
+		expect(renderReport({ config: 'x' }, undefined)).toBe('{"config":"x"}\n')
+		expect(chunkPaths(['aaa', 'bbb', 'ccc'], 8)).toEqual([['aaa', 'bbb'], ['ccc']])
+		expect(chunkPaths(['abcdefghij', 'k'], 4)).toEqual([['abcdefghij'], ['k']])
+	})
+
+	it('refuses a reader record whose fields do not hold their declared types', () => {
+		expect(isReaderRecord({ record: 'file' })).toBe(true)
+		expect(isReaderRecord({ record: 'export', name: 'Widget' })).toBe(true)
+		expect(isReaderRecord({ record: 'export' })).toBe(false)
+		expect(isReaderRecord({ record: 'alias', name: 'spec', suite: false, start: 0 })).toBe(false)
+		expect(isReaderRecord({ record: 'call', start: '0' })).toBe(false)
+		expect(isReaderRecord({ record: 'namespace', name: 'vitest' })).toBe(true)
+		expect(isReaderRecord({ record: 'rename', name: 'spec' })).toBe(false)
+		expect(isReaderRecord({ record: 'rename', name: 'spec', imported: 'it' })).toBe(true)
+		expect(isReaderRecord('{"record":"file"}')).toBe(false)
+	})
+})
+
+// One scratch workspace and one register run serve every case of this block; the run lists two
+// projects, so it carries a census listing, a file listing, a static listing, and a lint pass.
+const REGISTER = new TestHolder<{ readonly run: TestSkillRun; readonly out: string }>()
+
+describe('collectCases', () => {
+	beforeAll(() => {
+		const scratch = createScratch({ prefix: 'orkestrel-discovery-cases-' })
+		try {
+			scratch.link('node_modules', join(WORKSPACE_ROOT, 'node_modules'))
+			for (const [path, text] of Object.entries(buildDiscoveryCaseFiles()))
+				scratch.write(path, text)
+			const run = runSkillScript(DISCOVERY_SCRIPT, ['--cases', '--json', '--out', 'report.json'], {
+				cwd: scratch.path,
+			})
+			REGISTER.hold({ run, out: readFileSync(join(scratch.path, 'report.json'), 'utf8') })
+		} finally {
+			scratch.destroy()
+		}
+	}, 180_000)
+	afterAll(() => {
+		REGISTER.clear()
+	})
+
+	it('lists every form with its project, place, path, form, and markers, and exits 3 on a flag', () => {
+		const { run } = REGISTER.value
+		expect(run.status).toBe(3)
+		const runtime = expect.stringContaining('built at runtime')
+		const base = { project: 'alpha', file: 'tests/forms.test.ts', column: 2, path: ['Forms'] }
+		const listed = { ...base, form: 'literal', markers: [], listed: true, flags: [] }
+		const skipped = { ...listed, listed: false, reason: 'skip' }
+		expect(readCaseRows(run.json, 'tests/forms.test.ts')).toEqual([
+			{ ...listed, line: 10, title: 'returns a literal title' },
+			{ ...listed, line: 11, title: 'returns a plain template title', markers: ['timeout'] },
+			{
+				...listed,
+				line: 12,
+				title: 'returns a template title with ${label}',
+				form: 'template',
+				flags: [{ flag: 'title', line: 12, message: runtime }],
+			},
+			{
+				...listed,
+				line: 13,
+				title: "'returns a concatenated title with ' + label",
+				form: 'runtime',
+				flags: [{ flag: 'title', line: 13, message: runtime }],
+			},
+			{
+				...listed,
+				line: 14,
+				title: 'label',
+				form: 'runtime',
+				flags: [{ flag: 'title', line: 14, message: runtime }],
+			},
+			{ ...listed, line: 15, title: 'adds one to %i giving %i', form: 'each' },
+			{ ...listed, line: 16, title: 'adds one to $input giving $output', form: 'each' },
+			{ ...listed, line: 20, title: 'pairs %i with %i through test.for', form: 'each' },
+			{ ...listed, line: 21, title: 'reads the root through a test-prefixed extend' },
+			{ ...listed, line: 22, title: 'reads the root through a Test-suffixed extend' },
+			{
+				...listed,
+				line: 23,
+				title: 'reads the root through an unprefixed extend',
+				listed: false,
+				reason: 'alias',
+				flags: [{ flag: 'title', line: 5, message: expect.stringContaining('"withRoot"') }],
+			},
+			{
+				...listed,
+				line: 24,
+				title: 'runs through a const alias of it',
+				listed: false,
+				reason: 'alias',
+				flags: [{ flag: 'title', line: 2, message: expect.stringContaining('"spec"') }],
+			},
+			{ ...skipped, line: 25, title: 'lists a todo case', markers: ['.todo'] },
+			{ ...skipped, line: 26, title: 'lists a skipped case' },
+			{
+				...skipped,
+				line: 27,
+				title: 'lists a skipIf case whose condition holds',
+				markers: ['.skipIf'],
+			},
+			{
+				...skipped,
+				line: 28,
+				title: 'lists a skipIf case whose condition fails',
+				markers: ['.skipIf'],
+			},
+			{
+				...skipped,
+				line: 29,
+				title: 'lists a runIf case whose condition holds',
+				markers: ['.runIf'],
+			},
+			{
+				...skipped,
+				line: 30,
+				title: 'lists a runIf case whose condition fails',
+				markers: ['.runIf'],
+			},
+			{ ...listed, line: 31, title: 'returns a glyph title \u{1F600}' },
+			{
+				...listed,
+				line: 31,
+				column: 59,
+				title: 'returns the case after the glyph',
+				markers: ['retry'],
+			},
+			{
+				...listed,
+				line: 34,
+				path: ['Each suite %s'],
+				title: 'reads the suite parameter',
+				form: 'each',
+			},
+		])
+	})
+
+	it('lists a mirrored proof once per project and flags the subject that names no export', () => {
+		const { run } = REGISTER.value
+		const rows = readCaseRows(run.json, 'tests/src/widget.test.ts')
+		const orphan = { flag: 'orphan', subject: 'Gadget', module: 'src/widget.ts' }
+		expect(rows).toEqual(
+			['alpha', 'beta'].flatMap((project) =>
+				[
+					{ line: 3, path: ['Widget'], title: 'returns its name', flags: [] },
+					{
+						line: 6,
+						path: ['readWidget over a name'],
+						title: 'returns the name it reads',
+						flags: [],
+					},
+					{ line: 9, path: ['widget module'], title: 'reads the module by its stem', flags: [] },
+					{ line: 12, path: ['Gadget'], title: 'returns a gadget', flags: [orphan] },
+				].map((row) => ({
+					project,
+					file: 'tests/src/widget.test.ts',
+					column: 2,
+					form: 'literal',
+					markers: [],
+					listed: true,
+					...row,
+				})),
+			),
+		)
+		expect(
+			readCaseRows(run.json, 'tests/src/barrel.test.ts').map((row) => isRecord(row) && row.flags),
+		).toEqual([[], []])
+	})
+
+	it('flags a title the title rule refuses and leaves its conforming twin', () => {
+		const rows = readCaseRows(REGISTER.value.run.json, 'tests/title.test.ts')
+		expect(rows.map((row) => isRecord(row) && [row.title, row.flags])).toEqual([
+			[
+				'should return one',
+				[{ flag: 'title', line: 3, message: expect.stringContaining('Drop "should"') }],
+			],
+			['returns one', []],
+		])
+	})
+
+	it('flags a literal full name another file of the project registers, and leaves a table row and a unique title', () => {
+		const { json } = REGISTER.value.run
+		const [first, second] = ['tests/dup/first.test.ts', 'tests/dup/second.test.ts'].map((file) =>
+			readCaseRows(json, file).map((row) => isRecord(row) && [row.line, row.form, row.flags]),
+		)
+		expect(first).toEqual([
+			[3, 'literal', [{ flag: 'duplicate', places: ['tests/dup/second.test.ts:5'] }]],
+			[4, 'each', []],
+			[5, 'literal', []],
+		])
+		expect(second).toEqual([
+			[3, 'each', []],
+			[4, 'literal', []],
+			[5, 'literal', [{ flag: 'duplicate', places: ['tests/dup/first.test.ts:3'] }]],
+		])
+	})
+
+	it('flags an inline callback with no assertion and reads a callback passed by reference as unread', () => {
+		const rows = readCaseRows(REGISTER.value.run.json, 'tests/assert.test.ts')
+		expect(rows.map((row) => isRecord(row) && [row.line, row.markers, row.flags])).toEqual([
+			[6, [], [{ flag: 'unasserted', lines: [6, 8] }]],
+			[9, [], []],
+			[10, [], []],
+			[11, [], []],
+			[12, ['unread'], []],
+		])
+	})
+
+	it('flags a fixed delay with its line and leaves a wait on a settled promise', () => {
+		const rows = readCaseRows(REGISTER.value.run.json, 'tests/delay.test.ts')
+		expect(rows.map((row) => isRecord(row) && [row.line, row.flags])).toEqual([
+			[3, [{ flag: 'delay', call: 'setTimeout', line: 4 }]],
+			[7, []],
+		])
+	})
+
+	it('reads a namespace member, an import alias, and an alias of another module as listed cases with no drift', () => {
+		const { json } = REGISTER.value.run
+		const listed = {
+			project: 'alpha',
+			column: 2,
+			form: 'literal',
+			markers: [],
+			listed: true,
+			flags: [],
+		}
+		const namespace = { ...listed, file: 'tests/namespace.test.ts', path: ['Namespace'] }
+		expect(readCaseRows(json, 'tests/namespace.test.ts')).toEqual([
+			{ ...namespace, line: 4, title: 'runs through a test-named namespace' },
+			{
+				...namespace,
+				line: 5,
+				title: 'skips through another namespace',
+				listed: false,
+				reason: 'skip',
+			},
+			{ ...namespace, line: 6, title: 'runs through another namespace' },
+		])
+		const alias = { ...listed, file: 'tests/alias.test.ts', path: ['Alias'] }
+		expect(readCaseRows(json, 'tests/alias.test.ts')).toEqual([
+			{
+				...alias,
+				line: 4,
+				title: 'runs through an import alias',
+				flags: [{ flag: 'title', line: 1, message: expect.stringContaining('"spec"') }],
+			},
+			{ ...alias, line: 5, title: 'runs through an alias of another module' },
+		])
+	})
+
+	it('flags drift where the static list counts a comma callee case, and counts list-only calls without drift', () => {
+		const { json } = REGISTER.value.run
+		expect(readCaseRows(json, 'tests/drift.test.ts')).toEqual([
+			{
+				project: 'alpha',
+				file: 'tests/drift.test.ts',
+				line: 4,
+				column: 2,
+				path: ['Drift'],
+				title: 'runs through a named import',
+				form: 'literal',
+				markers: [],
+				listed: true,
+				flags: [{ flag: 'drift', reader: 1, list: 2 }],
+			},
+		])
+		const helper = {
+			project: 'alpha',
+			file: 'tests/helpers.test.ts',
+			line: 6,
+			column: 10,
+			path: ['Helpers'],
+			form: 'literal',
+			markers: [],
+			listed: true,
+			flags: [],
+		}
+		expect(readCaseRows(json, 'tests/helpers.test.ts')).toEqual([
+			{ ...helper, line: 5, column: 2, title: 'reads two list-only calls' },
+			{ ...helper, title: 'alpha', call: 'tested.includes' },
+			{ ...helper, line: 7, title: 'beta', call: 'testName' },
+		])
+		expect(json?.titles).toEqual([])
+	})
+
+	it('writes the report --json prints to the --out file with one case per line', () => {
+		const { run, out } = REGISTER.value
+		expect(JSON.parse(out)).toEqual(run.json)
+		const cases = run.json?.cases
+		expect(out.split('\n').filter((line) => line.startsWith('{"project"'))).toHaveLength(
+			isArray(cases) ? cases.length : -1,
+		)
+	})
+
+	it('names the linter refusal with exit 2 when the policy plugin declares no title rule', () => {
+		const scratch = createScratch({ prefix: 'orkestrel-discovery-cases-plugin-' })
+		try {
+			scratch.link('node_modules', join(WORKSPACE_ROOT, 'node_modules'))
+			const files = buildDiscoveryCaseFiles()
+			for (const path of ['package.json', 'vite.config.ts', 'tests/title.test.ts'])
+				scratch.write(path, files[path] ?? '')
+			scratch.write('stub.mjs', "export default { meta: { name: 'policy' }, rules: {} }\n")
+			scratch.write(
+				'.oxlintrc.json',
+				JSON.stringify({ jsPlugins: [{ name: 'policy', specifier: './stub.mjs' }] }),
+			)
+			const run = runSkillScript(DISCOVERY_SCRIPT, ['--cases'], { cwd: scratch.path })
+			expect(run.status).toBe(2)
+			expect(run.stderr).toContain("Rule 'no-malformed-title' not found in plugin 'policy'")
+			expect(run.stdout).not.toContain('discovery: cases')
+		} finally {
+			scratch.destroy()
+		}
+	}, 120_000)
+
+	it('refuses an --out path outside .json with exit 64 and a workspace with no lint config with exit 2, and lists a named project past a unit that lacks it', () => {
+		const scratch = createScratch({ prefix: 'orkestrel-discovery-cases-refusal-' })
+		try {
+			scratch.link('node_modules', join(WORKSPACE_ROOT, 'node_modules'))
+			const files = buildDiscoveryCaseFiles()
+			for (const path of ['package.json', 'vite.config.ts', 'tests/title.test.ts'])
+				scratch.write(path, files[path] ?? '')
+			const text = runSkillScript(DISCOVERY_SCRIPT, ['--cases', '--out', 'report.txt'], {
+				cwd: scratch.path,
+			})
+			expect(text.status).toBe(64)
+			expect(text.stderr).toContain('--out takes FILE.json, not "report.txt"')
+			const bare = runSkillScript(DISCOVERY_SCRIPT, ['--cases'], { cwd: scratch.path })
+			expect(bare.status).toBe(2)
+			expect(bare.stderr).toContain('--cases needs ".oxlintrc.json" as JSON')
+			const census = runSkillScript(DISCOVERY_SCRIPT, ['--json'], { cwd: scratch.path })
+			expect(census.status).toBe(0)
+			expect(census.json?.cases).toBeUndefined()
+			scratch.write('.oxlintrc.json', files['.oxlintrc.json'] ?? '')
+			scratch.write(
+				'package.json',
+				JSON.stringify({
+					type: 'module',
+					scripts: { test: 'vitest run && vitest run --config other.config.ts' },
+				}),
+			)
+			scratch.write(
+				'other.config.ts',
+				"export default { test: { name: 'gamma', include: ['other/*.test.ts'] } }\n",
+			)
+			scratch.write('other/gamma.test.ts', files['tests/title.test.ts'] ?? '')
+			const named = runSkillScript(DISCOVERY_SCRIPT, ['--cases', '--json', '--projects', 'alpha'], {
+				cwd: scratch.path,
+			})
+			expect(named.status).toBe(3)
+			const cases = named.json?.cases
+			expect(
+				isArray(cases) ? cases.map((row) => isRecord(row) && [row.project, row.file]) : [],
+			).toEqual([
+				['alpha', 'tests/title.test.ts'],
+				['alpha', 'tests/title.test.ts'],
+			])
+		} finally {
+			scratch.destroy()
+		}
+	}, 120_000)
 })
 
 describe('the parseArgs refusals', () => {

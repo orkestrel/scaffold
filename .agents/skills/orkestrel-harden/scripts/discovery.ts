@@ -1,7 +1,10 @@
 // Let Vitest select each gate's tests, then compare its identities with each config/mode universe.
 // Run from the checkout root:
-//   node .agents/skills/orkestrel-harden/scripts/discovery.ts [--config vite.config.ts] [--projects a,b] [--json]
+//   node .agents/skills/orkestrel-harden/scripts/discovery.ts [--config vite.config.ts] [--projects a,b] [--cases] [--json] [--out FILE.json]
 // The script reads its flags with `parseArgs` in strict mode, so a flag it does not read exits 64.
+// Sections combine: `--cases` adds the case register to the census, `--json` prints the report as
+// one JSON line, and `--out FILE.json` writes it with one case per line, so `rg` can search it; an
+// `--out` path that does not end in `.json` exits 64.
 // Roots are the package scripts no `npm run` invokes; `npm test` runs the root `test`, which stays a
 // root. Follow root chains and forwarded arguments through `npm run [-s|--silent] NAME`,
 // `npm run-script`, `npm test`, and `npm t`. Read a command past an environment prefix, `cross-env`,
@@ -28,22 +31,55 @@
 // read as call forms outside comments and strings; `vitest/no-focused-tests` and `vitest/no-disabled-tests` refuse `.only` and `.skip`. Report empty
 // standalone workbenches without a flag: an empty project no chain containing " > " names.
 // Retry when test files change during collection; refuse another change during that retry.
-// Exit 0 with no flag, 3 with a flag, 2 for missing Vitest, an option table without a required
-// option, unsupported related commands, CLI/help/argument/listing/output failures, repeated
-// test-file changes, or filesystem/JSON errors; exit 64 on usage.
+// The case register lists each case of every file the projects collect, without running a test.
+// It writes a reader plugin (`READER_RULE`, imported by `plugin.mjs`) and a variant config that
+// enables it beside `policy/no-malformed-title` under `tmp/probes/cases/`, runs the installed
+// Oxlint with `--format json` over the collected files and their mirrored modules, and reads each
+// place from the plugin's message, never from a label span, which counts UTF-8 bytes. A line counts
+// line feeds and a column counts UTF-16 code units, both from 1, at the start of the registration
+// call. Each file's projects come from Vitest's file collection, so a row stands for one case in
+// one project. A row carries `project`, `file`, `line`, `column`, `path` (the describe titles),
+// `title`, `form` (`literal`, `template`, `runtime`, or `each` when the case or a suite around it is
+// a table; the least literal segment of the full name decides), `markers` (`.todo`, `.skipIf`,
+// `.runIf`, `.fails`, `retry`, `timeout`, and `unread` for a callback passed by reference),
+// `listed`, `reason` when Vitest's static list omits the case (`alias` for a binding it reads no case
+// from, `title` for a title it cannot read, `skip` for a skip-mode case), `call` on a list-only row
+// (a helper call the static list counts as a case, such as `tester.run`), and `flags`:
+//   title       each `policy/no-malformed-title` diagnostic on the case, its suite, or its alias;
+//   orphan      the top-level describe subject names no export of the mirrored module, and no
+//               word of it is the module's file stem; a file with no mirror, or a mirror with an
+//               `export *`, is never flagged;
+//   duplicate   a literal full name another file of the same project registers, with its places;
+//   unasserted  an inline callback holding no `expect*`, `assert*`, or `expectTypeOf` call;
+//   delay       a `waitForDelay`, `setTimeout`, `setInterval`, or `waitForTimeout` call in the
+//               inline callback, with its line;
+//   drift       a file whose listed reader rows and static-list rows differ in count per project.
+// The reader reads an import as the static list does: a renamed import by the name its module
+// exports, and a namespace member (`vitest.it`) by its member name. A comma callee (`(0, it)(…)`)
+// reads as no row, so the list's count of it reads as drift. No row is joined by position: the
+// static list misplaces a case after an astral character or a U+2028 or U+2029. The register refuses a linter that exits other than 0 or 1, an exit 1 with no
+// row, a diagnostic of another rule, a file the reader did not read, a title diagnostic outside
+// every case, suite, and alias, and a file whose static-list rows the reader read none of.
+// Exit 0 with no flag, 3 with a census or case flag, 2 for missing Vitest, an option table without
+// a required option, unsupported related commands, CLI/help/argument/listing/lint/output failures,
+// repeated test-file changes, or filesystem/JSON errors; exit 64 on usage.
 import type { ParseArgsOptionsConfig } from 'node:util'
+import { Buffer } from 'node:buffer'
 import { spawnSync } from 'node:child_process'
 import {
 	existsSync,
+	mkdirSync,
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
 	realpathSync,
 	rmSync,
 	statSync,
+	writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, join, relative, resolve } from 'node:path'
+import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { isDeepStrictEqual, parseArgs } from 'node:util'
 
 /** Names the Vitest entry the census runs. */
@@ -69,13 +105,16 @@ export const REQUIRED_OPTIONS: readonly string[] = [
 ]
 
 /** Holds the usage line printed on a usage refusal. */
-export const USAGE = 'usage: discovery.ts [--config vite.config.ts] [--projects a,b] [--json]'
+export const USAGE =
+	'usage: discovery.ts [--config vite.config.ts] [--projects a,b] [--cases] [--json] [--out FILE.json]'
 
 /** Declares every flag the script reads, for `parseArgs`. */
 export const OPTIONS: ParseArgsOptionsConfig = Object.freeze({
 	config: Object.freeze({ type: 'string' }),
 	projects: Object.freeze({ type: 'string' }),
+	cases: Object.freeze({ type: 'boolean' }),
 	json: Object.freeze({ type: 'boolean' }),
+	out: Object.freeze({ type: 'string' }),
 })
 
 /** Describes the arguments `parseArgs` read: each flag's value by name, and the positionals. */
@@ -979,6 +1018,61 @@ export function listCollected(
 	const key = JSON.stringify(parameters)
 	const cached = cache.get(key)
 	if (cached !== undefined) return cached
+	const run = readListing(parameters)
+	if (isUnmatched(args, run)) {
+		const unmatched = { entries: [], matched: false }
+		cache.set(key, unmatched)
+		return unmatched
+	}
+	if (run.rows === undefined) {
+		console.error(trimDiagnostic(run.diagnostic))
+		return undefined
+	}
+	const collected = run.rows.flatMap((entry): Collected[] => {
+		if (typeof entry !== 'object' || entry === null) return []
+		const record = Object.fromEntries(Object.entries(entry))
+		const location =
+			typeof record.location === 'object' && record.location !== null
+				? Object.fromEntries(Object.entries(record.location))
+				: {}
+		if (
+			typeof record.file !== 'string' ||
+			(record.projectName !== undefined && typeof record.projectName !== 'string') ||
+			(full && typeof record.name !== 'string')
+		) {
+			return []
+		}
+		return [
+			{
+				file: normalizeSlashes(relative(process.cwd(), record.file)),
+				projectName: record.projectName ?? '',
+				name: typeof record.name === 'string' ? record.name : undefined,
+				line: typeof location.line === 'number' ? location.line : undefined,
+				column: typeof location.column === 'number' ? location.column : undefined,
+			},
+		]
+	})
+	const listed = { entries: collected, matched: true }
+	cache.set(key, listed)
+	return listed
+}
+
+/** Describes one `vitest list` run: its exit, its standard error, its failure text, and its rows. */
+export interface ListingRun {
+	readonly status: number | null
+	readonly stderr: string
+	readonly diagnostic: string
+	readonly rows: readonly unknown[] | undefined
+}
+
+/**
+ * Runs `vitest list` with a JSON listing written to a temporary directory, and removes the directory.
+ *
+ * @param parameters - The arguments after `vitest list` and its `--json` option.
+ * @returns The run, with its rows when Vitest exited 0 and wrote a JSON array; otherwise no rows and
+ * the text that names the failure.
+ */
+export function readListing(parameters: readonly string[]): ListingRun {
 	const directory = mkdtempSync(join(tmpdir(), 'discovery-'))
 	const listing = join(directory, 'listing.json')
 	try {
@@ -992,62 +1086,69 @@ export function listCollected(
 				windowsHide: true,
 			},
 		)
-		if (
-			args.includes('--project') &&
-			result.status === 1 &&
-			(result.stderr.includes('No projects matched the filter "') ||
-				result.stderr.includes('The filter matched no projects:'))
-		) {
-			const unmatched = { entries: [], matched: false }
-			cache.set(key, unmatched)
-			return unmatched
-		}
+		const failure = { status: result.status, stderr: result.stderr, rows: undefined }
 		if (result.status !== 0 || !existsSync(listing)) {
-			const diagnostic = result.stderr || result.error?.message || result.stdout
-			console.error(
-				diagnostic
-					.split(/\r\n|\n/u)
-					.filter((line) => line.trim() !== '')
-					.slice(0, 12)
-					.join('\n'),
-			)
-			return undefined
+			return {
+				...failure,
+				diagnostic: result.stderr || result.error?.message || result.stdout || '',
+			}
 		}
 		const parsed: unknown = JSON.parse(readFileSync(listing, 'utf8'))
-		if (!Array.isArray(parsed)) return undefined
-		const collected = parsed.flatMap((entry): Collected[] => {
-			if (typeof entry !== 'object' || entry === null) return []
-			const record = Object.fromEntries(Object.entries(entry))
-			const location =
-				typeof record.location === 'object' && record.location !== null
-					? Object.fromEntries(Object.entries(record.location))
-					: {}
-			if (
-				typeof record.file !== 'string' ||
-				(record.projectName !== undefined && typeof record.projectName !== 'string') ||
-				(full && typeof record.name !== 'string')
-			) {
-				return []
-			}
-			return [
-				{
-					file: normalizeSlashes(relative(process.cwd(), record.file)),
-					projectName: record.projectName ?? '',
-					name: typeof record.name === 'string' ? record.name : undefined,
-					line: typeof location.line === 'number' ? location.line : undefined,
-					column: typeof location.column === 'number' ? location.column : undefined,
-				},
-			]
-		})
-		const listed = { entries: collected, matched: true }
-		cache.set(key, listed)
-		return listed
+		return Array.isArray(parsed)
+			? { ...failure, diagnostic: '', rows: parsed }
+			: { ...failure, diagnostic: `${listing} holds no JSON array` }
 	} catch (error) {
-		console.error(error instanceof Error ? error.message : String(error))
-		return undefined
+		return {
+			status: null,
+			stderr: '',
+			diagnostic: error instanceof Error ? error.message : String(error),
+			rows: undefined,
+		}
 	} finally {
 		rmSync(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
 	}
+}
+
+/**
+ * Checks whether a listing refused because its project filter matched no project of its config.
+ *
+ * @param args - The listing's arguments.
+ * @param run - The listing's run.
+ * @returns True if the arguments name a project and Vitest exited 1 naming the unmatched filter.
+ */
+export function isUnmatched(args: readonly string[], run: ListingRun): boolean {
+	return (
+		args.includes('--project') &&
+		run.status === 1 &&
+		(run.stderr.includes('No projects matched the filter "') ||
+			run.stderr.includes('The filter matched no projects:'))
+	)
+}
+
+/**
+ * Counts the rows Vitest's static list reads per project and file.
+ *
+ * @param args - The arguments that select the unit and the projects.
+ * @returns Each `[project, file]` key, JSON-encoded, with its row count, none for a project filter
+ * the unit's config matches no project of; undefined when Vitest refuses.
+ */
+export function countStaticRows(args: readonly string[]): ReadonlyMap<string, number> | undefined {
+	const run = readListing(['--staticParse', ...args])
+	if (isUnmatched(args, run)) return new Map()
+	if (run.rows === undefined) {
+		console.error(`discovery: the static list refused:\n${trimDiagnostic(run.diagnostic)}`)
+		return undefined
+	}
+	const keys = run.rows.flatMap((entry): readonly string[] =>
+		isRecord(entry) &&
+		typeof entry.file === 'string' &&
+		(entry.projectName === undefined || typeof entry.projectName === 'string')
+			? [JSON.stringify([entry.projectName ?? '', normalizePath(entry.file)])]
+			: [],
+	)
+	return new Map(
+		[...Map.groupBy(keys, (key) => key)].map(([key, group]) => [key, group.length] as const),
+	)
 }
 
 /**
@@ -1641,6 +1742,1747 @@ export function collectStableListings(
 	return collectStableListings(config, named, gates, attempt + 1)
 }
 
+/** Names the linter entry, under the working directory, that the case register runs. */
+export const LINTER = 'node_modules/oxlint/bin/oxlint'
+
+/** Names the directory, under the working directory, that keeps the register's plugin and config. */
+export const CASES_ROOT = 'tmp/probes/cases'
+
+/** Names the rule id of the title grammar the register reads its title flags from. */
+export const TITLE_RULE = 'policy/no-malformed-title'
+
+/** Names the code Oxlint prints for a title rule diagnostic. */
+export const TITLE_CODE = 'policy(no-malformed-title)'
+
+/** Names the code Oxlint prints for a reader record. */
+export const READER_CODE = 'register(cases)'
+
+/** Caps the characters of the paths one linter run takes, inside the Windows command-line limit. */
+export const PATH_BUDGET = 8000
+
+/** Names the binding names whose call registers a suite. */
+export const SUITE_NAMES: ReadonlySet<string> = new Set(['describe', 'suite'])
+
+/** Names the wrapper nodes the reader reads through to the expression each holds. */
+export const WRAPPERS: ReadonlySet<string> = new Set([
+	'TSAsExpression',
+	'TSNonNullExpression',
+	'TSSatisfiesExpression',
+	'TSTypeAssertion',
+	'ParenthesizedExpression',
+])
+
+/** Names the callee properties whose call returns a registration function instead of registering. */
+export const FACTORIES: ReadonlySet<string> = new Set([
+	'each',
+	'for',
+	'skipIf',
+	'runIf',
+	'extend',
+	'scoped',
+	'override',
+])
+
+/** Names every Vitest modifier a registration chain can carry between its binding and its call. */
+export const MODIFIERS: ReadonlySet<string> = new Set([
+	'concurrent',
+	'each',
+	'extend',
+	'fails',
+	'for',
+	'only',
+	'override',
+	'runIf',
+	'scoped',
+	'sequential',
+	'shuffle',
+	'skip',
+	'skipIf',
+	'todo',
+])
+
+/** Names the modifiers that register one case per table row. */
+export const TABLES: ReadonlySet<string> = new Set(['each', 'for'])
+
+/** Names the calls through which a case body waits a fixed time. */
+export const DELAYS: ReadonlySet<string> = new Set([
+	'waitForDelay',
+	'setTimeout',
+	'setInterval',
+	'waitForTimeout',
+])
+
+/** Matches the name of a call the register reads as an assertion. */
+export const ASSERTION_PATTERN = /^(?:expect|assert)/u
+
+/** Lists the extensions a mirrored module resolves through, in resolution order. */
+export const MODULE_EXTENSIONS: readonly string[] = ['.ts', '.tsx', '.mts', '.cts']
+
+/** Matches each identifier word of a describe subject. */
+export const SUBJECT_PATTERN = /[\p{ID_Start}$_][\p{ID_Continue}$]*/gu
+
+/** Lists the case flags in report order. */
+export const FLAG_ORDER: readonly string[] = [
+	'title',
+	'orphan',
+	'duplicate',
+	'unasserted',
+	'delay',
+	'drift',
+]
+
+/** Names how a title is spelled: a literal, a template with substitutions, or another expression. */
+export type TitleForm = 'literal' | 'template' | 'runtime'
+
+/** Names how a case's full name is spelled; `each` marks a table at the case or a suite around it. */
+export type CaseForm = TitleForm | 'each'
+
+/** Names the mode a registration chain or its options select. */
+export type CaseMode = 'run' | 'skip' | 'todo' | 'only'
+
+/** Names why Vitest's static list omits a case. */
+export type CaseReason = 'alias' | 'title' | 'skip'
+
+/** Names how a registration passes its callback. */
+export type CaseCallback = 'inline' | 'reference' | 'none'
+
+/** Names the part a recorded call plays: a case, a suite, or a helper call the static list counts. */
+export type CallRole = 'case' | 'suite' | 'helper'
+
+/** Describes the syntax-node fields the reader rule inspects. */
+export interface ReaderNode {
+	readonly type: string
+	readonly range: readonly [number, number]
+	readonly name?: unknown
+	readonly value?: unknown
+	readonly computed?: boolean
+	readonly operator?: unknown
+	readonly expression?: unknown
+	readonly object?: ReaderNode
+	readonly property?: ReaderNode
+	readonly callee?: ReaderNode
+	readonly tag?: ReaderNode
+	readonly left?: ReaderNode
+	readonly right?: ReaderNode
+	readonly consequent?: ReaderNode
+	readonly alternate?: ReaderNode | null
+	readonly argument?: ReaderNode | null
+	readonly arguments?: readonly ReaderNode[]
+	readonly expressions?: readonly ReaderNode[]
+	readonly quasis?: readonly ReaderNode[]
+	readonly properties?: readonly ReaderNode[]
+	readonly key?: ReaderNode
+	readonly id?: ReaderNode | null
+	readonly init?: ReaderNode | null
+	readonly declaration?: ReaderNode | null
+	readonly declarations?: readonly ReaderNode[]
+	readonly specifiers?: readonly ReaderNode[]
+	readonly exported?: ReaderNode | null
+	readonly local?: ReaderNode
+	readonly imported?: ReaderNode
+	readonly source?: ReaderNode | null
+}
+
+/** Describes one diagnostic the reader rule reports: the node it marks and its message. */
+export interface ReaderReport {
+	readonly node: ReaderNode
+	readonly message: string
+}
+
+/** Describes the parts of an Oxlint rule context the reader rule reads. */
+export interface ReaderContext {
+	readonly sourceCode: { readonly text: string }
+	report(diagnostic: ReaderReport): void
+}
+
+/** Maps each node selector the reader rule visits to its handler. */
+export type ReaderVisitor = Readonly<Record<string, (node: ReaderNode) => void>>
+
+/** Describes an Oxlint rule: its metadata and the visitor it creates for one file. */
+export interface ReaderRule {
+	readonly meta: { readonly type: string }
+	create(context: ReaderContext): ReaderVisitor
+}
+
+/** Describes a title as the reader reads it: its text and its form. */
+export interface ReaderTitle {
+	readonly title: string
+	readonly form: TitleForm
+}
+
+/** Describes how a call passes its callback, with the inline callback's range. */
+export interface ReaderCallback {
+	readonly callback: CaseCallback
+	readonly body?: readonly [number, number]
+}
+
+/** Describes a call the reader records before it counts the calls inside its callback. */
+export interface ReaderCandidate extends ReaderTitle, ReaderCallback {
+	readonly record: 'call'
+	readonly start: number
+	readonly end: number
+	readonly root: string
+	readonly properties: readonly string[]
+	readonly chained: boolean
+	readonly task: boolean
+	readonly mode: CaseMode
+	readonly markers: readonly string[]
+}
+
+/** Describes a fixed-delay call: its name and its offset. */
+export interface ReaderDelay {
+	readonly call: string
+	readonly start: number
+}
+
+/** Describes a recorded call with the assertion count and the delay calls of its inline callback. */
+export interface ReaderCall extends ReaderCandidate {
+	readonly assertions: number
+	readonly delays: readonly ReaderDelay[]
+}
+
+/** Describes a binding of a registration function under a name of the file's own. */
+export interface ReaderAlias {
+	readonly record: 'alias'
+	readonly name: string
+	readonly suite: boolean
+	readonly start: number
+	readonly end: number
+}
+
+/** Describes one name a module exports. */
+export interface ReaderExport {
+	readonly record: 'export'
+	readonly name: string
+}
+
+/** Marks a module that re-exports every name of another, so its exports cannot be listed. */
+export interface ReaderStar {
+	readonly record: 'star'
+}
+
+/** Marks a file the reader read. */
+export interface ReaderFile {
+	readonly record: 'file'
+}
+
+/** Describes a binding a file imports under a name other than the one its module exports. */
+export interface ReaderRename {
+	readonly record: 'rename'
+	readonly name: string
+	readonly imported: string
+}
+
+/** Describes a namespace binding a file imports, `import * as NAME`. */
+export interface ReaderNamespace {
+	readonly record: 'namespace'
+	readonly name: string
+}
+
+/** Describes one record the reader rule reports, discriminated by `record`. */
+export type ReaderRecord =
+	| ReaderFile
+	| ReaderExport
+	| ReaderStar
+	| ReaderAlias
+	| ReaderRename
+	| ReaderNamespace
+	| ReaderCall
+
+/** Describes the name a call registers through: its binding and its modifier chain. */
+export interface CallName {
+	readonly root: string
+	readonly properties: readonly string[]
+}
+
+/** Describes one recorded case or list-only call with what the register derives from its suites. */
+export interface ReadCase {
+	readonly call: ReaderCall
+	readonly role: 'case' | 'helper'
+	readonly suites: readonly ReaderCall[]
+	readonly form: CaseForm
+	readonly listed: boolean
+	readonly reason: CaseReason | undefined
+}
+
+/** Describes one case flag and its evidence, discriminated by `flag`. */
+export type CaseFlag =
+	| { readonly flag: 'title'; readonly line: number; readonly message: string }
+	| { readonly flag: 'orphan'; readonly subject: string; readonly module: string }
+	| { readonly flag: 'duplicate'; readonly places: readonly string[] }
+	| { readonly flag: 'unasserted'; readonly lines: readonly [number, number] }
+	| { readonly flag: 'delay'; readonly call: string; readonly line: number }
+	| { readonly flag: 'drift'; readonly reader: number; readonly list: number }
+
+/** Describes one row of the case register. */
+export interface CaseRow {
+	readonly project: string
+	readonly file: string
+	readonly line: number
+	readonly column: number
+	readonly path: readonly string[]
+	readonly title: string
+	readonly form: CaseForm
+	readonly markers: readonly string[]
+	readonly listed: boolean
+	readonly reason?: CaseReason
+	readonly call?: string
+	readonly flags: readonly CaseFlag[]
+}
+
+/** Describes one row of a file before the register assigns its projects. */
+export type FileCase = Omit<CaseRow, 'project'>
+
+/** Describes one place in a source text: a line and a column, both from 1. */
+export interface Place {
+	readonly line: number
+	readonly column: number
+}
+
+/** Describes one diagnostic Oxlint printed: its code, file, message, and label byte offset. */
+export interface LintDiagnostic {
+	readonly code: string
+	readonly file: string
+	readonly message: string
+	readonly offset: number | undefined
+}
+
+/** Describes a title diagnostic that lands outside every case, suite, and alias of its file. */
+export interface TitleStray {
+	readonly file: string
+	readonly line: number
+	readonly message: string
+}
+
+/** Describes the module a test file mirrors and the names its subject can take. */
+export interface Mirror {
+	readonly module: string
+	readonly names: ReadonlySet<string> | undefined
+}
+
+/** Describes what the register reads of one test file. */
+export interface FileInput {
+	readonly file: string
+	readonly text: string
+	readonly records: readonly ReaderRecord[]
+	readonly titles: readonly LintDiagnostic[]
+	readonly mirror: Mirror | undefined
+}
+
+/** Describes one file's rows and the title diagnostics no row of it carries. */
+export interface FileRows {
+	readonly rows: readonly FileCase[]
+	readonly strays: readonly TitleStray[]
+}
+
+/** Describes the reader's records and the title diagnostics, each by file. */
+export interface LintReading {
+	readonly records: ReadonlyMap<string, readonly ReaderRecord[]>
+	readonly titles: ReadonlyMap<string, readonly LintDiagnostic[]>
+}
+
+/** Describes the case register: its rows and the title diagnostics no row carries. */
+export interface CaseRegister {
+	readonly rows: readonly CaseRow[]
+	readonly titles: readonly TitleStray[]
+}
+
+/** Describes the rows after the drift count, and each static-list key the reader read no row of. */
+export interface DriftResult {
+	readonly rows: readonly CaseRow[]
+	readonly missing: readonly string[]
+}
+
+/**
+ * Keeps the first lines of a failing tool's output that carry text.
+ *
+ * @param text - The output.
+ * @returns At most 12 non-empty lines, joined by line feeds.
+ */
+export function trimDiagnostic(text: string): string {
+	return text
+		.split(/\r\n|\n/u)
+		.filter((line) => line.trim() !== '')
+		.slice(0, 12)
+		.join('\n')
+}
+
+/**
+ * Checks whether a value is a non-null, non-array object.
+ *
+ * @param value - The value to inspect.
+ * @returns True if the value is an object other than null or an array; false otherwise.
+ */
+export function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+	return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/**
+ * Parses a JSON text without throwing.
+ *
+ * @param text - The text to parse.
+ * @returns The parsed value, or undefined when the text is not JSON.
+ */
+export function parseJson(text: string): unknown {
+	try {
+		return JSON.parse(text)
+	} catch {
+		return undefined
+	}
+}
+
+/**
+ * Turns a path into its forward-slash form relative to the working directory.
+ *
+ * @param path - A host path, absolute or relative.
+ * @returns The relative path with forward slashes.
+ */
+export function normalizePath(path: string): string {
+	return normalizeSlashes(relative(process.cwd(), resolve(path)))
+}
+
+/**
+ * Checks whether a value is a syntax node the reader can read.
+ *
+ * @param value - The value to inspect.
+ * @returns True if the value is an object with a string `type` and a `range` array; false otherwise.
+ */
+export function isReaderNode(value: unknown): value is ReaderNode {
+	return isRecord(value) && typeof value.type === 'string' && Array.isArray(value.range)
+}
+
+/**
+ * Reads through type assertions, non-null assertions, and parentheses to the expression inside.
+ *
+ * @param node - The node to read.
+ * @returns The innermost expression the wrappers hold, or the node itself.
+ */
+export function unwrapNode(node: ReaderNode): ReaderNode {
+	return WRAPPERS.has(node.type) && isReaderNode(node.expression)
+		? unwrapNode(node.expression)
+		: node
+}
+
+/**
+ * Reads the name an identifier or a string literal spells.
+ *
+ * @param node - The node, or undefined.
+ * @returns The identifier's name or the literal's text, or undefined for any other node.
+ */
+export function readName(node: ReaderNode | null | undefined): string | undefined {
+	if (node === undefined || node === null) return undefined
+	if (node.type === 'Identifier' && typeof node.name === 'string') return node.name
+	return node.type === 'Literal' && typeof node.value === 'string' ? node.value : undefined
+}
+
+/**
+ * Reads the binding name a callee chain starts from, through member reads, calls, and tags.
+ *
+ * @param node - The callee, or a link of its chain.
+ * @returns The binding name, or undefined where a computed member or another expression breaks it.
+ */
+export function readRoot(node: ReaderNode | undefined): string | undefined {
+	if (node === undefined) return undefined
+	const inner = unwrapNode(node)
+	if (inner.type === 'Identifier') return readName(inner)
+	if (inner.type === 'CallExpression') return readRoot(inner.callee)
+	if (inner.type === 'TaggedTemplateExpression') return readRoot(inner.tag)
+	return inner.type === 'MemberExpression' && inner.computed !== true
+		? readRoot(inner.object)
+		: undefined
+}
+
+/**
+ * Reads the property names of a callee chain, from its binding outward.
+ *
+ * @param node - The callee, or a link of its chain.
+ * @returns Each non-computed member name, through calls and tagged-template tags.
+ */
+export function readProperties(node: ReaderNode | undefined): readonly string[] {
+	if (node === undefined) return []
+	const inner = unwrapNode(node)
+	if (inner.type === 'CallExpression') return readProperties(inner.callee)
+	if (inner.type === 'TaggedTemplateExpression') return readProperties(inner.tag)
+	if (inner.type !== 'MemberExpression') return []
+	const name = inner.computed === true ? undefined : readName(inner.property)
+	return [...readProperties(inner.object), ...(name === undefined ? [] : [name])]
+}
+
+/**
+ * Reads the name a call invokes: an identifier, or the last property of a member read.
+ *
+ * @param node - The callee.
+ * @returns The name, or undefined for a computed member or another expression.
+ */
+export function readCallName(node: ReaderNode | undefined): string | undefined {
+	if (node === undefined) return undefined
+	const inner = unwrapNode(node)
+	if (inner.type === 'Identifier') return readName(inner)
+	return inner.type === 'MemberExpression' && inner.computed !== true
+		? readName(inner.property)
+		: undefined
+}
+
+/**
+ * Reads the binding a registration-function expression starts from.
+ *
+ * @remarks
+ * The expression is a binding, a modifier read on one, or a factory call on one (`test.extend(…)`,
+ * `it.each(…)`); a registration call's result registers nothing further, so it reads as none.
+ *
+ * @param node - The expression.
+ * @returns The binding name, or undefined where the expression is no registration function.
+ */
+export function readRegistrar(node: ReaderNode): string | undefined {
+	const inner = unwrapNode(node)
+	if (inner.type === 'Identifier') return readName(inner)
+	if (inner.type === 'MemberExpression') {
+		const name = inner.computed === true ? undefined : readName(inner.property)
+		return name !== undefined && MODIFIERS.has(name) && inner.object !== undefined
+			? readRegistrar(inner.object)
+			: undefined
+	}
+	const link =
+		inner.type === 'CallExpression'
+			? inner.callee
+			: inner.type === 'TaggedTemplateExpression'
+				? inner.tag
+				: undefined
+	const callee = link === undefined ? undefined : unwrapNode(link)
+	const factory =
+		callee?.type === 'MemberExpression' && callee.computed !== true
+			? readName(callee.property)
+			: undefined
+	return factory !== undefined && FACTORIES.has(factory) && callee?.object !== undefined
+		? readRegistrar(callee.object)
+		: undefined
+}
+
+/**
+ * Checks whether a node is a string literal, a template, or a concatenation holding one.
+ *
+ * @param node - The node to inspect.
+ * @returns True if Vitest's static list reads the node as string text; false otherwise.
+ */
+export function isStringNode(node: ReaderNode): boolean {
+	if (node.type === 'Literal') return typeof node.value === 'string'
+	if (node.type === 'TemplateLiteral') return true
+	return (
+		node.type === 'BinaryExpression' &&
+		node.operator === '+' &&
+		((node.left !== undefined && isStringNode(node.left)) ||
+			(node.right !== undefined && isStringNode(node.right)))
+	)
+}
+
+/**
+ * Checks whether a node is a number literal or its negation.
+ *
+ * @param node - The node to inspect.
+ * @returns True for a number literal, signed or not; false otherwise.
+ */
+export function isNumberNode(node: ReaderNode): boolean {
+	if (node.type === 'Literal') return typeof node.value === 'number'
+	return (
+		node.type === 'UnaryExpression' &&
+		node.operator === '-' &&
+		node.argument !== undefined &&
+		node.argument !== null &&
+		isNumberNode(node.argument)
+	)
+}
+
+/**
+ * Checks whether a title argument is one Vitest's static list reads a case name from.
+ *
+ * @param node - The title argument.
+ * @returns True for a name, a member read, a string, a number, and a conditional or a non-`&&`
+ * logical expression of those; false otherwise.
+ */
+export function isTaskName(node: ReaderNode): boolean {
+	const inner = unwrapNode(node)
+	if (inner.type === 'Identifier' || inner.type === 'MemberExpression') return true
+	if (inner.type === 'ConditionalExpression') {
+		return (
+			inner.consequent !== undefined &&
+			isTaskName(inner.consequent) &&
+			inner.alternate !== undefined &&
+			inner.alternate !== null &&
+			isTaskName(inner.alternate)
+		)
+	}
+	if (inner.type === 'LogicalExpression') {
+		return (
+			inner.operator !== '&&' &&
+			inner.left !== undefined &&
+			isTaskName(inner.left) &&
+			inner.right !== undefined &&
+			isTaskName(inner.right)
+		)
+	}
+	return isStringNode(inner) || isNumberNode(inner)
+}
+
+/**
+ * Reads a registration's title as the register reports it.
+ *
+ * @param text - The file's source text.
+ * @param node - The title argument.
+ * @returns A literal's value, a template's source between its backticks, or another expression's
+ * source, with the form each reads as.
+ */
+export function readTitle(text: string, node: ReaderNode): ReaderTitle {
+	const inner = unwrapNode(node)
+	if (
+		inner.type === 'Literal' &&
+		(typeof inner.value === 'string' || typeof inner.value === 'number')
+	)
+		return { title: String(inner.value), form: 'literal' }
+	if (inner.type === 'TemplateLiteral') {
+		const value = inner.quasis?.[0]?.value
+		const cooked = isRecord(value) && typeof value.cooked === 'string' ? value.cooked : undefined
+		return inner.expressions?.length === 0 && cooked !== undefined
+			? { title: cooked, form: 'literal' }
+			: { title: text.slice(inner.range[0] + 1, inner.range[1] - 1), form: 'template' }
+	}
+	return { title: text.slice(inner.range[0], inner.range[1]), form: 'runtime' }
+}
+
+/**
+ * Reads the mode a registration's chain and its options object select.
+ *
+ * @param properties - The chain's property names.
+ * @param args - The registration call's arguments.
+ * @returns `skip` for `.skip`, `.skipIf`, `.runIf`, or `{ skip: true }`, `todo` and `only` for theirs,
+ * and `run` otherwise; a later chain link or an option wins over an earlier one.
+ */
+export function readMode(properties: readonly string[], args: readonly ReaderNode[]): CaseMode {
+	const chain = properties.reduce<CaseMode>(
+		(mode, property) =>
+			property === 'skip' || property === 'only' || property === 'todo'
+				? property
+				: property === 'skipIf' || property === 'runIf'
+					? 'skip'
+					: mode,
+		'run',
+	)
+	const options = args[1]
+	if (options?.type !== 'ObjectExpression') return chain
+	return (options.properties ?? []).reduce<CaseMode>((mode, property) => {
+		const key = property.type === 'Property' ? readName(property.key) : undefined
+		const value = property.value
+		return isReaderNode(value) &&
+			value.type === 'Literal' &&
+			value.value === true &&
+			(key === 'skip' || key === 'only' || key === 'todo')
+			? key
+			: mode
+	}, chain)
+}
+
+/**
+ * Reads the markers a registration carries: its chain modifiers and its retry and timeout options.
+ *
+ * @param properties - The chain's property names.
+ * @param args - The registration call's arguments.
+ * @returns `.todo`, `.skipIf`, `.runIf`, and `.fails` for the chain, `timeout` for a numeric last
+ * argument after the title, and `retry` and `timeout` for each such key of an object argument.
+ */
+export function readCallMarkers(
+	properties: readonly string[],
+	args: readonly ReaderNode[],
+): readonly string[] {
+	const last = args.at(-1)
+	const keys = args.flatMap((arg) =>
+		arg.type === 'ObjectExpression'
+			? (arg.properties ?? []).flatMap((property) => {
+					const key = property.type === 'Property' ? readName(property.key) : undefined
+					return key === 'retry' || key === 'timeout' ? [key] : []
+				})
+			: [],
+	)
+	return [
+		...properties.filter((property) => CHAIN_MARKERS.has(property)).map((name) => `.${name}`),
+		...(args.length >= 2 && last !== undefined && isNumberNode(last) ? ['timeout'] : []),
+		...keys,
+	]
+}
+
+/**
+ * Checks whether a node is a function literal.
+ *
+ * @param node - The node to inspect.
+ * @returns True for an arrow function or a function expression; false otherwise.
+ */
+export function isFunctionNode(node: ReaderNode): boolean {
+	return node.type === 'ArrowFunctionExpression' || node.type === 'FunctionExpression'
+}
+
+/**
+ * Reads how a registration passes its callback.
+ *
+ * @param args - The registration call's arguments.
+ * @returns `inline` with the range of the last function literal after the title, `reference` for a
+ * name, member read, or call in its place, and `none` otherwise.
+ */
+export function readCallback(args: readonly ReaderNode[]): ReaderCallback {
+	const rest = args.slice(1)
+	const inline = rest.findLast((arg) => isFunctionNode(arg))
+	if (inline !== undefined) return { callback: 'inline', body: [inline.range[0], inline.range[1]] }
+	return rest.some(
+		(arg) =>
+			arg.type === 'Identifier' || arg.type === 'MemberExpression' || arg.type === 'CallExpression',
+	)
+		? { callback: 'reference' }
+		: { callback: 'none' }
+}
+
+/**
+ * Reads the record of a call shaped as a registration, before its binding is resolved.
+ *
+ * @remarks
+ * A factory call (`it.each(table)`, `test.extend(fixtures)`) returns a registration function and
+ * registers nothing, so it reads as no record; the call it returns does.
+ *
+ * @param text - The file's source text.
+ * @param node - The call expression.
+ * @returns The candidate, or undefined for a call with no binding chain, no title, or a spread title.
+ */
+export function readCandidate(text: string, node: ReaderNode): ReaderCandidate | undefined {
+	const callee = node.callee === undefined ? undefined : unwrapNode(node.callee)
+	const root = readRoot(callee)
+	const args = node.arguments ?? []
+	const first = args[0]
+	if (callee === undefined || root === undefined || first === undefined) return undefined
+	const property = callee.type === 'MemberExpression' ? readCallName(callee) : undefined
+	if (first.type === 'SpreadElement' || FACTORIES.has(property ?? '')) return undefined
+	const properties = readProperties(callee)
+	return {
+		record: 'call',
+		start: node.range[0],
+		end: node.range[1],
+		root,
+		properties,
+		chained:
+			callee.type === 'MemberExpression' &&
+			callee.object !== undefined &&
+			unwrapNode(callee.object).type === 'CallExpression',
+		task: isTaskName(first),
+		...readTitle(text, first),
+		mode: readMode(properties, args),
+		markers: readCallMarkers(properties, args),
+		...readCallback(args),
+	}
+}
+
+/**
+ * Completes a candidate with the assertion and delay calls its inline callback holds.
+ *
+ * @param candidate - The recorded call.
+ * @param assertions - The offsets of every assertion call in the file.
+ * @param delays - Every fixed-delay call in the file.
+ * @returns The call with the count of assertions and the delays inside its callback's range.
+ */
+export function completeCall(
+	candidate: ReaderCandidate,
+	assertions: readonly number[],
+	delays: readonly ReaderDelay[],
+): ReaderCall {
+	const body = candidate.body
+	if (body === undefined) return { ...candidate, assertions: 0, delays: [] }
+	return {
+		...candidate,
+		assertions: assertions.filter((at) => at >= body[0] && at < body[1]).length,
+		delays: delays.filter((delay) => delay.start >= body[0] && delay.start < body[1]),
+	}
+}
+
+/**
+ * Reads the names a declaration that an export statement carries declares.
+ *
+ * @param node - The declaration.
+ * @returns The declared identifier of a function, class, type, interface, enum, or namespace, or
+ * each identifier a variable declaration binds.
+ */
+export function readDeclaredNames(node: ReaderNode): readonly string[] {
+	if (node.declarations !== undefined) {
+		return node.declarations.flatMap((declarator) => {
+			const name = readName(declarator.id)
+			return name === undefined ? [] : [name]
+		})
+	}
+	const name = readName(node.id)
+	return name === undefined ? [] : [name]
+}
+
+/**
+ * Records one file's registrations, aliases, imports, exports, assertions, and delays for the reader
+ * rule.
+ *
+ * @remarks
+ * Oxlint visits a file's nodes in order, and the reader reports every record at `Program:exit`, when
+ * each alias and import is bound and each assertion and delay call is placed.
+ */
+export class CaseReader {
+	readonly #context: ReaderContext
+	readonly #calls: ReaderCandidate[] = []
+	readonly #imports: Array<ReaderRename | ReaderNamespace> = []
+	readonly #aliases: ReaderAlias[] = []
+	readonly #exports: Array<ReaderExport | ReaderStar> = []
+	readonly #assertions: number[] = []
+	readonly #delays: ReaderDelay[] = []
+
+	constructor(context: ReaderContext) {
+		this.#context = context
+	}
+
+	call(node: ReaderNode): void {
+		const name = readCallName(node.callee)
+		const root = readRoot(node.callee)
+		if (name !== undefined && DELAYS.has(name)) {
+			this.#delays.push({ call: name, start: node.range[0] })
+		}
+		if ([name, root].some((word) => word !== undefined && ASSERTION_PATTERN.test(word))) {
+			this.#assertions.push(node.range[0])
+		}
+		const candidate = readCandidate(this.#context.sourceCode.text, node)
+		if (candidate !== undefined) this.#calls.push(candidate)
+	}
+
+	declare(node: ReaderNode): void {
+		const name = readName(node.id)
+		const root =
+			node.init === undefined || node.init === null ? undefined : readRegistrar(node.init)
+		const known = this.#aliases.find((alias) => alias.name === root)
+		if (name === undefined || root === undefined) return
+		if (!REGISTRARS.has(root) && known === undefined) return
+		this.#aliases.push({
+			record: 'alias',
+			name,
+			suite: SUITE_NAMES.has(root) || known?.suite === true,
+			start: node.range[0],
+			end: node.range[1],
+		})
+	}
+
+	bind(node: ReaderNode): void {
+		const vitest = readName(node.source) === 'vitest'
+		for (const specifier of node.specifiers ?? []) {
+			const local = readName(specifier.local)
+			if (local === undefined) continue
+			if (specifier.type === 'ImportNamespaceSpecifier') {
+				this.#imports.push({ record: 'namespace', name: local })
+				continue
+			}
+			const imported = readName(specifier.imported)
+			if (imported === undefined || local === imported) continue
+			this.#imports.push({ record: 'rename', name: local, imported })
+			if (!vitest || !REGISTRARS.has(imported)) continue
+			this.#aliases.push({
+				record: 'alias',
+				name: local,
+				suite: SUITE_NAMES.has(imported),
+				start: specifier.range[0],
+				end: specifier.range[1],
+			})
+		}
+	}
+
+	publish(node: ReaderNode): void {
+		if (node.type === 'ExportAllDeclaration') {
+			const name = readName(node.exported)
+			this.#exports.push(name === undefined ? { record: 'star' } : { record: 'export', name })
+			return
+		}
+		if (node.type === 'ExportDefaultDeclaration') {
+			this.#exports.push({ record: 'export', name: 'default' })
+			return
+		}
+		const declared =
+			node.declaration === undefined || node.declaration === null
+				? []
+				: readDeclaredNames(node.declaration)
+		const specified = (node.specifiers ?? []).flatMap((specifier) => {
+			const name = readName(specifier.exported)
+			return name === undefined ? [] : [name]
+		})
+		for (const name of [...declared, ...specified]) this.#exports.push({ record: 'export', name })
+	}
+
+	finish(node: ReaderNode): void {
+		const names = new Set([...this.#aliases, ...this.#imports].map((binding) => binding.name))
+		const calls = this.#calls
+			.filter((call) => isStaticName(call.root) || names.has(call.root))
+			.map((call) => completeCall(call, this.#assertions, this.#delays))
+		const records: readonly ReaderRecord[] = [
+			{ record: 'file' },
+			...this.#exports,
+			...this.#aliases,
+			...this.#imports,
+			...calls,
+		]
+		for (const record of records) {
+			this.#context.report({ node, message: JSON.stringify(record) })
+		}
+	}
+}
+
+/** Declares the reader rule the register's plugin runs: one JSON record per diagnostic message. */
+export const READER_RULE: ReaderRule = {
+	meta: { type: 'problem' },
+	create(context) {
+		const reader = new CaseReader(context)
+		return {
+			CallExpression: (node) => reader.call(node),
+			VariableDeclarator: (node) => reader.declare(node),
+			ImportDeclaration: (node) => reader.bind(node),
+			ExportNamedDeclaration: (node) => reader.publish(node),
+			ExportDefaultDeclaration: (node) => reader.publish(node),
+			ExportAllDeclaration: (node) => reader.publish(node),
+			'Program:exit': (node) => reader.finish(node),
+		}
+	},
+}
+
+/**
+ * Checks whether Vitest's static list reads a case from a call of a binding name.
+ *
+ * @param name - The binding name.
+ * @returns True if the name is `it` or `test`, starts with `test`, or ends in `Test`; false otherwise.
+ */
+export function isStaticTester(name: string): boolean {
+	return name === 'it' || name === 'test' || name.startsWith('test') || name.endsWith('Test')
+}
+
+/**
+ * Checks whether Vitest's static list reads a case or a suite from a call of a binding name.
+ *
+ * @param name - The binding name.
+ * @returns True for `describe`, `suite`, and every name `isStaticTester` reads; false otherwise.
+ */
+export function isStaticName(name: string): boolean {
+	return SUITE_NAMES.has(name) || isStaticTester(name)
+}
+
+/**
+ * Resolves the name a call registers through, the way Vitest's static list reads an import.
+ *
+ * @remarks
+ * The static list reads a module's imports after Vite rewrites them, so a renamed import reads by
+ * the name its module exports, and a namespace member (`vitest.it`, `testing.describe`) reads by its
+ * member name, whatever module the import names.
+ *
+ * @param call - The recorded call.
+ * @param imports - The file's renamed and namespace imports by local name.
+ * @returns The binding and modifier chain the call registers through.
+ */
+export function resolveName(
+	call: ReaderCall,
+	imports: ReadonlyMap<string, ReaderRename | ReaderNamespace>,
+): CallName {
+	const binding = imports.get(call.root)
+	const [member, ...rest] = call.properties
+	if (binding?.record === 'namespace' && member !== undefined) {
+		return { root: member, properties: rest }
+	}
+	return {
+		root: binding?.record === 'rename' ? binding.imported : call.root,
+		properties: call.properties,
+	}
+}
+
+/**
+ * Checks whether Vitest's static list reads a row from a recorded call.
+ *
+ * @param call - The recorded call.
+ * @param name - The name the call registers through, as `resolveName` reads it.
+ * @returns True when that name is one the list reads, its title is one the list reads, and its
+ * callee is no member read on a call's result; false otherwise.
+ */
+export function isListedCall(call: ReaderCall, name: CallName): boolean {
+	return isStaticName(name.root) && call.task && !call.chained
+}
+
+/**
+ * Reads the part a recorded call plays.
+ *
+ * @remarks
+ * A registration runs through modifiers alone from `it`, `test`, `describe`, `suite`, or an alias the
+ * file binds; a name that only starts with `test` or ends in `Test` registers where it passes an
+ * inline callback. Any other call the static list reads is a helper the list counts as a case, such
+ * as `tester.run(…)` or `testToStem('…')`.
+ *
+ * @param call - The recorded call.
+ * @param name - The name the call registers through, as `resolveName` reads it.
+ * @param aliases - The file's aliases by local name.
+ * @returns The role, or undefined for a call that registers nothing and that the list does not read.
+ */
+export function classifyCall(
+	call: ReaderCall,
+	name: CallName,
+	aliases: ReadonlyMap<string, ReaderAlias>,
+): CallRole | undefined {
+	const alias = aliases.get(call.root)
+	const grouped = name.properties.includes('describe') || name.properties.includes('suite')
+	const registration =
+		name.properties.every((property) => MODIFIERS.has(property)) &&
+		(REGISTRARS.has(name.root) ||
+			alias !== undefined ||
+			(isStaticTester(name.root) && call.callback === 'inline'))
+	if (registration) {
+		return SUITE_NAMES.has(name.root) || alias?.suite === true || grouped ? 'suite' : 'case'
+	}
+	if (!isListedCall(call, name)) return undefined
+	return grouped || !isStaticTester(name.root) ? 'suite' : 'helper'
+}
+
+/**
+ * Reads how a case's full name is spelled, from its own call and the suites around it.
+ *
+ * @param chain - The suites around the case, outermost first, then the case's own call.
+ * @returns `each` when a link is a table, else `runtime`, `template`, or `literal` for the least
+ * literal title.
+ */
+export function readCaseForm(chain: readonly ReaderCall[]): CaseForm {
+	if (chain.some((link) => link.properties.some((property) => TABLES.has(property)))) return 'each'
+	if (chain.some((link) => link.form === 'runtime')) return 'runtime'
+	return chain.some((link) => link.form === 'template') ? 'template' : 'literal'
+}
+
+/**
+ * Checks whether an offset lies inside a range.
+ *
+ * @param offset - The offset.
+ * @param start - The range's first offset.
+ * @param end - The offset after the range.
+ * @returns True if `start <= offset < end`; false otherwise.
+ */
+export function isWithin(offset: number, start: number, end: number): boolean {
+	return start <= offset && offset < end
+}
+
+/**
+ * Reads the cases and list-only calls of one file's records.
+ *
+ * @remarks
+ * A case's suites are the suites whose range holds its call, outermost first, and a skip-mode or
+ * todo link anywhere in that chain puts the case in skip mode. A list-only call in skip mode is one
+ * the static list omits too, so it reads as no row.
+ *
+ * @param records - The reader's records for the file.
+ * @returns One entry per case and per list-only call, in source order.
+ */
+export function readCases(records: readonly ReaderRecord[]): readonly ReadCase[] {
+	const calls = records.flatMap((record) => (record.record === 'call' ? [record] : []))
+	const aliases = new Map(
+		records.flatMap((record) =>
+			record.record === 'alias' ? [[record.name, record] as const] : [],
+		),
+	)
+	const imports = new Map(
+		records.flatMap((record) =>
+			record.record === 'rename' || record.record === 'namespace'
+				? [[record.name, record] as const]
+				: [],
+		),
+	)
+	const roles = calls.map((call) => {
+		const name = resolveName(call, imports)
+		return { call, name, role: classifyCall(call, name, aliases) }
+	})
+	const suites = roles.flatMap(({ call, role }) => (role === 'suite' ? [call] : []))
+	return roles.flatMap(({ call, name, role }): readonly ReadCase[] => {
+		if (role !== 'case' && role !== 'helper') return []
+		const around = suites
+			.filter((suite) => suite !== call && suite.start <= call.start && call.end <= suite.end)
+			.toSorted((left, right) => left.start - right.start)
+		const chain = [...around, call]
+		const skipped = chain.some((link) => link.mode === 'skip' || link.mode === 'todo')
+		const listed = isListedCall(call, name) && !skipped
+		if (role === 'helper' && !listed) return []
+		const reason: CaseReason | undefined = listed
+			? undefined
+			: !isStaticName(name.root) || call.chained
+				? 'alias'
+				: call.task
+					? 'skip'
+					: 'title'
+		return [{ call, role, suites: around, form: readCaseForm(chain), listed, reason }]
+	})
+}
+
+/**
+ * Lists the offset each line of a text starts at.
+ *
+ * @param text - The text.
+ * @returns Offset 0, then the offset after each line feed.
+ */
+export function indexLines(text: string): readonly number[] {
+	return [0, ...[...text.matchAll(/\n/gu)].map((match) => match.index + 1)]
+}
+
+/**
+ * Finds the line that holds an offset by binary search over the line starts.
+ *
+ * @param lines - The line starts `indexLines` returned.
+ * @param offset - The offset.
+ * @param low - The lowest line index the search can return.
+ * @param high - The highest line index the search can return.
+ * @returns The index of the last line that starts at or before the offset.
+ */
+export function searchLine(
+	lines: readonly number[],
+	offset: number,
+	low: number,
+	high: number,
+): number {
+	if (low >= high) return low
+	const middle = Math.ceil((low + high) / 2)
+	return (lines[middle] ?? 0) <= offset
+		? searchLine(lines, offset, middle, high)
+		: searchLine(lines, offset, low, middle - 1)
+}
+
+/**
+ * Reads the place of a UTF-16 offset: lines count line feeds, columns count UTF-16 code units.
+ *
+ * @param lines - The line starts `indexLines` returned.
+ * @param offset - The offset.
+ * @returns The line and column, both from 1.
+ */
+export function readPlace(lines: readonly number[], offset: number): Place {
+	const index = searchLine(lines, offset, 0, lines.length - 1)
+	return { line: index + 1, column: offset - (lines[index] ?? 0) + 1 }
+}
+
+/**
+ * Converts a UTF-8 byte offset, as an Oxlint label counts it, to a UTF-16 offset.
+ *
+ * @param bytes - The file's UTF-8 bytes.
+ * @param offset - The byte offset.
+ * @returns The count of UTF-16 code units the bytes before the offset decode to.
+ */
+export function readTextOffset(bytes: Buffer, offset: number): number {
+	return bytes.subarray(0, offset).toString('utf8').length
+}
+
+/**
+ * Reads the calls a title diagnostic lands on.
+ *
+ * @param offset - The diagnostic's UTF-16 offset.
+ * @param cases - The file's cases.
+ * @param records - The file's records.
+ * @returns The innermost case or list-only call whose range holds the offset; else each case of the
+ * innermost suite that holds it; else each case registered through the alias that holds it; else none.
+ */
+export function placeTitle(
+	offset: number,
+	cases: readonly ReadCase[],
+	records: readonly ReaderRecord[],
+): readonly ReaderCall[] {
+	const own = cases
+		.filter((entry) => isWithin(offset, entry.call.start, entry.call.end))
+		.toSorted((left, right) => right.call.start - left.call.start)[0]
+	if (own !== undefined) return [own.call]
+	const suite = cases
+		.flatMap((entry) => entry.suites)
+		.filter((link) => isWithin(offset, link.start, link.end))
+		.toSorted((left, right) => right.start - left.start)[0]
+	if (suite !== undefined) {
+		return cases.filter((entry) => entry.suites.includes(suite)).map((entry) => entry.call)
+	}
+	const alias = records.find(
+		(record) => record.record === 'alias' && isWithin(offset, record.start, record.end),
+	)
+	return alias?.record === 'alias'
+		? cases.filter((entry) => entry.call.root === alias.name).map((entry) => entry.call)
+		: []
+}
+
+/**
+ * Checks whether a describe subject names an export of its mirrored module.
+ *
+ * @param subject - The top-level describe title.
+ * @param names - The module's export names and its file stem.
+ * @returns True if a word of the subject is one of the names; false otherwise.
+ */
+export function matchesSubject(subject: string, names: ReadonlySet<string>): boolean {
+	return (subject.match(SUBJECT_PATTERN) ?? []).some((word) => names.has(word))
+}
+
+/**
+ * Lists the modules a test file can mirror, per the test contract's mirror law.
+ *
+ * @param file - The test file, relative with forward slashes.
+ * @returns The candidate module paths in resolution order; none for an `integration.test.*` file or a
+ * file outside `tests/src`, `tests/app`, a skill script's proof, and a root setup proof.
+ */
+export function listMirrors(file: string): readonly string[] {
+	if (/(?:^|\/)integration\.test\.[cm]?[jt]sx?$/u.test(file)) return []
+	const stem = file.replace(TEST_FILE_PATTERN, '')
+	const script = /^tests\/agents\/skills\/([^/]+)\/scripts\/([^/]+)$/u.exec(stem)
+	if (script !== null) return [`.agents/skills/${script[1] ?? ''}/scripts/${script[2] ?? ''}.ts`]
+	const source = /^tests\/((?:src|app)\/.+)$/u.exec(stem)
+	if (source !== null) return MODULE_EXTENSIONS.map((extension) => `${source[1] ?? ''}${extension}`)
+	const setup = /^tests\/(setup[^/]*)$/u.exec(stem)
+	return setup === null ? [] : [`tests/${setup[1] ?? ''}.ts`]
+}
+
+/**
+ * Reads the names a mirrored module's subject can take.
+ *
+ * @param module - The module path, or undefined for a test file with no mirror.
+ * @param records - The reader's records by file.
+ * @returns The module with its export names and file stem, no names for a module with an
+ * `export *`, or undefined with no module.
+ */
+export function readMirror(
+	module: string | undefined,
+	records: ReadonlyMap<string, readonly ReaderRecord[]>,
+): Mirror | undefined {
+	if (module === undefined) return undefined
+	const read = records.get(module) ?? []
+	if (read.some((record) => record.record === 'star')) return { module, names: undefined }
+	const exported = read.flatMap((record) => (record.record === 'export' ? [record.name] : []))
+	return { module, names: new Set([...exported, basename(module, extname(module))]) }
+}
+
+/**
+ * Sorts flags into report order, keeping the order within one flag.
+ *
+ * @param flags - The flags.
+ * @returns The flags in `FLAG_ORDER`.
+ */
+export function sortFlags(flags: readonly CaseFlag[]): readonly CaseFlag[] {
+	return flags.toSorted(
+		(left, right) => FLAG_ORDER.indexOf(left.flag) - FLAG_ORDER.indexOf(right.flag),
+	)
+}
+
+/**
+ * Reads one test file's rows with the flags the file alone decides.
+ *
+ * @param input - The file, its text, its records and title diagnostics, and its mirror.
+ * @returns The rows in source order, and each title diagnostic no row carries.
+ */
+export function readFileRows(input: FileInput): FileRows {
+	const { file, text, records, titles, mirror } = input
+	const cases = readCases(records)
+	const lines = indexLines(text)
+	const bytes = Buffer.from(text, 'utf8')
+	const placed = titles.map((diagnostic) => {
+		const offset = diagnostic.offset === undefined ? -1 : readTextOffset(bytes, diagnostic.offset)
+		return {
+			line: readPlace(lines, Math.max(offset, 0)).line,
+			message: diagnostic.message,
+			calls: offset < 0 ? [] : placeTitle(offset, cases, records),
+		}
+	})
+	const rows = cases.map(({ call, role, suites, form, listed, reason }): FileCase => {
+		const subject = suites[0]
+		const orphan =
+			role === 'case' &&
+			subject !== undefined &&
+			subject.form === 'literal' &&
+			mirror?.names !== undefined &&
+			!matchesSubject(subject.title, mirror.names)
+		const inline = role === 'case' && call.callback === 'inline' ? call.body : undefined
+		const flags: readonly CaseFlag[] = [
+			...placed.flatMap((entry): readonly CaseFlag[] =>
+				entry.calls.includes(call)
+					? [{ flag: 'title', line: entry.line, message: entry.message }]
+					: [],
+			),
+			...(orphan && subject !== undefined && mirror !== undefined
+				? [{ flag: 'orphan', subject: subject.title, module: mirror.module } as const]
+				: []),
+			...(inline !== undefined && call.assertions === 0
+				? [
+						{
+							flag: 'unasserted',
+							lines: [readPlace(lines, inline[0]).line, readPlace(lines, inline[1]).line],
+						} as const,
+					]
+				: []),
+			...(inline === undefined
+				? []
+				: call.delays.map(
+						(delay) =>
+							({
+								flag: 'delay',
+								call: delay.call,
+								line: readPlace(lines, delay.start).line,
+							}) as const,
+					)),
+		]
+		const place = readPlace(lines, call.start)
+		return {
+			file,
+			line: place.line,
+			column: place.column,
+			path: suites.map((suite) => suite.title),
+			title: call.title,
+			form,
+			markers: [
+				...call.markers,
+				...(role === 'case' && call.callback === 'reference' ? ['unread'] : []),
+			],
+			listed,
+			...(reason === undefined ? {} : { reason }),
+			...(role === 'helper' ? { call: [call.root, ...call.properties].join('.') } : {}),
+			flags: sortFlags(flags),
+		}
+	})
+	const strays = placed
+		.filter((entry) => entry.calls.length === 0)
+		.map((entry) => ({ file, line: entry.line, message: entry.message }))
+	return { rows, strays }
+}
+
+/**
+ * Names a row by its project and literal full name, the key the duplicate flag compares.
+ *
+ * @param row - The row.
+ * @returns The JSON key for a case whose full name is literal, or undefined for any other row.
+ */
+export function nameCase(row: CaseRow): string | undefined {
+	return row.call === undefined && row.form === 'literal'
+		? JSON.stringify([row.project, ...row.path, row.title])
+		: undefined
+}
+
+/**
+ * Flags each case whose literal full name another file of the same project registers.
+ *
+ * @param rows - The register's rows.
+ * @returns The rows, each duplicate carrying the other files' places as `file:line`.
+ */
+export function flagDuplicates(rows: readonly CaseRow[]): readonly CaseRow[] {
+	const named = rows.flatMap((row) => {
+		const key = nameCase(row)
+		return key === undefined ? [] : [{ key, row }]
+	})
+	const groups = Map.groupBy(named, (entry) => entry.key)
+	return rows.map((row) => {
+		const key = nameCase(row)
+		const others = (key === undefined ? [] : (groups.get(key) ?? []))
+			.map((entry) => entry.row)
+			.filter((other) => other.file !== row.file)
+		if (others.length === 0) return row
+		const places = [...new Set(others.map((other) => `${other.file}:${String(other.line)}`))]
+		return { ...row, flags: sortFlags([...row.flags, { flag: 'duplicate', places }]) }
+	})
+}
+
+/**
+ * Flags each row of a project's file whose listed rows and static-list rows differ in count.
+ *
+ * @param rows - The register's rows.
+ * @param counts - The static list's row count by `[project, file]` key, JSON-encoded.
+ * @returns The rows, each of a drifting file carrying both counts, and each key with static-list
+ * rows that no reader row shares.
+ */
+export function flagDrift(
+	rows: readonly CaseRow[],
+	counts: ReadonlyMap<string, number>,
+): DriftResult {
+	const keyed = Map.groupBy(rows, (row) => JSON.stringify([row.project, row.file]))
+	const missing = [...counts]
+		.filter(([key, count]) => count > 0 && !keyed.has(key))
+		.map(([key]) => key)
+	const flagged = rows.map((row) => {
+		const key = JSON.stringify([row.project, row.file])
+		const reader = (keyed.get(key) ?? []).filter((entry) => entry.listed).length
+		const list = counts.get(key) ?? 0
+		return reader === list
+			? row
+			: { ...row, flags: sortFlags([...row.flags, { flag: 'drift', reader, list }]) }
+	})
+	return { rows: flagged, missing }
+}
+
+/**
+ * Turns a plugin specifier of the workspace config into one that loads from any directory.
+ *
+ * @param root - The checkout root the config's relative specifiers resolve against.
+ * @param entry - A `jsPlugins` entry: a specifier, or an object with a `specifier`.
+ * @returns The entry with a relative specifier made absolute with forward slashes; any other entry
+ * unchanged.
+ */
+export function anchorPlugin(root: string, entry: unknown): unknown {
+	if (typeof entry === 'string') return anchorSpecifier(root, entry)
+	if (isRecord(entry) && typeof entry.specifier === 'string') {
+		return { ...entry, specifier: anchorSpecifier(root, entry.specifier) }
+	}
+	return entry
+}
+
+/**
+ * Makes a relative plugin specifier absolute.
+ *
+ * @param root - The checkout root.
+ * @param specifier - A plugin specifier.
+ * @returns The absolute forward-slash path when the specifier opens with a dot; otherwise the
+ * specifier unchanged.
+ */
+export function anchorSpecifier(root: string, specifier: string): string {
+	return specifier.startsWith('.') && !isAbsolute(specifier)
+		? normalizeSlashes(resolve(root, specifier))
+		: specifier
+}
+
+/**
+ * Builds the variant config that enables the reader rule and the title rule alone.
+ *
+ * @param root - The checkout root.
+ * @param workspace - The parsed workspace `.oxlintrc.json`.
+ * @param plugin - The path of the reader plugin.
+ * @returns The config object to write as JSON.
+ */
+export function buildVariant(
+	root: string,
+	workspace: Readonly<Record<string, unknown>>,
+	plugin: string,
+): Readonly<Record<string, unknown>> {
+	const jsPlugins = Array.isArray(workspace.jsPlugins)
+		? workspace.jsPlugins.map((entry) => anchorPlugin(root, entry))
+		: []
+	return {
+		...(Array.isArray(workspace.plugins) ? { plugins: workspace.plugins } : {}),
+		jsPlugins: [...jsPlugins, { name: 'register', specifier: normalizeSlashes(plugin) }],
+		categories: { correctness: 'off', suspicious: 'off' },
+		rules: { 'register/cases': 'error', [TITLE_RULE]: 'error' },
+	}
+}
+
+/**
+ * Renders the reader plugin, which loads the reader rule from this script.
+ *
+ * @param entry - The `file:` URL of this script or its built twin.
+ * @returns The plugin module's text.
+ */
+export function renderPlugin(entry: string): string {
+	return [
+		`import { READER_RULE } from ${JSON.stringify(entry)}`,
+		"export default { meta: { name: 'register' }, rules: { cases: READER_RULE } }",
+		'',
+	].join('\n')
+}
+
+/**
+ * Splits paths into runs whose joined length stays inside a budget.
+ *
+ * @param paths - The paths, in order.
+ * @param budget - The most characters one run's paths and separators take; a longer path runs alone.
+ * @returns The runs, in order.
+ */
+export function chunkPaths(
+	paths: readonly string[],
+	budget: number,
+): ReadonlyArray<readonly string[]> {
+	return paths.reduce<ReadonlyArray<readonly string[]>>((chunks, path) => {
+		const last = chunks.at(-1)
+		const size = last === undefined ? 0 : last.reduce((sum, entry) => sum + entry.length + 1, 0)
+		return last !== undefined && size + path.length + 1 <= budget
+			? [...chunks.slice(0, -1), [...last, path]]
+			: [...chunks, [path]]
+	}, [])
+}
+
+/**
+ * Reads the diagnostics of Oxlint's JSON output.
+ *
+ * @param output - The text Oxlint printed.
+ * @returns Each diagnostic with its code, normalized file, message, and first label's byte offset;
+ * undefined when the output is no report with a `diagnostics` array.
+ */
+export function readDiagnostics(output: string): readonly LintDiagnostic[] | undefined {
+	const report = parseJson(output)
+	if (!isRecord(report) || !Array.isArray(report.diagnostics)) return undefined
+	return report.diagnostics.filter(isRecord).map((diagnostic) => {
+		const label: unknown = Array.isArray(diagnostic.labels) ? diagnostic.labels[0] : undefined
+		const span = isRecord(label) ? label.span : undefined
+		return {
+			code: typeof diagnostic.code === 'string' ? diagnostic.code : '',
+			file: typeof diagnostic.filename === 'string' ? normalizePath(diagnostic.filename) : '',
+			message: typeof diagnostic.message === 'string' ? diagnostic.message : '',
+			offset: isRecord(span) && typeof span.offset === 'number' ? span.offset : undefined,
+		}
+	})
+}
+
+/**
+ * Checks whether a value is an array of strings.
+ *
+ * @param value - The value to inspect.
+ * @returns True if every member is a string; false otherwise.
+ */
+export function isStringArray(value: unknown): value is readonly string[] {
+	return Array.isArray(value) && value.every((entry) => typeof entry === 'string')
+}
+
+/**
+ * Checks whether a value is a reader call record.
+ *
+ * @param value - The parsed message.
+ * @returns True if it is a call record whose every field holds its declared type; false otherwise.
+ */
+export function isReaderCall(value: unknown): value is ReaderCall {
+	if (!isRecord(value)) return false
+	const body = value.body
+	return (
+		value.record === 'call' &&
+		typeof value.start === 'number' &&
+		typeof value.end === 'number' &&
+		typeof value.root === 'string' &&
+		isStringArray(value.properties) &&
+		typeof value.chained === 'boolean' &&
+		typeof value.task === 'boolean' &&
+		typeof value.title === 'string' &&
+		(value.form === 'literal' || value.form === 'template' || value.form === 'runtime') &&
+		(value.mode === 'run' ||
+			value.mode === 'skip' ||
+			value.mode === 'todo' ||
+			value.mode === 'only') &&
+		isStringArray(value.markers) &&
+		(value.callback === 'inline' || value.callback === 'reference' || value.callback === 'none') &&
+		(body === undefined ||
+			(Array.isArray(body) &&
+				body.length === 2 &&
+				body.every((entry) => typeof entry === 'number'))) &&
+		typeof value.assertions === 'number' &&
+		Array.isArray(value.delays) &&
+		value.delays.every(
+			(delay) =>
+				isRecord(delay) && typeof delay.call === 'string' && typeof delay.start === 'number',
+		)
+	)
+}
+
+/**
+ * Checks whether a value is a record the reader rule reports.
+ *
+ * @param value - The parsed message.
+ * @returns True for a file, export, star, alias, rename, namespace, or call record with its
+ * declared fields; false otherwise.
+ */
+export function isReaderRecord(value: unknown): value is ReaderRecord {
+	if (!isRecord(value)) return false
+	if (value.record === 'file' || value.record === 'star') return true
+	if (value.record === 'namespace') return typeof value.name === 'string'
+	if (value.record === 'rename') {
+		return typeof value.name === 'string' && typeof value.imported === 'string'
+	}
+	if (value.record === 'export') return typeof value.name === 'string'
+	if (value.record === 'alias') {
+		return (
+			typeof value.name === 'string' &&
+			typeof value.suite === 'boolean' &&
+			typeof value.start === 'number' &&
+			typeof value.end === 'number'
+		)
+	}
+	return isReaderCall(value)
+}
+
+/**
+ * Runs the installed Oxlint over one run of paths with the variant config.
+ *
+ * @param linter - The linter entry.
+ * @param variant - The variant config path.
+ * @param paths - The paths to lint.
+ * @returns The diagnostics, or undefined, with the refusal printed, when the linter fails, exits
+ * other than 0 or 1, or exits 1 with no diagnostic.
+ */
+export function runLinter(
+	linter: string,
+	variant: string,
+	paths: readonly string[],
+): readonly LintDiagnostic[] | undefined {
+	const run = spawnSync(
+		process.execPath,
+		[linter, '--config', variant, '--format', 'json', ...paths],
+		{ encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, windowsHide: true },
+	)
+	const diagnostics = run.error === undefined ? readDiagnostics(run.stdout) : undefined
+	// Oxlint prints a config refusal, such as a rule its plugin lacks, on standard output.
+	const cause = trimDiagnostic(run.error?.message ?? (run.stderr || run.stdout))
+	if (diagnostics === undefined || (run.status !== 0 && run.status !== 1)) {
+		console.error(
+			`discovery: the linter exited ${String(run.status ?? 'by a signal')} without a JSON report:\n${cause}`,
+		)
+		return undefined
+	}
+	if (run.status === 1 && diagnostics.length === 0) {
+		console.error(`discovery: the linter exited 1 with no row:\n${cause}`)
+		return undefined
+	}
+	return diagnostics
+}
+
+/**
+ * Runs the reader rule and the title rule over the named files.
+ *
+ * @param paths - The files to read, relative with forward slashes.
+ * @returns The records and title diagnostics by file, or undefined, with the refusal printed, when the
+ * workspace has no lint config or linter, a run fails, another rule reports, a record is malformed,
+ * or the reader read no record of a file.
+ */
+export function lintCases(paths: readonly string[]): LintReading | undefined {
+	const root = process.cwd()
+	const configPath = join(root, '.oxlintrc.json')
+	const linter = join(root, LINTER)
+	const workspace = existsSync(configPath) ? parseJson(readFileSync(configPath, 'utf8')) : undefined
+	if (!isRecord(workspace) || !existsSync(linter)) {
+		console.error(
+			`discovery: --cases needs ${describeName('.oxlintrc.json')} as JSON and ${describeName(LINTER)} in the working directory; run from the checkout root after npm ci`,
+		)
+		return undefined
+	}
+	const directory = join(root, CASES_ROOT)
+	mkdirSync(directory, { recursive: true })
+	const plugin = join(directory, 'plugin.mjs')
+	writeFileSync(plugin, renderPlugin(pathToFileURL(import.meta.filename).href))
+	const variant = join(directory, '.oxlintrc.json')
+	writeFileSync(variant, `${JSON.stringify(buildVariant(root, workspace, plugin), null, '\t')}\n`)
+	const runs = collectResults(chunkPaths(paths, PATH_BUDGET), (chunk) =>
+		runLinter(linter, variant, chunk),
+	)
+	if (runs === undefined) return undefined
+	const diagnostics = runs.flat()
+	const foreign = diagnostics.filter(
+		(diagnostic) => diagnostic.code !== READER_CODE && diagnostic.code !== TITLE_CODE,
+	)
+	if (foreign.length > 0) {
+		console.error(
+			`discovery: the linter reported a diagnostic outside ${READER_CODE} and ${TITLE_CODE}, so a file it could not read has no rows: ${foreign
+				.slice(0, 5)
+				.map((diagnostic) =>
+					describeName(`${diagnostic.file} ${diagnostic.code} ${diagnostic.message}`),
+				)
+				.join(', ')}`,
+		)
+		return undefined
+	}
+	const parsed = diagnostics
+		.filter((diagnostic) => diagnostic.code === READER_CODE)
+		.map((diagnostic) => ({ file: diagnostic.file, record: parseJson(diagnostic.message) }))
+	const malformed = parsed.find((entry) => !isReaderRecord(entry.record))
+	if (malformed !== undefined) {
+		console.error(
+			`discovery: the reader reported a malformed record for ${describeName(malformed.file)}`,
+		)
+		return undefined
+	}
+	const records = new Map(
+		[...Map.groupBy(parsed, (entry) => entry.file)].map(([file, group]) => [
+			file,
+			group.flatMap((entry) => (isReaderRecord(entry.record) ? [entry.record] : [])),
+		]),
+	)
+	const unread = paths.filter((path) => !records.has(path))
+	if (unread.length > 0) {
+		console.error(
+			`discovery: the linter read no record of ${unread.slice(0, 5).map(describeName).join(', ')}`,
+		)
+		return undefined
+	}
+	const titles = Map.groupBy(
+		diagnostics.filter((diagnostic) => diagnostic.code === TITLE_CODE),
+		(diagnostic) => diagnostic.file,
+	)
+	return { records, titles }
+}
+
+/**
+ * Reads the case register of every file the units' projects collect.
+ *
+ * @param units - The census units.
+ * @param named - The `--projects` names, empty for every project.
+ * @returns The rows and the title diagnostics no row carries, or undefined, with the refusal
+ * printed, when a listing, the linter, or the drift count refuses.
+ */
+export function collectCases(
+	units: readonly Unit[],
+	named: readonly string[],
+): CaseRegister | undefined {
+	const selection = named.flatMap((name) => ['--project', name])
+	const cache = new Map<string, Listed>()
+	const listed = collectResults(units, (unit) =>
+		listCollected([...readUnitArguments(unit), ...selection], false, cache),
+	)
+	if (listed === undefined) return undefined
+	const counted = collectResults(units, (unit) =>
+		countStaticRows([...readUnitArguments(unit), ...selection]),
+	)
+	if (counted === undefined) return undefined
+	const counts = new Map(counted.flatMap((count) => [...count]))
+	const entries = listed.flatMap((listing) => listing.entries)
+	const projects = new Map(
+		[...Map.groupBy(entries, (entry) => entry.file)].map(([file, group]) => [
+			file,
+			[...new Set(group.map((entry) => entry.projectName))].sort(),
+		]),
+	)
+	const files = [...projects.keys()].sort()
+	const mirrors = new Map(
+		files.flatMap((file) => {
+			const module = listMirrors(file).find((candidate) => existsSync(candidate))
+			return module === undefined ? [] : [[file, module] as const]
+		}),
+	)
+	const reading = lintCases([...new Set([...files, ...mirrors.values()])])
+	if (reading === undefined) return undefined
+	const read = files.map((file) => ({
+		file,
+		...readFileRows({
+			file,
+			text: readFileSync(file, 'utf8'),
+			records: reading.records.get(file) ?? [],
+			titles: reading.titles.get(file) ?? [],
+			mirror: readMirror(mirrors.get(file), reading.records),
+		}),
+	}))
+	const expanded = read.flatMap(({ file, rows }) =>
+		(projects.get(file) ?? []).flatMap((project) => rows.map((row) => ({ project, ...row }))),
+	)
+	const drift = flagDrift(flagDuplicates(expanded), counts)
+	if (drift.missing.length > 0) {
+		console.error(
+			`discovery: the static list reads cases from ${drift.missing.slice(0, 5).map(describeName).join(', ')}, which the reader read no row of`,
+		)
+		return undefined
+	}
+	return { rows: drift.rows, titles: read.flatMap((entry) => entry.strays) }
+}
+
+/**
+ * Renders one flagged row as a report line.
+ *
+ * @param row - The row.
+ * @returns The line, naming the place, project, full name, and each flag as JSON.
+ */
+export function renderCase(row: CaseRow): string {
+	return `discovery: ${row.file}:${String(row.line)}:${String(row.column)} [${row.project}] ${[...row.path, row.title].join(' > ')} ${row.flags.map((flag) => JSON.stringify(flag)).join(' ')}`
+}
+
+/**
+ * Renders the report as the JSON text `--out` writes, with one case per line.
+ *
+ * @param report - The report's other sections.
+ * @param cases - The register's rows, or undefined without `--cases`.
+ * @returns The JSON text, ending in a line feed.
+ */
+export function renderReport(
+	report: Readonly<Record<string, unknown>>,
+	cases: readonly CaseRow[] | undefined,
+): string {
+	const head = JSON.stringify(report)
+	if (cases === undefined) return `${head}\n`
+	const rows = cases.map((row) => JSON.stringify(row)).join(',\n')
+	return `${head.slice(0, -1)},"cases":[${cases.length === 0 ? '' : `\n${rows}\n`}]}\n`
+}
+
 /**
  * Runs the census and prints its report.
  *
@@ -1654,6 +3496,11 @@ export function main(argv: readonly string[]): number {
 		return 64
 	}
 	const { values } = parsed.value
+	const out = typeof values.out === 'string' ? values.out : undefined
+	if (out !== undefined && !out.endsWith('.json')) {
+		console.error(`discovery: --out takes FILE.json, not ${describeName(out)}; ${USAGE}`)
+		return 64
+	}
 	const config = typeof values.config === 'string' ? values.config : 'vite.config.ts'
 	if (!existsSync(config) || !existsSync('package.json')) {
 		console.error(USAGE)
@@ -1766,10 +3613,32 @@ export function main(argv: readonly string[]): number {
 		],
 		markers: countMarkers(resolve(file)),
 	}))
-	const flagged = undiscovered.length + ungated.length + empty.length > 0
+	const register = values.cases === true ? collectCases(listings, named) : undefined
+	if (values.cases === true && register === undefined) {
+		console.error('discovery: the case register failed')
+		return 2
+	}
+	const caseFlagged =
+		register !== undefined &&
+		(register.titles.length > 0 || register.rows.some((row) => row.flags.length > 0))
+	const flagged = undiscovered.length + ungated.length + empty.length > 0 || caseFlagged
+	const report = {
+		config,
+		projects,
+		ungated,
+		empty,
+		workbenches,
+		undiscovered,
+		census,
+		...(register === undefined ? {} : { titles: register.titles }),
+	}
+	if (out !== undefined) {
+		mkdirSync(dirname(resolve(out)), { recursive: true })
+		writeFileSync(out, renderReport(report, register?.rows))
+	}
 	if (values.json === true) {
 		console.log(
-			JSON.stringify({ config, projects, ungated, empty, workbenches, undiscovered, census }),
+			JSON.stringify(register === undefined ? report : { ...report, cases: register.rows }),
 		)
 	} else {
 		for (const project of projects) {
@@ -1790,6 +3659,17 @@ export function main(argv: readonly string[]): number {
 					`discovery: ${entry.file} ${marks.map(([marker, count]) => `${marker}×${count}`).join(' ')}`,
 				)
 			}
+		}
+		if (register !== undefined) {
+			const rows = register.rows
+			console.log(
+				`discovery: cases rows=${String(rows.length)} listed=${String(rows.filter((row) => row.listed).length)} unlisted=${String(rows.filter((row) => !row.listed).length)} helpers=${String(rows.filter((row) => row.call !== undefined).length)} flagged=${String(rows.filter((row) => row.flags.length > 0).length)}`,
+			)
+			for (const row of rows.filter((entry) => entry.flags.length > 0)) console.log(renderCase(row))
+			for (const stray of register.titles)
+				console.log(
+					`discovery: ${stray.file}:${String(stray.line)} title diagnostic outside every case: ${stray.message}`,
+				)
 		}
 	}
 	return flagged ? 3 : 0

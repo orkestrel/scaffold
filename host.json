@@ -262,7 +262,7 @@
 			"storage": "agents/skills/orkestrel-harden/SKILL.md",
 			"destination": ".agents/skills/orkestrel-harden/SKILL.md",
 			"executable": false,
-			"digest": "44b4c624a8ceb2729b505bc029eacc780929bcdb4a1423cd0a27670211b9a44e"
+			"digest": "40aa91504c1e30e82cb290d4f0a428bdf54eea25c18e1878ef99a344722461a4"
 		},
 		{
 			"storage": "agents/skills/orkestrel-harden/agents/openai.yaml",
@@ -322,7 +322,7 @@
 			"storage": "agents/skills/orkestrel-harden/scripts/discovery.ts",
 			"destination": ".agents/skills/orkestrel-harden/scripts/discovery.ts",
 			"executable": false,
-			"digest": "c5d9200bed57d55abf5f6821db975153a27f53d82af2a510f3557af935239570"
+			"digest": "a1ee01a6ada5fa393c6f5473b8f346657c8370491c5b7f03e9dad7805f4b5088"
 		},
 		{
 			"storage": "agents/skills/orkestrel-harden/scripts/interleave.ts",
@@ -1417,5 +1417,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "aa7b06b0e715041234af53e6bead7286928a6068aa6db65e196c19ed16235d63"
+	"digest": "7e8ae4ec4669f78be6697d2e204eb95abc7322b70f7e95d4365c730a71232b38"
 }
