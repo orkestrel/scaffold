@@ -1,0 +1,8 @@
+# Ledger: audit and trim the fleet's checks
+
+| Date | Unit | Role | Carrier |
+| --- | --- | --- | --- |
+| 2026-11-28 | Research: fleet test tooling inventory | `distiller`, Claude Haiku 5.5 | `plan.md` § Findings the design starts from |
+| 2026-11-28 | Research: test value, smells and titles, benches, studies, journeys and captures, run time | `researcher`, Claude Haiku 5.5 | `plan.md` § Rulings |
+| 2026-11-28 | Ruling: adopt the four recommendations, start in this session | user | `plan.md` § Rulings |
+| 2026-11-28 | Ruling: no fleet gate; each package conforms at the user's visit | user | `plan.md` § Rulings |
