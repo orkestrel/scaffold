@@ -67,7 +67,7 @@ Claims 1 to 5 each have a mirrored proof, under `tests/agents/skills/` for a scr
 
 One writer at a time, in this order; each brief names its role:
 
-1. **Release.** The next scaffold release carries this campaign and ROADMAP 200, under `orkestrel-publish`. Its `prepublishOnly` chain, run through `steps.ts`, is U9's tree-wide gate run.
+1. **Fleet adoption.** Each package adopts 0.0.146 at its own visit, per § Deferred; learn first, on the user's instruction.
 
 ## Debrief landing
 
@@ -162,4 +162,8 @@ Order: DB0 beside U2; then U3, DB1 to DB6, U4 to U7, DB7, U8, DB8, the audit, U9
 
 - 2026-11-29: R200's re-audit confirmed its three repairs, so R200 closed.
 
-Next action: accept the release preparation; then run `window.ts --publish` with the user's one-time code, confirm the version is served, push the release commit, and tell learn.
+- 2026-11-29: the release gate's distribution proof found that the test files scaffold generates broke the rules this release enforces. `0c13fe1f4` conformed the distribution proof, and `16e7c6156` conformed the journey suite and added a lint proof over every selection class; one review passed. `01edcee65` froze the 0.0.146 proof bytes.
+
+- 2026-11-29: scaffold 0.0.146 released in `0b24e5157`. The `prepublishOnly` chain ran green on Windows with Node 22.23.5 and npm 11.21.1, and served as U9's tree-wide gate run. The upload used the user's one-time code, and the registry served the version and its tarball before the push.
+
+Next action: tell learn 0.0.146 is served; each fleet package adopts it at its own visit, learn first. Run `orkestrel-debrief` on this campaign when the user asks.

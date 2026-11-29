@@ -71,3 +71,9 @@
 | 2026-11-29 | Closure checks of the audit repairs | `checker`, Claude Haiku 5.5 | `ddffc9816` |
 | 2026-11-29 | R200: the per-service test layout | `opus`, Claude Opus 5.5 | `5dcc4bc92` |
 | 2026-11-29 | R200 review | `reviewer`, Claude Sonnet 5.5 | `5dcc4bc92` |
+| 2026-11-29 | R200 re-audit | `reviewer`, Claude Sonnet 5.5 | `98dd18436` |
+| 2026-11-29 | Seeds: the generated test files conform | `opus`, Claude Opus 5.5 | `16e7c6156` |
+| 2026-11-29 | Seeds review | `reviewer`, Claude Sonnet 5.5 | `16e7c6156` |
+| 2026-11-29 | Release preparation, three chain rounds | `opus`, Claude Opus 5.5 | `0b24e5157` |
+| 2026-11-29 | Ruling: scaffold's release runs take the lane first | user | `plan.md` § State |
+| 2026-11-29 | Release 0.0.146 upload | user | `0b24e5157` |
