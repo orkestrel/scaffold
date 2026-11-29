@@ -857,7 +857,7 @@ export function conformance(override?: UserConfig): UserConfig {
 // Vitest calls each registered factory with its invocation, so each service registers the
 // factory after this one that names it.
 export function service(name: string, override?: UserConfig): UserConfig {
-	const setup = \`tests/setup\${name.charAt(0).toUpperCase()}\${name.slice(1)}.ts\`
+	const own = \`tests/setup\${name.charAt(0).toUpperCase()}\${name.slice(1)}.ts\`
 	const project: UserConfig = {
 		resolve,
 		test: {
@@ -866,7 +866,7 @@ export function service(name: string, override?: UserConfig): UserConfig {
 			setupFiles: [
 				'./tests/setup.ts',
 				'./${SERVICE_SETUP_PATH}',
-				...(existsSync(resolveWorkspacePath(setup)) ? [\`./\${setup}\`] : []),
+				...(existsSync(resolveWorkspacePath(own)) ? [\`./\${own}\`] : []),
 			],
 			environment: 'node',
 			browser: { enabled: false },

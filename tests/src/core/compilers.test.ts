@@ -5549,11 +5549,24 @@ describe('blueprintToTestArtifacts under the vendored lint', () => {
 			for (const { path, content } of blueprintToTestArtifacts(blueprint)) {
 				scratch.write(`${label}/${path}`, content)
 			}
+			for (const artifact of blueprintToConfigArtifacts(blueprint)) {
+				if ('content' in artifact && artifact.path.endsWith('.ts')) {
+					scratch.write(`${label}/${artifact.path}`, artifact.content)
+				}
+			}
 		}
 		const seeded = requireValue(scratch.read(`every axis/${journey}`))
 		const planted = seeded.replace(anchor, `\t\t\t${branched}\n${anchor}`)
 		if (planted === seeded) throw new Error('The journey seed carries no family assertion')
 		scratch.write(`planted/${journey}`, planted)
+		// The 0.0.146 service factory named its local `setup`, shadowing the setup project factory.
+		const configured = requireValue(scratch.read('every axis/vite.config.ts'))
+		// A planting that changes nothing reads clean, which the planted reading refuses.
+		const shadowed = configured
+			.replace('const own =', 'const setup =')
+			.replace('resolveWorkspacePath(own)', 'resolveWorkspacePath(setup)')
+			.replace('`./${own}`', '`./${setup}`')
+		scratch.write('planted/vite.config.ts', shadowed)
 	})
 
 	afterAll(() => held.clear()?.destroy())
@@ -5645,6 +5658,53 @@ describe('blueprintToTestArtifacts under the vendored lint', () => {
 			files: blueprintToTestArtifacts(selections[0][1]).length + vendored.length,
 		})
 	}, 30_000)
+
+	it('passes the vendored lint over the configuration each selection class writes', () => {
+		const configure = {
+			...lint,
+			arguments: [...lint.arguments.slice(0, -1), 'vite.config.ts', 'configs'],
+		}
+		const readings = [...selections.map(([label]) => label), 'planted'].map((label) => {
+			const run = executeSync(configure, {
+				workspace: join(held.value.path, label),
+				strict: false,
+				timeout: 30_000,
+			})
+			const report: unknown = JSON.parse(run.stdout)
+			if (!isRecord(report) || !Array.isArray(report.diagnostics)) {
+				throw new Error(`Oxlint printed no report for ${label}`)
+			}
+			return {
+				label,
+				code: run.code,
+				diagnostics: report.diagnostics.map((diagnostic: unknown) =>
+					isRecord(diagnostic) ? `${String(diagnostic.code)} ${String(diagnostic.filename)}` : '',
+				),
+				files: report.number_of_files,
+			}
+		})
+		// Each class lints its generated `.ts` configuration and the vendored `configs/policy.ts`.
+		expect(readings).toStrictEqual([
+			...selections.map(([label, blueprint]) => ({
+				label,
+				code: 0,
+				diagnostics: [],
+				files:
+					blueprintToConfigArtifacts(blueprint).filter(
+						(artifact) => 'content' in artifact && artifact.path.endsWith('.ts'),
+					).length + 1,
+			})),
+			{
+				label: 'planted',
+				code: 1,
+				diagnostics: ['eslint(no-shadow) vite.config.ts'],
+				files:
+					blueprintToConfigArtifacts(selections[0][1]).filter(
+						(artifact) => 'content' in artifact && artifact.path.endsWith('.ts'),
+					).length + 1,
+			},
+		])
+	}, 60_000)
 })
 
 describe('content artifact compilers', () => {
