@@ -4,7 +4,7 @@ The Orchestrator reconciles and accepts; no lane does. Run a finding rather than
 
 ## Reproduce before acting
 
-- Treat a lane's finding as a hypothesis until you have run it against the built output. Reproduce every `BROKEN` and every outside finding by hand before it enters a fix brief.
+- Treat a lane's finding as a hypothesis until you have run it against the built output. Reproduce every `BROKEN` and every outside finding by hand before it enters a fix brief. When another run stands in for that reproduction, such as the fix writer's derivation or a verifier's mutation probe, name that run and its receipt in the fix brief; with no named substitute, reproduce the finding yourself.
 - Construct the finding's input outside the `try` and guard only the call under test, so a harness fault (a missing import, a wrong arity, a `require` in ESM) crashes loudly instead of reading as the finding.
 - Record which outcome the reproduction produced: confirmed and wider than reported; confirmed and bounded smaller; or evaporated because the input could not exercise what it claimed.
 - Separate a dead finding from a dead input: an input the compiler rejects refutes that input alone. Re-derive one the types admit and record which input was tested.

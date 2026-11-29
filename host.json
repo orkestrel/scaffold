@@ -16,7 +16,7 @@
 			"storage": "agents/orchestration.md",
 			"destination": ".agents/orchestration.md",
 			"executable": false,
-			"digest": "2ea745fa5580372bef27bee0e2a5f59c9159cc9548a20c9106c669a4b7d77edd"
+			"digest": "913ddd8cec0571f911d7bb6f96538872161a04572cc6d2e1dc4a4792eeb2c62d"
 		},
 		{
 			"storage": "agents/platforms/posix.md",
@@ -232,7 +232,7 @@
 			"storage": "agents/skills/orkestrel-falsify/SKILL.md",
 			"destination": ".agents/skills/orkestrel-falsify/SKILL.md",
 			"executable": false,
-			"digest": "9d151eefb165c72b21fbc8af901d41361228be97b102e3492c115fa474f347b4"
+			"digest": "2906ffdca0026413d6fedeeb49a7c3b0b5980d8765622e30f2d7199a03388a1c"
 		},
 		{
 			"storage": "agents/skills/orkestrel-falsify/agents/openai.yaml",
@@ -244,13 +244,13 @@
 			"storage": "agents/skills/orkestrel-falsify/references/brief.md",
 			"destination": ".agents/skills/orkestrel-falsify/references/brief.md",
 			"executable": false,
-			"digest": "01d8705f7055fcac1e38b74c9be89695e5a82195c5a2aa15189ec3501a309013"
+			"digest": "6108e11982171d1e38da60a361c4267546bd0380f02594820cd88cacc92c589e"
 		},
 		{
 			"storage": "agents/skills/orkestrel-falsify/references/reconcile.md",
 			"destination": ".agents/skills/orkestrel-falsify/references/reconcile.md",
 			"executable": false,
-			"digest": "6ef1db982b593e94259e1f027ce219a983b0e64267c565f9f6e4e9d68aea022e"
+			"digest": "4415a972bb116f333051c0ad83e552fccfa42c17f81fb7cc86bc6abf6e9a255b"
 		},
 		{
 			"storage": "agents/skills/orkestrel-falsify/scripts/mutate.ts",
@@ -1423,5 +1423,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "8f572801fcd2d8b0c2bd9512a30ca0c3fab367ca4c17bb59d2db0f3b9db3a271"
+	"digest": "a69d6ea07fb03253a5286e59a191c33ae3b3729188ec88e0fe6541beea8c5569"
 }
