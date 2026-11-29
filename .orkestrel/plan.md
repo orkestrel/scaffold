@@ -2,9 +2,9 @@
 
 ## Goal
 
-An agent lists every test, bench, study, journey, and capture in a package without running it, reads one title grammar, ranks each check by its value and its cost, and spends less time waiting on runs, through scaffold scripts and rules that each package adopts at the user's visit.
+An agent lists every test, bench, study, journey, and capture in a package without running it, reads one title grammar, ranks each check by its value and its cost, and spends less time waiting on runs, through scaffold scripts and rules that each package adopts at the user's visit; and scaffold's canon carries learn's debrief rows D1 to D97 (learn `.orkestrel/debrief.md` at learn `daeb23f`).
 
-**Exit criterion:** each unit in § Sequence is accepted; `.claude/rules/tests.md` states the title grammar and the value tiers; each changed script's mirrored proof passes with a negative control per claim; and `verifier`'s tree-wide gates pass.
+**Exit criterion:** each unit in § Sequence is accepted; `.claude/rules/tests.md` states the title grammar and the value tiers; each changed script's mirrored proof passes with a negative control per claim; every learn debrief row whose carrier is scaffold is landed with its commit, ruled out with its reason, or returned to its owner; and `verifier`'s tree-wide gates pass.
 
 ## Repositories
 
@@ -26,6 +26,9 @@ An agent lists every test, bench, study, journey, and capture in a package witho
   - Run history: keep each run's Vitest JSON report under the checkout's ignored `tmp/`.
   - Start the campaign in this session.
 - 2026-11-28, the user, correcting the preceding reading: build scaffold's implementation enforced, as if it applies to every package, and weaken nothing. The user applies it to each package as they touch it, by bumping that package to the scaffold release this campaign ships; no fleet wave carries it.
+
+- 2026-11-28, the user: land learn's debrief rows D1 to D97 as recommended, in batches by carrier, with every row that changes `AGENTS.md` or `.agents/orchestration.md` drafted for the user's wording review before it lands; take the difficult decisions to Claude Fable 5.2 as a read-only consultant, per `.agents/orchestration.md` § Engines.
+- D41 (`.claude/settings.json` admits `git switch`, `git checkout`, and `git stash` entries that § Permission floor refuses) waits on the user's direct word, because it changes permission settings.
 
 ## Findings the design starts from
 
@@ -72,6 +75,23 @@ One writer at a time, in this order; each brief names its role:
 8. **Audit.** One `orkestrel-falsify` round on the integrated result.
 9. **U9, gates.** `verifier` runs the tree-wide gates once and regenerates `host.json` through `build`.
 10. **Release.** The next scaffold release carries this campaign beside ROADMAP 200, under `orkestrel-publish`.
+
+## Debrief landing
+
+Each batch is one `opus` unit carrying the full text of its rows, a `checker` pass that reads each row against the diff, and the `host.json` regeneration; a row that is a design question, gives one rule two homes, or names no carrier goes to one `planner` consultation on Claude Fable 5.2 before its batch, and the batch builds only what the consultation's probes support. Learn's own rows (D29, D39, D61 to D66, D90, D91, D93 to D96) and its ROADMAP rows (D23, D24, D37, D38, D92, D97) stay with learn.
+
+- **DB0, the user's rows, drafted.** A read-only `opus` unit drafts the wording of D1, D2, D3, D7, D8, D14, D16, D20, D28, D32, D34, D40, D42, D44 to D47, D50 to D53, and the item 4 rows whose carrier is an `.agents/orchestration.md` section (D68, D69, D71, D73, D74, D77, D86), for the user's review. It writes only under `tmp/`, so it runs beside the writer.
+- **DB1, `orkestrel-dispatch`, the brief template, and `brief.ts`:** D12, D18, D25, D26, D27, D33, D43, D54, D59, D75, D82, D84.
+- **DB2, `orkestrel-parallel`:** D4, D5, D48, D49, D56.
+- **DB3, `orkestrel-debrief`:** D11, D33, D55, D60, D79.
+- **DB4, the rule files and the studies template:** D15, D19, D30, D31, D35, D36, D57, D85, D89.
+- **DB5, the role charters:** D6, D10, D55, D57, D63, D72, D74, D81.
+- **DB6, the harness and platform pages:** D6, D15, D17, D54.
+- **DB7, `orkestrel-falsify`:** D9, D13, D21, D22, D58, D68, D70, D87, after U7, which carries the `mutate.ts` half of D21, D58, D68, D70, and D67.
+- **DB8, the user's rows, landed** after the user's review of DB0.
+- **Rows that name no carrier** (D76, D78, D80, D83, D88) go to the Fable consultation, which names a carrier or rules each out.
+
+Order: DB0 beside U2; then U3, DB1 to DB6, U4 to U7, DB7, U8, DB8, the audit, U9, and the release.
 
 ## Stops
 
