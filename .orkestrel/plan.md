@@ -125,4 +125,6 @@ Order: DB0 beside U2; then U3, DB1 to DB6, U4 to U7, DB7, U8, DB8, the audit, U9
 
 - 2026-11-29: U3b closed in `b9279b34e`: `policy/no-branched-case`, `policy/no-collection-await`, and `vitest/no-conditional-expect` at `error`, scaffold conformed, options bound, one review, one fix round, a re-audit, and a closure check.
 
-Next action: land the debrief batches DB1 to DB6, then dispatch U3c.
+- 2026-11-29: DB1 to DB6 landed as three units: DBa in `01dcd3571` (the dispatch skill, the brief template, and `brief.ts --check`), DBb in `7a5b5af0b` (the parallel and debrief skills, the charters, and the harness pages), and DBc in `acc5e9b50` (the rule files and the studies project's group, D35). Their clauses for root or unowned files carry to DB7 and DB8.
+
+Next action: dispatch U3c.

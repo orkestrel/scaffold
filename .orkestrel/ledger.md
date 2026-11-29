@@ -34,3 +34,5 @@
 | 2026-11-29 | DBa review and re-audit | `reviewer`, Claude Sonnet 5.5 | `01dcd3571` |
 | 2026-11-29 | DBb: the parallel and debrief skills, the charters, and the harness pages | `opus`, Claude Opus 5.5 | `7a5b5af0b` |
 | 2026-11-29 | DBb row check | `checker`, Claude Haiku 5.5 | `7a5b5af0b` |
+| 2026-11-29 | DBc: the rule-file rows and the studies project's group | `opus`, Claude Opus 5.5 | `acc5e9b50` |
+| 2026-11-29 | DBc row check | `checker`, Claude Haiku 5.5 | `acc5e9b50` |
