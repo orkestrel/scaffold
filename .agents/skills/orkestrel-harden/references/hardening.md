@@ -111,7 +111,7 @@ Run the discovery census, `scripts/discovery.ts` as `SKILL.md` § Scripts states
 Then rank the cases per `.claude/rules/tests.md` § Value tiers, cheapest signal first, each script run as its skill's `SKILL.md` § Scripts states:
 
 1. List every case with `scripts/discovery.ts --cases`, and rule every case flag it reports.
-2. Run the suite with `vitest run --reporter=json --outputFile=FILE.json --includeTaskLocation`, and join that report with `scripts/discovery.ts --cases --report FILE.json --bound MS`.
+2. Run the suite with `vitest run --config vite.config.ts --project NAME --reporter=json --outputFile=FILE.json --includeTaskLocation`, where `NAME` names the projects the run covers, and join that report with `scripts/discovery.ts --projects NAME --cases --report FILE.json --bound MS`.
 3. Keep the report with `scripts/keep.ts --report FILE.json`, and read every kept report with `scripts/discovery.ts --cases --history`.
 4. For each module whose cases the earlier steps leave unranked, run `.agents/skills/orkestrel-falsify/scripts/mutate.ts --sweep PATH -- COMMAND` as one lane ticket, where `PATH` is the module and `COMMAND` selects its cases by test file.
 

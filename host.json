@@ -304,7 +304,7 @@
 			"storage": "agents/skills/orkestrel-harden/references/hardening.md",
 			"destination": ".agents/skills/orkestrel-harden/references/hardening.md",
 			"executable": false,
-			"digest": "23cd4aff8af82aee02577170c4759b277becaa4056a50ebf676edc8b89089853"
+			"digest": "80f7a985722f7447b420e6907ebcc5b3449a44187badcd9c1d9828e6ee701ca3"
 		},
 		{
 			"storage": "agents/skills/orkestrel-harden/references/methods.md",
@@ -730,7 +730,7 @@
 			"storage": "claude/rules/tests.md",
 			"destination": ".claude/rules/tests.md",
 			"executable": false,
-			"digest": "356c8e49bd1f7d7faceffa00e285c8e8cebb1ef536c3d42edc0d82fb52331aea"
+			"digest": "c21632e8e9a8d6f56895b3124f6e09bb1603e75ddd992eeae6035b4c314661be"
 		},
 		{
 			"storage": "claude/rules/typescript.md",
@@ -922,7 +922,7 @@
 			"storage": "configs/policy.ts",
 			"destination": "configs/policy.ts",
 			"executable": false,
-			"digest": "d5b9af97427099ee4d5cce53b2c9dfcdca1108700711aefa46630b1591e0d343"
+			"digest": "f9321d600ef1efb881a4d653f013a8ebc48e5e3fa04a83d5f5ac772459b216b5"
 		},
 		{
 			"storage": "cursor/mcp.json",
@@ -1423,5 +1423,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "a9dcb1e986fab99d755c1500e457a97568ecd4aac32ad6abb1b26340ff7d71d4"
+	"digest": "0937635519e85b6bdbc11b33a876f4cc89ba8ac3a16b0f0a1f323db093d78efc"
 }

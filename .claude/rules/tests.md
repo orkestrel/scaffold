@@ -60,7 +60,7 @@ These rules govern what a test asserts and where it lives, its title, its value 
 - When a repair narrows a claim, give the claim's case an input on which the false wording and the true wording differ. A case whose inputs both wordings answer alike passes under either.
 - Use `it.todo()` only for explicitly out-of-scope roadmap work, never to complete the current request. Every conditional skip has a narrow verifiable applicability reason. Never commit `.only` or `.skip`; `vitest/no-focused-tests` and `vitest/no-disabled-tests` refuse both.
 - Do not create test files solely for `constants.ts`, barrels, error definitions, or `types.ts`.
-- The `tests/**/*.test.ts` override in `.oxlintrc.json` is the instrument for `policy/no-malformed-title`, `policy/no-branched-case`, `policy/no-collection-await`, and the `vitest/*` rules it sets, each at `error`, and each diagnostic names its fix.
+- The `tests/**/*.test.ts` override in `.oxlintrc.json` is the instrument for `policy/no-malformed-title`, `policy/no-branched-case`, `policy/no-collection-await`, and the `vitest/*` rules it sets, each at `error`. Read each diagnostic's message and help line for its fix.
 
 ## Titles
 
@@ -72,7 +72,7 @@ These rules govern what a test asserts and where it lives, its title, its value 
 - Never open a title with `should`, a condition word from `POLICY_TITLE_CONDITIONS` (such as `when`, `if`, `with`, `after`, or `given`), an id such as `H1s` or `[T12]`, a call such as `read(key)`, or a table placeholder such as `%s` or `$name`.
 - Never name the outcome with `does`, `handles`, or `works`.
 - Write the title of every suite and case as a string literal or a template literal with no substitution. Register a table through `.each` or `.for` with a literal title and `%s` or `$name` placeholders.
-- Register a case through `it` and a suite through `describe`. Never bind or import `it` under another name, because `policy/no-malformed-title` judges no title registered through another name. Vitest's static list reads a helper whose name starts with `test` or ends in `Test` as a case.
+- Register a case through `it` and a suite through `describe`. Never bind or import `it` under a name that neither starts with `test` nor ends in `Test`: `policy/no-malformed-title` refuses that alias and judges no title registered through it. Vitest's static list reads a helper whose name starts with `test` or ends in `Test` as a case, and the rule judges that helper's titles.
 
 ## Value tiers
 
@@ -86,8 +86,8 @@ Rank each case by the cheapest signal that rules it, and read the signals in thi
   - replace a fixed wait for something another process produces with the wait § Condition names;
   - keep an absence window § Absence proofs admits, with its one-line comment;
   - keep a deliberate passage of time or a scheduled producer, with a one-line comment that names why.
-- Join a `vitest run --reporter=json --outputFile=FILE.json --includeTaskLocation` report with `discovery.ts --cases --report FILE.json`, and pass `--bound MS` to flag `long` each file whose cases' summed duration passes `MS` milliseconds.
-- Keep each report with `keep.ts`, then read `discovery.ts --cases --history`. Before you order a repair for a `mixed` row, rule its cause against the reverted-edit and submodule limits the `keep.ts` row states. Treat a `mixed` row neither limit explains as a defect in the test or in the code it covers, and repair it before you rank its file further.
+- Join a `vitest run --config vite.config.ts --project NAME --reporter=json --outputFile=FILE.json --includeTaskLocation` report with `discovery.ts --projects NAME --cases --report FILE.json`, where `NAME` names the projects the run covers, and pass `--bound MS` to flag `long` each file whose cases' summed duration passes `MS` milliseconds.
+- Keep each report with `keep.ts`, then read `discovery.ts --cases --history`. Before you order a repair for a `mixed` row, rule its cause against the reverted-edit and submodule limits the `keep.ts` row states: compare the two reports' start times with the edits made to the row's file and its module between them, and rerun the file alone. Treat a `mixed` row neither limit explains as a defect in the test or in the code it covers, and repair it before you rank its file further.
 - Demote a `long` file only when its rows never failed across a history that spans commits changing the code its file covers: isolate it per § Expensive proofs, and keep a gate that runs it.
 - Read a `ran: 0` row as no evidence: rule its markers and its project's gate in the census, and never count it as never-failed.
 - When a `mutate.ts --sweep` row reads `survived`, replace or add the assertions that cover that body.

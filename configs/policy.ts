@@ -2550,7 +2550,7 @@ export const TITLE_RULE: PolicyRuleInterface = {
 			runtime:
 				"Write this title as a string literal, or register the cases through .each or .for with a literal title and %s or $name placeholders; Vitest's static list reads no case name built at runtime.",
 			alias:
-				'Register through it, test, a name that starts with test, or a name that ends in Test; this rule judges no title registered through {{name}}.',
+				'Register through it, a name that starts with test, or a name that ends in Test; this rule judges no title registered through {{name}}.',
 		},
 	},
 	create(context) {
