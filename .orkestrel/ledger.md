@@ -43,3 +43,11 @@
 | 2026-11-29 | U4 review and re-audit | `reviewer`, Claude Sonnet 5.5 | `2f22cd4a9` |
 | 2026-11-29 | Ruling: small focused increments first; parallel writers in worktrees | user | `plan.md` § Rulings |
 | 2026-11-29 | U4b: top-level describe subjects | `builder`, Claude Sonnet 5.5 | `359d7a676` |
+| 2026-11-29 | DB8a: the permission file's deny entries and their proof | `opus`, Claude Opus 5.5 | `1714b3324` |
+| 2026-11-29 | U5: the report join and the long-file bound | `opus`, Claude Opus 5.5 | `97eac4786` |
+| 2026-11-29 | U5 review | `reviewer`, Claude Sonnet 5.5 | `97eac4786` |
+| 2026-11-29 | U7a: restore safety, two rounds | `opus`, Claude Opus 5.5 | `32ddc4fe3` |
+| 2026-11-29 | U7a review | `reviewer`, Claude Sonnet 5.5 | `32ddc4fe3` |
+| 2026-11-29 | DB8b: the root-contract debrief rows | `opus`, Claude Opus 5.5 | `d4e43685c` |
+| 2026-11-29 | DB8b row check | `checker`, Claude Haiku 5.5 | `d4e43685c` |
+| 2026-11-29 | DB8c: the write-law pointers | `builder`, Claude Sonnet 5.5 | `d4e43685c` |
