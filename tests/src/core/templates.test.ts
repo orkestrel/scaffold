@@ -3354,8 +3354,6 @@ describe('templates emitted distribution classifier', () => {
 				'ImportDeclaration',
 				'VariableDeclaration',
 				'ExpressionStatement',
-				'ExpressionStatement',
-				'ExpressionStatement',
 			])
 			const imported = parsed.program.body.flatMap((statement) =>
 				statement.type === 'ImportDeclaration' &&
@@ -3368,7 +3366,9 @@ describe('templates emitted distribution classifier', () => {
 					? ['buildDistributionCases', 'checkDistributionBrowser', 'createDistributionSuite']
 					: ['buildDistributionCases', 'createDistributionSuite'],
 			)
-			expect(proof.content).toContain('it(`${row.label}`, async (context) => {')
+			expect(proof.content).toContain(
+				"it.for(cases)('proves the package %s', async ([, row], context) => {",
+			)
 			expect(proof.content).toContain(
 				'expect(observation.actual).toStrictEqual(observation.expected)',
 			)
