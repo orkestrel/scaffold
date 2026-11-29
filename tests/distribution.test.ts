@@ -362,6 +362,7 @@ describe('installed package consumer', () => {
 			'.agents/skills/orkestrel-harden/references/research.md',
 			'.agents/skills/orkestrel-harden/scripts/discovery.ts',
 			'.agents/skills/orkestrel-harden/scripts/interleave.ts',
+			'.agents/skills/orkestrel-harden/scripts/keep.ts',
 			'.agents/skills/orkestrel-harden/scripts/measure.ts',
 			'.agents/skills/orkestrel-harden/scripts/titles.ts',
 			'.agents/skills/orkestrel-journey/SKILL.md',
@@ -977,13 +978,18 @@ describe('installed package consumer', () => {
 				files
 					.flatMap((file) => file.cases)
 					.filter(
-						(entry) =>
-							isString(entry.title) && entry.title.startsWith('publishes what it declares'),
+						(entry) => isString(entry.title) && entry.title.includes('publishes what it declares'),
 					)
 					.map((entry) => ({ title: entry.title, status: entry.status })),
 			).toStrictEqual([
-				{ title: 'publishes what it declares to a Node import, and no more', status: 'skipped' },
-				{ title: 'publishes what it declares to a Node require, and no more', status: 'skipped' },
+				{
+					title: 'proves the package publishes what it declares to a Node import, and no more',
+					status: 'skipped',
+				},
+				{
+					title: 'proves the package publishes what it declares to a Node require, and no more',
+					status: 'skipped',
+				},
 				{
 					title: 'publishes what it declares to a real browser [requires a browser]',
 					status: 'skipped',
@@ -1063,7 +1069,12 @@ describe('installed package consumer', () => {
 				const run = await execute(
 					{
 						file,
-						arguments: [...scenario.arguments, '--reporter=json', `--outputFile.json=${report}`],
+						arguments: [
+							...scenario.arguments,
+							'--reporter=json',
+							`--outputFile.json=${report}`,
+							'--reporter=default',
+						],
 					},
 					{ workspace: generated, environment, timeout: scenario.timeout, strict: false },
 				)
@@ -1079,6 +1090,11 @@ describe('installed package consumer', () => {
 						expired: run.expired,
 						signal: run.signal,
 						pinged: refusal.paths.filter((path) => path === '/-/ping').length - pinged,
+						// The gate's refusal fails a suite-level hook, which the console reports and the JSON
+						// file message does not carry.
+						refused: `${run.stdout}${run.stderr}`.includes(
+							'The release gate requires a reachable npm registry, and npm ping did not answer',
+						),
 						code: run.code,
 						files: files?.map((entry) => ({
 							proof: resolve(entry.name) === proof,
@@ -1096,22 +1112,16 @@ describe('installed package consumer', () => {
 				expired: false,
 				signal: null,
 				pinged: 1,
+				refused: true,
 				code: 1,
-				files: [
-					{
-						proof: true,
-						status: 'failed',
-						message:
-							'The release gate requires a reachable npm registry, and npm ping did not answer',
-						statuses: ['skipped'],
-					},
-				],
+				files: [{ proof: true, status: 'failed', message: '', statuses: ['skipped'] }],
 			}
 			expect(outcomes.get('release')).toStrictEqual(failed)
 			expect(outcomes.get('ordinary')).toStrictEqual({
 				expired: false,
 				signal: null,
 				pinged: 1,
+				refused: false,
 				code: 0,
 				files: [{ proof: true, status: 'passed', message: '', statuses: ['passed', 'skipped'] }],
 			})
