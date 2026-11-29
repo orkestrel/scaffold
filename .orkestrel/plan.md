@@ -28,6 +28,7 @@ An agent lists every test, bench, study, journey, and capture in a package witho
 - 2026-11-28, the user, correcting the preceding reading: build scaffold's implementation enforced, as if it applies to every package, and weaken nothing. The user applies it to each package as they touch it, by bumping that package to the scaffold release this campaign ships; no fleet wave carries it.
 
 - 2026-11-28, the user: land learn's debrief rows D1 to D97 as recommended, in batches by carrier, with every row that changes `AGENTS.md` or `.agents/orchestration.md` drafted for the user's wording review before it lands; take the difficult decisions to Claude Fable 5.2 as a read-only consultant, per `.agents/orchestration.md` § Engines.
+- 2026-11-29, the user: write every wording change as an instruction an LLM executes: plain, direct, clear, concise, and effective; the root-contract drafts land after one wording and coherence pass on Claude Fable 5.2, per `.agents/orchestration.md` § Engines.
 - D41 (`.claude/settings.json` admits `git switch`, `git checkout`, and `git stash` entries that § Permission floor refuses) waits on the user's direct word, because it changes permission settings.
 
 ## Findings the design starts from

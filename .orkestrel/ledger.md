@@ -24,3 +24,4 @@
 | 2026-11-28 | U3: seven `vitest/*` rules and scaffold's conformance | `opus`, Claude Opus 5.5 | `a70f1ebad` |
 | 2026-11-28 | Consultation on tq-u3's three questions | `planner`, Claude Fable 5.2 | `plan.md` § Design |
 | 2026-11-28 | U3 review, objective lane | `reviewer`, Claude Sonnet 5.5 | `a70f1ebad` |
+| 2026-11-29 | Ruling: LLM-optimized wording for every rule text; drafts land after a Fable wording pass | user | `plan.md` § Rulings |
