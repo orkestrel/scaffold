@@ -113,22 +113,22 @@ Test ladder, narrowest first; stop at the boundary the change size names:
 
 Each row is a normative extension of this file. A rule's `paths` frontmatter controls automatic loading, and `.claude/rules/writing.md` carries none and loads always. Read the row when its subject matches your change.
 
-| Rule                             | Governs                                                                                                                                     |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `.claude/rules/names.md`         | Identifiers, API shape, helper prefixes, acronyms, fleet name ownership, lifecycle vocabulary, files and folders                            |
-| `.claude/rules/typescript.md`    | TypeScript syntax, imports, types, immutability, bindings and state, errors, TSDoc                                                          |
-| `.claude/rules/architecture.md`  | Centralized files, declaration placement, kind purity, wrappers, functions, classes, middleware, plugins, stores, barrels                   |
-| `.claude/rules/patterns.md`      | Ecosystem reuse, options, managers, emitters, validation and contracts, foreign contracts                                                   |
-| `.claude/rules/tests.md`         | Test contract, cross-cutting proofs, probes, live-service and expensive proofs, shared helpers, browser tests, runner configuration         |
-| `.claude/rules/workspace.md`     | Src/app environments, aliases, configuration, builds, test project matrix, typechecking scopes, scripts, policy instruments, text integrity |
-| `.claude/rules/application.md`   | App composition, CLI selections, entries, manifests, server runner                                                                          |
-| `.claude/rules/browser.md`       | Vue and browser architecture: composables, reactivity, platform APIs                                                                        |
-| `.claude/rules/styles.md`        | SCSS/CSS centralization, tokens, mixins, layers, folders, proofs, naming                                                                    |
-| `.claude/rules/portability.md`   | Host branching, line endings, paths, processes, terminals, scripts and packaging, host claims                                               |
-| `.claude/rules/documentation.md` | Guides, parity, examples, agent-facing surfaces, skill files                                                                                |
-| `.claude/rules/writing.md`       | Prose in guides, replies, commits, and instruction files                                                                                    |
-| `.claude/rules/quality.md`       | Evidence, probes, instruments, performance, ecosystem reuse, hardening, completion                                                          |
-| `.claude/rules/campaign.md`      | The `.orkestrel/` campaign folder: layout, content, session start, hand off and close                                                       |
+| Rule                             | Governs                                                                                                                                                                            |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.claude/rules/names.md`         | Identifiers, API shape, helper prefixes, acronyms, fleet name ownership, lifecycle vocabulary, files and folders                                                                   |
+| `.claude/rules/typescript.md`    | TypeScript syntax, imports, types, immutability, bindings and state, errors, TSDoc                                                                                                 |
+| `.claude/rules/architecture.md`  | Centralized files, declaration placement, kind purity, wrappers, functions, classes, middleware, plugins, stores, barrels                                                          |
+| `.claude/rules/patterns.md`      | Ecosystem reuse, options, managers, emitters, validation and contracts, foreign contracts                                                                                          |
+| `.claude/rules/tests.md`         | Test contract, titles, value tiers, absence proofs, cross-cutting proofs, measures, probes, live-service and expensive proofs, shared helpers, browser tests, runner configuration |
+| `.claude/rules/workspace.md`     | Src/app environments, aliases, configuration, builds, test project matrix, typechecking scopes, scripts, policy instruments, text integrity                                        |
+| `.claude/rules/application.md`   | App composition, CLI selections, entries, manifests, server runner                                                                                                                 |
+| `.claude/rules/browser.md`       | Vue and browser architecture: composables, reactivity, platform APIs                                                                                                               |
+| `.claude/rules/styles.md`        | SCSS/CSS centralization, tokens, mixins, layers, folders, proofs, naming                                                                                                           |
+| `.claude/rules/portability.md`   | Host branching, line endings, paths, processes, terminals, scripts and packaging, host claims                                                                                      |
+| `.claude/rules/documentation.md` | Guides, parity, examples, agent-facing surfaces, skill files                                                                                                                       |
+| `.claude/rules/writing.md`       | Prose in guides, replies, commits, and instruction files                                                                                                                           |
+| `.claude/rules/quality.md`       | Evidence, probes, instruments, performance, ecosystem reuse, hardening, completion                                                                                                 |
+| `.claude/rules/campaign.md`      | The `.orkestrel/` campaign folder: layout, content, session start, hand off and close                                                                                              |
 
 ## Writing
 

@@ -4,7 +4,7 @@
 			"storage": "AGENTS.md",
 			"destination": "AGENTS.md",
 			"executable": false,
-			"digest": "c341116355c7b15fa8a796033d3bba60c88b8a44ea2154ac11c53600c16e44ba"
+			"digest": "487dfb3cd3c527bb4ba7ae6521b155bc3dcc34e330425060b232043cf2dfafdf"
 		},
 		{
 			"storage": "LICENSE",
@@ -28,7 +28,7 @@
 			"storage": "agents/platforms/windows.md",
 			"destination": ".agents/platforms/windows.md",
 			"executable": false,
-			"digest": "6caa00eeee0a2a511af8726618cebace2b2d65844719d9606ced1f63f57761d8"
+			"digest": "40c9bf48cca88fb3e482c952a5c3bbb836ae550aa02fab298f8a9183eaa4fce3"
 		},
 		{
 			"storage": "agents/skills/enterprise-bootstrap/SKILL.md",
@@ -232,7 +232,7 @@
 			"storage": "agents/skills/orkestrel-falsify/SKILL.md",
 			"destination": ".agents/skills/orkestrel-falsify/SKILL.md",
 			"executable": false,
-			"digest": "2906ffdca0026413d6fedeeb49a7c3b0b5980d8765622e30f2d7199a03388a1c"
+			"digest": "f7d7d8e6405dc1c3532a4f25b1e12394725f2553e0f0acf60f51a64b510f2b07"
 		},
 		{
 			"storage": "agents/skills/orkestrel-falsify/agents/openai.yaml",
@@ -262,7 +262,7 @@
 			"storage": "agents/skills/orkestrel-harden/SKILL.md",
 			"destination": ".agents/skills/orkestrel-harden/SKILL.md",
 			"executable": false,
-			"digest": "2bfdc2cc8ad22b376050cec0e7782a87e866e17474b6b4fe7eb7aab97fd19b66"
+			"digest": "dfab53612e0e1b6b865d3e4a573dacc5d606f2227eec832547c4d913c7caf0cb"
 		},
 		{
 			"storage": "agents/skills/orkestrel-harden/agents/openai.yaml",
@@ -304,7 +304,7 @@
 			"storage": "agents/skills/orkestrel-harden/references/hardening.md",
 			"destination": ".agents/skills/orkestrel-harden/references/hardening.md",
 			"executable": false,
-			"digest": "d8a5dbe9e00af4427b29a577190084c0ce15a43e7839835239609ea0c271d98f"
+			"digest": "bb42a2ab4ef8c2231d23851188e1db4e1540d609f4abc9daaa7eaa84c188bdf1"
 		},
 		{
 			"storage": "agents/skills/orkestrel-harden/references/methods.md",
@@ -730,7 +730,7 @@
 			"storage": "claude/rules/tests.md",
 			"destination": ".claude/rules/tests.md",
 			"executable": false,
-			"digest": "4b8e03ba51beff73eeac5e827c70cbf355936bf1315bd8131f56795953be72d4"
+			"digest": "410ad6613d84634a1c15431eb89b999ade85ab9ce569d9b31f90b777ef51120f"
 		},
 		{
 			"storage": "claude/rules/typescript.md",
@@ -1423,5 +1423,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "a69d6ea07fb03253a5286e59a191c33ae3b3729188ec88e0fe6541beea8c5569"
+	"digest": "758c9eab3811a1f9e6b0d3ea686738f40f2d1b7f59ee346f10be257a0a93b7a3"
 }

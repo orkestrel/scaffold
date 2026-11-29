@@ -8,7 +8,7 @@ paths:
 
 # Testing rules
 
-These rules govern what a test asserts and where it lives, the cross-cutting and expensive proofs, probes, shared test infrastructure, browser tests, and runner configuration. `.claude/rules/quality.md` § Instruments chooses the instrument for a question.
+These rules govern what a test asserts and where it lives, its title, its value tier, absence proofs, the cross-cutting and expensive proofs, the bench, study, and capture measures, probes, shared test infrastructure, browser tests, and runner configuration. `.claude/rules/quality.md` § Instruments chooses the instrument for a question.
 
 ## Test contract
 
@@ -57,8 +57,42 @@ These rules govern what a test asserts and where it lives, the cross-cutting and
 - Give a negative control on a synchronous guard a bounded fixture that finishes with the guard removed and whose count differs, because a test timer on the same thread cannot interrupt it.
 - Prove a consumer migration past what compiles: cover the defaulted branches that still compile and the entries outside the check graph.
 - The revert that proves a repair reddens exactly the test that names the defect. Keep the import and collection graph valid while reverting, and confirm the named test was collected. A revert that reddens anything beyond that test broke the harness, and its count is not evidence.
+- When a repair narrows a claim, give the claim's case an input on which the false wording and the true wording differ. A case whose inputs both wordings answer alike passes under either.
 - Use `it.todo()` only for explicitly out-of-scope roadmap work, never to complete the current request. Every conditional skip has a narrow verifiable applicability reason. Never commit `.only` or `.skip`; `vitest/no-focused-tests` and `vitest/no-disabled-tests` refuse both.
 - Do not create test files solely for `constants.ts`, barrels, error definitions, or `types.ts`.
+
+## Titles
+
+`policy/no-malformed-title` in `configs/policy.ts` enforces this grammar at `error` over `tests/**/*.test.ts`, and its message names the clause a title breaks.
+
+- Open each `it` or `test` title with a third-person present verb that completes the sentence "SUBJECT TITLE", outcome first and condition after: `returns undefined when the key is absent`.
+- Open a title with code spans to name a sub-subject, and with `again`, `also`, `always`, `never`, `only`, or `still` before the verb. A title that holds only code spans is refused.
+- The rule reads the first word after those openers as the verb, and passes a word that ends in `s` and is absent from its stop list, the list `policy/no-malformed-summary` reads. A plural noun such as `errors` passes, so read the verb in review.
+- Never open a title with `should`, a condition word from `POLICY_TITLE_CONDITIONS` (`when`, `if`, `with`, `after`, `given`), an id such as `H1s` or `[T12]`, a call such as `read(key)`, or a table placeholder such as `%s` or `$name`.
+- Never name the outcome with `does`, `handles`, or `works`.
+- Write the title of every suite and case as a string literal or a template literal with no substitution. Register a table through `.each` or `.for` with a literal title and `%s` or `$name` placeholders.
+- Register a case through `it`, `test`, a name that starts with `test`, or a name that ends in `Test`, because Vitest's static list reads a case from no other name. Never bind `it`, `test`, a modifier chain on either, or a `test.extend` result to another name, and never import `it` or `test` under another name unless every use of that name calls `extend`.
+
+## Value tiers
+
+Rank each case by the cheapest signal that rules it, and read the signals in this order: the case register, a joined report, the kept history, and a mutation sweep. The `orkestrel-harden` `SKILL.md` rows of `discovery.ts` and `keep.ts` and the `orkestrel-falsify` `SKILL.md` row of `mutate.ts --sweep` state what each signal reads and where it reads wrong.
+
+- Run `discovery.ts --cases` first; it runs no test. Conform a `title` row per § Titles, and rule each `drift` row's registrations before you trust that file's counts.
+- When a row reads `orphan`, rename its top-level `describe` for the export it tests, or delete the case when it tests no export of the mirrored module.
+- When a row reads `duplicate`, run `mutate.ts --sweep` over the module once with each file as the command. Delete the duplicate whose twin kills every body it kills, and keep both when each kills a body the other leaves alive.
+- When a row reads `unasserted`, give the case assertions that fail for the defect it names. When a row reads `delay`, replace the fixed delay with the wait § Condition names.
+- Join a `vitest run --reporter=json --includeTaskLocation` report with `--report FILE.json`, and pass `--bound MS` to flag `long` each file whose cases cost more than the bound.
+- Keep each report with `keep.ts`, then read `--history`. Treat a `mixed` row as a defect in the test or in the code it covers, and repair it before you rank its file further.
+- Demote a `long` file whose rows sit in the never-failed set: isolate it per § Expensive proofs, and keep a gate that runs it.
+- Read a `ran: 0` row as no evidence: rule its markers and its project's gate in the census, and never count it as never-failed.
+- When a `mutate.ts --sweep` row reads `survived`, replace or add the assertions that cover that body.
+- Delete a probe that settled nothing per § Probes.
+- Never rule a tier on coverage alone; § Untestable usually means missing seam reads coverage as discovery.
+
+## Absence proofs
+
+- When a test asserts that a writer left nothing behind, such as a killed process tree or an unwritten file, wait on the event that ends the writer, such as the child's `exit` or the spawn's return, then assert the absence.
+- When no event ends the writer, wait the shortest bounded window that separates the absence from a late write, and state in a one-line comment why no event exists. § Delay bans a fixed wait for a presence, which `waitForCondition` can observe.
 
 ## Cross-cutting proofs
 
@@ -200,6 +234,13 @@ A test that spawns a process, packs, installs, or drives a real build is a proof
 - Accept a process, race, or lock proof only under the suite load it ships in and at a repeat count the brief sets from the failure's nature and states with its reason, re-examined against the stop signals `.agents/orchestration.md` § Size gate names, reported as passes over runs by a `verifier`.
 - Slowness decides a proof's budget and isolation inside the project its subject names, per `.claude/rules/workspace.md` § Test project matrix, and the proof need not touch an external service.
 - Where such a proof stays in a shared project, size its budget from a full contended run rather than from an isolated one. A budget that clears the isolated cost by a thin margin turns contention into a red gate reporting a timeout, which carries no diagnostic about the code and costs a full investigation to dismiss.
+
+## Bench, study, and capture measures
+
+- Write and run a bench per § Probes, and size, bar, and read it per `.claude/rules/quality.md` § Performance.
+- Before you hold a speed bar, run each timing as a `--solo` lane ticket per `.agents/skills/orkestrel-parallel/SKILL.md` § Bound the host, and read its spread and the host's other load per `.claude/rules/quality.md` § Performance.
+- Seal a study's conditions, size its strata, and commit its inputs and every script that drew them per the sealed-reading bullets of `.claude/rules/quality.md` § Instruments. Stop a sealed reading's unit per step 5 of `.agents/skills/orkestrel-dispatch/SKILL.md` § Write the brief.
+- Measure a capture portfolio's currency and its journey gate per the `orkestrel-journey` skill.
 
 ## Shared test infrastructure
 
@@ -369,4 +410,6 @@ Coverage rules:
 ## Discovery and adequacy audit
 
 Before accepting a change the size gate in `AGENTS.md` § Work loop names medium or large, run the
-audit in the `orkestrel-harden` skill's hardening reference, § Audit the tests themselves.
+audit in the `orkestrel-harden` skill's hardening reference, § Audit the tests themselves. Rule
+each case it reads per § Titles, § Value tiers, and § Absence proofs, and each bench, study, and
+capture per § Bench, study, and capture measures.
