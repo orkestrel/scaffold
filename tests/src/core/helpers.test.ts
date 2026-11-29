@@ -266,15 +266,15 @@ import {
 import { createRecorder, waitForDelay } from '@orkestrel/test'
 
 describe('purity', () => {
-	for (const purityCase of buildPurityCases()) {
-		it(`${purityCase.helper} repeats its answer and leaves its input untouched`, () => {
+	describe.for(buildPurityCases())('$helper', (purityCase) => {
+		it('repeats its answer and leaves its input untouched', () => {
 			const before = purityCase.inputs.map((input) => JSON.stringify(input))
 			const first = purityCase.call()
 			const second = purityCase.call()
 			expect(second).toStrictEqual(first)
 			expect(purityCase.inputs.map((input) => JSON.stringify(input))).toStrictEqual(before)
 		})
-	}
+	})
 
 	it('answers identically after real time has passed', async () => {
 		const purityCases = buildPurityCases()
@@ -604,11 +604,9 @@ describe('inferArtifactGroup', () => {
 		['configs/src/vite.core.config.ts', 'configs'],
 	]
 
-	for (const [path, group] of groups) {
-		it(`reads ${path} as ${group}`, () => {
-			expect(inferArtifactGroup(path)).toBe(group)
-		})
-	}
+	it.for(groups)('reads %s as %s', ([path, group]) => {
+		expect(inferArtifactGroup(path)).toBe(group)
+	})
 })
 
 describe('nameToGuide', () => {
@@ -619,11 +617,9 @@ describe('nameToGuide', () => {
 })
 
 describe('matchesBarrel', () => {
-	for (const barrelCase of BARREL_CASES) {
-		it(`${barrelCase.planned ? 'plans' : 'omits'} the barrel for ${barrelCase.label}`, () => {
-			expect(matchesBarrel(buildBlueprint(barrelCase.fields))).toBe(barrelCase.planned)
-		})
-	}
+	it.for(BARREL_CASES)('answers planned=$planned for the barrel of $label', (barrelCase) => {
+		expect(matchesBarrel(buildBlueprint(barrelCase.fields))).toBe(barrelCase.planned)
+	})
 })
 
 describe('projectsToBenches', () => {
@@ -1085,11 +1081,9 @@ describe('extractRangeMajor', () => {
 })
 
 describe('matchesRange', () => {
-	for (const rangeCase of RANGE_CASES) {
-		it(`${rangeCase.satisfied ? 'admits' : 'refuses'} ${rangeCase.latest} under ${rangeCase.range}`, () => {
-			expect(matchesRange(rangeCase.range, rangeCase.latest)).toBe(rangeCase.satisfied)
-		})
-	}
+	it.for(RANGE_CASES)('answers satisfied=$satisfied for $latest under $range', (rangeCase) => {
+		expect(matchesRange(rangeCase.range, rangeCase.latest)).toBe(rangeCase.satisfied)
+	})
 
 	it('satisfies a prerelease only by an identical string', () => {
 		expect(matchesRange('1.2.3-beta.1', '1.2.3-beta.1')).toBe(true)

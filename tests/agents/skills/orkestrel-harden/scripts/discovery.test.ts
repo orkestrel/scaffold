@@ -283,7 +283,7 @@ export default ({ mode }) => {
 	})
 
 	it.runIf(launchable)(
-		'does not add an empty browser base name when another mode collects its instance',
+		'adds no empty browser base name when another mode collects its instance',
 		() => {
 			const scratch = createScratch({ prefix: 'discovery-empty-browser-' })
 			try {
@@ -531,7 +531,7 @@ export default ({ mode }) => {
 	})
 
 	it.runIf(launchable)(
-		'F1 leaves a real browser project ungated when its base name is negated',
+		'leaves a real browser project ungated when its base name is negated',
 		() => {
 			const scratch = createScratch({ prefix: 'discovery-f1-' })
 			try {
@@ -555,7 +555,7 @@ export default ({ mode }) => {
 		},
 	)
 
-	it('F2 leaves the file outside a positional filter ungated', () => {
+	it('leaves the file outside a positional filter ungated', () => {
 		const scratch = createScratch({ prefix: 'discovery-f2-' })
 		try {
 			scratch.link('node_modules', join(WORKSPACE_ROOT, 'node_modules'))
@@ -581,7 +581,7 @@ export default ({ mode }) => {
 		}
 	})
 
-	it('F3 refuses benchmark commands as ordinary test gates', () => {
+	it('refuses benchmark commands as ordinary test gates', () => {
 		const scratch = createScratch({ prefix: 'discovery-f3-' })
 		try {
 			scratch.link('node_modules', join(WORKSPACE_ROOT, 'node_modules'))
@@ -602,7 +602,7 @@ export default ({ mode }) => {
 		}
 	})
 
-	it.runIf(launchable)('F4 merges real browser identities across modes without folding', () => {
+	it.runIf(launchable)('merges real browser identities across modes without folding', () => {
 		const scratch = createScratch({ prefix: 'discovery-f4-' })
 		try {
 			scratch.link('node_modules', join(WORKSPACE_ROOT, 'node_modules'))
@@ -631,7 +631,7 @@ export default ({ mode }) => {
 		}
 	})
 
-	it('F5 classifies an empty chained project independently of script order', () => {
+	it('classifies an empty chained project independently of script order', () => {
 		const scratch = createScratch({ prefix: 'discovery-f5-' })
 		try {
 			scratch.link('node_modules', join(WORKSPACE_ROOT, 'node_modules'))
@@ -663,7 +663,7 @@ export default ({ mode }) => {
 		}
 	})
 
-	it('O2 recognizes the runner after Node options and npm exec', () => {
+	it('recognizes the runner after Node options and npm exec', () => {
 		const scratch = createScratch({ prefix: 'discovery-o2-' })
 		try {
 			scratch.link('node_modules', join(WORKSPACE_ROOT, 'node_modules'))
@@ -727,7 +727,7 @@ export default ({ mode }) => {
 		}
 	})
 
-	it('does not gate tests through a listing that only names their project', () => {
+	it('leaves tests ungated by a listing that only names their project', () => {
 		const scratch = createScratch({ prefix: 'orkestrel-discovery-named-' })
 		try {
 			scratch.link('node_modules', join(WORKSPACE_ROOT, 'node_modules'))
@@ -950,7 +950,7 @@ export default ({ mode }) => {
 		}
 	})
 
-	it('X2 excludes benchmark-only collection from the test universe', () => {
+	it('excludes benchmark-only collection from the test universe', () => {
 		const scratch = createScratch({ prefix: 'orkestrel-discovery-benchmark-' })
 		try {
 			scratch.link('node_modules', join(WORKSPACE_ROOT, 'node_modules'))

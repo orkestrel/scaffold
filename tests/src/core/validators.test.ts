@@ -134,8 +134,8 @@ describe('guard totality', () => {
 		expect(isCollection(revoked.value)).toBe(false)
 	})
 
-	for (const guardCase of buildGuardCases()) {
-		it(`${guardCase.name} answers every hostile value without throwing`, () => {
+	describe.for(buildGuardCases())('$name', (guardCase) => {
+		it('answers every hostile value without throwing', () => {
 			const hostileCases = buildHostileCases()
 			for (const hostile of hostileCases) {
 				expect(() => guardCase.guard(hostile.value)).not.toThrow()
@@ -150,19 +150,17 @@ describe('guard totality', () => {
 			expect(observed).toStrictEqual(expected)
 		})
 
-		it(`${guardCase.name} accepts every value it must`, () => {
+		it('accepts every value it must', () => {
 			expect(guardCase.accepted.length).toBeGreaterThan(0)
 			for (const accepted of guardCase.accepted) expect(guardCase.guard(accepted)).toBe(true)
 		})
-	}
+	})
 })
 
 describe('isPath', () => {
-	for (const pathCase of PATH_CASES) {
-		it(`${pathCase.accepted ? 'accepts' : 'refuses'} ${pathCase.label}`, () => {
-			expect(isPath(pathCase.path)).toBe(pathCase.accepted)
-		})
-	}
+	it.for(PATH_CASES)('answers accepted=$accepted for $label', (pathCase) => {
+		expect(isPath(pathCase.path)).toBe(pathCase.accepted)
+	})
 
 	it('refuses every value that is not a string', () => {
 		const values: readonly unknown[] = [undefined, null, 42, ['AGENTS.md'], Symbol('AGENTS.md')]
@@ -180,16 +178,14 @@ describe('isPath', () => {
 })
 
 describe('discriminated branches', () => {
-	for (const unionCase of buildUnionCases()) {
-		it(`refuses ${unionCase.label}`, () => {
-			const changed = Object.keys({ ...unionCase.accepted, ...unionCase.refused }).filter(
-				(key) => unionCase.accepted[key] !== unionCase.refused[key],
-			)
-			expect(changed).toHaveLength(1)
-			expect(unionCase.guard(unionCase.accepted)).toBe(true)
-			expect(unionCase.guard(unionCase.refused)).toBe(false)
-		})
-	}
+	it.for(buildUnionCases())('refuses $label', (unionCase) => {
+		const changed = Object.keys({ ...unionCase.accepted, ...unionCase.refused }).filter(
+			(key) => unionCase.accepted[key] !== unionCase.refused[key],
+		)
+		expect(changed).toHaveLength(1)
+		expect(unionCase.guard(unionCase.accepted)).toBe(true)
+		expect(unionCase.guard(unionCase.refused)).toBe(false)
+	})
 
 	it('admits unmatched catalog and mirror verdicts', () => {
 		expect(

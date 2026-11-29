@@ -2372,7 +2372,7 @@ describe('the emitted-template staging', () => {
 })
 
 describe('the command fixtures served from a registry', () => {
-	it('O1 uses the real built scaffold executable in a generated recording workspace', async () => {
+	it('uses the real built scaffold executable in a generated recording workspace', async () => {
 		const fixture = await createWaveRecorder('orkestrel-wave-real-cli-')
 		try {
 			expect(

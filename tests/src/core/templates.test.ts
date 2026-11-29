@@ -729,7 +729,7 @@ describe('emitted workspaces under their own gates', () => {
 		}
 	}, 240_000)
 
-	it('A9.3 runs the vendored registration and gate proofs with and without tree', async () => {
+	it('runs the vendored registration and gate proofs with and without tree', async () => {
 		const workspace = createScratch({ parent: ensureTmpRoot(), prefix: 'scaffold-tree-config-' })
 		try {
 			for (const tree of [false, true]) {
@@ -2767,7 +2767,7 @@ describe('emitted browser resolver', () => {
 })
 
 describe('emitted distribution classifier', () => {
-	it('A8.1 resolves file URL sources beside relative own sources', () => {
+	it('resolves file URL sources beside relative own sources', () => {
 		const workspace = createScratch({ parent: ensureTmpRoot(), prefix: 'scaffold-map-url-' })
 		try {
 			const file = writeDistributionHarness(workspace)
@@ -2796,7 +2796,7 @@ describe('emitted distribution classifier', () => {
 	// A relative server import in a `src/bin` module bundles the server class into
 	// `dist/bin/reporter.js`, so the scan reads that face and names the copied server source; the
 	// control map lists the module alone. An output outside every named face stays unread.
-	it('A8.1 reads the bin face and reports a server source copied into a module', () => {
+	it('reads the bin face and reports a server source copied into a module', () => {
 		const workspace = createScratch({ parent: ensureTmpRoot(), prefix: 'scaffold-map-bin-' })
 		try {
 			const file = writeDistributionHarness(workspace)
@@ -2833,7 +2833,7 @@ describe('emitted distribution classifier', () => {
 		}
 	})
 
-	it('A8.1 resolves file URL sourceRoot and backslash sources at the map location', () => {
+	it('resolves file URL sourceRoot and backslash sources at the map location', () => {
 		const workspace = createScratch({ parent: ensureTmpRoot(), prefix: 'scaffold-map-root-' })
 		try {
 			const file = writeDistributionHarness(workspace)
@@ -2871,7 +2871,7 @@ describe('emitted distribution classifier', () => {
 		}
 	})
 
-	it('A8.1 refuses an unmapped output beside an unrelated map in the same face', () => {
+	it('refuses an unmapped output beside an unrelated map in the same face', () => {
 		const workspace = createScratch({ parent: ensureTmpRoot(), prefix: 'scaffold-map-own-' })
 		try {
 			const file = writeDistributionHarness(workspace)
@@ -2893,7 +2893,7 @@ describe('emitted distribution classifier', () => {
 		}
 	})
 
-	it('A8.1 inspects inline maps even beside an unrelated external map', () => {
+	it('inspects inline maps even beside an unrelated external map', () => {
 		const workspace = createScratch({ parent: ensureTmpRoot(), prefix: 'scaffold-map-inline-' })
 		try {
 			const file = writeDistributionHarness(workspace)
@@ -2932,7 +2932,7 @@ describe('emitted distribution classifier', () => {
 		}
 	})
 
-	it('A8.1 follows external map comments relative to the output and sources relative to the map', () => {
+	it('follows external map comments relative to the output and sources relative to the map', () => {
 		const workspace = createScratch({ parent: ensureTmpRoot(), prefix: 'scaffold-map-reference-' })
 		try {
 			const file = writeDistributionHarness(workspace)
@@ -2983,7 +2983,7 @@ describe('emitted distribution classifier', () => {
 		}
 	}, 30_000)
 
-	it('A8.1 reports sibling sources in every JavaScript map format and refuses unreadable populations', () => {
+	it('reports sibling sources in every JavaScript map format and refuses unreadable populations', () => {
 		const workspace = createScratch({ parent: ensureTmpRoot(), prefix: 'scaffold-map-scan-' })
 		try {
 			const file = writeDistributionHarness(workspace)
@@ -3051,7 +3051,7 @@ describe('emitted distribution classifier', () => {
 		}
 	}, 30_000)
 
-	it('A8.2 reports unexported declaration copies and refuses a roll-up missing source exports', () => {
+	it('reports unexported declaration copies and refuses a roll-up missing source exports', () => {
 		const workspace = createScratch({
 			parent: ensureTmpRoot(),
 			prefix: 'scaffold-declaration-scan-',
@@ -3107,7 +3107,7 @@ describe('emitted distribution classifier', () => {
 		}
 	}, 30_000)
 
-	it('A8 maps pass when no built face holds code and explain the empty population', () => {
+	it('passes the maps check when no built face holds code and explains the empty population', () => {
 		const workspace = createScratch({ parent: ensureTmpRoot(), prefix: 'scaffold-empty-maps-' })
 		try {
 			const file = writeDistributionHarness(workspace)
@@ -3125,7 +3125,7 @@ describe('emitted distribution classifier', () => {
 		}
 	}, 30_000)
 
-	it('A8 maps refuse a built face holding code without a source map', () => {
+	it('refuses a built face holding code without a source map in the maps check', () => {
 		const workspace = createScratch({ parent: ensureTmpRoot(), prefix: 'scaffold-missing-maps-' })
 		try {
 			const file = writeDistributionHarness(workspace)
@@ -3142,7 +3142,7 @@ describe('emitted distribution classifier', () => {
 		}
 	}, 30_000)
 
-	it('A8 declarations pass when the source entry exports no names and explain the empty population', () => {
+	it('passes the declarations check when the source entry exports no names and explains the empty population', () => {
 		const workspace = createScratch({ parent: ensureTmpRoot(), prefix: 'scaffold-empty-names-' })
 		try {
 			const file = writeDistributionHarness(workspace)
@@ -3169,7 +3169,7 @@ describe('emitted distribution classifier', () => {
 		}
 	}, 30_000)
 
-	it('A8 declarations refuse source exports without declaration names', () => {
+	it('refuses source exports without declaration names in the declarations check', () => {
 		const workspace = createScratch({ parent: ensureTmpRoot(), prefix: 'scaffold-missing-names-' })
 		try {
 			const file = writeDistributionHarness(workspace)
@@ -3240,7 +3240,7 @@ describe('emitted distribution classifier', () => {
 		}
 	}, 30_000)
 
-	it('A8.3 reports npm manifest normalization and accepts blueprint bin output without touching installed bytes', () => {
+	it('reports npm manifest normalization and accepts blueprint bin output without touching installed bytes', () => {
 		const workspace = createScratch({ parent: ensureTmpRoot(), prefix: 'scaffold-manifest-fix-' })
 		try {
 			const file = writeDistributionHarness(workspace)

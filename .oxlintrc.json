@@ -1513,6 +1513,12 @@
 			"rules": {
 				"policy/no-test-helper": "error"
 			}
+		},
+		{
+			"files": ["tests/**/*.test.ts"],
+			"rules": {
+				"policy/no-malformed-title": "error"
+			}
 		}
 	]
 }

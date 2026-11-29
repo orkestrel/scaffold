@@ -75,8 +75,8 @@ describe('guard totality', () => {
 		expect(isInventory(revoked.value)).toBe(false)
 	})
 
-	for (const guardCase of buildServerGuardCases()) {
-		it(`${guardCase.name} answers every hostile value without throwing`, () => {
+	describe.for(buildServerGuardCases())('$name', (guardCase) => {
+		it('answers every hostile value without throwing', () => {
 			const hostileCases = buildHostileCases()
 			for (const hostile of hostileCases) {
 				expect(() => guardCase.guard(hostile.value)).not.toThrow()
@@ -91,11 +91,11 @@ describe('guard totality', () => {
 			expect(observed).toStrictEqual(expected)
 		})
 
-		it(`${guardCase.name} accepts every value it must`, () => {
+		it('accepts every value it must', () => {
 			expect(guardCase.accepted.length).toBeGreaterThan(0)
 			for (const accepted of guardCase.accepted) expect(guardCase.guard(accepted)).toBe(true)
 		})
-	}
+	})
 })
 
 describe('isManifestRegionSet', () => {
@@ -120,11 +120,9 @@ describe('isManifestRegionSet', () => {
 })
 
 describe('isFilesystemPath', () => {
-	for (const pathCase of FILESYSTEM_PATH_CASES) {
-		it(`${pathCase.accepted ? 'accepts' : 'refuses'} ${pathCase.label}`, () => {
-			expect(isFilesystemPath(pathCase.path)).toBe(pathCase.accepted)
-		})
-	}
+	it.for(FILESYSTEM_PATH_CASES)('answers accepted=$accepted for $label', (pathCase) => {
+		expect(isFilesystemPath(pathCase.path)).toBe(pathCase.accepted)
+	})
 
 	it('refuses every value that is not a string', () => {
 		const values: readonly unknown[] = [undefined, null, 42, ['project'], Symbol('project')]
@@ -295,11 +293,9 @@ describe('isHost', () => {
 })
 
 describe('boundary law', () => {
-	for (const boundaryCase of buildBoundaryCases()) {
-		it(`${boundaryCase.accepted ? 'accepts' : 'refuses'} ${boundaryCase.label}`, () => {
-			expect(boundaryCase.guard(boundaryCase.value)).toBe(boundaryCase.accepted)
-		})
-	}
+	it.for(buildBoundaryCases())('answers accepted=$accepted for $label', (boundaryCase) => {
+		expect(boundaryCase.guard(boundaryCase.value)).toBe(boundaryCase.accepted)
+	})
 })
 
 describe('composition with core', () => {

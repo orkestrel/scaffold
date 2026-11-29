@@ -265,7 +265,7 @@ describe('wave.ts', () => {
 		}
 	})
 
-	it('F20 refuses an unreported descendant of a reported file and preserves HEAD', () => {
+	it('refuses an unreported descendant of a reported file and preserves HEAD', () => {
 		const fixture = createWaveWorkspace('orkestrel-wave-descendant-')
 		try {
 			fixture.scratch.write('.editorconfig', 'stale\n')
@@ -319,7 +319,7 @@ describe('wave.ts', () => {
 		}
 	}, 30_000)
 
-	it('F2 executes the documented peer-only and tilde audit examples', async () => {
+	it('executes the documented peer-only and tilde audit examples', async () => {
 		const scratch = createScratch({ prefix: 'orkestrel-wave-scope-' })
 		const server = await createUpstreamServer({
 			...FLEET_RELEASE_REPLIES,
@@ -376,7 +376,7 @@ describe('wave.ts', () => {
 	}, 30_000)
 
 	it.each(WAVE_JOURNAL_FAILURES)(
-		'F1 preserves the installation when completion journaling fails, restored=%s',
+		'preserves the installation when completion journaling fails, restored=%s',
 		async (restored) => {
 			const session = await createWaveSession('orkestrel-wave-journal-failure-')
 			try {
@@ -433,7 +433,7 @@ describe('wave.ts', () => {
 	)
 
 	it.skipIf(!supportsDirectoryLinks())(
-		'O1 refuses a destination ancestor junction before writes and preserves the outside sentinel',
+		'refuses a destination ancestor junction before writes and preserves the outside sentinel',
 		async () => {
 			const session = await createWaveSession('orkestrel-wave-destination-')
 			const link = join(session.target, 'tmp', 'units')
@@ -463,7 +463,7 @@ describe('wave.ts', () => {
 	)
 
 	it.skipIf(!supportsDirectoryLinks())(
-		'O1 refuses to regenerate the lock of a target whose units directory is a junction',
+		'refuses to regenerate the lock of a target whose units directory is a junction',
 		() => {
 			const scratch = createScratch({ prefix: 'orkestrel-wave-regeneration-link-' })
 			const target = scratch.ensure('target')
@@ -496,7 +496,7 @@ describe('wave.ts', () => {
 	)
 
 	it.skipIf(!supportsDirectoryLinks())(
-		'O1 refuses the journal of a visit whose units directory is a junction',
+		'refuses the journal of a visit whose units directory is a junction',
 		async () => {
 			const session = await createWaveSession('orkestrel-wave-journal-junction-')
 			const link = join(session.target, 'tmp', 'units')
@@ -522,7 +522,7 @@ describe('wave.ts', () => {
 		60_000,
 	)
 
-	it('F1 keeps the active installation when the rollback backup is unavailable', async () => {
+	it('keeps the active installation when the rollback backup is unavailable', async () => {
 		const session = await createWaveSession('orkestrel-wave-missing-backup-')
 		try {
 			session.scratch.write(
@@ -556,7 +556,7 @@ describe('wave.ts', () => {
 	}, 60_000)
 
 	it.skipIf(!supportsDirectoryLinks())(
-		'O1 revalidates cleanup ancestry and keeps the proved installation on backup cleanup failure',
+		'revalidates cleanup ancestry and keeps the proved installation on backup cleanup failure',
 		async () => {
 			const session = await createWaveSession('orkestrel-wave-cleanup-ancestor-')
 			const link = join(session.target, 'tmp', 'units', 'wave')
@@ -751,7 +751,7 @@ describe('wave.ts', () => {
 		}
 	}, 30_000)
 
-	it('O2 completes the overwrite commit manually after an unrelated commit and resumes at gates', async () => {
+	it('completes the overwrite commit manually after an unrelated commit and resumes at gates', async () => {
 		const fixture = await createWaveRecorder('orkestrel-wave-manual-recovery-')
 		try {
 			fixture.scratch.write('gate.js', "process.stdout.write('recovery gate reached\\n')\n")

@@ -930,7 +930,7 @@ describe('Materializer audit', () => {
 		}
 	})
 
-	it('does not inspect a vendored root outside the plan selection', () => {
+	it('leaves a vendored root outside the plan selection uninspected', () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
 			const host = createHostRoot(workspace, 'host', buildVendoredManifest())

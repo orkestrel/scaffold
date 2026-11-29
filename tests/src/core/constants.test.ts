@@ -251,7 +251,7 @@ describe('shared dependency tables', () => {
 })
 
 describe('registry read bounds', () => {
-	it('leave the measured registry packuments and browser workspace set inside their bounds', () => {
+	it('leaves the measured registry packuments and browser workspace set inside their bounds', () => {
 		expect(MAX_REGISTRY_BYTES).toBe(32 * 1_024 * 1_024)
 		expect(MAX_REGISTRY_BYTES).toBeGreaterThan(8_647_138)
 		expect(MAX_TOTAL_REGISTRY_BYTES).toBe(96 * 1_024 * 1_024)
@@ -260,7 +260,7 @@ describe('registry read bounds', () => {
 })
 
 describe('browser entries', () => {
-	it('match the packages whose vendored guide names its own /browser entry', () => {
+	it('matches the packages whose vendored guide names its own /browser entry', () => {
 		const directory = join(WORKSPACE_ROOT, 'guides')
 		const named = readdirSync(directory)
 			.filter((file) => file.endsWith('.md') && file !== 'README.md')

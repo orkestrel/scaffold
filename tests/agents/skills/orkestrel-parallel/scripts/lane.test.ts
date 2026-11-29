@@ -2199,12 +2199,9 @@ describe('lane.ts', () => {
 		// starts a child in a group of its own. When the leader's child exits, no parent link reaches the
 		// member, so only its group's membership selects it; the control keeps the leader's child alive.
 		it.skipIf(!existsSync('/proc/self/stat')).each([
-			[
-				'ends the group that a member no parent link reaches started, with the leader’s group',
-				false,
-			],
-			['ends the group that a member a parent link reaches started, with the leader’s group', true],
-		])('%s', async (_title, kept) => {
+			['no parent link reaches started', false],
+			['a parent link reaches started', true],
+		])('ends the group that a member %s, with the leader’s group', async (_title, kept) => {
 			const descendant = 'setTimeout(() => undefined, 60000)'
 			const outer = `require('node:child_process').spawn(process.execPath,['-e',${JSON.stringify(descendant)}],{stdio:'ignore',detached:true});setTimeout(()=>{},60000)`
 			const middle = `require('node:child_process').spawn(process.execPath,['-e',${JSON.stringify(outer)}],{stdio:'ignore'})${kept ? ';setTimeout(()=>{},60000)' : '.unref()'}`

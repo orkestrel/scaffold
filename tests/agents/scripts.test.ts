@@ -51,8 +51,8 @@ describe('skill scripts', () => {
 		expect(() => buildFlagRefusals({})).toThrow('declared options table')
 	})
 
-	for (const script of readSkillScripts()) {
-		it(`${script} has a proof that runs the parseArgs refusals against its own options table`, () => {
+	describe.for(readSkillScripts())('%s', (script) => {
+		it('has a proof that runs the parseArgs refusals against its own options table', () => {
 			const proof = readFileSync(
 				join(
 					WORKSPACE_ROOT,
@@ -64,7 +64,7 @@ describe('skill scripts', () => {
 			expect(proof).toMatch(/runFlagRefusals\([^,]+, OPTIONS\)/u)
 		})
 
-		it(`${script} refuses an unknown flag and a value given to a switch or an unknown flag with exit 64, naming the flag`, () => {
+		it('refuses an unknown flag and a value given to a switch or an unknown flag with exit 64, naming the flag', () => {
 			const scratch = createScratch({ prefix: 'orkestrel-script-flags-' })
 			try {
 				const cwd = { cwd: scratch.path }
@@ -79,7 +79,7 @@ describe('skill scripts', () => {
 			}
 		})
 
-		it(`${script} reads no flag after --, and leaves the directory untouched`, () => {
+		it('reads no flag after --, and leaves the directory untouched', () => {
 			const scratch = createScratch({ prefix: 'orkestrel-script-refusal-' })
 			try {
 				scratch.write('seed.txt', 'seed')
@@ -93,5 +93,5 @@ describe('skill scripts', () => {
 				scratch.destroy()
 			}
 		})
-	}
+	})
 })

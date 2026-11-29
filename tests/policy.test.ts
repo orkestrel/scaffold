@@ -69,23 +69,25 @@ import {
 } from './setupPolicy.js'
 
 describe('root setup mirror controls', () => {
-	for (const control of SETUP_POLICY_CONTROLS) {
-		it(`${control.label} [membership: ${control.membership}]`, () => {
+	it.for(SETUP_POLICY_CONTROLS)(
+		'passes the control that $label [membership: $membership]',
+		(control) => {
 			expect(
 				inspectPolicyControl(control).filter((violation) => violation.rule === 'mirror'),
 			).toEqual(control.violations)
-		})
-	}
+		},
+	)
 })
 
 describe('tests-tree placement controls', () => {
-	for (const control of INFRASTRUCTURE_POLICY_CONTROLS) {
-		it(`${control.label} [membership: ${control.membership}]`, () => {
+	it.for(INFRASTRUCTURE_POLICY_CONTROLS)(
+		'passes the control that $label [membership: $membership]',
+		(control) => {
 			expect(
 				inspectPolicyControl(control).filter((violation) => violation.rule === 'mirror'),
 			).toEqual(control.violations)
-		})
-	}
+		},
+	)
 })
 
 describe('surface policy controls', () => {
@@ -567,12 +569,10 @@ describe('policy population controls', () => {
 })
 
 describe('instrument negative controls', () => {
-	for (const control of POLICY_CONTROLS) {
-		it(`${control.label} [membership: ${control.membership}]`, () => {
-			const violations = inspectPolicyControl(control)
-			expect(violations.some((violation) => violation.rule === control.rule)).toBe(true)
-		})
-	}
+	it.for(POLICY_CONTROLS)('passes the control that $label [membership: $membership]', (control) => {
+		const violations = inspectPolicyControl(control)
+		expect(violations.some((violation) => violation.rule === control.rule)).toBe(true)
+	})
 })
 
 describe('skill family policy', () => {
@@ -613,39 +613,37 @@ describe('skill family policy', () => {
 		expect(frontmatter?.description).toBe('Use this skill when a continuation contains: a colon.')
 	})
 
-	for (const control of SKILL_POLICY_CONTROLS.filter(
-		(candidate) => candidate.violations !== undefined,
-	)) {
-		it(`${control.label} [membership: ${control.membership}]`, () => {
+	it.for(SKILL_POLICY_CONTROLS.filter((candidate) => candidate.violations !== undefined))(
+		'passes the control that $label [membership: $membership] with its listed violations',
+		(control) => {
 			expect(inspectPolicyControl(control)).toEqual(control.violations)
-		})
-	}
+		},
+	)
 
-	for (const control of SKILL_POLICY_CONTROLS.filter(
-		(candidate) => candidate.violations === undefined,
-	)) {
-		it(`${control.label} [membership: ${control.membership}]`, () => {
+	it.for(SKILL_POLICY_CONTROLS.filter((candidate) => candidate.violations === undefined))(
+		'passes the control that $label [membership: $membership] with one violation of its rule',
+		(control) => {
 			const violations = inspectPolicyControl(control)
 			expect(violations).toHaveLength(1)
 			expect(violations[0]?.rule).toBe(control.rule)
 			expect(control.line === undefined || violations[0]?.line === control.line).toBe(true)
 			expect(control.message === undefined || violations[0]?.message === control.message).toBe(true)
-		})
-	}
+		},
+	)
 
-	it(`${SKILL_POLICY_APOSTROPHE.label} [membership: ${SKILL_POLICY_APOSTROPHE.membership}]`, () => {
+	it('accepts escaped apostrophes in agents/openai.yaml values [membership: immediate directories beneath .agents/skills]', () => {
 		expect(inspectPolicyControl(SKILL_POLICY_APOSTROPHE)).toEqual([])
 	})
 
-	it(`${SKILL_POLICY_FOLDED.label} [membership: ${SKILL_POLICY_FOLDED.membership}]`, () => {
+	it('accepts a folded description containing a colon [membership: folded description scalars in discovered skill frontmatter]', () => {
 		expect(inspectPolicyControl(SKILL_POLICY_FOLDED)).toEqual([])
 	})
 
-	it(`${SKILL_POLICY_BACKTICKED.label} [membership: ${SKILL_POLICY_BACKTICKED.membership}]`, () => {
+	it('accepts a backticked TODO in skill prose [membership: TODO occurrences inside matched inline backtick spans in discovered skill documents]', () => {
 		expect(inspectPolicyControl(SKILL_POLICY_BACKTICKED)).toEqual([])
 	})
 
-	it(`${SKILL_POLICY_FENCED.label} [membership: ${SKILL_POLICY_FENCED.membership}]`, () => {
+	it('accepts a TODO in a three-space-indented fenced skill example [membership: TODO occurrences inside fenced code blocks indented no more than three spaces in discovered skill documents]', () => {
 		expect(inspectPolicyControl(SKILL_POLICY_FENCED)).toEqual([])
 	})
 
@@ -660,7 +658,7 @@ describe('skill family policy', () => {
 		expect(inspectPolicyControl(SKILL_POLICY_PARAGRAPHS)).toEqual([])
 	})
 
-	it(`${SKILL_POLICY_EXCLUSION.label} [membership: ${SKILL_POLICY_EXCLUSION.membership}]`, () => {
+	it('excludes .claude/skills from the skill family [membership: directories outside .agents/skills]', () => {
 		expect(inspectPolicyControl(SKILL_POLICY_EXCLUSION)).toEqual([])
 	})
 })
@@ -670,37 +668,40 @@ describe('skill bridge policy', () => {
 		expect(inspectSkillBridges(process.cwd())).toEqual([])
 	})
 
-	for (const control of BRIDGE_POLICY_CONTROLS) {
-		it(`${control.label} [membership: ${control.membership}]`, () => {
+	it.for(BRIDGE_POLICY_CONTROLS)(
+		'passes the control that $label [membership: $membership]',
+		(control) => {
 			const violations = inspectPolicyControl(control)
 			expect(violations).toHaveLength(1)
 			expect(violations[0]?.rule).toBe(control.rule)
 			expect(control.line === undefined || violations[0]?.line === control.line).toBe(true)
 			expect(control.message === undefined || violations[0]?.message === control.message).toBe(true)
-		})
-	}
+		},
+	)
 })
 
 describe('rule map policy', () => {
-	for (const control of RULES_POLICY_CONTROLS) {
-		it(`${control.label} [membership: ${control.membership}]`, () => {
+	it.for(RULES_POLICY_CONTROLS)(
+		'passes the control that $label [membership: $membership]',
+		(control) => {
 			const violations = inspectPolicyControl(control)
 			expect(violations).toHaveLength(1)
 			expect(violations[0]?.rule).toBe(control.rule)
 			expect(control.message === undefined || violations[0]?.message === control.message).toBe(true)
-		})
-	}
+		},
+	)
 })
 
 describe('portability policy', () => {
-	for (const control of PORTABILITY_POLICY_CONTROLS) {
-		it(`${control.label} [membership: ${control.membership}]`, () => {
+	it.for(PORTABILITY_POLICY_CONTROLS)(
+		'passes the control that $label [membership: $membership]',
+		(control) => {
 			const violations = inspectPolicyControl(control)
 			expect(violations).toHaveLength(1)
 			expect(violations[0]?.rule).toBe(control.rule)
 			expect(control.message === undefined || violations[0]?.message === control.message).toBe(true)
-		})
-	}
+		},
+	)
 
 	it('rejects a character Windows refuses inside a path segment', () => {
 		// A Windows host refuses to create this name, so the population itself is the control.
@@ -802,13 +803,14 @@ describe('portability policy', () => {
 })
 
 describe('dist import policy', () => {
-	for (const control of DIST_POLICY_CONTROLS) {
-		it(`${control.label} [membership: ${control.membership}]`, () => {
+	it.for(DIST_POLICY_CONTROLS)(
+		'passes the control that $label [membership: $membership]',
+		(control) => {
 			expect(
 				inspectPolicyControl(control).filter((violation) => violation.rule === 'dist'),
 			).toEqual(control.violations)
-		})
-	}
+		},
+	)
 
 	// The valid file beside the broken one proves the sweep ran over the workspace and refused the
 	// file it could not read, rather than reporting nothing because it read nothing.
@@ -837,13 +839,14 @@ describe('dist import policy', () => {
 })
 
 describe('text integrity policy', () => {
-	for (const control of TEXT_POLICY_CONTROLS) {
-		it(`${control.label} [membership: ${control.membership}]`, () => {
+	it.for(TEXT_POLICY_CONTROLS)(
+		'passes the control that $label [membership: $membership]',
+		(control) => {
 			expect(
 				inspectPolicyControl(control).filter((violation) => violation.rule === 'text'),
 			).toEqual(control.violations)
-		})
-	}
+		},
+	)
 
 	// A text fixture is a JavaScript string and cannot hold a byte sequence UTF-8 never carries, so
 	// the bytes are written directly. The valid file beside the broken one proves the sweep ran
@@ -870,16 +873,17 @@ describe('text integrity policy', () => {
 })
 
 describe('prose policy', () => {
-	for (const control of PROSE_POLICY_CONTROLS) {
-		it(`${control.label} [membership: ${control.membership}]`, () => {
+	it.for(PROSE_POLICY_CONTROLS)(
+		'passes the control that $label [membership: $membership]',
+		(control) => {
 			const violations = inspectPolicyControl(control).filter(
 				(violation) => violation.rule === 'prose',
 			)
 			expect(violations).toHaveLength(1)
 			expect(violations[0]?.message).toBe(control.message)
 			expect(violations[0]?.line).toBe(control.line)
-		})
-	}
+		},
+	)
 
 	// A mirror is excluded from the term sweep, so the exclusion needs evidence rather than
 	// silence. The catalog table is that evidence, and it is a second mechanism: it is regenerated

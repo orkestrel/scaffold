@@ -1774,8 +1774,9 @@ describe('CLI usage', () => {
 		}
 	})
 
-	for (const usageCase of USAGE_CASES) {
-		it(`refuses ${usageCase.label} on the diagnostic, with the usage code`, async () => {
+	it.for(USAGE_CASES)(
+		'refuses $label on the diagnostic, with the usage code',
+		async (usageCase) => {
 			const sink = createSink()
 			expect(await new CLI({ ...REGISTRY_OPTIONS, ...sink.options }).execute(usageCase.argv)).toBe(
 				EXIT_USAGE,
@@ -1784,8 +1785,8 @@ describe('CLI usage', () => {
 			expect(sink.diagnostic).toHaveLength(1)
 			expect(sink.diagnostic[0] ?? '').toContain(usageCase.mention)
 			expect(sink.diagnostic[0] ?? '').toContain(USAGE_CODE)
-		})
-	}
+		},
+	)
 
 	it('refuses a group no plan has, naming what it does take', async () => {
 		const sink = createSink()
@@ -4178,7 +4179,7 @@ describe('CLI audit', () => {
 		}
 	})
 
-	it('A9.2 rejects wrong-case structural paths while deriving every exact fact', async () => {
+	it('rejects wrong-case structural paths while deriving every exact fact', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
 			const fleet = createFleet(workspace)
@@ -6247,7 +6248,7 @@ describe('CLI audit', () => {
 		}
 	})
 
-	it('does not let a non-blocking project question make an aligned audit drift', async () => {
+	it('keeps an aligned audit aligned beside a non-blocking project question', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
 			const fleet = createFleet(workspace)
@@ -8739,7 +8740,7 @@ describe('CLI overwrite', () => {
 		}
 	})
 
-	it('does not report a refusal it can name under the uncoded code', async () => {
+	it('keeps a refusal it can name out of the uncoded code', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
 			const fleet = createFleet(workspace)

@@ -179,29 +179,27 @@ describe('steps.ts', () => {
 		}
 	})
 
-	for (const [segment, named] of [
+	it.for([
 		['npm test ; npm run two', 'npm test ; npm run two'],
 		['npm test || npm run two', 'npm test || npm run two'],
 		['npm run "two"', 'npm run \\"two\\"'],
 		['node x', 'node x'],
-	]) {
-		it(`exits 65 on the segment ${JSON.stringify(segment)}, names it, and writes nothing`, () => {
-			const scratch = createScratch({ prefix: 'orkestrel-steps-refuse-' })
-			try {
-				scratch.write(
-					'package.json',
-					JSON.stringify({ scripts: { prepublishOnly: `npm run one && ${segment}` } }),
-				)
-				const run = runSkillScript(script, ['--journal', 'j'], { cwd: scratch.path })
-				expect(run.status).toBe(65)
-				expect(run.stderr).toContain(named)
-				expect(run.stderr).toContain('no complete step list')
-				expect(scratch.has('j')).toBe(false)
-			} finally {
-				scratch.destroy()
-			}
-		})
-	}
+	])('exits 65 on the segment %j, names it, and writes nothing', ([segment, named]) => {
+		const scratch = createScratch({ prefix: 'orkestrel-steps-refuse-' })
+		try {
+			scratch.write(
+				'package.json',
+				JSON.stringify({ scripts: { prepublishOnly: `npm run one && ${segment}` } }),
+			)
+			const run = runSkillScript(script, ['--journal', 'j'], { cwd: scratch.path })
+			expect(run.status).toBe(65)
+			expect(run.stderr).toContain(named)
+			expect(run.stderr).toContain('no complete step list')
+			expect(scratch.has('j')).toBe(false)
+		} finally {
+			scratch.destroy()
+		}
+	})
 
 	it('exits 65 on a missing manifest, a missing script, and a manifest that is not JSON', () => {
 		const scratch = createScratch({ prefix: 'orkestrel-steps-manifest-' })

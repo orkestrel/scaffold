@@ -2011,7 +2011,7 @@ describe('the command line', () => {
 })
 
 describe('the copied helpers', () => {
-	it('B4.1 matches the local swap specs and rejects the remote swap specs', () => {
+	it('matches the local swap specs and rejects the remote swap specs', () => {
 		for (const [, spec] of buildSwapLocalSpecs()) {
 			expect({ spec, local: matchesLocalSpec(spec) }).toEqual({ spec, local: true })
 		}
@@ -2036,7 +2036,7 @@ describe('the copied helpers', () => {
 		expect(collectSpecs('overrides', {})).toEqual([])
 	})
 
-	it('B4.2 scans each spec field and names nested override paths', () => {
+	it('scans each spec field and names nested override paths', () => {
 		expect(
 			scanLocalSpecs({
 				name: 'file:../ignored',

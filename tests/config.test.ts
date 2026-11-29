@@ -50,12 +50,14 @@ import policyPlugin, {
 	POLICY_JUDGED_TERMS,
 	POLICY_NESTED_GLOBS,
 	POLICY_TEST_GLOBS,
+	POLICY_TITLE_GLOBS,
 	POLICY_PLACEMENT_GLOBS,
 	POLICY_SCRIPT_GLOBS,
 	POLICY_VOICE_STOPWORDS,
 	PRIVACY_RULE,
 	SCRIPT_RULE,
 	TERM_RULE,
+	TITLE_RULE,
 	TYPE_RULE,
 	VOICE_RULE,
 	VUE_IMPORT_RULE,
@@ -97,6 +99,7 @@ import {
 	createPolicyScratch,
 	createPolicySource,
 	createPolicySparse,
+	inspectPolicyBindings,
 	inspectPolicyConfiguration,
 	inspectPolicyWiring,
 	normalizePolicyFilename,
@@ -3562,6 +3565,294 @@ createSomething({
 		],
 	})
 
+	tester.run('no-malformed-title', TITLE_RULE, {
+		valid: [
+			{ name: 'accepts a third-person opener', code: "it('returns a literal title', () => {})" },
+			{
+				name: 'accepts a leading adverb before the verb',
+				code: "it('never calls the hook', () => {})",
+			},
+			{
+				name: 'accepts a code-token opener before the verb',
+				code: "test('`parseArgs` reads every flag', () => {})",
+			},
+			{
+				name: 'accepts a placeholder after the verb in a table title',
+				code: "it.each([['a'], ['b']])('rejects %s', () => {})",
+			},
+			{
+				name: 'accepts a key placeholder after the verb in a tagged table title',
+				code: "it.each`\n\tinput\n\t${1}\n`('adds one to $input', () => {})",
+			},
+			{
+				name: 'accepts a test.for table title',
+				code: "test.for([[1, 2]])('pairs %i with %i through test.for', () => {})",
+			},
+			{
+				name: 'accepts a template title with no interpolation',
+				code: 'it(`returns a plain template title`, () => {})',
+			},
+			{
+				name: 'accepts every skip-mode chain',
+				code: [
+					"it.todo('lists a todo case')",
+					"it.skip('lists a skipped case', () => {})",
+					"it.skipIf(true)('lists a skipIf case', () => {})",
+					"it.runIf(false)('lists a runIf case', () => {})",
+					"it.concurrent.skip('lists a concurrent skipped case', () => {})",
+				].join('\n'),
+			},
+			{
+				name: 'accepts the extend bindings the static list reads',
+				code: [
+					'const testRoot = test.extend({})',
+					'const rootTest = test.extend({})',
+					"testRoot('reads the root through a test-prefixed extend', () => {})",
+					"rootTest('reads the root through a Test-suffixed extend', () => {})",
+				].join('\n'),
+			},
+			{
+				name: 'accepts a suite title that names its subject',
+				code: "describe('Forms', () => {})\ndescribe.each([['alpha']])('Each suite %s', () => {})",
+			},
+			{
+				name: 'accepts a helper call that only starts with test',
+				code: "testToStem('tests/app/core/integration.test.ts')",
+			},
+			{
+				name: 'accepts a member call named test',
+				code: "PATTERN.test('a value')\nconfig.test.include.map(String)",
+			},
+			{
+				name: 'accepts a Vitest import under the names the static list reads',
+				code: "import { describe, it, test as testCase } from 'vitest'",
+			},
+			{
+				name: 'accepts an imported base that only feeds the test binding through extend',
+				code: [
+					"import { test as base } from 'vitest'",
+					'const test = base.extend({})',
+					"test('reads the root through the extended binding', () => {})",
+				].join('\n'),
+			},
+			{
+				name: 'accepts a conforming title on a direct extend result',
+				code: "test.extend({})('reads a value through an extend result', () => {})",
+			},
+		],
+		invalid: [
+			{
+				name: 'rejects a title on a direct extend result [membership: verb, the titles the reader reads]',
+				code: "test.extend({})('a value through an extend result', () => {})",
+				errors: [{ messageId: 'verb', data: { opener: '"a"' } }],
+			},
+			{
+				name: 'rejects a long opener with its quoted text capped [membership: verb, openers past the quote cap]',
+				code: 'it(\'"quoted"abcdefghijklmnopqrstuvwxyzabcdefghijklmnop rejects\', () => {})',
+				errors: [
+					{ messageId: 'verb', data: { opener: '"\\"quoted\\"abcdefghijklmnopqrstuvwxyzabcdef"' } },
+				],
+			},
+			{
+				name: 'rejects a long alias name with its quoted text capped [membership: alias, names past the quote cap]',
+				code: [
+					'const aliasNameThatRunsFarPastTheFortyCharacterCap = it',
+					"import { it as importedNameThatRunsFarPastTheFortyCharacterCap } from 'vitest'",
+					"importedNameThatRunsFarPastTheFortyCharacterCap('reads a value', () => {})",
+				].join('\n'),
+				errors: [
+					{ messageId: 'alias', data: { name: '"aliasNameThatRunsFarPastTheFortyCharacte"' } },
+					{ messageId: 'alias', data: { name: '"importedNameThatRunsFarPastTheFortyChara"' } },
+				],
+			},
+			{
+				name: 'rejects a noun opener [membership: verb, the opening word of a case title]',
+				code: "it('literal title returns', () => {})",
+				errors: [{ messageId: 'verb', data: { opener: '"literal"' } }],
+			},
+			{
+				name: 'rejects an imperative opener [membership: verb, the opening word of a case title]',
+				code: "test('return a literal title', () => {})",
+				errors: [{ messageId: 'verb', data: { opener: '"return"' } }],
+			},
+			{
+				name: 'rejects an unmarked code token as opener [membership: verb, the opening word of a case title]',
+				code: "it('parseArgs reads every flag', () => {})",
+				errors: [{ messageId: 'verb', data: { opener: '"parseArgs"' } }],
+			},
+			{
+				name: 'rejects an interpolation placeholder as opener [membership: verb, the opening word of a table title]',
+				code: "it.each([['a']])('%s rejects', () => {})\nit.for([{ label: 'a' }])('$label rejects', () => {})",
+				errors: [
+					{ messageId: 'verb', data: { opener: '"%s"' } },
+					{ messageId: 'verb', data: { opener: '"$label"' } },
+				],
+			},
+			{
+				name: 'rejects a stop-set opener [membership: verb, opening words ending in s that name no verb]',
+				code: "it('this returns a value', () => {})",
+				errors: [{ messageId: 'verb', data: { opener: '"this"' } }],
+			},
+			{
+				name: 'rejects an adverb with no verb after it [membership: verb, the word after the leading adverbs]',
+				code: "it('never', () => {})\nit('', () => {})",
+				errors: [
+					{ messageId: 'verb', data: { opener: '"never"' } },
+					{ messageId: 'verb', data: { opener: '""' } },
+				],
+			},
+			{
+				name: 'rejects a malformed title on every registration chain [membership: verb, the titles the reader reads]',
+				code: [
+					'const testRoot = test.extend({})',
+					"it.todo('a todo case')",
+					"it.skip('a skipped case', () => {})",
+					"it.skipIf(true)('a skipIf case', () => {})",
+					"it.runIf(false)('a runIf case', () => {})",
+					"it.each([[1]])('a table case %i', () => {})",
+					"test.for([[1]])('a for case %i', () => {})",
+					"testRoot('a test-prefixed extend case', () => {})",
+				].join('\n'),
+				errors: Array.from({ length: 7 }, () => ({ messageId: 'verb', data: { opener: '"a"' } })),
+			},
+			{
+				name: 'rejects a condition opener [membership: condition, opening words that state a condition]',
+				code: [
+					"it('when the key is absent returns undefined', () => {})",
+					"it('if the key is absent returns undefined', () => {})",
+					"it('given an absent key returns undefined', () => {})",
+					"it('after a close rejects the read', () => {})",
+				].join('\n'),
+				errors: [
+					{ messageId: 'condition', data: { opener: '"when"' } },
+					{ messageId: 'condition', data: { opener: '"if"' } },
+					{ messageId: 'condition', data: { opener: '"given"' } },
+					{ messageId: 'condition', data: { opener: '"after"' } },
+				],
+			},
+			{
+				name: 'rejects a leading should [membership: should, the opening word of a case title]',
+				code: "it('should return a value', () => {})\nit('Should return a value', () => {})",
+				errors: [
+					{ messageId: 'should', data: { opener: '"should"' } },
+					{ messageId: 'should', data: { opener: '"Should"' } },
+				],
+			},
+			{
+				name: 'rejects an id prefix [membership: id, record ids opening a case title]',
+				code: [
+					"it('H1s rejects the read', () => {})",
+					"it('C3 rejects the read', () => {})",
+					"it('A8.1 rejects the read', () => {})",
+					"it('[T12] rejects the read', () => {})",
+				].join('\n'),
+				errors: [
+					{ messageId: 'id', data: { opener: '"H1s"' } },
+					{ messageId: 'id', data: { opener: '"C3"' } },
+					{ messageId: 'id', data: { opener: '"A8.1"' } },
+					{ messageId: 'id', data: { opener: '"[T12]"' } },
+				],
+			},
+			{
+				name: 'rejects a method name as opener [membership: method, call-shaped opening words]',
+				code: "it('is()', () => {})\nit('Store.read(key) returns', () => {})\nit('`is()`', () => {})",
+				errors: [
+					{ messageId: 'method', data: { opener: '"is()"' } },
+					{ messageId: 'method', data: { opener: '"Store.read(key)"' } },
+					{ messageId: 'method', data: { opener: '"`is()`"' } },
+				],
+			},
+			{
+				name: 'rejects a vague verb [membership: vague, verbs that name no checkable outcome]',
+				code: [
+					"it('handles an empty list', () => {})",
+					"it('does not throw', () => {})",
+					"it('never works', () => {})",
+				].join('\n'),
+				errors: [
+					{ messageId: 'vague', data: { opener: '"handles"' } },
+					{ messageId: 'vague', data: { opener: '"does"' } },
+					{ messageId: 'vague', data: { opener: '"works"' } },
+				],
+			},
+			{
+				name: 'rejects a title built at runtime [membership: runtime, non-literal registration titles]',
+				code: [
+					"const label = 'runtime label'",
+					'it(`returns a template title with ${label}`, () => {})',
+					"it('returns a concatenated title with ' + label, () => {})",
+					'it(label, () => {})',
+					'it.each([[1]])(`adds ${label} to %i`, () => {})',
+					'describe(`${label} suite`, () => {})',
+				].join('\n'),
+				errors: Array.from({ length: 5 }, () => ({ messageId: 'runtime' })),
+			},
+			{
+				name: 'rejects a registration alias [membership: alias, bindings the static list reads no case from]',
+				code: [
+					'const spec = it',
+					'const withRoot = test.extend({})',
+					'const quick = it.concurrent',
+					"import { it as check, test as base } from 'vitest'",
+					"check('reads a value', () => {})",
+					"base.each([[1]])('reads %i', () => {})",
+				].join('\n'),
+				errors: [
+					{ messageId: 'alias', data: { name: '"spec"' } },
+					{ messageId: 'alias', data: { name: '"withRoot"' } },
+					{ messageId: 'alias', data: { name: '"quick"' } },
+					{ messageId: 'alias', data: { name: '"check"' } },
+					{ messageId: 'alias', data: { name: '"base"' } },
+				],
+			},
+			...[
+				{
+					label: 'into a declarator through a modifier',
+					code: [
+						"import { test as base } from 'vitest'",
+						'const quick = base.concurrent',
+						"quick('a value', () => {})",
+					],
+					name: '"base"',
+				},
+				{
+					label: 'into a declarator',
+					code: ["import { it as check } from 'vitest'", 'const run = check'],
+					name: '"check"',
+				},
+				{
+					label: 'into an argument',
+					code: ["import { it as check } from 'vitest'", 'register(check)'],
+					name: '"check"',
+				},
+				{
+					label: 'into an export',
+					code: ["import { it as check } from 'vitest'", 'export { check }'],
+					name: '"check"',
+				},
+				{
+					label: 'into a property value',
+					code: ["import { it as check } from 'vitest'", 'const table = { check }'],
+					name: '"check"',
+				},
+			].map(({ label, code, name }) => ({
+				name: `rejects an import alias that escapes ${label} [membership: alias, import uses that end at no extend call]`,
+				code: code.join('\n'),
+				errors: [{ messageId: 'alias', data: { name } }],
+			})),
+			...[
+				{ label: 'a skipIf chain', code: "base.skipIf(true)('t', () => {})" },
+				{ label: 'a for table', code: "base.for([])('t', () => {})" },
+				{ label: 'a tagged each table', code: "base.each`\n\tinput\n\t${1}\n`('t', () => {})" },
+				{ label: 'a concurrent modifier', code: "base.concurrent('t', () => {})" },
+			].map(({ label, code }) => ({
+				name: `rejects an import alias that registers through ${label} [membership: alias, registration chains on an import alias]`,
+				code: ["import { test as base } from 'vitest'", code].join('\n'),
+				errors: [{ messageId: 'alias', data: { name: '"base"' } }],
+			})),
+		],
+	})
+
 	tester.run('no-banned-term', TERM_RULE, {
 		valid: [
 			{ name: 'accepts a term inside a code span', code: '// A `should` token names one row.' },
@@ -4901,6 +5192,44 @@ createSomething({
 		}
 	})
 
+	it('binds each population rule to the override whose files list equals its population', () => {
+		const parsed: unknown = JSON.parse(readFileSync(resolve(POLICY_ROOT, '.oxlintrc.json'), 'utf8'))
+		const bindings: ReadonlyArray<readonly [string, readonly string[]]> = [
+			['policy/no-malformed-title', POLICY_TITLE_GLOBS],
+			['policy/no-test-helper', POLICY_TEST_GLOBS],
+			['policy/no-malformed-script', POLICY_SCRIPT_GLOBS],
+			['policy/no-nested-functions', POLICY_NESTED_GLOBS],
+			['policy/no-host-line-endings', POLICY_ENDING_GLOBS],
+			['policy/no-misplaced-type', POLICY_PLACEMENT_GLOBS],
+			['policy/no-mutable-property', POLICY_PLACEMENT_GLOBS],
+		]
+		expect(inspectPolicyBindings(parsed, bindings)).toEqual([])
+		// The control: the title rule moves into the test-helper override and leaves its own override
+		// empty, which the population check still passes and the binding check refuses.
+		const overrides: unknown = Object.getOwnPropertyDescriptor(parsed, 'overrides')?.value
+		if (!Array.isArray(overrides)) throw new Error('The Oxlint configuration has no overrides')
+		const moved = {
+			...readConfigRecord(parsed),
+			overrides: overrides.map((override: unknown) => {
+				const record = readConfigRecord(override)
+				const files = Array.isArray(record.files) ? record.files.join(' ') : ''
+				const rules = readConfigRecord(record.rules ?? {})
+				if (files === POLICY_TITLE_GLOBS.join(' ')) {
+					return { ...record, rules: {} }
+				}
+				return files === POLICY_TEST_GLOBS.join(' ')
+					? { ...record, rules: { ...rules, 'policy/no-malformed-title': 'error' } }
+					: record
+			}),
+		}
+		expect(inspectPolicyWiring(moved, ['policy/no-malformed-title'], [POLICY_TITLE_GLOBS])).toEqual(
+			[],
+		)
+		expect(inspectPolicyBindings(moved, bindings)).toEqual([
+			`policy/no-malformed-title is enabled at error by no override whose files list is exactly: ${POLICY_TITLE_GLOBS.join(' ')}`,
+		])
+	})
+
 	it('enables every plugin rule over the population its law names', () => {
 		const parsed: unknown = JSON.parse(readFileSync(resolve(POLICY_ROOT, '.oxlintrc.json'), 'utf8'))
 		const rules: unknown = Object.getOwnPropertyDescriptor(policyPlugin, 'rules')?.value
@@ -4914,6 +5243,7 @@ createSomething({
 		expect(declared).toContain('no-malformed-script')
 		expect(declared).toContain('no-mutable-property')
 		expect(declared).toContain('no-test-helper')
+		expect(declared).toContain('no-malformed-title')
 		expect(
 			inspectPolicyWiring(
 				parsed,
@@ -4924,6 +5254,7 @@ createSomething({
 					POLICY_SCRIPT_GLOBS,
 					POLICY_NESTED_GLOBS,
 					POLICY_TEST_GLOBS,
+					POLICY_TITLE_GLOBS,
 				],
 			),
 		).toEqual([])
@@ -4931,7 +5262,12 @@ createSomething({
 		// override removed reports the population it no longer declares.
 		const overrides: unknown = Object.getOwnPropertyDescriptor(parsed, 'overrides')?.value
 		if (!Array.isArray(overrides)) throw new Error('The Oxlint configuration has no overrides')
-		for (const population of [POLICY_SCRIPT_GLOBS, POLICY_NESTED_GLOBS, POLICY_TEST_GLOBS]) {
+		for (const population of [
+			POLICY_SCRIPT_GLOBS,
+			POLICY_NESTED_GLOBS,
+			POLICY_TEST_GLOBS,
+			POLICY_TITLE_GLOBS,
+		]) {
 			const trimmed = {
 				...readConfigRecord(parsed),
 				overrides: overrides.filter((override: unknown) => {
@@ -4949,6 +5285,7 @@ createSomething({
 						POLICY_SCRIPT_GLOBS,
 						POLICY_NESTED_GLOBS,
 						POLICY_TEST_GLOBS,
+						POLICY_TITLE_GLOBS,
 					],
 				),
 			).toEqual([`no override files list declares the population exactly: ${population.join(' ')}`])
@@ -6595,7 +6932,7 @@ describe('policy readers consume a caller-supplied list one entry at a time', ()
 				[POLICY_LAZY_SHAPES.unlisted, 'return []', []],
 			],
 		),
-	])('$label', ({ observe, outcome, reads }) => {
+	])('reads the entries of $label in order', ({ observe, outcome, reads }) => {
 		const read: number[] = []
 		expect(
 			observe((index) => {

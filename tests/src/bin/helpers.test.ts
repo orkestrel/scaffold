@@ -533,20 +533,16 @@ describe('argvToCommand', () => {
 		}
 	})
 
-	for (const commandCase of COMMAND_CASES) {
-		it(`reads ${commandCase.label}`, () => {
-			expect(argvToCommand(commandCase.argv)).toStrictEqual(commandCase.command)
-		})
-	}
+	it.for(COMMAND_CASES)('reads $label', (commandCase) => {
+		expect(argvToCommand(commandCase.argv)).toStrictEqual(commandCase.command)
+	})
 
-	for (const usageCase of USAGE_CASES) {
-		it(`refuses ${usageCase.label}`, () => {
-			const raised = captureError(() => argvToCommand(usageCase.argv))
-			expect(isUsageError(raised)).toBe(true)
-			expect(raised instanceof Error ? raised.message : '').toContain(usageCase.mention)
-			expect(raised instanceof UsageError ? raised.code : '').toBe(USAGE_CODE)
-		})
-	}
+	it.for(USAGE_CASES)('refuses $label', (usageCase) => {
+		const raised = captureError(() => argvToCommand(usageCase.argv))
+		expect(isUsageError(raised)).toBe(true)
+		expect(raised instanceof Error ? raised.message : '').toContain(usageCase.mention)
+		expect(raised instanceof UsageError ? raised.code : '').toBe(USAGE_CODE)
+	})
 
 	it('accepts every option it documents, on the verb that documents it', () => {
 		for (const verb of VERBS) {
@@ -580,11 +576,9 @@ describe('argvToCommand', () => {
 })
 
 describe('auditToExit', () => {
-	for (const auditCase of AUDIT_EXIT_CASES) {
-		it(`reports ${auditCase.clean ? 'a clean run' : 'drift'} for ${auditCase.label}`, () => {
-			expect(auditToExit(auditCase.audit)).toBe(auditCase.clean ? EXIT_CLEAN : EXIT_DRIFT)
-		})
-	}
+	it.for(AUDIT_EXIT_CASES)('reports clean=$clean for $label', (auditCase) => {
+		expect(auditToExit(auditCase.audit)).toBe(auditCase.clean ? EXIT_CLEAN : EXIT_DRIFT)
+	})
 
 	it('distinguishes the verdicts across the whole table', () => {
 		const codes = AUDIT_EXIT_CASES.map((auditCase) => auditToExit(auditCase.audit))
@@ -1431,7 +1425,7 @@ describe('errorToEnvelope', () => {
 		}
 	})
 
-	it('does not report a coded error under the uncoded code', () => {
+	it('keeps a coded error out of the uncoded code', () => {
 		for (const raised of [new UsageError('bad'), new ScaffoldError('WRITE', 'bad')]) {
 			expect(errorToEnvelope(raised).error.code).not.toBe(FAILED_CODE)
 		}

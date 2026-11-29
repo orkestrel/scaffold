@@ -464,24 +464,30 @@ describe('inspectPolicySetup', () => {
 			scratch.destroy()
 		}
 	})
-	it.each(SETUP_POLICY_CONTROLS)('$label through the setup inspector', (control) => {
-		const scratch = createPolicyScratch({ prefix: 'scaffold-setup-control-' })
-		try {
-			for (const file of control.files) scratch.write(file.path, file.content)
-			expect(inspectPolicySetup(scratch.path)).toEqual(control.violations)
-		} finally {
-			scratch.destroy()
-		}
-	})
-	it.each(INFRASTRUCTURE_POLICY_CONTROLS)('$label through the placement inspector', (control) => {
-		const scratch = createPolicyScratch({ prefix: 'scaffold-placement-control-' })
-		try {
-			for (const file of control.files) scratch.write(file.path, file.content)
-			expect(inspectPolicyInfrastructure(scratch.path)).toEqual(control.violations)
-		} finally {
-			scratch.destroy()
-		}
-	})
+	it.each(SETUP_POLICY_CONTROLS)(
+		'passes the control that $label through the setup inspector',
+		(control) => {
+			const scratch = createPolicyScratch({ prefix: 'scaffold-setup-control-' })
+			try {
+				for (const file of control.files) scratch.write(file.path, file.content)
+				expect(inspectPolicySetup(scratch.path)).toEqual(control.violations)
+			} finally {
+				scratch.destroy()
+			}
+		},
+	)
+	it.each(INFRASTRUCTURE_POLICY_CONTROLS)(
+		'passes the control that $label through the placement inspector',
+		(control) => {
+			const scratch = createPolicyScratch({ prefix: 'scaffold-placement-control-' })
+			try {
+				for (const file of control.files) scratch.write(file.path, file.content)
+				expect(inspectPolicyInfrastructure(scratch.path)).toEqual(control.violations)
+			} finally {
+				scratch.destroy()
+			}
+		},
+	)
 	it('reads TypeScript import declarations and excludes import-shaped strings', () => {
 		const scratch = createPolicyScratch({ prefix: 'scaffold-setup-typescript-' })
 		try {
@@ -800,8 +806,9 @@ describe('readSkillDeclarations', () => {
 		}
 	})
 
-	for (const declaration of SKILL_DECLARATION_REFUSALS) {
-		it(`refuses an unreadable declaration inventory: ${declaration}`, () => {
+	it.for(SKILL_DECLARATION_REFUSALS)(
+		'refuses an unreadable declaration inventory: %s',
+		(declaration) => {
 			const scratch = createPolicyScratch({ prefix: 'orkestrel-skill-refusal-' })
 			try {
 				scratch.write('entry.d.ts', declaration)
@@ -812,8 +819,8 @@ describe('readSkillDeclarations', () => {
 			} finally {
 				scratch.destroy()
 			}
-		})
-	}
+		},
+	)
 })
 
 describe('resolveSkillDeclaration', () => {
@@ -860,23 +867,21 @@ describe('inspectSkillImports', () => {
 		).toEqual([])
 	})
 
-	for (const scenario of SKILL_REFUSAL_CASES) {
-		it(`names the refusal cause: ${scenario.label}`, () => {
-			const scratch = createPolicyScratch({ prefix: 'orkestrel-skill-cause-' })
-			try {
-				for (const file of scenario.files) scratch.write(file.path, file.content)
-				expect(
-					inspectSkillImports(
-						scratch.path,
-						'SKILL.md',
-						`\`\`\`ts\nimport { VALUE } from '${scenario.specifier}'\n\`\`\`\n`,
-					),
-				).toEqual([{ rule: 'skill', path: 'SKILL.md', message: scenario.message }])
-			} finally {
-				scratch.destroy()
-			}
-		})
-	}
+	it.for(SKILL_REFUSAL_CASES)('names the refusal cause: $label', (scenario) => {
+		const scratch = createPolicyScratch({ prefix: 'orkestrel-skill-cause-' })
+		try {
+			for (const file of scenario.files) scratch.write(file.path, file.content)
+			expect(
+				inspectSkillImports(
+					scratch.path,
+					'SKILL.md',
+					`\`\`\`ts\nimport { VALUE } from '${scenario.specifier}'\n\`\`\`\n`,
+				),
+			).toEqual([{ rule: 'skill', path: 'SKILL.md', message: scenario.message }])
+		} finally {
+			scratch.destroy()
+		}
+	})
 
 	it('names the parser message a declaration file raised', () => {
 		const scratch = createPolicyScratch({ prefix: 'orkestrel-skill-cause-syntax-' })
@@ -968,26 +973,24 @@ describe('inspectSkillImports', () => {
 })
 
 describe('readPolicyDeclarations', () => {
-	for (const scenario of POLICY_SURFACE_EXPORT_CASES) {
-		it(`accounts for a planted setup ${scenario.label} export`, () => {
-			const scratch = createPolicySurfaceFixture()
-			try {
-				scratch.write(
-					`${POLICY_SURFACE_HOST}/guides/other.md`,
-					createPolicySurfaceGuide(['waitForCondition']),
-				)
-				scratch.write('tests/setupServer.ts', scenario.text)
-				expect(inspectPolicyWorkspace(scratch.path)).toContainEqual({
-					rule: 'surface',
-					path: 'tests/setupServer.ts',
-					line: 1,
-					message: describeSurfaceCollision('waitForCondition', 'other'),
-				})
-			} finally {
-				scratch.destroy()
-			}
-		})
-	}
+	it.for(POLICY_SURFACE_EXPORT_CASES)('accounts for a planted setup $label export', (scenario) => {
+		const scratch = createPolicySurfaceFixture()
+		try {
+			scratch.write(
+				`${POLICY_SURFACE_HOST}/guides/other.md`,
+				createPolicySurfaceGuide(['waitForCondition']),
+			)
+			scratch.write('tests/setupServer.ts', scenario.text)
+			expect(inspectPolicyWorkspace(scratch.path)).toContainEqual({
+				rule: 'surface',
+				path: 'tests/setupServer.ts',
+				line: 1,
+				message: describeSurfaceCollision('waitForCondition', 'other'),
+			})
+		} finally {
+			scratch.destroy()
+		}
+	})
 
 	it("reports an overloaded export's collision once", () => {
 		const scratch = createPolicySurfaceFixture()
@@ -1601,7 +1604,7 @@ describe('inspectSkillProof', () => {
 			[],
 		],
 		['reads no dynamic import whose source is no literal', 'await import(name)', []],
-	])('%s', (_name, source, refused) => {
+	])('matches its expected refusals where it %s', (_name, source, refused) => {
 		const scratch = createPolicyScratch({ prefix: 'orkestrel-skill-proof-' })
 		try {
 			scratch.write(proof, source + '\n')
@@ -1804,7 +1807,7 @@ describe('isPolicyIgnoreReaching', () => {
 		['a negated glob', '!*.ts'],
 		['an anchored name under the workspace root', './scripts'],
 		['an anchored path outside every guarded root', 'docs/generated'],
-	])('does not reach %s', (_name, pattern) => {
+	])('leaves %s unreached', (_name, pattern) => {
 		expect(isPolicyIgnoreReaching(pattern, overrides)).toBe(false)
 	})
 
@@ -2132,7 +2135,7 @@ describe('the inspectors over caller-supplied lists with holes', () => {
 })
 
 describe('the inspectors consume a caller-supplied list one entry at a time', () => {
-	it.each(POLICY_LAZY_CASES)('$label', (lazy) => {
+	it.each(POLICY_LAZY_CASES)('reads the entries of $label in order', (lazy) => {
 		const reads = createRecorder<[number]>()
 		expect(lazy.observe(reads.handler)).toBe(lazy.outcome)
 		expect(reads.calls).toStrictEqual(lazy.reads.map((index) => [index]))

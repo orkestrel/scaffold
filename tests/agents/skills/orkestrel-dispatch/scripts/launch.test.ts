@@ -53,7 +53,7 @@ import {
 } from '../../../../../.agents/skills/orkestrel-dispatch/scripts/launch.ts'
 
 describe('launch.ts', () => {
-	it('B5.1 reports a shim that cannot start as exit 127 with its trailer and no pid', () => {
+	it('reports a shim that cannot start as exit 127 with its trailer and no pid', () => {
 		const scratch = createScratch({ prefix: 'orkestrel-launch-shim-' })
 		try {
 			const shim = scratch.write('shim.cmd', '@echo off\r\nexit /b 0\r\n')

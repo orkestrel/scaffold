@@ -34,8 +34,8 @@ describe('parseExtension', () => {
 })
 
 describe('parser soundness', () => {
-	for (const parserCase of buildParserCases()) {
-		it(`${parserCase.name} returns the identical reference for every value its guard accepts`, () => {
+	describe.for(buildParserCases())('$name', (parserCase) => {
+		it('returns the identical reference for every value its guard accepts', () => {
 			expect(parserCase.accepted.length).toBeGreaterThan(0)
 			for (const value of parserCase.accepted) {
 				expect(parserCase.guard(value)).toBe(true)
@@ -43,7 +43,7 @@ describe('parser soundness', () => {
 			}
 		})
 
-		it(`${parserCase.name} refuses every value its guard rejects`, () => {
+		it('refuses every value its guard rejects', () => {
 			expect(parserCase.refused.length).toBeGreaterThan(0)
 			for (const value of parserCase.refused) {
 				expect(parserCase.guard(value)).toBe(false)
@@ -51,14 +51,14 @@ describe('parser soundness', () => {
 			}
 		})
 
-		it(`${parserCase.name} answers every hostile value with undefined and never throws`, () => {
+		it('answers every hostile value with undefined and never throws', () => {
 			for (const hostile of buildHostileCases()) {
 				expect(() => parserCase.parse(hostile.value)).not.toThrow()
 				expect(parserCase.parse(hostile.value)).toBeUndefined()
 			}
 		})
 
-		it(`${parserCase.name} produces nothing its guard would reject`, () => {
+		it('produces nothing its guard would reject', () => {
 			const pool: readonly unknown[] = [
 				...parserCase.accepted,
 				...parserCase.refused,
@@ -71,7 +71,7 @@ describe('parser soundness', () => {
 				expect(parsed).toBe(value)
 			}
 		})
-	}
+	})
 })
 
 describe('parseArtifactGroups', () => {

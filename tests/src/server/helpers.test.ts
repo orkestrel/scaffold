@@ -408,7 +408,7 @@ describe.skipIf(process.platform !== 'win32' && resolveOllamaShell() === undefin
 			}
 		})
 
-		it('does not classify a numeric-prefix DNS hostname as loopback', async () => {
+		it('classifies a numeric-prefix DNS hostname as non-loopback', async () => {
 			const result = await executeOllamaSetup('http://127.example.invalid:11434', 'fixture-model')
 			expect(result.failed).toBe(true)
 			expect(result.stderr).toContain(
@@ -534,23 +534,23 @@ describe('matchesMissingPath', () => {
 })
 
 describe('path classification', () => {
-	for (const matchCase of GIT_PATH_CASES) {
-		it(`matchesGitPath answers ${String(matchCase.matched)} for ${matchCase.label}`, () => {
-			expect(matchesGitPath(matchCase.path)).toBe(matchCase.matched)
-		})
-	}
+	it.for(GIT_PATH_CASES)('`matchesGitPath` answers $matched for $label', (matchCase) => {
+		expect(matchesGitPath(matchCase.path)).toBe(matchCase.matched)
+	})
 
-	for (const matchCase of PROTECTED_PATH_CASES) {
-		it(`matchesProtectedPath answers ${String(matchCase.matched)} for ${matchCase.label}`, () => {
+	it.for(PROTECTED_PATH_CASES)(
+		'`matchesProtectedPath` answers $matched for $label',
+		(matchCase) => {
 			expect(matchesProtectedPath(matchCase.path)).toBe(matchCase.matched)
-		})
-	}
+		},
+	)
 
-	for (const matchCase of SENSITIVE_PATH_CASES) {
-		it(`matchesSensitivePath answers ${String(matchCase.matched)} for ${matchCase.label}`, () => {
+	it.for(SENSITIVE_PATH_CASES)(
+		'`matchesSensitivePath` answers $matched for $label',
+		(matchCase) => {
 			expect(matchesSensitivePath(matchCase.path)).toBe(matchCase.matched)
-		})
-	}
+		},
+	)
 
 	it('protects and refuses to vendor every path repository metadata owns', () => {
 		for (const matchCase of GIT_PATH_CASES) {
@@ -743,11 +743,9 @@ describe('vendored inventory', () => {
 })
 
 describe('pathToStorage', () => {
-	for (const storageCase of STORAGE_PATH_CASES) {
-		it(`maps ${storageCase.label} to its storage name`, () => {
-			expect(pathToStorage(storageCase.path)).toBe(storageCase.storage)
-		})
-	}
+	it.for(STORAGE_PATH_CASES)('maps $label to its storage name', (storageCase) => {
+		expect(pathToStorage(storageCase.path)).toBe(storageCase.storage)
+	})
 
 	it('produces a name npm packs, never a leading-dot entry', () => {
 		for (const storageCase of STORAGE_PATH_CASES) {
@@ -780,11 +778,9 @@ describe('pathToStorage', () => {
 })
 
 describe('computeDigest', () => {
-	for (const digestCase of DIGEST_CASES) {
-		it(`answers the published digest of ${digestCase.label}`, () => {
-			expect(computeDigest(digestCase.content)).toBe(digestCase.digest)
-		})
-	}
+	it.for(DIGEST_CASES)('answers the published digest of $label', (digestCase) => {
+		expect(computeDigest(digestCase.content)).toBe(digestCase.digest)
+	})
 
 	it('answers the same digits on every call and different digits for different text', () => {
 		expect(computeDigest('scaffold')).toBe(computeDigest('scaffold'))
@@ -1420,7 +1416,7 @@ describe('listDirectories', () => {
 		}
 	})
 
-	it('neither lists nor walks a redirected directory', () => {
+	it('leaves a redirected directory unlisted and unwalked', () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
 			const real = workspace.ensure('real')

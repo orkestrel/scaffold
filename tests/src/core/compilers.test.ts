@@ -2343,7 +2343,7 @@ describe('blueprintToDevDependencies capture runner', () => {
 		).toHaveProperty('@orkestrel/capture', '^0.0.10')
 	})
 
-	it('does not duplicate a capture runtime declaration', () => {
+	it('declares a capture runtime once', () => {
 		expect(
 			blueprintToDevDependencies(
 				buildBlueprint({
@@ -2729,7 +2729,7 @@ describe('blueprintToScripts config projects', () => {
 		expect(published.prepublishOnly).not.toContain('prepack')
 	})
 
-	it('does not invent test projects from vendor names alone', () => {
+	it('invents no test project from vendor names alone', () => {
 		const scripts = blueprintToScripts(buildBlueprint({ vendors: ['ollama'] }))
 		expect(scripts['test:service']).toBeUndefined()
 		expect(scripts['test:service:ollama']).toBeUndefined()
@@ -4127,7 +4127,7 @@ describe('blueprint gate laws', () => {
 })
 
 describe('blueprintToRootVite fixed proofs', () => {
-	it('A9.1 pins the Vite and script bytes without a tree proof', () => {
+	it('pins the Vite and script bytes without a tree proof', () => {
 		for (const row of TREE_EMISSION_CASES) {
 			const blueprint = buildBlueprint(row.fields)
 			expect(blueprint.tree).toBe(false)
@@ -4153,7 +4153,7 @@ describe('blueprintToRootVite fixed proofs', () => {
 		}
 	})
 
-	it('A9.2 registers the tree proof with Node setup and its default gate', () => {
+	it('registers the tree proof with Node setup and its default gate', () => {
 		for (const row of TREE_EMISSION_CASES.filter(({ fields }) => !fields.conformance)) {
 			const blueprint = createBlueprint('sample', { ...row.fields, tree: true, global: true })
 			const configuration = blueprintToRootVite(blueprint)

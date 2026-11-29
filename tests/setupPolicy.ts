@@ -1710,6 +1710,42 @@ export function inspectPolicyWiring(
 }
 
 /**
+ * Inspects that each named rule is enabled at error by an override whose files list equals its
+ * population, so a rule moved into another override reads as unbound.
+ *
+ * @param configuration - The parsed Oxlint configuration to inspect.
+ * @param bindings - Each rule id beside the glob population its override must declare exactly.
+ * @returns One violation line per rule no such override enables, in binding order.
+ */
+export function inspectPolicyBindings(
+	configuration: unknown,
+	bindings: ReadonlyArray<readonly [string, readonly string[]]>,
+): readonly string[] {
+	const overrides: unknown = isRecord(configuration)
+		? Object.getOwnPropertyDescriptor(configuration, 'overrides')?.value
+		: undefined
+	const entries = Array.isArray(overrides) ? overrides.filter((entry) => isRecord(entry)) : []
+	return bindings.flatMap(([rule, population]) => {
+		const joined = population.join(' ')
+		const bound = entries.some((entry) => {
+			const files: unknown = Object.getOwnPropertyDescriptor(entry, 'files')?.value
+			const rules: unknown = Object.getOwnPropertyDescriptor(entry, 'rules')?.value
+			const setting: unknown = isRecord(rules)
+				? Object.getOwnPropertyDescriptor(rules, rule)?.value
+				: undefined
+			return (
+				Array.isArray(files) &&
+				files.join(' ') === joined &&
+				(Array.isArray(setting) ? setting[0] : setting) === 'error'
+			)
+		})
+		return bound
+			? []
+			: [`${rule} is enabled at error by no override whose files list is exactly: ${joined}`]
+	})
+}
+
+/**
  * Resolves an exact-case directory beneath a physical root.
  *
  * @param root - The physical directory from which resolution starts.
