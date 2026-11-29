@@ -1336,7 +1336,7 @@
 			"storage": "tests/config.test.ts",
 			"destination": "tests/config.test.ts",
 			"executable": false,
-			"digest": "74ecda684912a9337ef4541bc78272cab41d75350a244ce3f46db9cbcd6f436a"
+			"digest": "9e77f9a18949dc2ab41cb04a5b1de394a2918a91a5927cf1400e689190ac52d8"
 		},
 		{
 			"storage": "tests/policy.test.ts",
@@ -1348,7 +1348,7 @@
 			"storage": "tests/setupPolicy.ts",
 			"destination": "tests/setupPolicy.ts",
 			"executable": false,
-			"digest": "504a3ead98cd8cbfba9c13b34fe9f78fa3babe20f9e1e977ba6c0aeca715c74f"
+			"digest": "4ccab1e175e54fe1399d2322d37f99280b988f32a4e5ee038ed83c8eb517d03a"
 		}
 	],
 	"roots": [
@@ -1417,5 +1417,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "efec2d828913aa3714ea56404363dadaf1ddf79fb36ca489add5d0df07e08d7c"
+	"digest": "aa7b06b0e715041234af53e6bead7286928a6068aa6db65e196c19ed16235d63"
 }

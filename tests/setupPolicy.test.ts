@@ -91,6 +91,8 @@ import {
 	readPolicyJSON,
 	readPolicyLiteral,
 	readPolicyPackage,
+	readPolicyApplicability,
+	readPolicyWrapperDeclaration,
 	readPolicyPermissions,
 	readPolicySurface,
 	readSkillExports,
@@ -267,6 +269,126 @@ describe('configuration infrastructure', () => {
 			expect(collectSheets(scratch.path)).toEqual(['print'])
 		} finally {
 			scratch.destroy()
+		}
+	})
+	it('reads every population member as applicable or exempt with its reason, and rereads the host', () => {
+		const scratch = createPolicyScratch({ prefix: 'scaffold-applicability-' })
+		try {
+			scratch.write('tests/src/core/index.test.ts', '')
+			scratch.write('tests/src/server/index.test.ts', '')
+			const reason = 'the face has no proof directory under tests/src'
+			const populations = [
+				['applicable', ['core', 'server'], ['core', 'server'], []],
+				['inapplicable', ['paper', 'print'], [], ['paper', 'print']],
+				['mixed', ['paper', 'core', 'print', 'server'], ['core', 'server'], ['paper', 'print']],
+				// Neither half is in alphabetical order, so a read that sorts a half fails.
+				['unsorted', ['server', 'print', 'core', 'paper'], ['server', 'core'], ['print', 'paper']],
+				['empty', [], [], []],
+			] as const
+			for (const [label, population, applicable, inapplicable] of populations) {
+				expect({
+					label,
+					read: readPolicyApplicability(
+						population,
+						(face) => existsSync(resolve(scratch.path, 'tests/src', face)),
+						reason,
+					),
+				}).toStrictEqual({
+					label,
+					read: { applicable, inapplicable: inapplicable.map((value) => ({ value, reason })) },
+				})
+			}
+			// A filter keeps the applicable half alone, so its result differs from the read of a mixed population.
+			const mixed = readPolicyApplicability(
+				['paper', 'core'],
+				(face) => existsSync(resolve(scratch.path, 'tests/src', face)),
+				reason,
+			)
+			expect(mixed).not.toStrictEqual({ applicable: ['core'], inapplicable: [] })
+			// Removing a proof directory moves its face to the exempt half on the next read.
+			rmSync(resolve(scratch.path, 'tests/src/core'), { recursive: true })
+			expect(
+				readPolicyApplicability(
+					['paper', 'core'],
+					(face) => existsSync(resolve(scratch.path, 'tests/src', face)),
+					reason,
+				),
+			).toStrictEqual({
+				applicable: [],
+				inapplicable: [
+					{ value: 'paper', reason },
+					{ value: 'core', reason },
+				],
+			})
+			expect(mixed).toStrictEqual({
+				applicable: ['core'],
+				inapplicable: [{ value: 'paper', reason }],
+			})
+		} finally {
+			scratch.destroy()
+		}
+	})
+	it('declares each target wrapper of a compiled workspace, and exempts the browser wrapper a face-only workspace keeps', () => {
+		const reason =
+			'the workspace plans no base entry app/browser/main.ts, so it keeps the wrapper for its appBrowser project and no build or serve script runs it'
+		// The wrappers are the targets the configuration proof requires of each workspace, in its order.
+		const wrappers = [
+			'configs/app/tsconfig.core.json',
+			'configs/app/tsconfig.browser.json',
+			'configs/app/vite.browser.config.ts',
+			'configs/app/tsconfig.server.json',
+			'configs/app/vite.server.config.ts',
+			'configs/app/tsconfig.vue.json',
+			'configs/app/vite.showcase.config.ts',
+			'configs/app/vite.journey.config.ts',
+		]
+		const scope = [
+			'configs/app/tsconfig.core.json',
+			'configs/app/tsconfig.browser.json',
+			'configs/app/tsconfig.server.json',
+			'configs/app/tsconfig.vue.json',
+		]
+		const build = [
+			'configs/app/vite.browser.config.ts',
+			'configs/app/vite.server.config.ts',
+			'configs/app/vite.showcase.config.ts',
+		]
+		for (const [label, base, unscripted] of [
+			['face-only', false, [{ value: 'configs/app/vite.browser.config.ts', reason }]],
+			['base', true, []],
+		] as const) {
+			const blueprint = createBlueprint('paper', {
+				app: ['core', 'browser', 'server'],
+				extensions: [{ surface: 'browser', name: 'vue', axes: ['app'] }],
+				journey: true,
+				showcase: true,
+				base,
+			})
+			const scratch = createPolicyScratch({ prefix: 'scaffold-wrappers-declared-' })
+			try {
+				for (const artifact of [
+					...blueprintToConfigArtifacts(blueprint),
+					...blueprintToSourceArtifacts(blueprint),
+				].filter((candidate) => candidate.origin !== 'host'))
+					scratch.write(artifact.path, artifact.content)
+				scratch.write('package.json', blueprintToManifest(blueprint))
+				expect({
+					label,
+					entry: existsSync(resolve(scratch.path, 'app/browser/main.ts')),
+					declaration: readPolicyWrapperDeclaration(scratch.path, wrappers),
+				}).toStrictEqual({
+					label,
+					entry: base,
+					declaration: {
+						journey: ['configs/app/vite.journey.config.ts'],
+						build,
+						scope,
+						unscripted,
+					},
+				})
+			} finally {
+				scratch.destroy()
+			}
 		}
 	})
 	it('collects framework directories on each axis and excludes other names', () => {

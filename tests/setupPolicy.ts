@@ -5999,6 +5999,99 @@ export function collectFrameworks(directory: string): readonly string[] {
 	)
 }
 
+/** Names a population member a case's check does not apply to, and the reason it does not. */
+export interface PolicyExemption<T> {
+	readonly value: T
+	readonly reason: string
+}
+
+/** Splits a workspace population into the members a case's check applies to and the exempt rest. */
+export interface PolicyApplicability<T> {
+	readonly applicable: readonly T[]
+	readonly inapplicable: ReadonlyArray<PolicyExemption<T>>
+}
+
+/**
+ * Reads whether a case's check applies to each member of a workspace population.
+ * @param population - Every member the case covers, read while the case runs.
+ * @param applies - Returns true when the check applies to a member; it can read the host.
+ * @param reason - Why the check does not apply to a member that `applies` rejects.
+ * @returns Every member once, in population order within each half: each applicable member, and
+ * each other member with the reason; both halves are empty for an empty population.
+ */
+export function readPolicyApplicability<T>(
+	population: readonly T[],
+	applies: (value: T) => boolean,
+	reason: string,
+): PolicyApplicability<T> {
+	const decided = population.map((value) => ({ value, applicable: applies(value) }))
+	return {
+		applicable: decided.filter(({ applicable }) => applicable).map(({ value }) => value),
+		inapplicable: decided
+			.filter(({ applicable }) => !applicable)
+			.map(({ value }) => ({ value, reason })),
+	}
+}
+
+/** Lists the target wrappers a workspace declares in each category, and the declared exemptions. */
+export interface PolicyWrapperDeclaration {
+	readonly journey: readonly string[]
+	readonly build: readonly string[]
+	readonly scope: readonly string[]
+	readonly unscripted: ReadonlyArray<PolicyExemption<string>>
+}
+
+/**
+ * Reads the category a workspace's manifest scripts declare for each target wrapper.
+ *
+ * @remarks
+ * A type-check script (`tsc --noEmit -p PATH`, `vue-tsc` included) declares a TypeScript scope,
+ * `vite --config PATH` or `vite build --config PATH` declares a Vite build wrapper, and
+ * `vitest run --config PATH` declares a journey wrapper. The compiler keeps
+ * `configs/app/vite.browser.config.ts` with no build or serve script where the workspace plans no
+ * exact-case base entry `app/browser/main.ts`, so that wrapper is declared a build wrapper by
+ * exemption, with the reason, rather than by a script.
+ *
+ * @param root - The workspace root, which holds `package.json` with a `scripts` record.
+ * @param wrappers - Workspace-relative target wrapper paths, in the order the result keeps.
+ * @returns The wrappers of each category in input order, and each wrapper declared by exemption;
+ * throws when the manifest carries no scripts record.
+ */
+export function readPolicyWrapperDeclaration(
+	root: string,
+	wrappers: readonly string[],
+): PolicyWrapperDeclaration {
+	const commands = Object.values(
+		readConfigRecord(readConfigRecord(readPolicyJSON(join(root, 'package.json'))).scripts),
+	).filter((command) => typeof command === 'string')
+	const checked = commands.flatMap((command) =>
+		[...command.matchAll(/\btsc --noEmit -p (\S+)/gu)].map(([, path]) => path),
+	)
+	const served = commands.flatMap((command) =>
+		[...command.matchAll(/\bvite (?:build )?--config (\S+)/gu)].map(([, path]) => path),
+	)
+	const suites = commands.flatMap((command) =>
+		[...command.matchAll(/\bvitest run --config (\S+)/gu)].map(([, path]) => path),
+	)
+	const browser = join(root, 'app', 'browser')
+	const based = existsSync(browser) && readdirSync(browser).includes('main.ts')
+	const unscripted = wrappers
+		.filter((wrapper) => wrapper === 'configs/app/vite.browser.config.ts' && !based)
+		.map((value) => ({
+			value,
+			reason:
+				'the workspace plans no base entry app/browser/main.ts, so it keeps the wrapper for its appBrowser project and no build or serve script runs it',
+		}))
+	return {
+		journey: wrappers.filter((wrapper) => suites.includes(wrapper)),
+		build: wrappers.filter(
+			(wrapper) => served.includes(wrapper) || unscripted.some(({ value }) => value === wrapper),
+		),
+		scope: wrappers.filter((wrapper) => checked.includes(wrapper)),
+		unscripted,
+	}
+}
+
 /**
  * Reads a configuration record without asserting its type.
  * @param value - The configuration value to validate.

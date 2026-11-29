@@ -21,7 +21,7 @@ import {
 } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { dirname, join, parse, relative, resolve } from 'node:path'
+import { basename, dirname, join, parse, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { build, createServer, loadConfigFromFile, parseSync, resolveConfig } from 'vite'
 import { RuleTester } from 'oxlint/plugins-dev'
@@ -85,6 +85,8 @@ import {
 	collectFrameworks,
 	readConfigRecord,
 	readConfigScript,
+	readPolicyApplicability,
+	readPolicyWrapperDeclaration,
 	collectFaceWrappers,
 	inspectSheetConfiguration,
 	readSheetPrelude,
@@ -134,42 +136,87 @@ import { defaultExclude } from 'vitest/config'
 
 describe('selected faces', () => {
 	it('collects each selected sheet proof from the effective project root and rejects a wrong root', async () => {
-		for (const face of collectSheets(POLICY_ROOT).filter((sheet) =>
-			existsSync(resolve(POLICY_ROOT, 'tests/src', sheet)),
-		)) {
-			const proofs = resolve(POLICY_ROOT, 'tests/src', face)
-			const wrapper = resolve(POLICY_ROOT, `configs/src/vite.${face}.config.ts`)
-			const loaded = await loadConfigFromFile(
-				{ command: 'serve', mode: 'test' },
-				wrapper,
-				POLICY_ROOT,
-				'silent',
-			)
-			if (loaded === null) throw new Error(`Unloaded wrapper ${wrapper}`)
-			const project = loaded.config
-			const include = project.test?.include
-			if (include === undefined) throw new Error(`Missing sheet include ${face}`)
-			// Vitest roots a file project at its wrapper directory unless test.root overrides it.
-			const directory = resolve(
-				POLICY_ROOT,
-				project.test?.root ?? dirname(wrapper),
-				project.test?.dir || '.',
-			)
-			const collected = globSync(include, { cwd: directory }).map((path) =>
-				resolve(directory, path),
-			)
-			const expected = [
-				resolve(proofs, 'index.test.ts'),
-				...(face === 'styles' && existsSync(resolve(proofs, 'themes/index.test.ts'))
-					? [resolve(proofs, 'themes/index.test.ts')]
-					: []),
-			]
-			expect(collected).toEqual(expect.arrayContaining(expected))
-			const control = globSync(include, { cwd: dirname(wrapper) }).map((path) =>
-				resolve(dirname(wrapper), path),
-			)
-			expect(control).toEqual([])
-			expect(() => expect(control).toEqual(expect.arrayContaining(expected))).toThrow('expected')
+		const reason = 'the face has no proof directory under tests/src'
+		// The fixture plans a face with a proof directory and a face without one, so the comparison runs
+		// on both halves even where the workspace plans no sheet face, as scaffold does.
+		const fixture = createPolicyScratch({ prefix: 'config-sheet-faces-' })
+		try {
+			for (const path of [
+				'vite.config.ts',
+				'src/paper/index.scss',
+				'src/paper/sheet.ts',
+				'src/print/index.scss',
+				'src/print/sheet.ts',
+				'tests/src/paper/index.test.ts',
+			])
+				fixture.write(path, '')
+			// A second read of the markers and proof directories pins every face of each root. A root
+			// without its root configuration is no workspace, and its empty reads would pass unread.
+			const [faces, planted] = [POLICY_ROOT, fixture.path].map((root) => {
+				expect({ root, configured: existsSync(resolve(root, 'vite.config.ts')) }).toStrictEqual({
+					root,
+					configured: true,
+				})
+				const read = readPolicyApplicability(
+					collectSheets(root),
+					(face) => existsSync(resolve(root, 'tests/src', face)),
+					reason,
+				)
+				const markers = globSync('src/*/sheet.ts', { cwd: root })
+					.map((path) => basename(dirname(path)))
+					.filter((face) => existsSync(resolve(root, 'src', face, 'index.scss')))
+					.sort()
+				const directories = globSync('tests/src/*', { cwd: root }).map((path) => basename(path))
+				expect(read).toStrictEqual({
+					applicable: markers.filter((face) => directories.includes(face)),
+					inapplicable: markers
+						.filter((face) => !directories.includes(face))
+						.map((value) => ({ value, reason })),
+				})
+				return read
+			})
+			if (faces === undefined || planted === undefined) throw new Error('A root was not read')
+			expect(planted).toStrictEqual({
+				applicable: ['paper'],
+				inapplicable: [{ value: 'print', reason }],
+			})
+			for (const face of faces.applicable) {
+				const proofs = resolve(POLICY_ROOT, 'tests/src', face)
+				const wrapper = resolve(POLICY_ROOT, `configs/src/vite.${face}.config.ts`)
+				const loaded = await loadConfigFromFile(
+					{ command: 'serve', mode: 'test' },
+					wrapper,
+					POLICY_ROOT,
+					'silent',
+				)
+				if (loaded === null) throw new Error(`Unloaded wrapper ${wrapper}`)
+				const project = loaded.config
+				const include = project.test?.include
+				if (include === undefined) throw new Error(`Missing sheet include ${face}`)
+				// Vitest roots a file project at its wrapper directory unless test.root overrides it.
+				const directory = resolve(
+					POLICY_ROOT,
+					project.test?.root ?? dirname(wrapper),
+					project.test?.dir || '.',
+				)
+				const collected = globSync(include, { cwd: directory }).map((path) =>
+					resolve(directory, path),
+				)
+				const expected = [
+					resolve(proofs, 'index.test.ts'),
+					...(face === 'styles' && existsSync(resolve(proofs, 'themes/index.test.ts'))
+						? [resolve(proofs, 'themes/index.test.ts')]
+						: []),
+				]
+				expect(collected).toEqual(expect.arrayContaining(expected))
+				const control = globSync(include, { cwd: dirname(wrapper) }).map((path) =>
+					resolve(dirname(wrapper), path),
+				)
+				expect(control).toEqual([])
+				expect(() => expect(control).toEqual(expect.arrayContaining(expected))).toThrow('expected')
+			}
+		} finally {
+			fixture.destroy()
 		}
 	})
 
@@ -1127,13 +1174,25 @@ describe('root configuration', () => {
 		// before its result is read. Extra factories are ignored without validating their result shape.
 		expect(extraLoads).toStrictEqual([])
 		for (const [label, project] of expected) expect(configured.get(label)).toStrictEqual(project)
-		for (const label of ['setup', 'setup:browser', 'tree']) {
-			const name = label === 'setup:browser' ? 'setupBrowser' : label
-			expect(projects.some((entry) => typeof entry === 'function' && entry.name === name)).toBe(
-				expected.has(label),
-			)
-		}
-		for (const label of ['setup', 'setup:browser', 'tree'].filter((name) => expected.has(name))) {
+		// Each optional project is required exactly where the root configuration registers its factory.
+		const optional = ['setup', 'setup:browser', 'tree']
+		const reason = 'no present path requires the project'
+		const required = readPolicyApplicability(optional, (label) => expected.has(label), reason)
+		const registered = optional.filter((label) =>
+			projects.some(
+				(entry) =>
+					typeof entry === 'function' &&
+					entry.name ===
+						label.replace(/:([a-z])/gu, (_match, letter: string) => letter.toUpperCase()),
+			),
+		)
+		expect(required).toStrictEqual({
+			applicable: registered,
+			inapplicable: optional
+				.filter((label) => !registered.includes(label))
+				.map((value) => ({ value, reason })),
+		})
+		for (const label of required.applicable) {
 			const missingSetup = new Map(configured)
 			missingSetup.delete(label)
 			expect(() => expect(missingSetup.get(label)).toStrictEqual(expected.get(label))).toThrow(
@@ -1251,7 +1310,58 @@ describe('root configuration', () => {
 
 		// A record that carries no string `mode` is refused rather than forwarded as a project
 		// with no mode, which would run in `test` again.
-		for (const entry of projects.filter((project) => typeof project === 'function')) {
+		const reason = 'Vitest loads a file project and never calls it'
+		const callable = readPolicyApplicability(
+			projects,
+			(entry) => typeof entry === 'function',
+			reason,
+		)
+		// The root configuration's source declares its registered projects as one array literal of
+		// factory names and file-project paths, which the loaded module's entries must match.
+		const registration = parseSync(
+			'vite.config.ts',
+			readFileSync(resolve(POLICY_ROOT, 'vite.config.ts'), 'utf8'),
+		)
+			.program.body.flatMap((statement) =>
+				statement.type === 'ExportDefaultDeclaration' &&
+				statement.declaration.type === 'CallExpression'
+					? statement.declaration.arguments
+					: [],
+			)
+			.flatMap((argument) => (argument.type === 'ObjectExpression' ? argument.properties : []))
+			.flatMap((property) =>
+				property.type === 'Property' &&
+				property.key.type === 'Identifier' &&
+				property.key.name === 'test' &&
+				property.value.type === 'ObjectExpression'
+					? property.value.properties
+					: [],
+			)
+			.flatMap((property) =>
+				property.type === 'Property' &&
+				property.key.type === 'Identifier' &&
+				property.key.name === 'projects' &&
+				property.value.type === 'ArrayExpression'
+					? property.value.elements
+					: [],
+			)
+		expect({
+			applicable: callable.applicable.map(
+				(entry) => Object.getOwnPropertyDescriptor(entry, 'name')?.value,
+			),
+			inapplicable: callable.inapplicable,
+		}).toStrictEqual({
+			applicable: registration.flatMap((element) =>
+				element?.type === 'Identifier' ? [element.name] : [],
+			),
+			inapplicable: registration
+				.flatMap((element) =>
+					element?.type === 'Literal' && typeof element.value === 'string' ? [element.value] : [],
+				)
+				.map((value) => ({ value, reason })),
+		})
+		for (const entry of callable.applicable) {
+			if (typeof entry !== 'function') throw new Error(`${String(entry)} is no project factory`)
 			expect(() => Reflect.apply(entry, undefined, [{ ...invocation, mode: undefined }])).toThrow(
 				'The project invocation carries no string mode',
 			)
@@ -1355,9 +1465,64 @@ describe('root configuration', () => {
 			for (const { wrapper } of readings) expect(controlled).toContain(wrapper)
 			const stray = readings.find(({ vite, scope }) => vite === null && scope === null)
 			if (stray !== undefined) throw new Error(`${stray.wrapper} is not a required target wrapper`)
-			for (const { wrapper, directory } of readings.filter(
+			// The manifest's scripts, and the exemption for a wrapper the compiler keeps with no script,
+			// declare each workspace wrapper's category. The planted journey wrapper is the fixture's own
+			// declaration.
+			const declaration = readPolicyWrapperDeclaration(POLICY_ROOT, required)
+			const declared = {
+				journey: readings.filter(
+					(reading) =>
+						reading.directory === planted.path ||
+						(reading.directory === POLICY_ROOT && declaration.journey.includes(reading.wrapper)),
+				),
+				build: readings.filter(
+					(reading) =>
+						reading.directory === POLICY_ROOT && declaration.build.includes(reading.wrapper),
+				),
+				scope: readings.filter(
+					(reading) =>
+						reading.directory === POLICY_ROOT && declaration.scope.includes(reading.wrapper),
+				),
+			}
+			const exempt = {
+				journey: 'no journey script runs the wrapper',
+				build: 'no build or serve script runs the wrapper',
+				scope: 'no type-check script names the scope',
+			}
+			const journeyTargets = readPolicyApplicability(
+				readings,
 				(reading) => reading.vite?.[2] === 'journey',
-			)) {
+				exempt.journey,
+			)
+			const buildTargets = readPolicyApplicability(
+				readings,
+				(reading) => reading.vite !== null && reading.vite[2] !== 'journey',
+				exempt.build,
+			)
+			const scopeTargets = readPolicyApplicability(
+				readings,
+				(reading) => reading.scope !== null,
+				exempt.scope,
+			)
+			expect(journeyTargets).toStrictEqual({
+				applicable: declared.journey,
+				inapplicable: readings
+					.filter((reading) => !declared.journey.includes(reading))
+					.map((value) => ({ value, reason: exempt.journey })),
+			})
+			expect(buildTargets).toStrictEqual({
+				applicable: declared.build,
+				inapplicable: readings
+					.filter((reading) => !declared.build.includes(reading))
+					.map((value) => ({ value, reason: exempt.build })),
+			})
+			expect(scopeTargets).toStrictEqual({
+				applicable: declared.scope,
+				inapplicable: readings
+					.filter((reading) => !declared.scope.includes(reading))
+					.map((value) => ({ value, reason: exempt.scope })),
+			})
+			for (const { wrapper, directory } of journeyTargets.applicable) {
 				const applications = directory === planted.path ? ['browser'] : occupied
 				if (applications.length === 0)
 					throw new Error(`${wrapper} has no declared application to load`)
@@ -1394,9 +1559,7 @@ describe('root configuration', () => {
 					})
 				}
 			}
-			for (const { wrapper, directory, vite } of readings.filter(
-				(reading) => reading.vite !== null && reading.vite[2] !== 'journey',
-			)) {
+			for (const { wrapper, directory, vite } of buildTargets.applicable) {
 				const [, axis, environment] = vite ?? []
 				if (axis === undefined || environment === undefined) {
 					throw new Error(`${wrapper} carries no target`)
@@ -1428,7 +1591,7 @@ describe('root configuration', () => {
 					}
 				}
 			}
-			for (const { wrapper, scope } of readings.filter((reading) => reading.scope !== null)) {
+			for (const { wrapper, scope } of scopeTargets.applicable) {
 				const [, axis, environment] = scope ?? []
 				if (axis === undefined || environment === undefined) {
 					throw new Error(`${wrapper} carries no TypeScript scope`)
