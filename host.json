@@ -28,7 +28,7 @@
 			"storage": "agents/platforms/windows.md",
 			"destination": ".agents/platforms/windows.md",
 			"executable": false,
-			"digest": "7e44ef6f1787e07e21c1261c3874ed3d1a6521240aec18ba428beb8a3134ae56"
+			"digest": "1d4486510f7467e984b4f493a005dc4d76fd2c8234afeef984afe860918bee0b"
 		},
 		{
 			"storage": "agents/skills/enterprise-bootstrap/SKILL.md",
@@ -232,7 +232,7 @@
 			"storage": "agents/skills/orkestrel-falsify/SKILL.md",
 			"destination": ".agents/skills/orkestrel-falsify/SKILL.md",
 			"executable": false,
-			"digest": "b5eb8ee4258926d66eb664ca505384f0b6565ccef5a47575c9911ea0f9ef2306"
+			"digest": "b576a0d007ea85b6c3c9cf26f539ce08898443437d0023228164f82bb0230f3c"
 		},
 		{
 			"storage": "agents/skills/orkestrel-falsify/agents/openai.yaml",
@@ -256,7 +256,7 @@
 			"storage": "agents/skills/orkestrel-falsify/scripts/mutate.ts",
 			"destination": ".agents/skills/orkestrel-falsify/scripts/mutate.ts",
 			"executable": false,
-			"digest": "9260328ae98f6a38ae49bac33b54705ba39fab3398eac9b0af8051211db599b6"
+			"digest": "8e932654994c1dddb897d6cd2733a433ad43f301b8b2c9ab92e5176af72e8e88"
 		},
 		{
 			"storage": "agents/skills/orkestrel-harden/SKILL.md",
@@ -394,7 +394,7 @@
 			"storage": "agents/skills/orkestrel-parallel/SKILL.md",
 			"destination": ".agents/skills/orkestrel-parallel/SKILL.md",
 			"executable": false,
-			"digest": "f4697902b868394204b665dcb5a5f852d489bdddb1a4085a8f53c3c0c54336bb"
+			"digest": "9020e45a8d14ce9e11fd8ce2948268797a4016f35cd4acfb56e818fd2d8a990f"
 		},
 		{
 			"storage": "agents/skills/orkestrel-parallel/agents/openai.yaml",
@@ -442,7 +442,7 @@
 			"storage": "agents/skills/orkestrel-parallel/scripts/lane.ts",
 			"destination": ".agents/skills/orkestrel-parallel/scripts/lane.ts",
 			"executable": false,
-			"digest": "ccac6126ad738d38fef28c3e394ce15c157942f5afc21df610a5631ae24c3bc9"
+			"digest": "61cac45c0be8d185f0773bc6450301ca5c9119ad03cc2300dd72ce86d240a571"
 		},
 		{
 			"storage": "agents/skills/orkestrel-polish/SKILL.md",
@@ -1417,5 +1417,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "3fd21fc488f919d2ee2751643e2151f778234729e0d16cc4e1e794fc3d25c7b4"
+	"digest": "1962fbdb43374ddac1ec7824ff918debd2bcc55338af9b1f098e1d4e9fb0b4fd"
 }

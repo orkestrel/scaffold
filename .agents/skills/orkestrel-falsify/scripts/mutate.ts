@@ -8,27 +8,48 @@
 // bytes under `tmp/probes/mutate/`, writes the mutated files, runs the command with no shell and
 // its standard output and standard error written together, in order, to `<edits>.mutated.log`
 // beside the edit file, prints the last 40 lines of that log to standard error, restores the
-// original bytes and proves each file's SHA-256 digest equals the original, runs the command again
-// with its output in `<edits>.restored.log`, and prints one JSON line:
+// original bytes and proves each file's SHA-256 digest equals the original, deletes the saved bytes,
+// runs the command again with its output in `<edits>.restored.log`, and prints one JSON line:
 // `{"edits":N,"files":[{"path":"...","digest":"..."}],"mutatedExit":N,"restoredExit":N,"mutatedLog":"<edits>.mutated.log","restoredLog":"<edits>.restored.log","restored":true}`.
 // Each log path is the edit file's path as the caller gave it plus the suffix; a later run over the
-// same edit file overwrites both logs, and the script deletes neither. The saved bytes are deleted
-// once the restore is proven. Edits that spell one file two ways
-// (`a.ts` and `./a.ts`, or a case-only difference on a host that folds case) apply to it in order,
-// each against the text the earlier ones left. A mutation that leaves the suite uncollected also
-// reads as a failing run, so read the command's own test count on standard error.
-// A killed parent leaves the tree mutated, so a run refuses to start while a run directory remains
-// and names the line that restores it, and
+// same edit file overwrites both logs, and the script deletes neither. Edits that spell one file two
+// ways (`a.ts` and `./a.ts`, or a case-only difference on a host that folds case) apply to it in
+// order, each against the text the earlier ones left. A mutation that leaves the suite uncollected
+// also reads as a failing run, so read the command's own test count on standard error.
+// Restore: the script writes a file's original bytes back only while the file still holds the
+// mutated bytes. A file that already holds its original bytes is left as it is; a file that holds
+// neither, because another writer changed or removed it during the run, is never overwritten: the
+// restore refuses it, names it and its saved original, keeps the run directory, and exits 2. Each
+// write that the host refuses with `UNKNOWN`, `EBUSY`, or `EPERM` is retried, up to
+// `RESTORE_ATTEMPTS` attempts `RESTORE_DELAY_MS` apart, and each retry first reads the file again
+// and writes only while it still holds the mutated bytes; any other refusal ends the write at once.
+// Every exit-2 restore refusal prints the `--restore` line for the run directory. The mutated write
+// runs only while every file still holds the bytes the edits resolved against; otherwise the run
+// names each changed file, writes nothing, runs nothing, and exits 64. The one remaining race: each
+// of those checks reads a file and then writes it, so a write another writer lands between that read
+// and the script's next write is overwritten, by the mutated bytes or by the original.
+// Guard: from the save until its own restore, each mode restores synchronously when its process
+// emits `exit` and when it receives `SIGINT`, `SIGTERM`, and `SIGBREAK` on Windows or `SIGHUP` on
+// other hosts, then exits 128 plus the signal's number, or 2 when that restore is refused. Limits:
+// Windows raises `SIGBREAK` from a console Ctrl+Break, and `SIGINT` from a console Ctrl+C only in a
+// process tree that has not disabled Ctrl+C; it raises `SIGHUP` only as the console closes, which
+// the guard does not read. A forced kill there (`taskkill /F`, Node's `process.kill`, the end of a
+// job) and `SIGKILL` on any host run no handler and leave the tree mutated. A run refuses to start
+// while a run directory remains and names the line that restores it, and
 //   node .agents/skills/orkestrel-falsify/scripts/mutate.ts --restore tmp/probes/mutate/run-NAME
-// writes each saved original back, proves each file's SHA-256 digest against the run's manifest,
-// deletes the run directory, and prints `{"files":[{"path":"...","digest":"..."}],"restored":true}`.
+// writes each saved original back under the same rule, proves each file's SHA-256 digest against
+// the run's manifest, deletes the run directory, and prints
+// `{"files":[{"path":"...","digest":"..."}],"restored":true}`.
 // The script reads its flags before the first bare `--` with `parseArgs` in strict mode, and passes
 // every argument after it to the command.
 // Exit 0 when the mutated run failed and the restored run passed (or a `--restore` is proven), 3
 // when either did not, 2 when a restore is not proven or the command cannot start or a log cannot
-// be opened, 64 on usage, an edit that does not resolve, or a run directory an earlier run left.
+// be opened, 64 on usage, an edit that does not resolve, a file that changed after the edits
+// resolved, or a run directory an earlier run left, 128 plus the number of a signal that ended the
+// run after a proven restore.
+import type { ChildProcess } from 'node:child_process'
 import type { ParseArgsOptionsConfig } from 'node:util'
-import { spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
 	closeSync,
@@ -43,6 +64,7 @@ import {
 	statSync,
 	writeFileSync,
 } from 'node:fs'
+import { constants } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { parseArgs } from 'node:util'
 
@@ -107,6 +129,56 @@ export const MUTATED_SUFFIX = '.mutated.log'
 /** Holds the suffix that names the restored run's log beside the edit file. */
 export const RESTORED_SUFFIX = '.restored.log'
 
+/** Lists the error codes a refused restore write retries: a transient open refusal on Windows. */
+export const RESTORE_CODES: readonly string[] = Object.freeze(['UNKNOWN', 'EBUSY', 'EPERM'])
+
+/** Holds how many times a restore write is attempted before its refusal ends the write. */
+export const RESTORE_ATTEMPTS = 5
+
+/** Holds how many milliseconds a restore waits between two attempts at one write. */
+export const RESTORE_DELAY_MS = 200
+
+/** Holds how many times removing a proven run directory retries a refusal, for `rmSync`. */
+export const REMOVE_RETRIES = 5
+
+/** Describes a write the restore performs: the path and the bytes to write there. */
+export type Writer = (path: string, bytes: Uint8Array) => void
+
+/**
+ * Names what a restore did with one file: wrote its original bytes back, found them already there,
+ * found bytes another writer left and kept them, or met a write the host refused.
+ */
+export type RestoreState = 'written' | 'original' | 'changed' | 'refused'
+
+/** Describes what a restore did with one file, and the host's refusal message for a refused write. */
+export interface Restore {
+	readonly path: string
+	readonly state: RestoreState
+	readonly error: string | undefined
+}
+
+/** Describes what restoring a run directory found: each file's restore, damaged backups, and drift. */
+export interface Settlement {
+	readonly restores: readonly Restore[]
+	readonly damaged: readonly string[]
+	readonly drift: readonly string[]
+}
+
+/**
+ * Describes the mutated write: each file that changed after the edits resolved, which writes
+ * nothing, and the host's message when a write refused partway.
+ */
+export interface Written {
+	readonly stale: readonly string[]
+	readonly error: string | undefined
+}
+
+/** Describes a saved run: its directory and the manifest entries written there. */
+export interface Saved {
+	readonly directory: string
+	readonly entries: readonly ManifestEntry[]
+}
+
 /** Matches one edit block with its path, reason, and fenced old and new texts. */
 export const EDIT_BLOCK =
 	/^### (.+?)[ \t]*\n+reason:[ \t]*(.*?)[ \t]*\n+old:\n+(`{3,})[^\n`]*\n([\s\S]*?)\n\3[ \t]*\n+new:\n+(`{3,})[^\n`]*\n([\s\S]*?)\n?\5[ \t]*$/gmu
@@ -129,11 +201,15 @@ export interface Mutation {
 	readonly mutated: string
 }
 
-/** Describes one file a run directory saved: its path, the saved bytes' file, and their digest. */
+/**
+ * Describes one file a run directory saved: its path, the saved bytes' file, their digest, and the
+ * digest of the mutated bytes the run wrote there.
+ */
 export interface ManifestEntry {
 	readonly path: string
 	readonly backup: string
 	readonly digest: string
+	readonly mutated: string
 }
 
 /** Describes what resolving the edits against the files found. */
@@ -352,24 +428,51 @@ export function openLog(log: string): number | string {
  * @param command - The executable to run.
  * @param args - The arguments after the executable.
  * @param log - The path of the log file.
+ * @remarks
+ * The command runs without blocking the event loop, so the guard's signal listeners run while it
+ * does.
+ *
  * @returns The exit code, or undefined with the reason when the log cannot be opened, the command
  * cannot start, or a signal ended it.
  */
-export function runCommand(command: string, args: readonly string[], log: string): Finish {
+export async function runCommand(
+	command: string,
+	args: readonly string[],
+	log: string,
+): Promise<Finish> {
 	const descriptor = openLog(log)
 	if (typeof descriptor === 'string') return { exit: undefined, error: descriptor }
 	try {
-		const result = spawnSync(command, args, {
-			stdio: ['ignore', descriptor, descriptor],
-			windowsHide: true,
-			shell: false,
-		})
-		const error =
-			result.error?.message ?? (result.signal === null ? undefined : `ended by ${result.signal}`)
-		return { exit: error === undefined ? (result.status ?? undefined) : undefined, error }
+		return await waitForChild(
+			spawn(command, args, {
+				stdio: ['ignore', descriptor, descriptor],
+				windowsHide: true,
+				shell: false,
+			}),
+		)
 	} finally {
 		closeSync(descriptor)
 	}
+}
+
+/**
+ * Waits for a child process to end.
+ *
+ * @param child - The spawned child.
+ * @returns The exit code, or undefined with the reason when the child could not start or a signal
+ * ended it.
+ */
+export function waitForChild(child: ChildProcess): Promise<Finish> {
+	return new Promise((settle) => {
+		child.once('error', (error) => settle({ exit: undefined, error: error.message }))
+		child.once('close', (code, signal) =>
+			settle(
+				signal === null
+					? { exit: code ?? undefined, error: undefined }
+					: { exit: undefined, error: `ended by ${signal}` },
+			),
+		)
+	})
 }
 
 /**
@@ -394,29 +497,281 @@ export function readTail(log: string, count: number): string {
 }
 
 /**
- * Writes each mutation's original bytes back to its file.
+ * Checks whether a refused write is one the restore retries.
  *
- * @param root - The working directory the paths resolve against.
- * @param mutations - The mutations to undo.
- * @returns Nothing after every file is written.
+ * @param error - The value the write threw.
+ * @returns True when the error carries a code {@link RESTORE_CODES} lists; false otherwise.
  */
-export function restoreFiles(root: string, mutations: readonly Mutation[]): void {
-	for (const mutation of mutations) writeFileSync(resolve(root, mutation.path), mutation.original)
+export function matchesRetry(error: unknown): boolean {
+	return (
+		error instanceof Error &&
+		'code' in error &&
+		typeof error.code === 'string' &&
+		RESTORE_CODES.includes(error.code)
+	)
 }
 
 /**
- * Names each file whose bytes no longer match the original digest.
+ * Blocks the thread for a number of milliseconds, so a synchronous restore can wait between two
+ * attempts inside an `exit` listener.
  *
- * @param root - The working directory the paths resolve against.
- * @param mutations - The mutations whose originals are the reference.
- * @returns The path of each file that is missing or whose digest differs, in mutation order.
+ * @param ms - The milliseconds to wait.
  */
-export function readDrift(root: string, mutations: readonly Mutation[]): readonly string[] {
-	return mutations.flatMap((mutation) =>
-		digestFile(resolve(root, mutation.path)) === digestBytes(mutation.original)
-			? []
-			: [mutation.path],
+export function waitDelay(ms: number): void {
+	Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+}
+
+/**
+ * Writes bytes to a path, retrying a refusal {@link matchesRetry} admits after
+ * {@link RESTORE_DELAY_MS} until {@link RESTORE_ATTEMPTS} attempts have run, and re-reading the
+ * file before each retry.
+ *
+ * @remarks
+ * The caller checks the file before the first attempt. A retry runs only while the file still holds
+ * the expected digest, so a write another writer lands during the wait is kept.
+ *
+ * @param path - The file to write.
+ * @param bytes - The bytes to write.
+ * @param expected - The digest the file must hold for a retry to write.
+ * @param writer - The write to attempt.
+ * @param attempt - The number of this attempt, from 1.
+ * @returns True after a write lands; false when, before a retry, the file no longer holds
+ * `expected`, which writes nothing more.
+ * @throws The writer's error when it is not retried or the last attempt refuses.
+ */
+export function retryWrite(
+	path: string,
+	bytes: Uint8Array,
+	expected: string,
+	writer: Writer,
+	attempt = 1,
+): boolean {
+	try {
+		writer(path, bytes)
+		return true
+	} catch (error) {
+		if (attempt >= RESTORE_ATTEMPTS || !matchesRetry(error)) throw error
+	}
+	waitDelay(RESTORE_DELAY_MS)
+	if (digestFile(path) !== expected) return false
+	return retryWrite(path, bytes, expected, writer, attempt + 1)
+}
+
+/**
+ * Writes one saved original back to its file while the file still holds the mutated bytes.
+ *
+ * @param root - The working directory the entry's path resolves against.
+ * @param entry - The manifest entry of the file.
+ * @param original - The saved original bytes.
+ * @param writer - The write to attempt.
+ * @returns `original` when the file already holds its original bytes, `changed` when, before any
+ * attempt, it holds neither those nor the mutated bytes or cannot be read, which writes nothing,
+ * `written` after the write, and `refused` with the host's message when every attempt refused.
+ */
+export function restoreFile(
+	root: string,
+	entry: ManifestEntry,
+	original: Uint8Array,
+	writer: Writer,
+): Restore {
+	const target = resolve(root, entry.path)
+	const found = digestFile(target)
+	if (found === entry.digest) return { path: entry.path, state: 'original', error: undefined }
+	if (found !== entry.mutated) return { path: entry.path, state: 'changed', error: undefined }
+	try {
+		return {
+			path: entry.path,
+			state: retryWrite(target, original, entry.mutated, writer) ? 'written' : 'changed',
+			error: undefined,
+		}
+	} catch (error) {
+		return {
+			path: entry.path,
+			state: 'refused',
+			error: error instanceof Error ? error.message : String(error),
+		}
+	}
+}
+
+/**
+ * Restores the files a run directory saved and proves each restored file's digest.
+ *
+ * @remarks
+ * A saved file whose bytes no longer match its manifest digest stops the restore before any write.
+ *
+ * @param root - The working directory the entry paths resolve against.
+ * @param directory - The run directory that holds the saved bytes.
+ * @param entries - The run's manifest entries.
+ * @param writer - The write to attempt. Default: `writeFileSync`.
+ * @returns Each file's restore, each damaged saved file, and each file whose restore wrote or found
+ * the original yet whose digest differs from it.
+ */
+export function restoreSaved(
+	root: string,
+	directory: string,
+	entries: readonly ManifestEntry[],
+	writer: Writer = writeFileSync,
+): Settlement {
+	const damaged = entries.flatMap((entry) =>
+		digestFile(join(directory, entry.backup)) === entry.digest ? [] : [entry.path],
 	)
+	if (damaged.length > 0) return { restores: [], damaged, drift: [] }
+	const restores = entries.map((entry) =>
+		restoreFile(root, entry, readFileSync(join(directory, entry.backup)), writer),
+	)
+	const drift = entries.flatMap((entry, index) =>
+		restores[index]?.state === 'written' || restores[index]?.state === 'original'
+			? digestFile(resolve(root, entry.path)) === entry.digest
+				? []
+				: [entry.path]
+			: [],
+	)
+	return { restores, damaged, drift }
+}
+
+/**
+ * Renders the refusal a settlement carries, naming every file the restore did not prove.
+ *
+ * @param root - The working directory the run directory sits under.
+ * @param directory - The run directory.
+ * @param entries - The run's manifest entries, which name each saved original.
+ * @param settlement - What the restore found.
+ * @returns The refusal with the `--restore` line for the run directory, or undefined when every
+ * file is proven.
+ */
+export function renderRefusal(
+	root: string,
+	directory: string,
+	entries: readonly ManifestEntry[],
+	settlement: Settlement,
+): string | undefined {
+	const changed = settlement.restores.filter((restore) => restore.state === 'changed')
+	const refused = settlement.restores.filter((restore) => restore.state === 'refused')
+	const parts = [
+		...(settlement.damaged.length > 0
+			? [
+					`the saved bytes of ${settlement.damaged.join(', ')} no longer match ${MANIFEST}, so nothing was written`,
+				]
+			: []),
+		...changed.map(
+			(restore) =>
+				`${restore.path} no longer holds the mutated bytes, because another writer changed or removed it during the run, so the restore left it as found; its original is ${join(directory, entries.find((entry) => entry.path === restore.path)?.backup ?? '')}`,
+		),
+		...refused.map(
+			(restore) =>
+				`the host refused the write of ${restore.path} ${String(RESTORE_ATTEMPTS)} times or with a code it does not retry (${restore.error ?? 'unknown'})`,
+		),
+		...(settlement.drift.length > 0
+			? [`the digest of ${settlement.drift.join(', ')} differs from the original`]
+			: []),
+	]
+	if (parts.length === 0) return undefined
+	const name = relative(root, directory).split(sep).join('/')
+	return `mutate: restore not proven: ${parts.join('; ')}. The originals stay under ${directory}; restore with: node .agents/skills/orkestrel-falsify/scripts/mutate.ts --restore ${name}`
+}
+
+/**
+ * Restores a run directory and deletes it once every file is proven.
+ *
+ * @param root - The working directory the run directory sits under.
+ * @param directory - The run directory.
+ * @param entries - The run's manifest entries.
+ * @param writer - The write to attempt. Default: `writeFileSync`.
+ * @returns The refusal, or undefined when every file is proven and the directory is deleted.
+ */
+export function closeRun(
+	root: string,
+	directory: string,
+	entries: readonly ManifestEntry[],
+	writer: Writer = writeFileSync,
+): string | undefined {
+	const refusal = renderRefusal(
+		root,
+		directory,
+		entries,
+		restoreSaved(root, directory, entries, writer),
+	)
+	if (refusal === undefined) {
+		rmSync(directory, { recursive: true, force: true, maxRetries: REMOVE_RETRIES })
+	}
+	return refusal
+}
+
+/**
+ * Lists the signals the guard listens for on a host.
+ *
+ * @remarks
+ * Platform-defined: Node raises `SIGBREAK` on Windows alone, from a console Ctrl+Break, and
+ * `SIGHUP` there only as the console closes, so the Windows list carries `SIGBREAK` and every other
+ * host's carries `SIGHUP`.
+ *
+ * @param platform - The host platform, as `process.platform` names it.
+ * @returns `SIGINT`, `SIGTERM`, and `SIGBREAK` on `win32`; `SIGINT`, `SIGTERM`, and `SIGHUP`
+ * elsewhere.
+ */
+export function readSignals(platform: string): readonly NodeJS.Signals[] {
+	return ['SIGINT', 'SIGTERM', platform === 'win32' ? 'SIGBREAK' : 'SIGHUP']
+}
+
+/**
+ * Restores a guarded run once, when the guard has not yet been released, and prints the outcome.
+ *
+ * @param root - The working directory the run directory sits under.
+ * @param directory - The run directory.
+ * @param entries - The run's manifest entries.
+ * @param guard - The run's guard; aborting it releases the guard.
+ * @param event - The event that ended the run, for the message.
+ * @returns 0 after a proven restore, 2 after a refused one, and undefined when the guard was
+ * released.
+ */
+export function settleGuard(
+	root: string,
+	directory: string,
+	entries: readonly ManifestEntry[],
+	guard: AbortController,
+	event: string,
+): number | undefined {
+	if (guard.signal.aborted) return undefined
+	guard.abort()
+	const refusal = closeRun(root, directory, entries)
+	console.error(
+		refusal ??
+			`mutate: ${event} ended the run before its restore; the guard restored ${entries.map((entry) => entry.path).join(', ')} and proved each digest`,
+	)
+	return refusal === undefined ? 0 : 2
+}
+
+/**
+ * Guards a run directory: until the guard is aborted, the process's `exit` and each signal
+ * {@link readSignals} lists restore the run synchronously.
+ *
+ * @remarks
+ * A signal listener exits 128 plus the signal's number after a proven restore, 2 after a refused
+ * one, and 128 plus the number after the guard was released, as the signal's default action would.
+ * The `exit` listener sets the exit code to 2 after a refused restore.
+ *
+ * @param root - The working directory the run directory sits under.
+ * @param directory - The run directory.
+ * @param entries - The run's manifest entries.
+ * @param guard - The guard; the run aborts it at its own restore.
+ */
+export function guardRun(
+	root: string,
+	directory: string,
+	entries: readonly ManifestEntry[],
+	guard: AbortController,
+): void {
+	process.on('exit', (code) => {
+		if (settleGuard(root, directory, entries, guard, `exit ${String(code)}`) === 2) {
+			process.exitCode = 2
+		}
+	})
+	for (const signal of readSignals(process.platform)) {
+		process.on(signal, () => {
+			const code = settleGuard(root, directory, entries, guard, signal)
+			process.exit(code === 2 ? 2 : 128 + constants.signals[signal])
+		})
+	}
 }
 
 /**
@@ -434,72 +789,62 @@ export function digestFile(path: string): string | undefined {
 }
 
 /**
- * Writes the mutated files and runs the command, reporting a write the host refuses as a run that
- * never exited.
+ * Writes the mutated files while each still holds the original bytes the edits resolved against.
+ *
+ * @remarks
+ * Every file is read before the first write, so a file another writer changed after the edits
+ * resolved stops the run with no file written.
  *
  * @param root - The working directory the paths resolve against.
  * @param mutations - The mutations to apply.
- * @param command - The executable to run.
- * @param args - The arguments after the executable.
- * @param log - The path of the log file the run writes its output to.
- * @returns How the mutated run ended.
+ * @param writer - The write to attempt. Default: `writeFileSync`.
+ * @returns Each file that no longer holds its original bytes, in mutation order, with nothing
+ * written; otherwise no file, and the host's message when a write refused partway.
  */
-export function runMutated(
+export function writeMutations(
 	root: string,
 	mutations: readonly Mutation[],
-	command: string,
-	args: readonly string[],
-	log: string,
-): Finish {
+	writer: Writer = writeFileSync,
+): Written {
+	const stale = mutations.flatMap((mutation) =>
+		digestFile(resolve(root, mutation.path)) === digestBytes(mutation.original)
+			? []
+			: [mutation.path],
+	)
+	if (stale.length > 0) return { stale, error: undefined }
 	try {
-		for (const mutation of mutations) writeFileSync(resolve(root, mutation.path), mutation.mutated)
-		return runCommand(command, args, log)
+		for (const mutation of mutations) {
+			writer(resolve(root, mutation.path), Buffer.from(mutation.mutated, 'utf8'))
+		}
+		return { stale, error: undefined }
 	} catch (error) {
-		return { exit: undefined, error: error instanceof Error ? error.message : String(error) }
+		return { stale, error: error instanceof Error ? error.message : String(error) }
 	}
 }
 
 /**
- * Restores every file and names the refusal when the host rejects a write.
- *
- * @param root - The working directory the paths resolve against.
- * @param mutations - The mutations to undo.
- * @returns The host's refusal message, or undefined when every file was written back.
- */
-export function tryRestore(root: string, mutations: readonly Mutation[]): string | undefined {
-	try {
-		restoreFiles(root, mutations)
-		return undefined
-	} catch (error) {
-		return error instanceof Error ? error.message : String(error)
-	}
-}
-
-/**
- * Saves each file's original bytes and a manifest of their digests in a new directory.
+ * Saves each file's original bytes and a manifest of their digests and their mutated digests in a
+ * new directory.
  *
  * @param root - The working directory the backup root sits under.
  * @param mutations - The mutations whose originals to save.
- * @returns The directory that holds the saved bytes.
+ * @returns The directory that holds the saved bytes, and the manifest entries written there.
  */
-export function saveOriginals(root: string, mutations: readonly Mutation[]): string {
+export function saveOriginals(root: string, mutations: readonly Mutation[]): Saved {
 	const base = resolve(root, BACKUP_ROOT)
 	mkdirSync(base, { recursive: true })
 	const directory = mkdtempSync(join(base, RUN_PREFIX))
+	const entries = mutations.map((mutation, index) => ({
+		path: mutation.path,
+		backup: `${String(index)}.bak`,
+		digest: digestBytes(mutation.original),
+		mutated: digestBytes(Buffer.from(mutation.mutated, 'utf8')),
+	}))
 	for (const [index, mutation] of mutations.entries()) {
-		writeFileSync(join(directory, `${String(index)}.bak`), mutation.original)
+		writeFileSync(join(directory, entries[index]?.backup ?? ''), mutation.original)
 	}
-	writeFileSync(
-		join(directory, MANIFEST),
-		JSON.stringify(
-			mutations.map((mutation, index) => ({
-				path: mutation.path,
-				backup: `${String(index)}.bak`,
-				digest: digestBytes(mutation.original),
-			})),
-		),
-	)
-	return directory
+	writeFileSync(join(directory, MANIFEST), JSON.stringify(entries))
+	return { directory, entries }
 }
 
 /**
@@ -521,7 +866,8 @@ export function readLeftovers(root: string): readonly string[] {
  * Checks whether a value is one entry of a run directory's manifest.
  *
  * @param value - The parsed JSON value.
- * @returns True when the value names a path, a backup file with no directory part, and a digest.
+ * @returns True when the value names a path, a backup file with no directory part, the original
+ * digest, and the mutated digest; false otherwise.
  */
 export function isManifestEntry(value: unknown): value is ManifestEntry {
 	return (
@@ -534,7 +880,9 @@ export function isManifestEntry(value: unknown): value is ManifestEntry {
 		value.backup !== '' &&
 		basename(value.backup) === value.backup &&
 		'digest' in value &&
-		typeof value.digest === 'string'
+		typeof value.digest === 'string' &&
+		'mutated' in value &&
+		typeof value.mutated === 'string'
 	)
 }
 
@@ -555,39 +903,21 @@ export function readManifest(directory: string): readonly ManifestEntry[] | unde
 }
 
 /**
- * Writes each saved file's bytes back to its path and names the refusal when the host rejects a
- * write.
- *
- * @param root - The working directory the paths resolve against.
- * @param directory - The run directory that holds the saved bytes.
- * @param entries - The manifest entries to write back.
- * @returns The host's refusal message, or undefined when every file was written.
- */
-export function writeSaved(
-	root: string,
-	directory: string,
-	entries: readonly ManifestEntry[],
-): string | undefined {
-	try {
-		for (const entry of entries) {
-			writeFileSync(resolve(root, entry.path), readFileSync(join(directory, entry.backup)))
-		}
-		return undefined
-	} catch (error) {
-		return error instanceof Error ? error.message : String(error)
-	}
-}
-
-/**
  * Restores the files a run directory saved and proves each digest from its manifest.
+ *
+ * @remarks
+ * The restore is guarded from its first write, so a signal waits for it and a throw restores again
+ * on `exit`.
  *
  * @param root - The working directory the manifest paths resolve against.
  * @param argument - The run directory as the caller gave it.
+ * @param writer - The write the restore attempts; the guard's own restore writes with
+ * `writeFileSync`. Default: `writeFileSync`.
  * @returns The exit code: 0 when every file is back and proven and the run directory is deleted, 2
  * when a saved file no longer matches its digest or a restore is not proven, 64 when the argument
  * is no run directory of this script or its manifest cannot be trusted.
  */
-export function restoreRun(root: string, argument: string): number {
+export function restoreRun(root: string, argument: string, writer: Writer = writeFileSync): number {
 	const base = resolve(root, BACKUP_ROOT)
 	const directory = resolve(root, argument)
 	if (
@@ -611,24 +941,14 @@ export function restoreRun(root: string, argument: string): number {
 		)
 		return 64
 	}
-	const damaged = entries.filter(
-		(entry) => digestFile(join(directory, entry.backup)) !== entry.digest,
-	)
-	if (damaged.length > 0) {
-		console.error(
-			`mutate: the saved bytes of ${damaged.map((entry) => entry.path).join(', ')} no longer match ${MANIFEST}; nothing was written`,
-		)
+	const guard = new AbortController()
+	guardRun(root, directory, entries, guard)
+	const refusal = closeRun(root, directory, entries, writer)
+	guard.abort()
+	if (refusal !== undefined) {
+		console.error(refusal)
 		return 2
 	}
-	const refusal = writeSaved(root, directory, entries)
-	const drift = entries.filter((entry) => digestFile(resolve(root, entry.path)) !== entry.digest)
-	if (refusal !== undefined || drift.length > 0) {
-		console.error(
-			`mutate: restore not proven for ${drift.map((entry) => entry.path).join(', ')}${refusal === undefined ? '' : ` (${refusal})`}; the originals stay under ${directory}`,
-		)
-		return 2
-	}
-	rmSync(directory, { recursive: true, force: true })
 	console.log(
 		JSON.stringify({
 			files: entries.map((entry) => ({ path: entry.path, digest: entry.digest })),
@@ -644,9 +964,10 @@ export function restoreRun(root: string, argument: string): number {
  * @param argv - The arguments after the script path.
  * @returns The exit code: 0 when the mutated run failed and the restored run passed or a `--restore`
  * is proven, 3 when either did not, 2 when a restore is not proven or the command cannot start, 64
- * on usage, an edit that does not resolve, or a run directory an earlier run left.
+ * on usage, an edit that does not resolve, a file that changed after the edits resolved, or a run
+ * directory an earlier run left.
  */
-export function main(argv: readonly string[]): number {
+export async function main(argv: readonly string[]): Promise<number> {
 	const end = argv.indexOf('--')
 	const own = end === -1 ? argv : argv.slice(0, end)
 	const command = end === -1 ? [] : argv.slice(end + 1)
@@ -685,7 +1006,26 @@ export function main(argv: readonly string[]): number {
 		)
 		return 64
 	}
-	const root = process.cwd()
+	return runEdits(process.cwd(), source, edits, command)
+}
+
+/**
+ * Runs the edits: resolves them, saves the originals, writes the mutated files under the guard,
+ * runs the command, restores, and runs the command again.
+ *
+ * @param root - The working directory the edit paths resolve against.
+ * @param source - The edit file's path as the caller gave it, which names both logs.
+ * @param edits - The parsed edits, at least one.
+ * @param command - The executable and its arguments, at least the executable.
+ * @returns The exit code `main` returns for the run mode.
+ */
+export async function runEdits(
+	root: string,
+	source: string,
+	edits: readonly Edit[],
+	command: readonly string[],
+): Promise<number> {
+	const [executable = '', ...args] = command
 	const leftovers = readLeftovers(root)
 	if (leftovers.length > 0) {
 		console.error(
@@ -701,28 +1041,38 @@ export function main(argv: readonly string[]): number {
 		return 64
 	}
 	const saved = saveOriginals(root, resolution.mutations)
-	console.error(`mutate: originals saved under ${saved}`)
+	console.error(`mutate: originals saved under ${saved.directory}`)
+	const guard = new AbortController()
+	guardRun(root, saved.directory, saved.entries, guard)
 	const mutatedLog = `${source}${MUTATED_SUFFIX}`
 	const restoredLog = `${source}${RESTORED_SUFFIX}`
-	const mutated = runMutated(root, resolution.mutations, executable, command.slice(1), mutatedLog)
+	const written = writeMutations(root, resolution.mutations)
+	if (written.stale.length > 0) {
+		guard.abort()
+		rmSync(saved.directory, { recursive: true, force: true, maxRetries: REMOVE_RETRIES })
+		console.error(
+			`mutate: no file was touched and no command ran: ${written.stale.join(', ')} changed after the edits resolved; rerun when no other writer edits ${written.stale.length === 1 ? 'it' : 'them'}`,
+		)
+		return 64
+	}
+	const mutated =
+		written.error === undefined
+			? await runCommand(executable, args, mutatedLog)
+			: { exit: undefined, error: written.error }
 	console.error(
 		`mutate: last ${String(TAIL_LINES)} lines of ${mutatedLog}:\n${readTail(mutatedLog, TAIL_LINES)}`,
 	)
-	const refusal = tryRestore(root, resolution.mutations)
-	const drift = readDrift(root, resolution.mutations)
-	if (refusal !== undefined || drift.length > 0) {
-		console.error(
-			`mutate: restore not proven for ${drift.join(', ')}${refusal === undefined ? '' : ` (${refusal})`}; the originals are under ${saved}`,
-		)
+	const refusal = closeRun(root, saved.directory, saved.entries)
+	guard.abort()
+	if (refusal !== undefined) {
+		console.error(refusal)
 		return 2
 	}
 	if (mutated.exit === undefined) {
-		rmSync(saved, { recursive: true, force: true })
 		console.error(`mutate: the command did not exit: ${mutated.error ?? 'unknown'}`)
 		return 2
 	}
-	const restored = runCommand(executable, command.slice(1), restoredLog)
-	rmSync(saved, { recursive: true, force: true })
+	const restored = await runCommand(executable, args, restoredLog)
 	if (restored.exit === undefined) {
 		console.error(`mutate: the restored run did not exit: ${restored.error ?? 'unknown'}`)
 		return 2
@@ -745,5 +1095,7 @@ export function main(argv: readonly string[]): number {
 }
 
 if (process.argv[1] !== undefined && realpathSync(process.argv[1]) === import.meta.filename) {
-	process.exitCode = main(process.argv.slice(2))
+	main(process.argv.slice(2)).then((code) => {
+		process.exitCode = code
+	})
 }

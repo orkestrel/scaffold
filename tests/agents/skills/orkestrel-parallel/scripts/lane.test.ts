@@ -3419,7 +3419,7 @@ describe('lane.ts', () => {
 			expect(await one.exit()).toBe(0)
 		})
 
-		it('classes a mutation by its wrapped command under one key, light beside a live ticket of its directory', async () => {
+		it('reads every mutate run heavy, --restore included, whatever its wrapped command seeds or its records hold, under one key', async () => {
 			const bench = await startLaneBench()
 			onTestFinished(() => bench.destroy())
 			bench.limit(LIMITS)
@@ -3432,38 +3432,38 @@ describe('lane.ts', () => {
 				solo: false,
 			}
 			const script = ['node', '.agents/skills/orkestrel-falsify/scripts/mutate.ts', '--edits']
-			const wrapped = ['--', ...NPM, 'run', 'test:skills']
+			const wrapped = [...NPM, 'run', 'test:skills']
 			const { cores, memory, processes } = LIMITS.threshold
-			const first = await readMeasure(
-				{ ...run, command: [...script, 'tmp/units/one/edits.md', ...wrapped] },
-				FIRST_TOKEN,
-			)
-			const second = await readMeasure(
-				{ ...run, command: [...script, 'tmp/units/live-two/edits.md', ...wrapped] },
-				SECOND_TOKEN,
-			)
-			expect(first?.light).toStrictEqual({ cores, memory, processes })
-			expect(second?.light).toStrictEqual({ cores, memory, processes })
+			// The control: the wrapped command alone seeds light and reads light.
+			expect(readSeed(wrapped)).toBe('light')
+			expect(readMeasure({ ...run, command: wrapped }, FIRST_TOKEN)?.light).toStrictEqual({
+				cores,
+				memory,
+				processes,
+			})
+			const one = [...script, 'tmp/units/one/edits.md', '--', ...wrapped]
+			const two = [...script, 'tmp/units/live-two/edits.md', '--', ...wrapped]
+			expect(readSeed(one)).toBe('heavy')
+			expect(readSeed([...NPM, 'exec', '--', ...one])).toBe('heavy')
+			expect(
+				readSeed([
+					'node',
+					'.agents/skills/orkestrel-falsify/scripts/mutate.ts',
+					'--restore',
+					'tmp/probes/mutate/run-x',
+				]),
+			).toBe('heavy')
+			const first = readMeasure({ ...run, command: one }, FIRST_TOKEN)
+			const second = readMeasure({ ...run, command: two }, SECOND_TOKEN)
+			expect(first).toBeDefined()
+			expect(first?.light).toBeUndefined()
+			expect(second?.light).toBeUndefined()
 			expect(first?.key).toBe(second?.key)
-			// The control: a wrapped command that seeds nothing keeps a mutation heavy before its records.
-			const unseeded = await readMeasure(
-				{ ...run, command: [...script, 'tmp/units/four/edits.md', '--', 'node', '-e', ''] },
-				FIRST_TOKEN,
-			)
-			expect(unseeded?.light).toBeUndefined()
-			const neighbor = new Token()
-			onTestFinished(() => neighbor.destroy())
-			await neighbor.listen(renderEndpoint(bench.root, THIRD_TOKEN))
-			writeStage(bench.root, buildTicket(THIRD_TOKEN, 'neighbor'))
-			linkStage(bench.root, THIRD_TOKEN)
-			bench.scratch.remove(join('root', `${THIRD_TOKEN}.stage`))
-			neighbor.publish()
-			const beside = await readMeasure(
-				{ ...run, command: [...script, 'tmp/units/three/edits.md', ...wrapped] },
-				FIRST_TOKEN,
-			)
-			expect(beside?.key).toBe(first?.key)
-			expect(beside?.light).toStrictEqual({ cores, memory, processes })
+			bench.record(normalizeCommand(one), [CLEAN, CLEAN, CLEAN])
+			expect(readOutcomes(bench.root, first?.key ?? '')).toHaveLength(3)
+			const recorded = readMeasure({ ...run, command: two }, FIRST_TOKEN)
+			expect(recorded?.key).toBe(first?.key)
+			expect(recorded?.light).toBeUndefined()
 		})
 
 		it('marks a ticket that carries edits in --status, in its text and its JSON', async () => {

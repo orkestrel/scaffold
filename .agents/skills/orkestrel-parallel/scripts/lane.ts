@@ -54,9 +54,9 @@
 // pack-and-install suite, a release chain, a journey, a study, a capture, and a live-service run read
 // heavy; `npx` and a package manager's `exec`, `x`, or `dlx` verb read as the tool they run; any other
 // command reads light only when its latest runs each sit inside the threshold, none capped and none
-// ending 69 or 70. A `mutate` run is keyed without its edits file and seeded by the command after its
-// own `--`, so it reads light when that command's records allow; a `mutate --restore` run wraps no
-// command and reads heavy.
+// ending 69 or 70. A `mutate` run, `--restore` included, reads heavy whatever its wrapped command
+// seeds or its records hold, so the light threshold never ends it between its edit and its restore;
+// its key leaves out its edits file.
 // `--status` prints each ticket in arrival order with its label, `live`, `dead`, or `unread`, its
 // lane, `edits` for a `mutate` run, and `holding` for a holder, and names the heavy holder and every
 // light holder. It writes nothing, removes nothing, and creates no root; an absent root reads as an
@@ -519,7 +519,7 @@ export const NPX_TOOLS: readonly string[] = ['npx', 'pnpx', 'bunx']
 /** Lists the `npm exec` and `npx` flags that run inline shell text, which names no tool a seed reads. */
 export const EXEC_INLINE_FLAGS: readonly string[] = ['-c', '--call']
 
-/** Holds the tool name of the falsify skill's `mutate` script, whose run a seed reads by its wrapped command. */
+/** Holds the tool name of the falsify skill's `mutate` script, whose every run a seed reads heavy. */
 export const MUTATION_TOOL = 'mutate'
 
 /** Holds the `mutate` flag that names the edits file, which a run's key leaves out. */
@@ -1771,8 +1771,8 @@ export function readVitestSeed(args: readonly string[]): Seed | undefined {
  *
  * @remarks
  * Heavy wins: a word that names a journey, a study, a capture, a live-service run, or the release
- * chain seeds heavy wherever it appears, before any light kind is read. A `mutate --restore` run,
- * which writes source files back and wraps no command, seeds heavy.
+ * chain seeds heavy wherever it appears, before any light kind is read. A `mutate` run, which edits
+ * source and writes it back, seeds heavy whatever it wraps, `--restore` included.
  *
  * @param command - The command and its arguments.
  * @returns The seeded lane, or undefined when no kind names the command.
@@ -1781,7 +1781,7 @@ export function readSeed(command: readonly string[]): Seed | undefined {
 	if (readWords(command.slice(1)).some((word) => HEAVY_WORDS.includes(word))) return 'heavy'
 	const [tool, ...args] = readTool(command)
 	if (tool === undefined) return undefined
-	if (HEAVY_TOOLS.includes(tool) || matchesRestore(command)) return 'heavy'
+	if (HEAVY_TOOLS.includes(tool) || tool === MUTATION_TOOL) return 'heavy'
 	if (MANAGERS.includes(tool)) {
 		const [verb, script] = readOperands(args, MANAGER_VALUE_FLAGS[tool] ?? [])
 		if (verb === undefined) return undefined
@@ -3665,8 +3665,8 @@ export async function runHolder(
  * The sampler is platform-defined: Windows has a PowerShell {@link Sampler} and Linux a
  * {@link Census} of its process table, and any other host has none, so it measures nothing and every
  * ticket there is heavy. A `--solo` run is heavy whatever its command reads. A `mutate` run is keyed
- * without its edits file and seeded by its wrapped command; {@link decideDirectory} keeps it apart
- * from the tickets of its working directory.
+ * without its edits file and seeded heavy; {@link decideDirectory} keeps it apart from the tickets
+ * of its working directory.
  *
  * @param options - The run.
  * @param token - This process's token.
@@ -3684,9 +3684,7 @@ export function readMeasure(options: LaneOptions, token: string): Measure | unde
 	if (limits === 'absent' || limits === 'unread') return undefined
 	const key = renderKey(normalizeDirectory(process.cwd()), normalizeCommand(options.command))
 	if (options.solo) return { limits, key, token, light: undefined }
-	const mutation = extractMutation(options.command)
-	const seed = readSeed(mutation ?? options.command)
-	const light = classifyLight(seed, readOutcomes(options.root, key), limits)
+	const light = classifyLight(readSeed(options.command), readOutcomes(options.root, key), limits)
 	return { limits, key, token, light }
 }
 
