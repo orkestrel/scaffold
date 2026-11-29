@@ -25,3 +25,5 @@
 | 2026-11-28 | Consultation on tq-u3's three questions | `planner`, Claude Fable 5.2 | `plan.md` § Design |
 | 2026-11-28 | U3 review, objective lane | `reviewer`, Claude Sonnet 5.5 | `a70f1ebad` |
 | 2026-11-29 | Ruling: LLM-optimized wording for every rule text; drafts land after a Fable wording pass | user | `plan.md` § Rulings |
+| 2026-11-29 | Wording and coherence pass on the DB0 drafts | `planner`, Claude Fable 5.2 | `plan.md` § Debrief landing |
+| 2026-11-29 | Ruling: the settings change of D41, D40, and D83 lands in DB8 | user | `plan.md` § Rulings |
