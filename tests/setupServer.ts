@@ -6037,6 +6037,146 @@ export function buildDiscoveryReportFiles(): Readonly<Record<string, string>> {
 	}
 }
 
+/** Describes one case a kept report fixture holds: its file, describe path, title, and location. */
+export interface TestKeptCase {
+	readonly file: string
+	readonly path: readonly string[]
+	readonly title: string
+	readonly location?: { readonly line: number; readonly column: number }
+}
+
+/** Holds the history fixture's proof file: a literal case per outcome and a table. */
+export const DISCOVERY_HISTORY_CASES: string = [
+	"import { describe, expect, it } from 'vitest'",
+	"describe('History', () => {",
+	"\tit('passes every run', () => expect(1).toBe(1))",
+	"\tit('flips between runs', () => expect(1).toBe(1))",
+	"\tit('fails on another tree', () => expect(1).toBe(1))",
+	"\tit.each([[1], [2]])('reads %i as one', (input) => expect(input).toBeGreaterThan(0))",
+	"\tit('stays unrun', () => expect(1).toBe(1))",
+	'})',
+	'',
+].join('\n')
+
+/** Holds the history fixture's second file as the first commit holds it. */
+export const DISCOVERY_MOVED_BEFORE: string = [
+	"import { describe, expect, it } from 'vitest'",
+	"describe('Moved', () => {",
+	"\tit('keeps its name', () => expect(1).toBe(1))",
+	"\tit.each([[1], [2]])('reads %i in a moved file', (input) => expect(input).toBeGreaterThan(0))",
+	'})',
+	'',
+].join('\n')
+
+/**
+ * Holds the history fixture's second file as the second commit holds it: a table inserted where the
+ * moved table stood, so the moved table's earlier place is the inserted table's anchor.
+ */
+export const DISCOVERY_MOVED_AFTER: string = [
+	"import { describe, expect, it } from 'vitest'",
+	"describe('Moved', () => {",
+	"\tit('keeps its name', () => expect(1).toBe(1))",
+	"\tit.each([[3], [4]])('reads %i in an inserted row', (input) => expect(input).toBeGreaterThan(0))",
+	"\tit.each([[1], [2]])('reads %i in a moved file', (input) => expect(input).toBeGreaterThan(0))",
+	'})',
+	'',
+].join('\n')
+
+/** Lists the cases a run of the history proof file reports, each table case at its anchor. */
+export const DISCOVERY_HISTORY_RUN: readonly TestKeptCase[] = Object.freeze([
+	{ file: 'tests/history.test.ts', path: ['History'], title: 'passes every run' },
+	{ file: 'tests/history.test.ts', path: ['History'], title: 'flips between runs' },
+	{ file: 'tests/history.test.ts', path: ['History'], title: 'fails on another tree' },
+	...[1, 2].map((input) => ({
+		file: 'tests/history.test.ts',
+		path: ['History'],
+		title: `reads ${String(input)} as one`,
+		location: { line: 6, column: 21 },
+	})),
+])
+
+/** Lists the cases a run of the second file reports at the first commit. */
+export const DISCOVERY_MOVED_RUN_BEFORE: readonly TestKeptCase[] = Object.freeze([
+	{ file: 'tests/moved.test.ts', path: ['Moved'], title: 'keeps its name' },
+	...[1, 2].map((input) => ({
+		file: 'tests/moved.test.ts',
+		path: ['Moved'],
+		title: `reads ${String(input)} in a moved file`,
+		location: { line: 4, column: 21 },
+	})),
+])
+
+/** Lists the cases a run of the second file reports at the second commit. */
+export const DISCOVERY_MOVED_RUN_AFTER: readonly TestKeptCase[] = Object.freeze([
+	{ file: 'tests/moved.test.ts', path: ['Moved'], title: 'keeps its name' },
+	...[3, 4].map((input) => ({
+		file: 'tests/moved.test.ts',
+		path: ['Moved'],
+		title: `reads ${String(input)} in an inserted row`,
+		location: { line: 4, column: 21 },
+	})),
+	...[1, 2].map((input) => ({
+		file: 'tests/moved.test.ts',
+		path: ['Moved'],
+		title: `reads ${String(input)} in a moved file`,
+		location: { line: 5, column: 21 },
+	})),
+])
+
+/**
+ * Builds the history fixture's scratch workspace: one project over both proof files, the first
+ * commit's second file, and an ignore list for the store and the linked `node_modules`.
+ *
+ * @returns Each file's path relative to the workspace root, with its text.
+ */
+export function buildDiscoveryHistoryFiles(): Readonly<Record<string, string>> {
+	const policy = join(WORKSPACE_ROOT, 'configs/policy.ts').replaceAll('\\', '/')
+	return {
+		'.gitignore': 'tmp/\nnode_modules\n',
+		'package.json': JSON.stringify({ type: 'module', scripts: { test: 'vitest run' } }),
+		'vite.config.ts':
+			"export default { test: { projects: [{ test: { name: 'alpha', include: ['tests/**/*.test.ts'] } }] } }\n",
+		'.oxlintrc.json': JSON.stringify({ jsPlugins: [{ name: 'policy', specifier: policy }] }),
+		'tests/history.test.ts': DISCOVERY_HISTORY_CASES,
+		'tests/moved.test.ts': DISCOVERY_MOVED_BEFORE,
+	}
+}
+
+/**
+ * Builds a report in the shape `vitest run --reporter=json` writes, for `keep.ts` to keep.
+ *
+ * @param start - The report's `startTime`.
+ * @param cases - The cases it holds, grouped into one `testResults` entry per file in first-seen
+ * order.
+ * @param failing - The titles of the cases that failed; every other case passed.
+ * @returns The report's JSON text.
+ */
+export function buildKeptReport(
+	start: number,
+	cases: readonly TestKeptCase[],
+	failing: readonly string[],
+): string {
+	const files = Map.groupBy(cases, (entry) => entry.file)
+	return JSON.stringify({
+		numTotalTests: cases.length,
+		startTime: start,
+		success: failing.length === 0,
+		testResults: [...files].map(([file, group]) => ({
+			name: file,
+			status: group.some((entry) => failing.includes(entry.title)) ? 'failed' : 'passed',
+			assertionResults: group.map((entry) => ({
+				ancestorTitles: entry.path,
+				fullName: [...entry.path, entry.title].join(' '),
+				title: entry.title,
+				status: failing.includes(entry.title) ? 'failed' : 'passed',
+				duration: 1,
+				failureMessages: [],
+				location: entry.location ?? null,
+			})),
+		})),
+	})
+}
+
 /** Supplies each titles argument list `parseArgs` refuses: an unread flag, a value given to a switch, a flag with no value, and a positional. */
 export const TITLES_REFUSED_ARGUMENTS: ReadonlyArray<readonly string[]> = Object.freeze([
 	['--base', 'HEAD', '--jsno'],

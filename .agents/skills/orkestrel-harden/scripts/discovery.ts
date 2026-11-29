@@ -1,6 +1,6 @@
 // Let Vitest select each gate's tests, then compare its identities with each config/mode universe.
 // Run from the checkout root:
-//   node .agents/skills/orkestrel-harden/scripts/discovery.ts [--config vite.config.ts] [--projects a,b] [--cases [--report FILE.json [--bound MS]]] [--json] [--out FILE.json]
+//   node .agents/skills/orkestrel-harden/scripts/discovery.ts [--config vite.config.ts] [--projects a,b] [--cases [--report FILE.json [--bound MS]] [--history]] [--json] [--out FILE.json]
 // The script reads its flags with `parseArgs` in strict mode, so a flag it does not read exits 64.
 // Sections combine: `--cases` adds the case register to the census, `--json` prints the report as
 // one JSON line, and `--out FILE.json` writes it with one case per line, so `rg` can search it; an
@@ -82,20 +82,47 @@
 // `extras`, with reason `skip` when its status is `skipped` or `todo`. `--bound MS`, with
 // `--report`, adds a case flag:
 //   long        the file's report cases' summed duration passes MS milliseconds, with both.
+// `--history`, with `--cases`, reads every report `keep.ts` kept, each `tmp/reports/KEY/START.json`
+// with its `START.tree.json` (`{"commit","dirty"}`), and joins each onto the register through the
+// same join: a literal row by file and full name, with no rename tracking, and a table, template,
+// or runtime row by its anchor only while the file's text is the text the report ran on. For a
+// clean key that holds while the key's commit holds the file and `git diff COMMIT` lists no change
+// to it; for a dirty key, while the key equals the working tree's key, built as `keep.ts` builds
+// it. A case of a register file whose anchors do not hold that joins no literal row is unjoined,
+// counted per file.
+// A report runs a row when one of the row's joined cases passed or failed in it, and then counts
+// the row `failed` when one of them failed and `passed` when one passed and none failed; a report
+// that joins the row with every case skipped counts it `skipped`. Each row gains `history`: `ran`
+// (the reports that ran it), `passed`, `failed`, `skipped`, and `commits` and `trees` (the
+// distinct commits and tree keys among its runs); a row no kept report ran reads `ran: 0`. The
+// never-failed set, the rows with a run and no failure, prints one line per row with its run and
+// commit counts. It adds a case flag:
+//   mixed       the row passed in one kept report and failed in another under one tree key, with
+//               each such key.
+// An absent or empty `tmp/reports/` reads every row as `ran: 0`. `--history` combines with
+// `--report` and `--bound`; with `--json` and `--out` each row carries its `history`, and the report
+// carries `history: {"reports":N,"unjoined":[{"file","cases"}]}`.
 // Exit 0 with no flag, 3 with a census or case flag, 2 for missing Vitest, an option table without
 // a required option, unsupported related commands, CLI/help/argument/listing/lint/output failures,
-// repeated test-file changes, an absent report or one outside Vitest's JSON shape, or
-// filesystem/JSON errors; exit 64 on usage, `--report` without `--cases`, and `--bound` without
-// `--report` or with a value that is no number.
+// repeated test-file changes, an absent report or one outside Vitest's JSON shape, a kept report
+// that is no Vitest JSON report, one without its tree file, with a malformed tree file, or under a
+// key its tree file does not name, a git failure reading a kept report's tree or the working
+// tree's key (the refusal names the git command and, for a tree, each kept report on it), or
+// filesystem/JSON errors; exit 64 on usage,
+// `--report` or `--history` without `--cases`, and `--bound` without `--report` or with a value
+// that is no number.
 import type { ParseArgsOptionsConfig } from 'node:util'
 import { Buffer } from 'node:buffer'
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import {
 	existsSync,
+	lstatSync,
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
+	readlinkSync,
 	realpathSync,
 	rmSync,
 	statSync,
@@ -130,7 +157,7 @@ export const REQUIRED_OPTIONS: readonly string[] = [
 
 /** Holds the usage line printed on a usage refusal. */
 export const USAGE =
-	'usage: discovery.ts [--config vite.config.ts] [--projects a,b] [--cases [--report FILE.json [--bound MS]]] [--json] [--out FILE.json]'
+	'usage: discovery.ts [--config vite.config.ts] [--projects a,b] [--cases [--report FILE.json [--bound MS]] [--history]] [--json] [--out FILE.json]'
 
 /** Declares every flag the script reads, for `parseArgs`. */
 export const OPTIONS: ParseArgsOptionsConfig = Object.freeze({
@@ -139,6 +166,7 @@ export const OPTIONS: ParseArgsOptionsConfig = Object.freeze({
 	cases: Object.freeze({ type: 'boolean' }),
 	report: Object.freeze({ type: 'string' }),
 	bound: Object.freeze({ type: 'string' }),
+	history: Object.freeze({ type: 'boolean' }),
 	json: Object.freeze({ type: 'boolean' }),
 	out: Object.freeze({ type: 'string' }),
 })
@@ -1856,6 +1884,7 @@ export const FLAG_ORDER: readonly string[] = [
 	'delay',
 	'drift',
 	'long',
+	'mixed',
 ]
 
 /** Lists the join readings in report order. */
@@ -1863,6 +1892,15 @@ export const JOIN_ORDER: readonly CaseJoin[] = ['joined', 'unreported', 'ambiguo
 
 /** Matches a `--bound` value: a number of milliseconds. */
 export const BOUND_PATTERN = /^\d+(?:\.\d+)?$/u
+
+/** Names the directory, relative to the working directory, where `keep.ts` keeps reports. */
+export const REPORTS = 'tmp/reports'
+
+/** Matches the name of a report `keep.ts` kept, `START.json`, and never its `START.tree.json`. */
+export const KEPT_PATTERN = /^(\d+)\.json$/u
+
+/** Matches a tree key: a commit, then `-` and a SHA-256 digest for a dirty tree. */
+export const KEY_PATTERN = /^([0-9a-f]{40,64})(?:-([0-9a-f]{64}))?$/u
 
 /** Holds the note on a row a report without locations cannot join by place. */
 export const LOCATION_NOTE =
@@ -2059,6 +2097,7 @@ export type CaseFlag =
 	| { readonly flag: 'delay'; readonly call: string; readonly line: number }
 	| { readonly flag: 'drift'; readonly reader: number; readonly list: number }
 	| { readonly flag: 'long'; readonly duration: number; readonly bound: number }
+	| { readonly flag: 'mixed'; readonly keys: readonly string[] }
 
 /** Describes one row of the case register. */
 export interface CaseRow {
@@ -2079,7 +2118,77 @@ export interface CaseRow {
 	readonly duration?: number
 	readonly runs?: number
 	readonly note?: string
+	readonly history?: RowHistory
 	readonly flags: readonly CaseFlag[]
+}
+
+/**
+ * Describes a row's runs across the kept reports: the reports that ran it, passed it, failed it,
+ * and joined it with every case skipped, and the distinct commits and tree keys among its runs.
+ */
+export interface RowHistory {
+	readonly ran: number
+	readonly passed: number
+	readonly failed: number
+	readonly skipped: number
+	readonly commits: number
+	readonly trees: number
+}
+
+/** Describes how one kept report read a row: the report's tree key and commit, and the row's status. */
+export interface RowOutcome {
+	readonly key: string
+	readonly commit: string
+	readonly status: CaseStatus
+}
+
+/** Describes the tree file `keep.ts` writes beside a kept report. */
+export interface Sidecar {
+	readonly commit: string
+	readonly dirty: boolean
+}
+
+/** Describes one kept report: its path, its tree key, the tree its sidecar records, and the report. */
+export interface KeptReport extends Sidecar {
+	readonly path: string
+	readonly key: string
+	readonly report: TestReport
+}
+
+/** Describes a kept report with each of its files whose text is the text the report ran on. */
+export interface KeptRun extends KeptReport {
+	readonly held: ReadonlySet<string>
+}
+
+/** Describes a register file and the count of its report cases the anchor rule left unjoined. */
+export interface UnjoinedFile {
+	readonly file: string
+	readonly cases: number
+}
+
+/** Describes the rows with their history and each file's anchored cases left unjoined. */
+export interface HistoryResult {
+	readonly rows: readonly CaseRow[]
+	readonly unjoined: readonly UnjoinedFile[]
+}
+
+/** Describes the files a commit holds that the working tree holds unchanged. */
+export interface Unchanged {
+	readonly commit: string
+	readonly files: ReadonlySet<string>
+}
+
+/** Describes one finished git command: its exit status, its standard output, and its standard error. */
+export interface GitRun {
+	readonly status: number | null
+	readonly stdout: string
+	readonly stderr: string
+}
+
+/** Describes the checkout a git read runs in: its top directory and its `HEAD` commit. */
+export interface Head {
+	readonly top: string
+	readonly commit: string
 }
 
 /**
@@ -3542,6 +3651,452 @@ export function readReportFile(path: string): TestReport | undefined {
 }
 
 /**
+ * Reads the tree file `keep.ts` writes beside a kept report.
+ *
+ * @param text - The tree file's text.
+ * @returns The commit and the dirty flag, or undefined when the text holds no `commit` string and
+ * no `dirty` boolean.
+ */
+export function readSidecar(text: string): Sidecar | undefined {
+	const value = parseJson(text)
+	return isRecord(value) && typeof value.commit === 'string' && typeof value.dirty === 'boolean'
+		? { commit: value.commit, dirty: value.dirty }
+		: undefined
+}
+
+/**
+ * Checks whether a tree key names the tree a sidecar records.
+ *
+ * @param key - The name of the directory the report sits in.
+ * @param sidecar - The tree file beside the report.
+ * @returns True if the key is the sidecar's commit for a clean tree, or that commit, a `-`, and a
+ * digest for a dirty one; false otherwise.
+ */
+export function matchesKey(key: string, sidecar: Sidecar): boolean {
+	const match = KEY_PATTERN.exec(key)
+	return match?.[1] === sidecar.commit && (match[2] !== undefined) === sidecar.dirty
+}
+
+/**
+ * Lists the reports `keep.ts` kept under a store directory.
+ *
+ * @param root - The store directory, relative to the working directory.
+ * @returns Each `KEY/START.json` path under the root as a host path, sorted; none when the root is
+ * absent. A tree file, a staged `.part` file, and any other name are never listed.
+ */
+export function listKept(root: string): readonly string[] {
+	if (!existsSync(root)) return []
+	return readdirSync(root, { withFileTypes: true })
+		.filter((entry) => entry.isDirectory())
+		.flatMap((entry) =>
+			readdirSync(join(root, entry.name), { withFileTypes: true })
+				.filter((file) => file.isFile() && KEPT_PATTERN.test(file.name))
+				.map((file) => join(root, entry.name, file.name)),
+		)
+		.sort()
+}
+
+/**
+ * Reads one kept report and the tree file beside it.
+ *
+ * @param path - The kept report's host path, `ROOT/KEY/START.json`.
+ * @returns The report with its key and tree, or undefined, with the refusal printed, when the report
+ * is no Vitest JSON report, its tree file is absent or malformed, or its key does not name that tree.
+ * A refusal prints each path with forward slashes.
+ */
+export function readKeptFile(path: string): KeptReport | undefined {
+	const tree = join(dirname(path), `${basename(path, '.json')}.tree.json`)
+	const key = basename(dirname(path))
+	const named = JSON.stringify(normalizeSlashes(path))
+	const read = readReport(parseJson(readFileSync(path, 'utf8')))
+	if (!read.success) {
+		console.error(
+			`discovery: --history kept report ${named} is no Vitest JSON report: ${read.error}`,
+		)
+		return undefined
+	}
+	if (!existsSync(tree)) {
+		console.error(
+			`discovery: --history kept report ${named} has no tree file ${JSON.stringify(normalizeSlashes(tree))} beside it, so it cannot be tied to the tree it ran on; keep each report with keep.ts, which writes both`,
+		)
+		return undefined
+	}
+	const sidecar = readSidecar(readFileSync(tree, 'utf8'))
+	if (sidecar === undefined) {
+		console.error(
+			`discovery: --history tree file ${JSON.stringify(normalizeSlashes(tree))} holds no {"commit":"<sha>","dirty":<boolean>}`,
+		)
+		return undefined
+	}
+	if (!matchesKey(key, sidecar)) {
+		console.error(
+			`discovery: --history kept report ${named} sits under key ${JSON.stringify(key)}, which does not name the ${sidecar.dirty ? 'dirty' : 'clean'} tree of commit ${JSON.stringify(sidecar.commit)} its tree file records, so it cannot be tied to the tree it ran on`,
+		)
+		return undefined
+	}
+	return { path, key, commit: sidecar.commit, dirty: sidecar.dirty, report: read.value }
+}
+
+/**
+ * Runs one git command with no shell.
+ *
+ * @param cwd - The directory git runs in.
+ * @param args - The arguments after `git`.
+ * @returns The exit status, or null when git could not start, and both streams.
+ */
+export function runGit(cwd: string, args: readonly string[]): GitRun {
+	const result = spawnSync('git', [...args], {
+		cwd,
+		encoding: 'utf8',
+		windowsHide: true,
+		maxBuffer: 256 * 1024 * 1024,
+	})
+	return {
+		status: result.status,
+		stdout: result.stdout ?? '',
+		stderr: result.error === undefined ? (result.stderr ?? '') : result.error.message,
+	}
+}
+
+/**
+ * Describes a failed git command for a refusal.
+ *
+ * @param args - The arguments after `git`.
+ * @param run - The finished command.
+ * @returns The command and the first line of its standard error.
+ */
+export function describeGit(args: readonly string[], run: GitRun): string {
+	const line = run.stderr.split(/\r\n|\n/u).find((entry) => entry.trim() !== '') ?? ''
+	return `discovery: --history needs git: git ${args.join(' ')} exited ${String(run.status)}: ${line.trim()}`
+}
+
+/**
+ * Splits a NUL-terminated git listing into its entries.
+ *
+ * @param text - The `-z` output of a git command.
+ * @returns Each non-empty entry, in order.
+ */
+export function splitEntries(text: string): readonly string[] {
+	return text.split('\0').filter((entry) => entry !== '')
+}
+
+/**
+ * Reads the checkout's top directory and its `HEAD` commit.
+ *
+ * @param cwd - The directory the script runs in.
+ * @returns The top directory and the commit, or undefined, with the refusal printed, when git
+ * cannot read them.
+ */
+export function readHead(cwd: string): Head | undefined {
+	const args = ['--no-optional-locks', 'rev-parse', '--show-toplevel', '--verify', 'HEAD']
+	const run = runGit(cwd, args)
+	const lines = run.stdout.split(/\r\n|\n/u).map((line) => line.trim())
+	const top = lines[0] ?? ''
+	const commit = lines[1] ?? ''
+	if (run.status !== 0 || top === '' || !/^[0-9a-f]{40,64}$/u.test(commit)) {
+		console.error(describeGit(args, run))
+		return undefined
+	}
+	return { top, commit }
+}
+
+/**
+ * Computes the SHA-256 digest of the changed content the way `keep.ts` keys a dirty tree: each path
+ * with its bytes, its link target, or its absence.
+ *
+ * @param top - The checkout's top directory.
+ * @param paths - The changed paths, sorted by code unit.
+ * @returns The digest in lowercase hexadecimal.
+ */
+export function computeDigest(top: string, paths: readonly string[]): string {
+	const hash = createHash('sha256')
+	for (const path of paths) {
+		const full = join(top, path)
+		const stat = lstatSync(full, { throwIfNoEntry: false })
+		if (stat === undefined) {
+			hash.update(`${JSON.stringify([path, 'deleted'])}\n`)
+		} else if (stat.isSymbolicLink()) {
+			hash.update(`${JSON.stringify([path, 'link', readlinkSync(full)])}\n`)
+		} else if (stat.isFile()) {
+			const bytes = readFileSync(full)
+			hash.update(`${JSON.stringify([path, 'file', bytes.length])}\n`)
+			hash.update(bytes)
+		} else {
+			hash.update(`${JSON.stringify([path, 'directory'])}\n`)
+		}
+	}
+	return hash.digest('hex')
+}
+
+/**
+ * Reads the tree key of the working tree the way `keep.ts` builds it.
+ *
+ * @param head - The checkout's top directory and `HEAD` commit.
+ * @returns The commit for a clean tree; the commit, a `-`, and the digest of each tracked path that
+ * differs from `HEAD` and each untracked path git does not ignore otherwise; or undefined, with the
+ * refusal printed, when git cannot list them.
+ */
+export function readCurrentKey(head: Head): string | undefined {
+	const tracked = ['--no-optional-locks', 'diff', '--name-only', '--no-renames', '-z', 'HEAD']
+	const diff = runGit(head.top, tracked)
+	if (diff.status !== 0) {
+		console.error(describeGit(tracked, diff))
+		return undefined
+	}
+	const untracked = ['--no-optional-locks', 'ls-files', '--others', '--exclude-standard', '-z']
+	const others = runGit(head.top, untracked)
+	if (others.status !== 0) {
+		console.error(describeGit(untracked, others))
+		return undefined
+	}
+	const paths = [...new Set([...splitEntries(diff.stdout), ...splitEntries(others.stdout)])].sort(
+		(left, right) => (left < right ? -1 : left > right ? 1 : 0),
+	)
+	return paths.length === 0 ? head.commit : `${head.commit}-${computeDigest(head.top, paths)}`
+}
+
+/**
+ * Reads the files a commit holds that the working tree holds unchanged, the reading
+ * `git diff --quiet COMMIT -- FILE` gives one file at a time.
+ *
+ * @param top - The checkout's top directory.
+ * @param commit - The commit a clean-keyed report ran on.
+ * @param reports - The host paths of the kept reports that ran on the commit, which a refusal names.
+ * @returns The commit and each path, relative to the top with forward slashes, that the commit's
+ * tree holds and `git diff COMMIT` does not list, or undefined, with the refusal printed, when git
+ * cannot read the commit.
+ */
+export function readUnchanged(
+	top: string,
+	commit: string,
+	reports: readonly string[],
+): Unchanged | undefined {
+	const named = `; the kept report ${reports.map((report) => JSON.stringify(normalizeSlashes(report))).join(', ')} ran on commit ${JSON.stringify(commit)}`
+	const tree = ['--no-optional-locks', 'ls-tree', '-r', '--name-only', '-z', commit]
+	const held = runGit(top, tree)
+	if (held.status !== 0) {
+		console.error(`${describeGit(tree, held)}${named}`)
+		return undefined
+	}
+	const changes = ['--no-optional-locks', 'diff', '--name-only', '--no-renames', '-z', commit, '--']
+	const diff = runGit(top, changes)
+	if (diff.status !== 0) {
+		console.error(`${describeGit(changes, diff)}${named}`)
+		return undefined
+	}
+	const changed = new Set(splitEntries(diff.stdout))
+	return {
+		commit,
+		files: new Set(splitEntries(held.stdout).filter((file) => !changed.has(file))),
+	}
+}
+
+/**
+ * Reads every report `keep.ts` kept under a store directory, with the files whose anchors hold.
+ *
+ * @remarks
+ * A file's anchors hold while its text is the text the report ran on: for a clean key, while
+ * `git diff COMMIT` lists no change to the file the commit holds; for a dirty key, while the key
+ * equals the working tree's key.
+ *
+ * @param root - The store directory, relative to the working directory.
+ * @returns The runs in path order, none when the store is absent or empty, or undefined, with the
+ * refusal printed, when a kept report or its tree file is malformed or git cannot read a tree.
+ */
+export function readHistory(root: string): readonly KeptRun[] | undefined {
+	const kept = collectResults(listKept(root), readKeptFile)
+	if (kept === undefined) return undefined
+	if (kept.length === 0) return []
+	const head = readHead(process.cwd())
+	if (head === undefined) return undefined
+	const current = kept.some((entry) => entry.dirty) ? readCurrentKey(head) : head.commit
+	if (current === undefined) return undefined
+	const commits = [
+		...Map.groupBy(
+			kept.filter((entry) => !entry.dirty),
+			(entry) => entry.commit,
+		),
+	]
+	const read = collectResults(commits, ([commit, group]) =>
+		readUnchanged(
+			head.top,
+			commit,
+			group.map((entry) => entry.path),
+		),
+	)
+	if (read === undefined) return undefined
+	const unchanged = new Map(read.map((entry) => [entry.commit, entry.files]))
+	return kept.map((entry) => ({
+		...entry,
+		held: new Set(
+			[...entry.report.files.keys()].filter((file) =>
+				entry.dirty
+					? entry.key === current
+					: unchanged
+							.get(entry.commit)
+							?.has(normalizeSlashes(relative(head.top, resolve(file)))) === true,
+			),
+		),
+	}))
+}
+
+/**
+ * Drops the location of each report case whose file's anchors do not hold.
+ *
+ * @param report - The kept report.
+ * @param held - The files whose text is the text the report ran on.
+ * @returns The report with each case of another file unlocated, so it joins a literal row by name
+ * and never a table, template, or runtime row by place.
+ */
+export function stripLocations(report: TestReport, held: ReadonlySet<string>): TestReport {
+	return {
+		...report,
+		cases: report.cases.map((entry) =>
+			held.has(entry.file) || entry.location === undefined
+				? entry
+				: { ...entry, location: undefined },
+		),
+	}
+}
+
+/**
+ * Keeps the report cases that ran: each case that passed or failed.
+ *
+ * @param report - The kept report.
+ * @returns The report with every skipped, todo, or other unrun case left out, and its file counts
+ * unchanged, so a join over it reads the same ambiguity as a join over the whole report.
+ */
+export function filterRun(report: TestReport): TestReport {
+	return {
+		...report,
+		cases: report.cases.filter((entry) => entry.status === 'passed' || entry.status === 'failed'),
+	}
+}
+
+/**
+ * Computes a row's history from how each kept report read it.
+ *
+ * @param outcomes - How each report that joined the row read it, with that report's tree: `failed`
+ * when one of its cases failed, `passed` when one passed and none failed, and `skipped` when every
+ * case skipped.
+ * @returns The runs (reports that passed or failed it), the passes, the failures, the reports that
+ * joined it with every case skipped, and the distinct commits and tree keys among its runs.
+ */
+export function computeHistory(outcomes: readonly RowOutcome[]): RowHistory {
+	const runs = outcomes.filter((outcome) => outcome.status !== 'skipped')
+	return {
+		ran: runs.length,
+		passed: runs.filter((outcome) => outcome.status === 'passed').length,
+		failed: runs.filter((outcome) => outcome.status === 'failed').length,
+		skipped: outcomes.length - runs.length,
+		commits: new Set(runs.map((outcome) => outcome.commit)).size,
+		trees: new Set(runs.map((outcome) => outcome.key)).size,
+	}
+}
+
+/**
+ * Finds each tree key under which a row both passed and failed.
+ *
+ * @param outcomes - The status each report that joined the row gave it, with that report's tree.
+ * @returns The keys, sorted; none when no key holds both a pass and a failure.
+ */
+export function findMixed(outcomes: readonly RowOutcome[]): readonly string[] {
+	return [...Map.groupBy(outcomes, (outcome) => outcome.key)]
+		.filter(
+			([, group]) =>
+				group.some((outcome) => outcome.status === 'passed') &&
+				group.some((outcome) => outcome.status === 'failed'),
+		)
+		.map(([key]) => key)
+		.sort()
+}
+
+/**
+ * Joins every kept report onto the register's rows and gives each row its history.
+ *
+ * @remarks
+ * Each run joins through `joinReport` after `stripLocations`, so a literal row joins by file and
+ * full name in every run, and a table, template, or runtime row joins by its anchor only in a run
+ * whose file text is the text it ran on. Each case of a register file whose anchors do not hold that
+ * joins no literal row counts as unjoined for that file. A report runs a row when one of the row's
+ * joined cases passed or failed in it, read from a second join over `filterRun`; the row then counts
+ * as failed when one of those cases failed and as passed otherwise, and as skipped only when the
+ * whole report joins it and every case skipped. U5's `status` for `--report` is unchanged.
+ *
+ * @param rows - The register's rows.
+ * @param runs - The kept reports with their held files.
+ * @returns Each row with its `history` and, where it both passed and failed under one tree key, a
+ * `mixed` flag naming each such key; and each file with a count of unjoined cases, sorted by file.
+ */
+export function joinHistory(rows: readonly CaseRow[], runs: readonly KeptRun[]): HistoryResult {
+	const files = new Set(rows.map((row) => row.file))
+	const joins = runs.map((run) => {
+		const report = stripLocations(run.report, run.held)
+		return { run, joined: joinReport(rows, report), ran: joinReport(rows, filterRun(report)) }
+	})
+	const unjoined = joins.flatMap(({ run, joined }) =>
+		joined.extras
+			.filter((extra) => files.has(extra.file) && !run.held.has(extra.file))
+			.map((extra) => extra.file),
+	)
+	const counts = [...Map.groupBy(unjoined, (file) => file)]
+		.map(([file, group]) => ({ file, cases: group.length }))
+		.sort((left, right) => (left.file < right.file ? -1 : left.file > right.file ? 1 : 0))
+	return {
+		rows: rows.map((row, index) => {
+			const outcomes = joins.flatMap(({ run, joined, ran }): readonly RowOutcome[] => {
+				const executed = ran.rows[index]
+				const status =
+					executed?.join === 'joined'
+						? executed.status
+						: joined.rows[index]?.join === 'joined'
+							? 'skipped'
+							: undefined
+				return status === undefined ? [] : [{ key: run.key, commit: run.commit, status }]
+			})
+			const keys = findMixed(outcomes)
+			return {
+				...row,
+				history: computeHistory(outcomes),
+				flags: keys.length === 0 ? row.flags : sortFlags([...row.flags, { flag: 'mixed', keys }]),
+			}
+		}),
+		unjoined: counts,
+	}
+}
+
+/**
+ * Renders the counts of the history join as one report line.
+ *
+ * @param rows - The register's rows after the history join.
+ * @param unjoined - Each file's count of unjoined cases.
+ * @param reports - The count of kept reports read.
+ * @returns The line, counting the reports, the rows with a run, the `mixed` rows, the never-failed
+ * rows, the rows with `ran: 0`, and the unjoined cases.
+ */
+export function renderHistory(
+	rows: readonly CaseRow[],
+	unjoined: readonly UnjoinedFile[],
+	reports: number,
+): string {
+	const ran = rows.filter((row) => (row.history?.ran ?? 0) > 0)
+	const mixed = rows.filter((row) => row.flags.some((flag) => flag.flag === 'mixed'))
+	const never = ran.filter((row) => row.history?.failed === 0)
+	const cases = unjoined.reduce((sum, entry) => sum + entry.cases, 0)
+	return `discovery: history reports=${String(reports)} ran=${String(ran.length)} mixed=${String(mixed.length)} never=${String(never.length)} unran=${String(rows.length - ran.length)} unjoined=${String(cases)}`
+}
+
+/**
+ * Renders one never-failed row as a report line.
+ *
+ * @param row - A row with runs and no failure.
+ * @returns The line, naming the place, project, full name, and the row's run and commit counts.
+ */
+export function renderNever(row: CaseRow): string {
+	return `discovery: never-failed ${row.file}:${String(row.line)}:${String(row.column)} [${row.project}] ${[...row.path, row.title].join(' > ')} ran=${String(row.history?.ran ?? 0)} commits=${String(row.history?.commits ?? 0)}`
+}
+
+/**
  * Turns a plugin specifier of the workspace config into one that loads from any directory.
  *
  * @param root - The checkout root the config's relative specifiers resolve against.
@@ -3963,6 +4518,13 @@ export function main(argv: readonly string[]): number {
 		console.error(`discovery: --report joins the case register, so it needs --cases; ${USAGE}`)
 		return 64
 	}
+	const history = values.history === true
+	if (history && values.cases !== true) {
+		console.error(
+			`discovery: --history joins the kept reports onto the case register, so it needs --cases; ${USAGE}`,
+		)
+		return 64
+	}
 	const limit = typeof values.bound === 'string' ? values.bound : undefined
 	if (limit !== undefined && source === undefined) {
 		console.error(`discovery: --bound reads the report's durations, so it needs --report; ${USAGE}`)
@@ -3981,6 +4543,8 @@ export function main(argv: readonly string[]): number {
 	}
 	const results = source === undefined ? undefined : readReportFile(source)
 	if (source !== undefined && results === undefined) return 2
+	const runs = history ? readHistory(REPORTS) : undefined
+	if (history && runs === undefined) return 2
 	if (!existsSync(VITEST)) {
 		console.error(`discovery: ${VITEST} is missing; run npm ci first`)
 		return 2
@@ -4097,13 +4661,17 @@ export function main(argv: readonly string[]): number {
 		registered === undefined || results === undefined
 			? undefined
 			: joinReport(registered.rows, results)
-	const register =
+	const reported =
 		registered === undefined || joined === undefined || results === undefined
 			? registered
 			: {
 					...registered,
 					rows: limit === undefined ? joined.rows : flagLong(joined.rows, results, Number(limit)),
 				}
+	const kept =
+		reported === undefined || runs === undefined ? undefined : joinHistory(reported.rows, runs)
+	const register =
+		reported === undefined || kept === undefined ? reported : { ...reported, rows: kept.rows }
 	const caseFlagged =
 		register !== undefined &&
 		(register.titles.length > 0 || register.rows.some((row) => row.flags.length > 0))
@@ -4118,6 +4686,9 @@ export function main(argv: readonly string[]): number {
 		census,
 		...(register === undefined ? {} : { titles: register.titles }),
 		...(joined === undefined ? {} : { extras: joined.extras }),
+		...(kept === undefined || runs === undefined
+			? {}
+			: { history: { reports: runs.length, unjoined: kept.unjoined } }),
 	}
 	if (out !== undefined) {
 		mkdirSync(dirname(resolve(out)), { recursive: true })
@@ -4153,6 +4724,17 @@ export function main(argv: readonly string[]): number {
 				`discovery: cases rows=${String(rows.length)} listed=${String(rows.filter((row) => row.listed).length)} unlisted=${String(rows.filter((row) => !row.listed).length)} helpers=${String(rows.filter((row) => row.call !== undefined).length)} flagged=${String(rows.filter((row) => row.flags.length > 0).length)}`,
 			)
 			if (joined !== undefined) console.log(renderJoin(rows, joined.extras))
+			if (kept !== undefined && runs !== undefined) {
+				console.log(renderHistory(rows, kept.unjoined, runs.length))
+				for (const entry of kept.unjoined)
+					console.log(
+						`discovery: ${entry.file} unjoined=${String(entry.cases)}: its text differs from the text a kept report ran on, so those cases join no table, template, or runtime row`,
+					)
+				for (const row of rows.filter(
+					(entry) => (entry.history?.ran ?? 0) > 0 && entry.history?.failed === 0,
+				))
+					console.log(renderNever(row))
+			}
 			for (const row of rows.filter((entry) => entry.flags.length > 0)) console.log(renderCase(row))
 			for (const stray of register.titles)
 				console.log(

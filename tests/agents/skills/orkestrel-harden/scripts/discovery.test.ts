@@ -2,19 +2,31 @@ import type { TestSkillRun } from '../../../../setupServer.js'
 import type {
 	CaseRow,
 	Option,
+	RowOutcome,
+	Sidecar,
 	TestReport,
 } from '../../../../../.agents/skills/orkestrel-harden/scripts/discovery.ts'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { isArray, isRecord } from '@orkestrel/contract'
 import { createScratch } from '@orkestrel/test/server'
 import { Buffer } from 'node:buffer'
+import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
 import {
 	buildDiscoveryCaseFiles,
+	buildDiscoveryHistoryFiles,
 	buildDiscoveryReportFiles,
+	buildKeptReport,
+	commitFiles,
+	createRepository,
 	readCaseRows,
+	trackFiles,
+	DISCOVERY_HISTORY_RUN,
+	DISCOVERY_MOVED_AFTER,
+	DISCOVERY_MOVED_RUN_AFTER,
+	DISCOVERY_MOVED_RUN_BEFORE,
 	DISCOVERY_COMMAND_SHAPES,
 	DISCOVERY_MARKER_CASES,
 	DISCOVERY_MARKER_FIXTURE,
@@ -32,8 +44,14 @@ import {
 	VITEST,
 	CodeScanner,
 	chunkPaths,
+	computeHistory,
 	computeStatus,
 	findAnchored,
+	findMixed,
+	joinHistory,
+	matchesKey,
+	renderHistory,
+	readSidecar,
 	flagLong,
 	joinReport,
 	readReport,
@@ -63,6 +81,7 @@ import {
 
 // A full listing of a browser project runs its file in Chromium, and `chromium.launch` refuses with "Executable doesn't exist" where the build the installed Playwright pins is absent.
 const LAUNCHABLE = new TestHolder<boolean>()
+const KEEP_SCRIPT = '.agents/skills/orkestrel-harden/scripts/keep.ts'
 const LAUNCH_NOTE =
 	"chromium.launch refuses with Executable doesn't exist: the Chromium build the installed Playwright pins is absent, so no browser project lists"
 
@@ -3248,6 +3267,587 @@ export default ({ mode }) => {
 				)
 				expect(valid.status).toBe(2)
 				expect(valid.stderr).not.toContain('--bound takes')
+			} finally {
+				scratch.destroy()
+			}
+		})
+	})
+
+	// One scratch repository serves the CLI cases of this block: a register over an absent store and
+	// an empty one, then five reports kept over two commits and two dirty trees, read with and
+	// without --json.
+	const HISTORY = new TestHolder<{
+		readonly absent: TestSkillRun
+		readonly empty: TestSkillRun
+		readonly passing: readonly TestSkillRun[]
+		readonly run: TestSkillRun
+		readonly text: TestSkillRun
+		readonly out: string
+		readonly keys: readonly unknown[]
+		readonly first: string
+		readonly last: string
+	}>()
+
+	describe('joinHistory', () => {
+		beforeAll(() => {
+			const scratch = createScratch({
+				prefix: 'orkestrel-discovery-history-',
+				files: buildDiscoveryHistoryFiles(),
+			})
+			try {
+				scratch.link('node_modules', join(WORKSPACE_ROOT, 'node_modules'))
+				createRepository(scratch.path)
+				trackFiles(scratch.path)
+				commitFiles(scratch.path)
+				const options = { cwd: scratch.path }
+				const first = execFileSync('git', ['rev-parse', 'HEAD'], {
+					cwd: scratch.path,
+					encoding: 'utf8',
+					windowsHide: true,
+				}).trim()
+				const register = ['--cases', '--history', '--json']
+				const absent = runSkillScript(DISCOVERY_SCRIPT, register, options)
+				scratch.ensure('tmp/reports')
+				const empty = runSkillScript(DISCOVERY_SCRIPT, register, options)
+				// A start an hour ahead clears every HEAD move and modification time a step makes before it.
+				const start = Date.now() + 3_600_000
+				const before = [...DISCOVERY_HISTORY_RUN, ...DISCOVERY_MOVED_RUN_BEFORE]
+				const after = [...DISCOVERY_HISTORY_RUN, ...DISCOVERY_MOVED_RUN_AFTER]
+				// The first step reads the register while its one report passes every case.
+				const steps = [
+					{ write: {}, commit: false, cases: before, failing: [], read: true },
+					{
+						write: {},
+						commit: false,
+						cases: before,
+						failing: ['flips between runs'],
+						read: false,
+					},
+					{
+						write: { 'tests/moved.test.ts': DISCOVERY_MOVED_AFTER },
+						commit: true,
+						cases: after,
+						failing: ['fails on another tree'],
+						read: false,
+					},
+					{
+						write: { 'notes.txt': 'first draft\n' },
+						commit: false,
+						cases: after,
+						failing: [],
+						read: false,
+					},
+					{
+						write: { 'notes.txt': 'second draft\n' },
+						commit: false,
+						cases: after,
+						failing: [],
+						read: false,
+					},
+				]
+				const kept = steps.map((step, index) => {
+					for (const [path, text] of Object.entries(step.write)) scratch.write(path, text)
+					if (step.commit) {
+						trackFiles(scratch.path)
+						commitFiles(scratch.path)
+					}
+					scratch.write('tmp/run.json', buildKeptReport(start + index, step.cases, step.failing))
+					const run = runSkillScript(KEEP_SCRIPT, ['--report', 'tmp/run.json', '--json'], options)
+					if (run.status !== 0)
+						throw new Error(`keep.ts exited ${String(run.status)}: ${run.stderr}`)
+					return {
+						key: run.json?.key,
+						read: step.read
+							? runSkillScript(DISCOVERY_SCRIPT, ['--cases', '--history'], options)
+							: undefined,
+					}
+				})
+				const keys = kept.map((entry) => entry.key)
+				const passing = kept.flatMap((entry) => entry.read ?? [])
+				const last = execFileSync('git', ['rev-parse', 'HEAD'], {
+					cwd: scratch.path,
+					encoding: 'utf8',
+					windowsHide: true,
+				}).trim()
+				const report = ['--report', 'tmp/run.json']
+				const run = runSkillScript(
+					DISCOVERY_SCRIPT,
+					[...register, ...report, '--bound', '0', '--out', 'tmp/history.json'],
+					options,
+				)
+				const text = runSkillScript(DISCOVERY_SCRIPT, ['--cases', '--history', ...report], options)
+				HISTORY.hold({
+					absent,
+					empty,
+					passing,
+					run,
+					text,
+					out: scratch.read('tmp/history.json') ?? '',
+					keys,
+					first,
+					last,
+				})
+			} finally {
+				scratch.destroy()
+			}
+		}, 240_000)
+		afterAll(() => {
+			HISTORY.clear()
+		})
+
+		it('reads an absent store and an empty one as ran 0 for every row, and exits 0', () => {
+			const { absent, empty } = HISTORY.value
+			const zero = { ran: 0, passed: 0, failed: 0, skipped: 0, commits: 0, trees: 0 }
+			expect(
+				[absent, empty].map((run) => [
+					run.status,
+					isRecord(run.json) && run.json.history,
+					isRecord(run.json) &&
+						isArray(run.json.cases) &&
+						run.json.cases.map((row) => isRecord(row) && [row.file, row.history, row.flags]),
+				]),
+			).toEqual(
+				Array.from({ length: 2 }, () => [
+					0,
+					{ reports: 0, unjoined: [] },
+					[
+						...Array.from({ length: 5 }, () => ['tests/history.test.ts', zero, []]),
+						...Array.from({ length: 2 }, () => ['tests/moved.test.ts', zero, []]),
+					],
+				]),
+			)
+		})
+
+		it('flags mixed only a row that passed and failed under one tree key, and names that key', () => {
+			const { run, keys, first, last } = HISTORY.value
+			expect(run.status).toBe(3)
+			expect(keys).toEqual([
+				first,
+				first,
+				last,
+				expect.stringMatching(new RegExp(`^${last}-[0-9a-f]{64}$`, 'u')),
+				expect.stringMatching(new RegExp(`^${last}-[0-9a-f]{64}$`, 'u')),
+			])
+			expect(new Set(keys).size).toBe(4)
+			const rows = [
+				...readCaseRows(run.json, 'tests/history.test.ts'),
+				...readCaseRows(run.json, 'tests/moved.test.ts'),
+			]
+			expect(
+				rows.flatMap((row) =>
+					isRecord(row) && isArray(row.flags)
+						? row.flags
+								.filter((flag) => isRecord(flag) && flag.flag === 'mixed')
+								.map((flag) => [row.title, flag])
+						: [],
+				),
+			).toEqual([['flips between runs', { flag: 'mixed', keys: [first] }]])
+			expect(
+				rows
+					.filter(
+						(row) =>
+							isRecord(row) &&
+							(row.title === 'flips between runs' || row.title === 'fails on another tree'),
+					)
+					.map((row) => isRecord(row) && [row.title, row.history]),
+			).toEqual([
+				['flips between runs', { ran: 5, passed: 4, failed: 1, skipped: 0, commits: 2, trees: 4 }],
+				[
+					'fails on another tree',
+					{ ran: 5, passed: 4, failed: 1, skipped: 0, commits: 2, trees: 4 },
+				],
+			])
+		})
+
+		it('joins a table row only from a kept report that ran on its file text, and counts the cases left unjoined per file', () => {
+			const { run, text } = HISTORY.value
+			expect(
+				[
+					...readCaseRows(run.json, 'tests/history.test.ts'),
+					...readCaseRows(run.json, 'tests/moved.test.ts'),
+				].map((row) => isRecord(row) && [row.file, row.line, row.title, row.form, row.history]),
+			).toEqual([
+				[
+					'tests/history.test.ts',
+					3,
+					'passes every run',
+					'literal',
+					{ ran: 5, passed: 5, failed: 0, skipped: 0, commits: 2, trees: 4 },
+				],
+				[
+					'tests/history.test.ts',
+					4,
+					'flips between runs',
+					'literal',
+					{ ran: 5, passed: 4, failed: 1, skipped: 0, commits: 2, trees: 4 },
+				],
+				[
+					'tests/history.test.ts',
+					5,
+					'fails on another tree',
+					'literal',
+					{ ran: 5, passed: 4, failed: 1, skipped: 0, commits: 2, trees: 4 },
+				],
+				[
+					'tests/history.test.ts',
+					6,
+					'reads %i as one',
+					'each',
+					{ ran: 4, passed: 4, failed: 0, skipped: 0, commits: 2, trees: 3 },
+				],
+				[
+					'tests/history.test.ts',
+					7,
+					'stays unrun',
+					'literal',
+					{ ran: 0, passed: 0, failed: 0, skipped: 0, commits: 0, trees: 0 },
+				],
+				[
+					'tests/moved.test.ts',
+					3,
+					'keeps its name',
+					'literal',
+					{ ran: 5, passed: 5, failed: 0, skipped: 0, commits: 2, trees: 4 },
+				],
+				[
+					'tests/moved.test.ts',
+					4,
+					'reads %i in an inserted row',
+					'each',
+					{ ran: 2, passed: 2, failed: 0, skipped: 0, commits: 1, trees: 2 },
+				],
+				[
+					'tests/moved.test.ts',
+					5,
+					'reads %i in a moved file',
+					'each',
+					{ ran: 2, passed: 2, failed: 0, skipped: 0, commits: 1, trees: 2 },
+				],
+			])
+			expect(isRecord(run.json) && run.json.history).toEqual({
+				reports: 5,
+				unjoined: [
+					{ file: 'tests/history.test.ts', cases: 2 },
+					{ file: 'tests/moved.test.ts', cases: 8 },
+				],
+			})
+			expect(text.stdout).toContain('discovery: tests/history.test.ts unjoined=2')
+			expect(text.stdout).toContain('discovery: tests/moved.test.ts unjoined=8')
+			expect(text.stdout).toMatch(/^discovery: history .* unjoined=10$/mu)
+		})
+
+		it('lists each never-failed row with its run and commit counts, and leaves out a row that failed or never ran', () => {
+			const { text } = HISTORY.value
+			const lines = text.stdout
+				.split(/\r\n|\n/u)
+				.filter((line) => line.startsWith('discovery: never-failed '))
+			expect(lines.map((line) => line.replace(/ ran=\d+ commits=\d+$/u, ''))).toEqual([
+				'discovery: never-failed tests/history.test.ts:3:2 [alpha] History > passes every run',
+				'discovery: never-failed tests/history.test.ts:6:2 [alpha] History > reads %i as one',
+				'discovery: never-failed tests/moved.test.ts:3:2 [alpha] Moved > keeps its name',
+				'discovery: never-failed tests/moved.test.ts:4:2 [alpha] Moved > reads %i in an inserted row',
+				'discovery: never-failed tests/moved.test.ts:5:2 [alpha] Moved > reads %i in a moved file',
+			])
+			expect(lines.filter((line) => line.includes('[alpha] History > passes every run'))).toEqual([
+				'discovery: never-failed tests/history.test.ts:3:2 [alpha] History > passes every run ran=5 commits=2',
+			])
+			expect(lines.filter((line) => line.includes('[alpha] Moved > keeps its name'))).toEqual([
+				'discovery: never-failed tests/moved.test.ts:3:2 [alpha] Moved > keeps its name ran=5 commits=2',
+			])
+		})
+
+		it('exits 0 over a store whose reports pass every case, and prints each never-failed row', () => {
+			const { passing } = HISTORY.value
+			expect(passing.map((run) => [run.status, run.stderr])).toEqual([[0, '']])
+			const lines = (passing[0]?.stdout ?? '').split(/\r\n|\n/u)
+			expect(lines.filter((line) => line.startsWith('discovery: history '))).toEqual([
+				'discovery: history reports=1 ran=6 mixed=0 never=6 unran=1 unjoined=0',
+			])
+			expect(lines.filter((line) => line.startsWith('discovery: never-failed '))).toEqual([
+				'discovery: never-failed tests/history.test.ts:3:2 [alpha] History > passes every run ran=1 commits=1',
+				'discovery: never-failed tests/history.test.ts:4:2 [alpha] History > flips between runs ran=1 commits=1',
+				'discovery: never-failed tests/history.test.ts:5:2 [alpha] History > fails on another tree ran=1 commits=1',
+				'discovery: never-failed tests/history.test.ts:6:2 [alpha] History > reads %i as one ran=1 commits=1',
+				'discovery: never-failed tests/moved.test.ts:3:2 [alpha] Moved > keeps its name ran=1 commits=1',
+				'discovery: never-failed tests/moved.test.ts:4:2 [alpha] Moved > reads %i in a moved file ran=1 commits=1',
+			])
+		})
+
+		it('counts a report that passed one case of a row and skipped another as a run that passed', () => {
+			const row: CaseRow = {
+				project: 'alpha',
+				file: 'tests/a.test.ts',
+				line: 2,
+				column: 2,
+				path: ['A'],
+				title: 'reads %i',
+				form: 'each',
+				markers: [],
+				listed: true,
+				anchor: { line: 2, column: 21, last: 2 },
+				flags: [],
+			}
+			const rows: readonly CaseRow[] = [
+				row,
+				{ ...row, line: 3, anchor: { line: 3, column: 21, last: 3 } },
+				{ ...row, line: 4, anchor: { line: 4, column: 21, last: 4 } },
+			]
+			const entry = {
+				file: 'tests/a.test.ts',
+				path: ['A'],
+				title: 'reads 1',
+				duration: undefined,
+			}
+			const report: TestReport = {
+				cases: [
+					{ ...entry, status: 'passed', location: { line: 2, column: 21 } },
+					{ ...entry, title: 'reads 2', status: 'skipped', location: { line: 2, column: 21 } },
+					{ ...entry, status: 'skipped', location: { line: 3, column: 21 } },
+					{ ...entry, title: 'reads 2', status: 'todo', location: { line: 3, column: 21 } },
+					{ ...entry, status: 'failed', location: { line: 4, column: 21 } },
+					{ ...entry, title: 'reads 2', status: 'skipped', location: { line: 4, column: 21 } },
+				],
+				files: new Map([['tests/a.test.ts', 1]]),
+			}
+			expect(joinReport(rows, report).rows.map((joined) => joined.status)).toEqual([
+				'skipped',
+				'skipped',
+				'failed',
+			])
+			const read = joinHistory(rows, [
+				{
+					path: 'tmp/reports/k/1.json',
+					key: 'k',
+					commit: 'c',
+					dirty: false,
+					report,
+					held: new Set(['tests/a.test.ts']),
+				},
+			])
+			expect(read.rows.map((joined) => joined.history)).toEqual([
+				{ ran: 1, passed: 1, failed: 0, skipped: 0, commits: 1, trees: 1 },
+				{ ran: 0, passed: 0, failed: 0, skipped: 1, commits: 0, trees: 0 },
+				{ ran: 1, passed: 0, failed: 1, skipped: 0, commits: 1, trees: 1 },
+			])
+			expect(renderHistory(read.rows, read.unjoined, 1)).toBe(
+				'discovery: history reports=1 ran=2 mixed=0 never=1 unran=1 unjoined=0',
+			)
+		})
+
+		it('exits 2 naming the git command and the kept report when a tree read fails, and naming the git command when the working tree key fails', () => {
+			const scratch = createScratch({
+				prefix: 'orkestrel-discovery-history-git-',
+				files: {
+					'.gitignore': 'tmp/\n',
+					'package.json': '{"scripts":{"test":"vitest run"}}',
+					'vite.config.ts': 'export default {}\n',
+				},
+			})
+			try {
+				createRepository(scratch.path)
+				trackFiles(scratch.path)
+				commitFiles(scratch.path)
+				const head = execFileSync('git', ['rev-parse', 'HEAD'], {
+					cwd: scratch.path,
+					encoding: 'utf8',
+					windowsHide: true,
+				}).trim()
+				const options = { cwd: scratch.path }
+				const history = ['--cases', '--history']
+				const report = JSON.stringify({ startTime: 1, testResults: [] })
+				const absent = 'f'.repeat(40)
+				scratch.write(`tmp/reports/${absent}/1.json`, report)
+				scratch.write(
+					`tmp/reports/${absent}/1.tree.json`,
+					JSON.stringify({ commit: absent, dirty: false }),
+				)
+				const tree = runSkillScript(DISCOVERY_SCRIPT, history, options)
+				expect(tree.status).toBe(2)
+				expect(tree.stderr).toContain(
+					`discovery: --history needs git: git --no-optional-locks ls-tree -r --name-only -z ${absent} exited 128`,
+				)
+				expect(tree.stderr).toContain(
+					`; the kept report "tmp/reports/${absent}/1.json" ran on commit "${absent}"`,
+				)
+				expect(tree.stderr).not.toContain('vitest.mjs is missing')
+				scratch.remove(`tmp/reports/${absent}`)
+				const dirty = `${head}-${'d'.repeat(64)}`
+				scratch.write(`tmp/reports/${dirty}/1.json`, report)
+				scratch.write(
+					`tmp/reports/${dirty}/1.tree.json`,
+					JSON.stringify({ commit: head, dirty: true }),
+				)
+				scratch.write('.git/index', 'no index\n')
+				const current = runSkillScript(DISCOVERY_SCRIPT, history, options)
+				expect(current.status).toBe(2)
+				expect(current.stderr).toContain(
+					'discovery: --history needs git: git --no-optional-locks diff --name-only --no-renames -z HEAD exited 128',
+				)
+				expect(current.stderr).not.toContain('vitest.mjs is missing')
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('prints the history line after the report line, and writes each row with its history to --out', () => {
+			const { run, text, out } = HISTORY.value
+			expect(text.status).toBe(3)
+			const lines = text.stdout.split(/\r\n|\n/u)
+			const at = lines.indexOf('discovery: report joined=7 unreported=1 ambiguous=0 extra=0 long=0')
+			expect(at).toBeGreaterThan(0)
+			expect(lines[at + 1]).toMatch(
+				/^discovery: history reports=5 ran=7 mixed=1 never=5 unran=1 unjoined=\d+$/u,
+			)
+			const written: unknown = JSON.parse(out)
+			const cases = isRecord(written) && isArray(written.cases) ? written.cases : []
+			const printed = isRecord(run.json) && isArray(run.json.cases) ? run.json.cases : []
+			expect(cases).toHaveLength(8)
+			expect(cases).toEqual(printed)
+			expect(isRecord(written) && written.history).toEqual(isRecord(run.json) && run.json.history)
+			expect(
+				readCaseRows(written, 'tests/history.test.ts')
+					.slice(0, 1)
+					.map(
+						(row) =>
+							isRecord(row) && [
+								row.join,
+								row.status,
+								isArray(row.flags) && row.flags.map((flag) => isRecord(flag) && flag.flag),
+								isRecord(row.history) && row.history.ran,
+							],
+					),
+			).toEqual([['joined', 'passed', ['long'], 5]])
+		})
+
+		it('computes runs, passes, failures, skips, and the distinct commits and tree keys among the runs', () => {
+			const outcomes: readonly RowOutcome[] = [
+				{ key: 'k1', commit: 'c1', status: 'passed' },
+				{ key: 'k1', commit: 'c1', status: 'failed' },
+				{ key: 'k2', commit: 'c1', status: 'failed' },
+				{ key: 'k3', commit: 'c2', status: 'skipped' },
+				{ key: 'k4', commit: 'c3', status: 'passed' },
+				{ key: 'k4', commit: 'c3', status: 'skipped' },
+			]
+			expect(computeHistory(outcomes)).toEqual({
+				ran: 4,
+				passed: 2,
+				failed: 2,
+				skipped: 2,
+				commits: 2,
+				trees: 3,
+			})
+			expect(computeHistory([])).toEqual({
+				ran: 0,
+				passed: 0,
+				failed: 0,
+				skipped: 0,
+				commits: 0,
+				trees: 0,
+			})
+		})
+
+		it('finds mixed a key that holds a pass and a failure, and no key that holds a failure, a skip, or a pass alone', () => {
+			expect(
+				findMixed([
+					{ key: 'k2', commit: 'c1', status: 'failed' },
+					{ key: 'k1', commit: 'c1', status: 'passed' },
+					{ key: 'k3', commit: 'c2', status: 'passed' },
+					{ key: 'k3', commit: 'c2', status: 'skipped' },
+					{ key: 'k1', commit: 'c1', status: 'failed' },
+					{ key: 'k0', commit: 'c0', status: 'failed' },
+					{ key: 'k0', commit: 'c0', status: 'passed' },
+				]),
+			).toEqual(['k0', 'k1'])
+			expect(findMixed([{ key: 'k1', commit: 'c1', status: 'failed' }])).toEqual([])
+		})
+
+		it('ties a key to the tree its sidecar records, and reads a sidecar only in its shape', () => {
+			const commit = 'a'.repeat(40)
+			const dirty = `${commit}-${'b'.repeat(64)}`
+			const pairs: ReadonlyArray<readonly [string, Sidecar]> = [
+				[commit, { commit, dirty: false }],
+				[dirty, { commit, dirty: true }],
+				[commit, { commit, dirty: true }],
+				[dirty, { commit, dirty: false }],
+				['c'.repeat(40), { commit, dirty: false }],
+				[`${commit}-short`, { commit, dirty: true }],
+				[commit.toUpperCase(), { commit: commit.toUpperCase(), dirty: false }],
+			]
+			expect(pairs.map(([key, sidecar]) => matchesKey(key, sidecar))).toEqual([
+				true,
+				true,
+				false,
+				false,
+				false,
+				false,
+				false,
+			])
+			expect(readSidecar(JSON.stringify({ commit, dirty: false }))).toEqual({
+				commit,
+				dirty: false,
+			})
+			expect(
+				['{', '[]', '{"commit":1,"dirty":false}', '{"commit":"a"}', '{"dirty":true}'].map(
+					readSidecar,
+				),
+			).toEqual([undefined, undefined, undefined, undefined, undefined])
+		})
+
+		it('refuses --history without --cases with exit 64, and with exit 2 a kept report that does not parse, has no tree file, sits under a key its tree file does not name, or needs git outside a checkout', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-discovery-history-refusal-' })
+			try {
+				scratch.write('package.json', '{"scripts":{"test":"vitest run"}}')
+				scratch.write('vite.config.ts', 'export default {}\n')
+				const options = { cwd: scratch.path }
+				const history = ['--cases', '--history']
+				const usage = runSkillScript(DISCOVERY_SCRIPT, ['--history'], options)
+				expect(usage.status).toBe(64)
+				expect(usage.stderr).toContain(
+					'--history joins the kept reports onto the case register, so it needs --cases',
+				)
+				const commit = 'a'.repeat(40)
+				const store = `tmp/reports/${commit}`
+				scratch.write(`${store}/1.tree.json`, JSON.stringify({ commit, dirty: false }))
+				scratch.write(`${store}/.2.json.1-staged.part`, '{')
+				scratch.write('tmp/reports/notes.json', '{')
+				const lone = runSkillScript(DISCOVERY_SCRIPT, history, options)
+				expect(lone.status).toBe(2)
+				expect(lone.stderr).toContain('node_modules/vitest/vitest.mjs is missing')
+				expect(lone.stderr).not.toContain('kept report')
+				scratch.write(`${store}/2.json`, '{')
+				const broken = runSkillScript(DISCOVERY_SCRIPT, history, options)
+				expect(broken.status).toBe(2)
+				expect(broken.stderr).toContain(
+					`--history kept report "${store}/2.json" is no Vitest JSON report: it holds no "testResults" array`,
+				)
+				scratch.write(`${store}/2.json`, JSON.stringify({ startTime: 2, testResults: [] }))
+				const orphan = runSkillScript(DISCOVERY_SCRIPT, history, options)
+				expect(orphan.status).toBe(2)
+				expect(orphan.stderr).toContain(
+					`--history kept report "${store}/2.json" has no tree file "${store}/2.tree.json" beside it`,
+				)
+				scratch.write(`${store}/2.tree.json`, '{"commit":1}')
+				const malformed = runSkillScript(DISCOVERY_SCRIPT, history, options)
+				expect(malformed.status).toBe(2)
+				expect(malformed.stderr).toContain(
+					`--history tree file "${store}/2.tree.json" holds no {"commit":"<sha>","dirty":<boolean>}`,
+				)
+				scratch.write(
+					`${store}/2.tree.json`,
+					JSON.stringify({ commit: 'b'.repeat(40), dirty: false }),
+				)
+				const untied = runSkillScript(DISCOVERY_SCRIPT, history, options)
+				expect(untied.status).toBe(2)
+				expect(untied.stderr).toContain(
+					`--history kept report "${store}/2.json" sits under key "${commit}"`,
+				)
+				expect(untied.stderr).toContain('so it cannot be tied to the tree it ran on')
+				scratch.write(`${store}/2.tree.json`, JSON.stringify({ commit, dirty: false }))
+				const outside = runSkillScript(DISCOVERY_SCRIPT, history, options)
+				expect(outside.status).toBe(2)
+				expect(outside.stderr).toContain(
+					'discovery: --history needs git: git --no-optional-locks rev-parse',
+				)
 			} finally {
 				scratch.destroy()
 			}
