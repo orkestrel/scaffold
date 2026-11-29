@@ -1534,7 +1534,7 @@ your application; apply themes through the application's interface in your tests
 The wrapper is one `buildCaptureWrapper` call from `@orkestrel/capture/server`, whose `project`
 option builds each variant's project through the root factory as `appJourney(variant, mode,
 override)`. It declares the owner `pages:arrival`, the first variant `desktop`, the final case
-`closes the run`, the evidence root `tmp/captures/states`, the integrity inputs, the shared and
+by its full name `journey closes the run`, the evidence root `tmp/captures/states`, the integrity inputs, the shared and
 test sources, and one scoped `states` portfolio; extend the owner list with every owner path your
 journey cases carry. The wrapper registers `journey:<name>` for each variant. Each app-side
 browser face also receives `journey:<name>` as `capture journey --mode <name>` and `capture:<name>`
@@ -1802,7 +1802,9 @@ two variants, which is what makes the journey owe Matrix. The arrival case owns 
 and places the `<application>-arrival` state in the scoped `pages` directory, and a final
 `closes the run` case writes the run record and its journey artifact through the
 `collectCaptureCases`, `buildCaptureDestinations`, `buildCaptureRun`, and `renderCaptureArtifact`
-helpers of `@orkestrel/capture`. A journey workspace's `tests/setupBrowser.ts` seed extends
+helpers of `@orkestrel/capture`. The closing case sits in a `journey` block declared after the
+arrival journey's block, so it runs after every journey case declared before it; declare each
+further journey above that block. A journey workspace's `tests/setupBrowser.ts` seed extends
 `ProvidedContext` with `CaptureProvided` and `TaskMeta` with `CaptureMeta`, and declares the
 `readCaptureFrames` browser command.
 

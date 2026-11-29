@@ -1370,7 +1370,7 @@ export default defineConfig(({ mode }) =>
 		variants: VARIANTS,
 		owners: ['pages:arrival'],
 		first: 'desktop',
-		final: 'closes the run',
+		final: 'journey closes the run',
 		directory: 'tmp/captures/states',
 		inputs: ['app/**', 'src/**', 'configs/**', 'tests/**', 'vite.config.ts', 'package-lock.json'],
 		sources: {
@@ -1887,49 +1887,52 @@ describe('{{application}} arrival journey', () => {
 					file.endsWith(\`--\${VARIANT}.png\`),
 				),
 			).toEqual(expected)
-			if (CAPTURE) proven.push('Capture')
+			proven.push(...(CAPTURE ? ['Capture'] : []))
 			expect(proven).toEqual(families)
 		} finally {
-{{cleanup}}			const variant = VARIANTS.find(({ name }) => name === VARIANT)
-			if (variant !== undefined) await page.viewport(variant.width, variant.height)
+{{cleanup}}			for (const { width, height } of VARIANTS.filter(({ name }) => name === VARIANT)) {
+				await page.viewport(width, height)
+			}
 		}
 	})
 })
 
-it('closes the run', FINAL, async (context) => {
-	const cases = collectCaptureCases(context.task.file)
-	const run = buildCaptureRun({
-		cases,
-		registry: buildCaptureDestinations(cases, RULES, {
-			project: \`journey:\${VARIANT}\`,
-			portfolios: inject('portfolios').map((root) => ({
-				...root,
-				variant: VARIANT,
-				states: STATES,
-			})),
-		}),
-		observed: PORTFOLIO.observed,
-		emitted: [...PORTFOLIO.placements.entries()].flatMap(([index, state]) => {
-			const path = PORTFOLIO.paths[index]
-			return path === undefined ? [] : [[state, path] as const]
-		}),
-		variant: VARIANT,
-		time: new Date().toISOString(),
-		...(REQUEST === undefined ? {} : { request: REQUEST }),
+describe('journey', () => {
+	it('closes the run', FINAL, async (context) => {
+		const cases = collectCaptureCases(context.task.file)
+		const run = buildCaptureRun({
+			cases,
+			registry: buildCaptureDestinations(cases, RULES, {
+				project: \`journey:\${VARIANT}\`,
+				portfolios: inject('portfolios').map((root) => ({
+					...root,
+					variant: VARIANT,
+					states: STATES,
+				})),
+			}),
+			observed: PORTFOLIO.observed,
+			emitted: [...PORTFOLIO.placements.entries()].flatMap(([index, state]) => {
+				const path = PORTFOLIO.paths[index]
+				return path === undefined ? [] : [[state, path] as const]
+			}),
+			variant: VARIANT,
+			time: new Date().toISOString(),
+			...(REQUEST === undefined ? {} : { request: REQUEST }),
+		})
+		const stem = RECORD.slice('tmp/captures/states/'.length).replace(/\\.json$/u, '')
+		const artifact = \`tmp/journey/\${stem}.txt\`
+		const text = [...renderCaptureArtifact(RECORD, run), ''].join('\\n')
+		const digest = Array.from(
+			new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))),
+			(byte) => byte.toString(16).padStart(2, '0'),
+		).join('')
+		await server.commands.writeFile(artifact, text)
+		await server.commands.writeFile(
+			RECORD,
+			JSON.stringify({ ...run, artifact: { file: artifact, digest } }),
+		)
+		expect(run.passed).not.toEqual([])
 	})
-	const stem = RECORD.slice('tmp/captures/states/'.length).replace(/\\.json$/u, '')
-	const artifact = \`tmp/journey/\${stem}.txt\`
-	const text = [...renderCaptureArtifact(RECORD, run), ''].join('\\n')
-	const digest = Array.from(
-		new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))),
-		(byte) => byte.toString(16).padStart(2, '0'),
-	).join('')
-	await server.commands.writeFile(artifact, text)
-	await server.commands.writeFile(
-		RECORD,
-		JSON.stringify({ ...run, artifact: { file: artifact, digest } }),
-	)
-	expect(run.passed).not.toEqual([])
 })
 `,
 		browser: `import type { CaptureMeta, CaptureProvided } from '@orkestrel/capture'

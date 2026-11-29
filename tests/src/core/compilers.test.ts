@@ -1,7 +1,9 @@
 import type { Axis, ContentArtifact, Environment, Question } from '@src/core'
+import type { ScratchInterface } from '@orkestrel/test/server'
 import type { PluginOption, UserConfig } from 'vite'
 import { isRecord } from '@orkestrel/contract'
 import { createGuide } from '@orkestrel/guide'
+import { executeSync } from '@orkestrel/process/server'
 import { requireValue } from '@orkestrel/test'
 import { createScratch, destroyScratch } from '@orkestrel/test/server'
 import { spawnSync } from 'node:child_process'
@@ -42,6 +44,7 @@ import {
 	createBlueprint,
 	DEPENDENCY_NAME_PATTERN,
 	dependenciesToQuestions,
+	DISTRIBUTION_TEST_PATH,
 	ENVIRONMENTS,
 	FLOOR_RANGE_PATTERN,
 	MAX_NAME_LENGTH,
@@ -131,6 +134,7 @@ import {
 	SCRIPT_PROOF,
 	SCRIPT_REGION,
 	SCRIPT_SECTION,
+	TestHolder,
 } from '../../setup.js'
 import { collectPolicyDeclarations } from '../../setupPolicy.js'
 import {
@@ -727,21 +731,32 @@ describe('blueprintToScripts application modes', () => {
 				'project: (variant, override) => appJourney(variant, mode, override)',
 			),
 		})
+		// Capture matches the final case by its full name, which joins the describe title and the case title.
+		expect(config.find(({ path }) => path.endsWith('vite.journey.config.ts'))?.content).toContain(
+			"\t\tfinal: 'journey closes the run',\n",
+		)
 		const proofs = blueprintToTestArtifacts(blueprint)
 		for (const application of ['browser', 'vue']) {
 			const proof = proofs.find(
 				({ path }) => path === `tests/app/${application}/integration.test.ts`,
 			)
 			expect(proof).toMatchObject({ ownership: 'birth', environment: 'browser' })
-			for (const family of ['Journey', 'Refusal', 'Matrix', 'Capture']) {
+			for (const family of ['Journey', 'Refusal', 'Matrix']) {
 				expect(proof?.content).toContain(`proven.push('${family}')`)
 			}
+			expect(proof?.content).toContain("proven.push(...(CAPTURE ? ['Capture'] : []))")
+			expect(proof?.content).toContain(
+				'for (const { width, height } of VARIANTS.filter(({ name }) => name === VARIANT)) {',
+			)
 			expect(proof?.content).toContain('createPortfolio({')
 			expect(proof?.content).toContain("expandCaptures(STATES, VARIANTS, () => 'pages')")
 			expect(proof?.content).toContain('for (const variant of VARIANTS)')
 			expect(proof?.content).toContain(`const STATES = ['${application}-arrival']`)
 			expect(proof?.content).toContain(`own: ['app/${application}/**']`)
-			expect(proof?.content).toContain("it('closes the run', FINAL, async (context) => {")
+			expect(proof?.content).toContain(
+				"\n\ndescribe('journey', () => {\n\tit('closes the run', FINAL, async (context) => {\n",
+			)
+			expect(proof?.content).toMatch(/\n\t\}\)\n\}\)\n$/u)
 			for (const helper of [
 				'collectCaptureCases(context.task.file)',
 				'buildCaptureDestinations(cases, RULES, {',
@@ -795,7 +810,7 @@ describe('blueprintToScripts application modes', () => {
 		).not.toContain('tests/setupGlobal.test.ts')
 	})
 })
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 describe('blueprintToRootVite Vue face planning', () => {
 	it('projects only occupied browser axes across every compiler', () => {
@@ -5429,6 +5444,207 @@ describe('blueprintToTestArtifacts emitted setup claims', () => {
 			'tests/setupServices.ts',
 		])
 	})
+})
+
+// A generated workspace's `lint:check` runs the vendored `.oxlintrc.json` over every test file `new`
+// and `repair` write, so each selection class is staged with those files and the vendored lint
+// inputs and linted by the installed Oxlint. The classes reach every test template and every fill
+// a template varies by: each entry, sheet, journey, bin, global, distribution, and integration seed.
+describe('blueprintToTestArtifacts under the vendored lint', () => {
+	const held = new TestHolder<ScratchInterface>()
+	const selections = [
+		[
+			'every axis',
+			createBlueprint('paper', {
+				src: ['core', 'browser', 'server'],
+				app: ['core', 'browser', 'server'],
+				styles: true,
+				themes: true,
+				showcase: true,
+				extensions: [
+					{ surface: 'browser', name: 'vue', axes: ['src', 'app'] },
+					{ surface: 'styles', name: 'print' },
+				],
+				bin: ['main'],
+				integration: true,
+				conformance: true,
+				tree: true,
+				services: ['ollama'],
+				studies: true,
+				global: true,
+				isolation: true,
+				journey: true,
+			}),
+			[
+				'tests/src/vue/index.test.ts',
+				'tests/app/vue/index.test.ts',
+				'tests/src/styles/index.test.ts',
+				'tests/src/print/index.test.ts',
+				'tests/src/styles/themes/index.test.ts',
+				'tests/setupGlobal.test.ts',
+				'tests/app/browser/integration.test.ts',
+				'tests/app/vue/integration.test.ts',
+				'tests/src/core/index.test.ts',
+				'tests/src/browser/index.test.ts',
+				'tests/src/server/index.test.ts',
+				'tests/src/bin/main.test.ts',
+				'tests/app/core/index.test.ts',
+				'tests/app/browser/index.test.ts',
+				'tests/app/server/index.test.ts',
+				'tests/distribution.test.ts',
+				'tests/integration.test.ts',
+			],
+		],
+		[
+			'core library',
+			createBlueprint('paper', { src: ['core'], integration: true }),
+			['tests/src/core/index.test.ts', 'tests/distribution.test.ts', 'tests/integration.test.ts'],
+		],
+		[
+			'face application',
+			createBlueprint('paper', {
+				app: ['core', 'browser', 'server'],
+				base: false,
+				extensions: [{ surface: 'browser', name: 'vue', axes: ['app'] }],
+				integration: true,
+				journey: true,
+			}),
+			[
+				'tests/app/vue/index.test.ts',
+				'tests/app/vue/integration.test.ts',
+				'tests/app/core/index.test.ts',
+				'tests/app/browser/index.test.ts',
+				'tests/app/server/index.test.ts',
+				'tests/integration.test.ts',
+			],
+		],
+	] as const
+	const vendored = HOST_PATHS.filter((path) => path.startsWith('tests/'))
+	const anchor = '\t\t\texpect(proven).toEqual(families)\n'
+	const branched = "if (CAPTURE) proven.push('Capture')"
+	const journey = 'tests/app/browser/integration.test.ts'
+	const lint = {
+		file: process.execPath,
+		arguments: [
+			resolve('node_modules/oxlint/bin/oxlint'),
+			'--config',
+			'.oxlintrc.json',
+			'--deny-warnings',
+			'--format',
+			'json',
+			'tests',
+		],
+	}
+
+	beforeAll(() => {
+		const scratch = held.hold(createScratch({ prefix: 'scaffold-seed-lint-' }))
+		const roots = [
+			...selections.map(([label, blueprint]) => [label, blueprint] as const),
+			['planted', selections[0][1]] as const,
+		]
+		for (const [label, blueprint] of roots) {
+			for (const path of ['.oxlintrc.json', 'configs/policy.ts', ...vendored]) {
+				scratch.write(`${label}/${path}`, readFileSync(path, 'utf8'))
+			}
+			for (const { path, content } of blueprintToTestArtifacts(blueprint)) {
+				scratch.write(`${label}/${path}`, content)
+			}
+		}
+		const seeded = requireValue(scratch.read(`every axis/${journey}`))
+		const planted = seeded.replace(anchor, `\t\t\t${branched}\n${anchor}`)
+		if (planted === seeded) throw new Error('The journey seed carries no family assertion')
+		scratch.write(`planted/${journey}`, planted)
+	})
+
+	afterAll(() => held.clear()?.destroy())
+
+	it('passes the vendored lint over every test file each selection class writes', () => {
+		expect(HOST_PATHS).toEqual(expect.arrayContaining(['.oxlintrc.json', 'configs/policy.ts']))
+		expect(vendored).toEqual([
+			'tests/setupPolicy.ts',
+			'tests/policy.test.ts',
+			'tests/config.test.ts',
+		])
+		const emitted = selections.flatMap(([, blueprint]) => blueprintToTestArtifacts(blueprint))
+		expect(
+			emitted
+				.filter(({ path }) => path === DISTRIBUTION_TEST_PATH)
+				.map(({ content }) => [
+					content.includes(ARTIFACT_TEMPLATES.tests.distribution.drive),
+					content.includes(ARTIFACT_TEMPLATES.tests.distribution.guard),
+				]),
+		).toEqual([
+			[true, false],
+			[false, true],
+		])
+		expect(
+			emitted
+				.filter(({ path }) => path === INTEGRATION_TEST_PATH)
+				.map(({ content }) => [
+					content.includes('expect([\n'),
+					content.includes('toStrictEqual([\n'),
+				]),
+		).toEqual([
+			[true, false],
+			[false, false],
+			[false, true],
+		])
+		for (const [label, blueprint, proofs] of selections) {
+			const artifacts = blueprintToTestArtifacts(blueprint)
+			const run = executeSync(lint, {
+				workspace: join(held.value.path, label),
+				strict: false,
+				timeout: 30_000,
+			})
+			const report: unknown = JSON.parse(run.stdout)
+			if (!isRecord(report)) throw new Error(`Oxlint printed no report for ${label}`)
+			expect({
+				label,
+				blocking: blueprintToQuestions(blueprint).filter(({ blocking }) => blocking),
+				proofs: artifacts.map(({ path }) => path).filter((path) => path.endsWith('.test.ts')),
+				code: run.code,
+				diagnostics: report.diagnostics,
+				files: report.number_of_files,
+			}).toStrictEqual({
+				label,
+				blocking: [],
+				proofs,
+				code: 0,
+				diagnostics: [],
+				files: artifacts.length + vendored.length,
+			})
+		}
+	}, 60_000)
+
+	it('refuses the branched capture family planted in the every-axis journey seed', () => {
+		expect(held.value.read(`planted/${journey}`)).not.toBe(held.value.read(`every axis/${journey}`))
+		const [seeded, planted] = ['every axis', 'planted'].map((label) => {
+			const run = executeSync(lint, {
+				workspace: join(held.value.path, label),
+				strict: false,
+				timeout: 30_000,
+			})
+			const report: unknown = JSON.parse(run.stdout)
+			if (!isRecord(report) || !Array.isArray(report.diagnostics)) {
+				throw new Error(`Oxlint printed no report for ${label}`)
+			}
+			return {
+				code: run.code,
+				diagnostics: report.diagnostics
+					.map((diagnostic: unknown) =>
+						isRecord(diagnostic) ? `${String(diagnostic.code)} ${String(diagnostic.filename)}` : '',
+					)
+					.sort(),
+				files: report.number_of_files,
+			}
+		})
+		// The seeded workspace is the baseline, so the planted form reads as one added refusal.
+		expect(planted).toStrictEqual({
+			code: 1,
+			diagnostics: [...(seeded?.diagnostics ?? []), `policy(no-branched-case) ${journey}`].sort(),
+			files: blueprintToTestArtifacts(selections[0][1]).length + vendored.length,
+		})
+	}, 30_000)
 })
 
 describe('content artifact compilers', () => {

@@ -1173,7 +1173,7 @@ await new GuideCommand({
 				"import { buildCaptureWrapper } from '@orkestrel/capture/server'",
 				"owners: ['pages:arrival'],",
 				"first: 'desktop',",
-				"final: 'closes the run',",
+				"final: 'journey closes the run',",
 				"directory: 'tmp/captures/states',",
 				"portfolios: [{ portfolio: 'states', directory: 'tmp/captures/states', scoped: true }],",
 				'project: (variant, override) => appJourney(variant, mode, override),',
