@@ -6,6 +6,8 @@ Fill every section. Write `none` in an empty one. Replace each `UPPER_SNAKE_CASE
 
 ROLE on ENGINE with MODEL_OPTIONS, reached as TRANSPORT. Executor: NATIVE_SUBAGENT | CHILD_TASK | BENCH_ENGINE | BRIDGE_DRIVER.
 
+**Charter.** `.claude/agents/ROLE.md` or `.codex/agents/ROLE.toml`, or `none` when the harness loads the charter itself. Read the charter in full before the first edit or finding.
+
 **Continuity.** Resume SESSION_ID for RELATED_RESPONSIBILITY, or start fresh because REASON, per `.agents/orchestration.md` § Sessions and consultation. On a resume, name PRIOR_BRIEF_AND_RESULT, CHANGED_FACTS, and SOURCE_IDENTITY.
 
 ## Objective
@@ -17,7 +19,7 @@ ONE_OUTCOME.
 - **Evidence.** COMMANDS_AND_OUTPUT behind every fact.
 - **Law.** `AGENTS.md`; RULE_FILES; SKILL and the references it names; GUIDE_OR_SPEC. Read each named file in full before the first edit or finding, and read no other instruction file up front.
 - **Installed primitives.** ORKESTREL_PACKAGES with the surface each unit reads first. A local helper whose job an installed export does is a defect.
-- **Host.** SHELL, WORKING_PATH, SANDBOX_NETWORK_APPROVAL_LIMITS.
+- **Host.** SHELL, WORKING_PATH, SANDBOX_NETWORK_APPROVAL_LIMITS. SERVICES_AND_PORTS each command starts or reaches, per `.agents/orchestration.md` § Permission floor, or `none`. SOLO_TICKETS the unit may take and the PEER_SESSIONS each solo notice goes to, per `.agents/skills/orkestrel-parallel/SKILL.md` § Share an execution lane between sessions, or `none`.
 - **Standing conditions.** DIRTY_FILES, KNOWN_FAILING_COMMANDS, BLOCKED_TOOLS, and who repairs each.
 
 ## Unknowns
@@ -34,7 +36,7 @@ UNKNOWN and how the unit reports it.
 
 ## Execution
 
-Perform the assignment yourself and spawn nothing. (Bridge driver: carry this brief unaltered, launch ENGINE through its CLI, and return the journal path and session id with the result.)
+Perform the assignment yourself and spawn nothing. A fetch tool, or a fetch stand-in your harness page under `.agents/skills/orkestrel-parallel/references/` names as tool use, is no spawn. (Bridge driver: carry this brief unaltered, launch ENGINE through its CLI, and return the journal path and session id with the result.)
 
 ## Output
 

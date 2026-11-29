@@ -1,18 +1,39 @@
-import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { createScratch } from '@orkestrel/test/server'
-import { runSkillScript, BRIEF_SCRIPT, runFlagRefusals } from '../../../../setupServer.js'
 import {
+	runSkillScript,
+	BRIEF_SCRIPT,
+	runFlagRefusals,
+	runScriptFile,
+	WORKSPACE_ROOT,
+} from '../../../../setupServer.js'
+import {
+	CANON,
+	CHARTER,
 	EXECUTORS,
 	OPTIONS,
+	extractDeclared,
+	extractItem,
 	extractPaths,
 	extractSection,
+	isRecord,
 	LANES,
+	LAW,
+	LINT,
+	MARKER,
+	matchesCanon,
 	parseArguments,
+	parseConfig,
+	readCanon,
+	readNamespaces,
 	readsAsPath,
+	readsAsRule,
 	REQUIREMENTS,
 	resolveBriefPath,
+	resolveLaw,
+	scanCharter,
 	scanExecutor,
 	scanOmissions,
 	TEMPLATE,
@@ -20,6 +41,12 @@ import {
 
 const SECTIONS =
 	'## Role and engine\n\n`opus` on Opus 5.5. Executor: NATIVE_SUBAGENT.\n\n## Execution\n\nPerform the assignment yourself and spawn nothing.\n'
+
+const CHARTERED =
+	'## Role and engine\n\n`reviewer` on Sonnet 5.5. Executor: CHILD_TASK.\n\n**Charter.** `.claude/agents/reviewer.md`.\n\n## Execution\n\nPerform the assignment yourself and spawn nothing.\n'
+
+const DECLARED =
+	'## Scope\n\n- **Owned.**\n  - `src/created.ts`.\n  - `src/present.ts`.\n- **Off-limits.** `src/forbidden.ts`.\n\n## Output\n\nWrite `tmp/units/demo-report.md`.\n'
 
 describe('brief.ts', () => {
 	it('refuses an unknown flag with the parseArgs message before it writes or reads anything, and reads the --flag=value form', () => {
@@ -147,10 +174,164 @@ describe('brief.ts', () => {
 				],
 			})
 			expect(none.stderr).toContain('omits an executor under "## Role and engine"')
-			scratch.write('child.md', SECTIONS.replace('NATIVE_SUBAGENT', 'CHILD_TASK'))
+			scratch.write('child.md', CHARTERED)
 			const child = runSkillScript(BRIEF_SCRIPT, ['--check', 'child.md'], { cwd: scratch.path })
 			expect(child.status).toBe(0)
 			expect(child.json).toMatchObject({ omitted: [] })
+		} finally {
+			scratch.destroy()
+		}
+	})
+
+	it('refuses a child-task brief that names no charter path, and accepts a native brief without one', () => {
+		const scratch = createScratch({ prefix: 'orkestrel-brief-charter-' })
+		try {
+			scratch.write('bare.md', SECTIONS.replace('NATIVE_SUBAGENT', 'CHILD_TASK'))
+			const bare = runSkillScript(BRIEF_SCRIPT, ['--check', 'bare.md'], { cwd: scratch.path })
+			expect(bare.status).toBe(3)
+			expect(bare.json).toMatchObject({
+				missing: [],
+				omitted: [
+					'a charter path under "## Role and engine" for CHILD_TASK: .claude/agents/<role>.md or .codex/agents/<role>.toml',
+				],
+			})
+			expect(bare.stderr).toContain('omits a charter path under "## Role and engine"')
+			scratch.write(
+				'elsewhere.md',
+				`${SECTIONS.replace('NATIVE_SUBAGENT', 'CHILD_TASK')}\n## Output\n\nFollow \`.claude/agents/reviewer.md\`.\n`,
+			)
+			const elsewhere = runSkillScript(BRIEF_SCRIPT, ['--check', 'elsewhere.md'], {
+				cwd: scratch.path,
+			})
+			expect(elsewhere.status).toBe(3)
+			scratch.write('native.md', SECTIONS)
+			const native = runSkillScript(BRIEF_SCRIPT, ['--check', 'native.md'], { cwd: scratch.path })
+			expect(native.status).toBe(0)
+			expect(native.json).toMatchObject({ missing: [], omitted: [] })
+		} finally {
+			scratch.destroy()
+		}
+	})
+
+	it('resolves a law path against the canon beside the script, never against a pointer copy in the working directory', () => {
+		const scratch = createScratch({ prefix: 'orkestrel-brief-law-' })
+		try {
+			scratch.write('.agents/skills/orkestrel-ghost/SKILL.md', 'A pointer copy.\n')
+			scratch.write(
+				'b.md',
+				`${CHARTERED}\nRead \`.agents/orchestration.md\` and \`.agents/skills/orkestrel-ghost/SKILL.md\`.\n`,
+			)
+			const check = runSkillScript(BRIEF_SCRIPT, ['--check', 'b.md'], { cwd: scratch.path })
+			expect(check.status).toBe(3)
+			expect(check.json).toMatchObject({
+				checked: 3,
+				missing: ['.agents/skills/orkestrel-ghost/SKILL.md'],
+				canon: resolve(WORKSPACE_ROOT),
+			})
+		} finally {
+			scratch.destroy()
+		}
+	})
+
+	it('reads a rule id of a namespace the lint configuration names as no path, and refuses it with no configuration', () => {
+		const scratch = createScratch({ prefix: 'orkestrel-brief-rules-' })
+		try {
+			scratch.write(
+				'b.md',
+				`${SECTIONS}\nKeep \`policy/no-test-helper\`, \`vitest/expect-expect\`, \`policy/no-test-helper/x\`, and \`src/core-thing\`.\n`,
+			)
+			const bare = runSkillScript(BRIEF_SCRIPT, ['--check', 'b.md'], { cwd: scratch.path })
+			expect(bare.status).toBe(3)
+			expect(bare.json).toMatchObject({
+				checked: 4,
+				missing: [
+					'policy/no-test-helper',
+					'policy/no-test-helper/x',
+					'src/core-thing',
+					'vitest/expect-expect',
+				],
+			})
+			scratch.write(
+				LINT,
+				JSON.stringify({
+					plugins: ['vitest'],
+					jsPlugins: [{ name: 'policy', specifier: './configs/policy.ts' }],
+				}),
+			)
+			const configured = runSkillScript(BRIEF_SCRIPT, ['--check', 'b.md'], { cwd: scratch.path })
+			expect(configured.status).toBe(3)
+			expect(configured.json).toMatchObject({
+				checked: 2,
+				missing: ['policy/no-test-helper/x', 'src/core-thing'],
+			})
+		} finally {
+			scratch.destroy()
+		}
+	})
+
+	it('refuses with exit 2, naming the root, when a brief names a law path and the canon root holds no canon', () => {
+		const scratch = createScratch({ prefix: 'orkestrel-brief-canon-' })
+		try {
+			scratch.write(
+				'copy/skills/orkestrel-dispatch/scripts/brief.ts',
+				readFileSync(join(WORKSPACE_ROOT, BRIEF_SCRIPT), 'utf8'),
+			)
+			const copy = join(scratch.path, 'copy', 'skills', 'orkestrel-dispatch', 'scripts', 'brief.ts')
+			scratch.write('law.md', `${CHARTERED}\nRead \`.agents/orchestration.md\`.\n`)
+			scratch.write('plain.md', `${SECTIONS}\nRead \`src/present.ts\`.\n`)
+			scratch.write('src/present.ts', '')
+			const absent = runScriptFile(copy, ['--check', 'law.md'], { cwd: scratch.path })
+			expect(absent.status).toBe(2)
+			expect(absent.stdout).toBe('')
+			expect(absent.stderr).toContain(`brief: no canon at ${realpathSync(scratch.path)}: `)
+			expect(absent.stderr).toContain(`${join('.agents', 'orchestration.md')} is absent`)
+			const plain = runScriptFile(copy, ['--check', 'plain.md'], { cwd: scratch.path })
+			expect(plain.status).toBe(0)
+			scratch.write('.agents/orchestration.md', '# Orchestration\n')
+			scratch.write('.claude/agents/reviewer.md', '# Reviewer\n')
+			const present = runScriptFile(copy, ['--check', 'law.md'], { cwd: scratch.path })
+			expect(present.status).toBe(0)
+			expect(present.json).toMatchObject({ missing: [], canon: realpathSync(scratch.path) })
+		} finally {
+			scratch.destroy()
+		}
+	})
+
+	it('reads an absent path after the end of the Owned item as missing, not declared', () => {
+		const scratch = createScratch({ prefix: 'orkestrel-brief-owned-' })
+		try {
+			scratch.write(
+				'b.md',
+				`${SECTIONS}\n## Scope\n\n- **Owned.** \`src/created.ts\`.\n\n**Off-limits.** \`src/typo.ts\`.\n* **Shared.** \`src/shared.ts\`.\n`,
+			)
+			const check = runSkillScript(BRIEF_SCRIPT, ['--check', 'b.md'], { cwd: scratch.path })
+			expect(check.status).toBe(3)
+			expect(check.json).toMatchObject({
+				missing: ['src/shared.ts', 'src/typo.ts'],
+				declared: ['src/created.ts'],
+			})
+		} finally {
+			scratch.destroy()
+		}
+	})
+
+	it('admits an absent path the Output section or the Owned item declares, listing it as declared, and refuses any other absent path', () => {
+		const scratch = createScratch({ prefix: 'orkestrel-brief-declared-' })
+		try {
+			scratch.write('src/present.ts', '')
+			scratch.write('b.md', `${SECTIONS}\n${DECLARED}`)
+			const check = runSkillScript(BRIEF_SCRIPT, ['--check', 'b.md'], { cwd: scratch.path })
+			expect(check.status).toBe(3)
+			expect(check.json).toMatchObject({
+				checked: 4,
+				missing: ['src/forbidden.ts'],
+				declared: ['src/created.ts', 'tmp/units/demo-report.md'],
+			})
+			scratch.write('src/forbidden.ts', '')
+			scratch.write('src/created.ts', '')
+			const later = runSkillScript(BRIEF_SCRIPT, ['--check', 'b.md'], { cwd: scratch.path })
+			expect(later.status).toBe(0)
+			expect(later.json).toMatchObject({ missing: [], declared: ['tmp/units/demo-report.md'] })
 		} finally {
 			scratch.destroy()
 		}
@@ -181,6 +362,7 @@ describe('brief.ts', () => {
 				cwd: scratch.path,
 			})
 			expect(check.json).toMatchObject({ omitted: [] })
+			expect(check.stdout).toContain('.claude/agents/ROLE.md')
 		} finally {
 			scratch.destroy()
 		}
@@ -291,6 +473,11 @@ describe('the section reader', () => {
 		expect(scanExecutor(template, EXECUTORS)).toEqual([
 			`one executor under "## Role and engine", not ${EXECUTORS.join(', ')}`,
 		])
+		expect(extractPaths(role).filter((path) => CHARTER.test(path))).toEqual([
+			'.claude/agents/ROLE.md',
+			'.codex/agents/ROLE.toml',
+		])
+		expect(scanCharter(template)).toEqual([])
 	})
 
 	it('reads an executor value as a whole word inside the role section alone', () => {
@@ -314,6 +501,193 @@ describe('the section reader', () => {
 		).toEqual(['one executor under "## Role and engine", not CHILD_TASK, BENCH_ENGINE'])
 		expect(scanExecutor('## Execution\n', EXECUTORS)).toEqual([])
 		expect(scanExecutor('## Role and engine\n', [])).toEqual([])
+	})
+
+	it('requires a charter path in the role section of a child-task brief alone', () => {
+		const omission = [
+			'a charter path under "## Role and engine" for CHILD_TASK: .claude/agents/<role>.md or .codex/agents/<role>.toml',
+		]
+		expect(scanCharter(CHARTERED)).toEqual([])
+		expect(
+			scanCharter(CHARTERED.replace('.claude/agents/reviewer.md', '.codex/agents/reviewer.toml')),
+		).toEqual([])
+		expect(scanCharter(CHARTERED.replace('`.claude/agents/reviewer.md`', 'none'))).toEqual(omission)
+		expect(
+			scanCharter(CHARTERED.replace('.claude/agents/reviewer.md', '.claude/agents/x/reviewer.md')),
+		).toEqual(omission)
+		expect(
+			scanCharter(CHARTERED.replace('.claude/agents/reviewer.md', '.claude/rules/tests.md')),
+		).toEqual(omission)
+		expect(scanCharter(SECTIONS)).toEqual([])
+		expect(scanCharter('## Execution\n\nCHILD_TASK\n')).toEqual([])
+		expect(
+			['.claude/agents/opus.md', '.codex/agents/opus.toml'].map((path) => CHARTER.test(path)),
+		).toEqual([true, true])
+		expect(
+			['.claude/agents/opus.toml', 'claude/agents/opus.md'].map((path) => CHARTER.test(path)),
+		).toEqual([false, false])
+	})
+
+	it('reads the Owned item through its nested list or on its own line, and stops at the next item', () => {
+		const scope = extractSection(DECLARED, '## Scope') ?? ''
+		expect(extractItem(scope, '**Owned.**')).toBe(
+			'- **Owned.**\n  - `src/created.ts`.\n  - `src/present.ts`.',
+		)
+		expect(
+			extractItem('- **Owned.** `src/a.ts`.\n- **Off-limits.** `src/b.ts`.', '**Owned.**'),
+		).toBe('- **Owned.** `src/a.ts`.')
+		expect(extractItem('- **Off-limits.** `src/b.ts`.', '**Owned.**')).toBe('')
+		expect(extractDeclared(DECLARED)).toEqual([
+			'src/created.ts',
+			'src/present.ts',
+			'tmp/units/demo-report.md',
+		])
+		expect(extractDeclared(DECLARED.replace(/\n/gu, '\r\n'))).toEqual([
+			'src/created.ts',
+			'src/present.ts',
+			'tmp/units/demo-report.md',
+		])
+		expect(extractDeclared('Write `tmp/units/x-report.md`.\n')).toEqual([])
+	})
+
+	it('ends the Owned item at a list item of any marker and at an unindented block after a blank line', () => {
+		const owned = '- **Owned.** `src/a.ts`.'
+		for (const next of [
+			'* **Off-limits.** `src/typo.ts`.',
+			'+ **Off-limits.** `src/typo.ts`.',
+			'1. **Off-limits.** `src/typo.ts`.',
+			'- **Off-limits.** `src/typo.ts`.',
+		]) {
+			expect({ next, item: extractItem(`${owned}\n${next}`, '**Owned.**') }).toEqual({
+				next,
+				item: owned,
+			})
+		}
+		expect(extractItem(`${owned}\n\n**Off-limits.** \`src/typo.ts\`.`, '**Owned.**')).toBe(
+			`${owned}\n`,
+		)
+		expect(
+			extractItem(
+				'- **Owned.**\n\n  - `src/a.ts`.\n\n  - `src/b.ts`.\n  continued `src/c.ts`.\n- **Off-limits.** `src/typo.ts`.',
+				'**Owned.**',
+			),
+		).toBe('- **Owned.**\n\n  - `src/a.ts`.\n\n  - `src/b.ts`.\n  continued `src/c.ts`.')
+		expect(extractItem(`${owned}\nlazy \`src/d.ts\`.`, '**Owned.**')).toBe(
+			`${owned}\nlazy \`src/d.ts\`.`,
+		)
+	})
+})
+
+describe('the canon marker', () => {
+	it('matches a canon root that holds the marker file, in the checkout form and the host-tree form', () => {
+		const scratch = createScratch({ prefix: 'orkestrel-brief-marker-' })
+		try {
+			scratch.write(`checkout/${MARKER}`, '# Orchestration\n')
+			scratch.write('host/agents/orchestration.md', '# Orchestration\n')
+			scratch.ensure(`folder/${MARKER}`)
+			const checkout = join(scratch.path, 'checkout')
+			const host = join(scratch.path, 'host')
+			expect([
+				matchesCanon({ root: checkout, dotted: true }),
+				matchesCanon({ root: host, dotted: false }),
+			]).toEqual([true, true])
+			expect([
+				matchesCanon({ root: checkout, dotted: false }),
+				matchesCanon({ root: host, dotted: true }),
+				matchesCanon({ root: join(scratch.path, 'folder'), dotted: true }),
+				matchesCanon({ root: join(scratch.path, 'absent'), dotted: true }),
+			]).toEqual([false, false, false, false])
+			expect(MARKER.startsWith(LAW[0] ?? '')).toBe(true)
+		} finally {
+			scratch.destroy()
+		}
+	})
+})
+
+describe('the rule reader', () => {
+	it('reads each namespace a plugins list, a named js plugin, or a rule key names, overrides included', () => {
+		const text = JSON.stringify({
+			plugins: ['import', 7],
+			jsPlugins: [{ name: 'policy', specifier: './p.ts' }, './unnamed.ts', { specifier: './x.ts' }],
+			rules: { '@typescript-eslint/no-explicit-any': 'error', 'no-var': 'error' },
+			overrides: [{ plugins: ['vitest'], rules: { 'unicorn/no-null': 'off' } }, 'stray'],
+		})
+		expect([...readNamespaces(text)].sort()).toEqual([
+			'@typescript-eslint',
+			'import',
+			'policy',
+			'unicorn',
+			'vitest',
+		])
+		expect([...readNamespaces(undefined)]).toEqual([])
+		expect([...readNamespaces('{ "plugins": [')]).toEqual([])
+		expect([...readNamespaces('["vitest"]')]).toEqual([])
+		expect([...readNamespaces('{ "plugins": "vitest", "rules": [] }')]).toEqual([])
+	})
+
+	it('parses a JSON object and nothing else', () => {
+		expect(parseConfig('{"a":1}')).toEqual({ a: 1 })
+		for (const text of [undefined, '', 'null', '[]', '3', '{']) {
+			expect({ text, config: parseConfig(text) }).toEqual({ text, config: undefined })
+		}
+		expect([{}, { a: 1 }].map(isRecord)).toEqual([true, true])
+		expect([null, [], 'a', 1, undefined].map(isRecord)).toEqual([false, false, false, false, false])
+	})
+
+	it('reads one namespace and one kebab-case rule name as a rule id', () => {
+		const namespaces = new Set(['policy', 'vitest'])
+		for (const token of ['policy/no-test-helper', 'vitest/expect-expect', 'policy/a1']) {
+			expect({ token, rule: readsAsRule(token, namespaces) }).toEqual({ token, rule: true })
+		}
+		for (const token of [
+			'policy/no-test-helper/x',
+			'src/core',
+			'policy/No-Test',
+			'policy/a.ts',
+			'policy/',
+			'policy/-a',
+			'vitest/a--b',
+		]) {
+			expect({ token, rule: readsAsRule(token, namespaces) }).toEqual({ token, rule: false })
+		}
+		expect(readsAsRule('policy/no-test-helper', new Set())).toBe(false)
+	})
+})
+
+describe('the law resolver', () => {
+	it('resolves a law path under the canon root, dropping each opening dot for the host tree, and leaves any other path alone', () => {
+		const checkout = { root: join('r'), dotted: true }
+		const host = { root: join('r', 'dist', 'host'), dotted: false }
+		expect(resolveLaw('.agents/orchestration.md', checkout)).toBe(
+			join('r', '.agents', 'orchestration.md'),
+		)
+		expect(resolveLaw('.claude/agents/reviewer.md', host)).toBe(
+			join('r', 'dist', 'host', 'claude', 'agents', 'reviewer.md'),
+		)
+		expect(resolveLaw('.agents/skills/orkestrel-dispatch/agents/openai.yaml', host)).toBe(
+			join('r', 'dist', 'host', 'agents', 'skills', 'orkestrel-dispatch', 'agents', 'openai.yaml'),
+		)
+		for (const path of [
+			'src/a.ts',
+			'.claude/settings.json',
+			'tmp/units/x.md',
+			'../scaffold/AGENTS.md',
+		]) {
+			expect({ path, law: resolveLaw(path, checkout) }).toEqual({ path, law: undefined })
+		}
+		expect(LAW.every((prefix) => prefix.startsWith('.'))).toBe(true)
+	})
+
+	it('reads the checkout above the source script, and the host tree beside the built twin', () => {
+		expect(
+			readCanon(resolve('r', '.agents', 'skills', 'orkestrel-dispatch', 'scripts', 'brief.ts')),
+		).toEqual({ root: resolve('r'), dotted: true })
+		expect(
+			readCanon(
+				resolve('r', 'dist', 'agents', 'skills', 'orkestrel-dispatch', 'scripts', 'brief.js'),
+			),
+		).toEqual({ root: resolve('r', 'dist', 'host'), dotted: false })
+		expect(CANON).toEqual({ root: resolve(WORKSPACE_ROOT), dotted: true })
 	})
 })
 

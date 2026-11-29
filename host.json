@@ -160,7 +160,7 @@
 			"storage": "agents/skills/orkestrel-dispatch/SKILL.md",
 			"destination": ".agents/skills/orkestrel-dispatch/SKILL.md",
 			"executable": false,
-			"digest": "2d2c0e53178175c7f65993a9104994dce2be400e6ca352cb9cd13b42e6d81031"
+			"digest": "1be4f7a8c70d5a07fb3e545f2cd134a4fe16f5f7ab00f5ec57858c90e543c2cb"
 		},
 		{
 			"storage": "agents/skills/orkestrel-dispatch/agents/openai.yaml",
@@ -184,7 +184,7 @@
 			"storage": "agents/skills/orkestrel-dispatch/scripts/brief.ts",
 			"destination": ".agents/skills/orkestrel-dispatch/scripts/brief.ts",
 			"executable": false,
-			"digest": "46755df326f7ad9413efa0cb4352c9075df238c44580a1712ba956367f6471cf"
+			"digest": "b9212126ec9288452b0da606dec86b5e2ffdb269077bb8657e0d68fdcb065a6f"
 		},
 		{
 			"storage": "agents/skills/orkestrel-dispatch/scripts/chain.ts",
@@ -556,7 +556,7 @@
 			"storage": "agents/templates/brief.md",
 			"destination": ".agents/templates/brief.md",
 			"executable": false,
-			"digest": "45c576fdc2fab25cc76751b859c6a7df1735a1ebd21f9bc3339677e429a42fc0"
+			"digest": "37edb63475f41ea5ad775fa862e26a5d6b8defd3ba358442c391ec4ea701dc6d"
 		},
 		{
 			"storage": "agents/transports/claude-cli.md",
@@ -1417,5 +1417,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "b82e4ad029ba1aeacb931fac63ca888ea8e32326d5f102fe1033870e54adafc6"
+	"digest": "56bece3c26fef6316c4f1859f7aa5dc09c9adf41f000be9de3859662d543df56"
 }

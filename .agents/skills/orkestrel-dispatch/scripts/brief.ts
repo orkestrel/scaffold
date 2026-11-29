@@ -6,17 +6,33 @@
 // target's installed copy finds it too) to tmp/<lane>/<unit>-brief.md with UNIT_ID and SHORT_SUBJECT
 // filled, and writes <unit>-brief-<n>.md when a brief already exists, so a launched brief is never
 // edited. The second form reads every backticked token carrying a slash (a backslash counts and is
-// read as a slash), strips a `:line` or
-// `:line-line` suffix, resolves it from the working directory, and prints the ones that do not
-// exist; a bare filename is outside the check. It also names each template section the brief omits:
-// the `## Role and engine` section, and the `## Execution` section with its spawn-nothing sentence;
-// and it names a `## Role and engine` section that does not name exactly one executor value as a
-// whole word: NATIVE_SUBAGENT, CHILD_TASK, BENCH_ENGINE, or BRIDGE_DRIVER.
+// read as a slash), strips a `:line` or `:line-line` suffix, and prints the ones that do not exist;
+// a bare filename is outside the check, and so is a lint rule id: a token of one namespace and a
+// kebab-case rule name, where the namespace is a plugin the working directory's `.oxlintrc.json`
+// names in `plugins`, `jsPlugins`, or a `rules` key, at its top level or in an override. A law path (one under `.agents/`, `.claude/agents/`,
+// `.claude/rules/`, `.claude/skills/`, `.codex/agents/`, or `.cursor/rules/`, or `.claude/AGENTS.md`)
+// resolves against the canon: the checkout four levels above the source script, or the host tree
+// beside the built twin (`dist/host`, where each segment drops its opening dot), so a target's
+// pointer copy never satisfies it. When the brief names a law path and the canon root holds no
+// `.agents/orchestration.md` (`agents/orchestration.md` in the host tree), the check refuses with
+// exit 2 and names the root it looked for, because the script found no canon to check against.
+// Every other path resolves from the working directory. An absent
+// path the `## Output` section or the `## Scope` section's `**Owned.**` item names is a declared
+// output the unit creates: it is listed under `declared`, never under `missing`. The Owned item
+// ends at the next unindented list item of any marker or at the first unindented line after a blank
+// line. It also names each
+// template section the brief omits: the `## Role and engine` section, and the `## Execution`
+// section with its spawn-nothing sentence; it names a `## Role and engine` section that does not
+// name exactly one executor value as a whole word: NATIVE_SUBAGENT, CHILD_TASK, BENCH_ENGINE, or
+// BRIDGE_DRIVER; and it names a CHILD_TASK brief whose `## Role and engine` section names no charter
+// path, `.claude/agents/<role>.md` or `.codex/agents/<role>.toml`. It prints one JSON line:
+// `{"brief","checked","missing","declared","omitted","canon"}`.
 // The two forms are two modes; name one. The script reads its flags with `parseArgs` in strict
-// mode. Exit 3 when a path, a section, or an executor value is missing, 64 on usage.
+// mode. Exit 3 when a path, a section, an executor value, or a charter path is missing, 2 when the
+// canon root is absent, 64 on usage.
 import type { ParseArgsOptionsConfig } from 'node:util'
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
@@ -57,6 +73,77 @@ export const EXECUTORS: readonly string[] = Object.freeze([
 	'BENCH_ENGINE',
 	'BRIDGE_DRIVER',
 ])
+
+/** Lists the prefixes of a law path, which resolves against the canon rather than the working directory. */
+export const LAW: readonly string[] = Object.freeze([
+	'.agents/',
+	'.claude/AGENTS.md',
+	'.claude/agents/',
+	'.claude/rules/',
+	'.claude/skills/',
+	'.codex/agents/',
+	'.cursor/rules/',
+])
+
+/** Names the lint configuration, read from the working directory, whose plugin namespaces mark a rule id. */
+export const LINT = '.oxlintrc.json'
+
+/** Matches a charter path: a role file directly under `.claude/agents/` or `.codex/agents/`. */
+export const CHARTER = /^\.(?:claude\/agents\/[^/]+\.md|codex\/agents\/[^/]+\.toml)$/u
+
+/** Describes where law paths resolve: the canon root, and whether its segments keep their opening dot. */
+export interface Canon {
+	readonly root: string
+	readonly dotted: boolean
+}
+
+/**
+ * Reads the canon a script file resolves law paths against.
+ *
+ * @param file - The absolute path of the running script.
+ * @returns The checkout four levels above a `.ts` source script, whose segments keep their dot, or
+ * the `host` tree beside the `dist/agents` tree that holds a built `.js` twin, whose segments drop it.
+ */
+export function readCanon(file: string): Canon {
+	const root = resolve(dirname(file), '..', '..', '..', '..')
+	return extname(file) === '.js'
+		? { root: join(root, 'host'), dotted: false }
+		: { root, dotted: true }
+}
+
+/** Names the canon this script resolves law paths against. */
+export const CANON: Canon = Object.freeze(readCanon(import.meta.filename))
+
+/**
+ * Resolves a law path against the canon.
+ *
+ * @param path - A slash-separated path a brief names.
+ * @param canon - The canon to resolve against.
+ * @returns The host path under the canon root, each segment's opening dot dropped when the canon
+ * drops it, or undefined when the path opens with no `LAW` prefix.
+ */
+export function resolveLaw(path: string, canon: Canon): string | undefined {
+	if (!LAW.some((prefix) => path.startsWith(prefix))) return undefined
+	const segments = path.split('/')
+	return join(
+		canon.root,
+		...(canon.dotted ? segments : segments.map((segment) => segment.replace(/^\.(?=[^.])/u, ''))),
+	)
+}
+
+/** Names the law path every canon holds, which marks its root as a canon. */
+export const MARKER = '.agents/orchestration.md'
+
+/**
+ * Checks whether a canon root holds the canon.
+ *
+ * @param canon - The canon to read.
+ * @returns True if the `MARKER` law path resolves to a file under the canon root; false otherwise.
+ */
+export function matchesCanon(canon: Canon): boolean {
+	const marker = resolveLaw(MARKER, canon)
+	return marker !== undefined && statSync(marker, { throwIfNoEntry: false })?.isFile() === true
+}
 
 /** Holds the usage line printed when a call names no mode. */
 export const USAGE =
@@ -115,6 +202,77 @@ export function readsAsPath(token: string): boolean {
 	if (token.startsWith('@') || token.startsWith('-') || token.startsWith('$')) return false
 	if (!/^[A-Za-z0-9_.~/-]+$/u.test(token)) return false
 	return token.includes('/')
+}
+
+/**
+ * Checks whether a value is a non-array object.
+ *
+ * @param value - Any value.
+ * @returns True if the value is an object other than an array or null; false otherwise.
+ */
+export function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+	return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/**
+ * Reads the plugin namespaces an Oxlint configuration names.
+ *
+ * @param text - The configuration's JSON text, or undefined when the file is absent.
+ * @returns Each name in a `plugins` list, each named `jsPlugins` entry, and each prefix of a
+ * slash-bearing `rules` key, at the top level and in every `overrides` entry; empty when the text is
+ * absent or does not parse as a JSON object.
+ */
+export function readNamespaces(text: string | undefined): ReadonlySet<string> {
+	const config = parseConfig(text)
+	if (config === undefined) return new Set()
+	const overrides = Array.isArray(config.overrides) ? config.overrides.filter(isRecord) : []
+	return new Set(
+		[config, ...overrides].flatMap((section) => [
+			...(Array.isArray(section.plugins)
+				? section.plugins.filter((plugin) => typeof plugin === 'string')
+				: []),
+			...(Array.isArray(section.jsPlugins)
+				? section.jsPlugins.flatMap((plugin) =>
+						isRecord(plugin) && typeof plugin.name === 'string' ? [plugin.name] : [],
+					)
+				: []),
+			...(isRecord(section.rules)
+				? Object.keys(section.rules)
+						.filter((rule) => rule.includes('/'))
+						.map((rule) => rule.slice(0, rule.lastIndexOf('/')))
+				: []),
+		]),
+	)
+}
+
+/**
+ * Parses a lint configuration's text as a JSON object.
+ *
+ * @param text - The configuration's text, or undefined when the file is absent.
+ * @returns The parsed object, or undefined when the text is absent, is not JSON, or is not an object.
+ */
+export function parseConfig(
+	text: string | undefined,
+): Readonly<Record<string, unknown>> | undefined {
+	if (text === undefined) return undefined
+	try {
+		const parsed: unknown = JSON.parse(text)
+		return isRecord(parsed) ? parsed : undefined
+	} catch {
+		return undefined
+	}
+}
+
+/**
+ * Checks whether a slash-bearing token reads as a lint rule id rather than a path.
+ *
+ * @param token - A token `readsAsPath` accepted.
+ * @param namespaces - The plugin namespaces the working directory's lint configuration names.
+ * @returns True if the token is one namespace, a slash, and a kebab-case rule name; false otherwise.
+ */
+export function readsAsRule(token: string, namespaces: ReadonlySet<string>): boolean {
+	const [namespace = '', rule = '', ...rest] = token.split('/')
+	return rest.length === 0 && namespaces.has(namespace) && /^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(rule)
 }
 
 /**
@@ -193,6 +351,57 @@ export function scanExecutor(content: string, executors: readonly string[]): rea
 }
 
 /**
+ * Names the charter path a child-task brief's `## Role and engine` section omits.
+ *
+ * @param content - The brief text.
+ * @returns One description when the section names CHILD_TASK as a whole word and no backticked path
+ * `CHARTER` matches; none otherwise, the absent section included, which `scanOmissions` reports.
+ */
+export function scanCharter(content: string): readonly string[] {
+	const body = extractSection(content, '## Role and engine')
+	if (body === undefined || !body.split(/[^A-Za-z0-9_]+/u).includes('CHILD_TASK')) return []
+	if (extractPaths(body).some((path) => CHARTER.test(path))) return []
+	return [
+		'a charter path under "## Role and engine" for CHILD_TASK: .claude/agents/<role>.md or .codex/agents/<role>.toml',
+	]
+}
+
+/**
+ * Reads one top-level list item of a section body by its label.
+ *
+ * @param body - The section body.
+ * @param label - The text the item opens with after its `- ` marker, such as `**Owned.**`.
+ * @returns The item's line and every line after it up to the next unindented list item of any
+ * marker (`- `, `* `, `+ `, or `N. `), the first unindented line after a blank line, or the end; the
+ * empty string when no item opens with the label.
+ */
+export function extractItem(body: string, label: string): string {
+	const lines = body.split(/\r\n|\n/u)
+	const start = lines.findIndex((line) => line.startsWith(`- ${label}`))
+	if (start === -1) return ''
+	const rest = lines.slice(start + 1)
+	const end = rest.findIndex(
+		(line, index) =>
+			/^(?:[-*+]|\d+\.)\s/u.test(line) ||
+			(index > 0 && rest[index - 1]?.trim() === '' && /^\S/u.test(line)),
+	)
+	return [lines[start], ...(end === -1 ? rest : rest.slice(0, end))].join('\n')
+}
+
+/**
+ * Extracts the declared outputs a brief names: the files its unit creates.
+ *
+ * @param content - The brief text.
+ * @returns Each distinct path the `## Output` section or the `## Scope` section's `**Owned.**` item
+ * names, in sorted order.
+ */
+export function extractDeclared(content: string): readonly string[] {
+	const output = extractSection(content, '## Output') ?? ''
+	const owned = extractItem(extractSection(content, '## Scope') ?? '', '**Owned.**')
+	return extractPaths(`${output}\n${owned}`)
+}
+
+/**
  * Resolves the first brief path for a unit that no file occupies.
  *
  * @param directory - The lane directory.
@@ -247,11 +456,12 @@ export function writeBrief(values: Arguments['values']): number {
 }
 
 /**
- * Checks that every path a brief names exists and that the brief keeps every required section and an executor value.
+ * Checks that every path a brief names exists or is a declared output, and that the brief keeps every required section, an executor value, and a child task's charter path.
  *
  * @param path - The brief file.
- * @returns The exit code: 0 when every path exists and nothing is omitted, 3 when a path is
- * missing or a section or an executor value is omitted, 64 when the brief is not a file.
+ * @returns The exit code: 0 when every path exists or is declared and nothing is omitted, 3 when a
+ * path is missing or a section, an executor value, or a charter path is omitted, 2 when the brief
+ * names a law path and the canon root holds no `MARKER` file, 64 when the brief is not a file.
  */
 export function checkBrief(path: string): number {
 	if (statSync(path, { throwIfNoEntry: false })?.isFile() !== true) {
@@ -259,10 +469,39 @@ export function checkBrief(path: string): number {
 		return 64
 	}
 	const content = readFileSync(path, 'utf8')
-	const paths = extractPaths(content)
-	const missing = paths.filter((candidate) => !existsSync(resolve(candidate)))
-	const omitted = [...scanOmissions(content, REQUIREMENTS), ...scanExecutor(content, EXECUTORS)]
-	console.log(JSON.stringify({ brief: path, checked: paths.length, missing, omitted }))
+	const lint = statSync(LINT, { throwIfNoEntry: false })?.isFile() === true
+	const namespaces = readNamespaces(lint ? readFileSync(LINT, 'utf8') : undefined)
+	const paths = extractPaths(content).filter((candidate) => !readsAsRule(candidate, namespaces))
+	if (
+		paths.some((candidate) => resolveLaw(candidate, CANON) !== undefined) &&
+		!matchesCanon(CANON)
+	) {
+		console.error(
+			`brief: no canon at ${CANON.root}: ${String(resolveLaw(MARKER, CANON))} is absent; run the source script from its skill directory in a scaffold checkout, or build the host tree beside the built twin`,
+		)
+		return 2
+	}
+	const outputs = new Set(extractDeclared(content))
+	const absent = paths.filter(
+		(candidate) => !existsSync(resolveLaw(candidate, CANON) ?? resolve(candidate)),
+	)
+	const missing = absent.filter((candidate) => !outputs.has(candidate))
+	const declared = absent.filter((candidate) => outputs.has(candidate))
+	const omitted = [
+		...scanOmissions(content, REQUIREMENTS),
+		...scanExecutor(content, EXECUTORS),
+		...scanCharter(content),
+	]
+	console.log(
+		JSON.stringify({
+			brief: path,
+			checked: paths.length,
+			missing,
+			declared,
+			omitted,
+			canon: CANON.root,
+		}),
+	)
 	if (omitted.length > 0) console.error(`brief: ${path} omits ${omitted.join('; ')}`)
 	return missing.length === 0 && omitted.length === 0 ? 0 : 3
 }
@@ -271,8 +510,9 @@ export function checkBrief(path: string): number {
  * Runs the script on its arguments.
  *
  * @param argv - The arguments after the script path.
- * @returns The exit code: 0 on success, 3 when a named path, a required section, or an executor value is missing, 64 on
- * usage.
+ * @returns The exit code: 0 on success, 3 when a named path, a required section, an executor value,
+ * or a child task's charter path is missing, 2 when a checked brief names a law path and no canon
+ * sits at the canon root, 64 on usage.
  */
 export function main(argv: readonly string[]): number {
 	const parsed = parseArguments(argv)
