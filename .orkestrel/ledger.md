@@ -41,3 +41,4 @@
 | 2026-11-29 | U3c closure check | `checker`, Claude Haiku 5.5 | `ea0475663` |
 | 2026-11-29 | U4: the case register | `opus`, Claude Opus 5.5 | `2f22cd4a9` |
 | 2026-11-29 | U4 review and re-audit | `reviewer`, Claude Sonnet 5.5 | `2f22cd4a9` |
+| 2026-11-29 | Ruling: small focused increments first; parallel writers in worktrees | user | `plan.md` § Rulings |
