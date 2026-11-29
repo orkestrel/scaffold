@@ -111,6 +111,12 @@ import {
 	inspectPolicyInfrastructure,
 	SHEET_POLICY_SELECTIONS,
 	TEXT_POLICY_MESSAGE,
+	parsePolicyPermission,
+	matchesPolicyPermission,
+	coversPolicyPermission,
+	reachesPolicyPermission,
+	confinesPolicyPermission,
+	readPolicySettings,
 } from './setupPolicy.js'
 
 describe('createPolicyScratch configuration infrastructure', () => {
@@ -2586,5 +2592,138 @@ describe('isPolicyDirectory the workspace readings', () => {
 		expect(POLICY_EXTRACTOR !== undefined).toBe(
 			existsSync(join(POLICY_ROOT, 'node_modules', '@microsoft', 'api-extractor')),
 		)
+	})
+})
+
+describe('parsePolicyPermission', () => {
+	it('reads the pattern a shell entry scopes, a colon wildcard as a spaced one, and a bare tool as every command', () => {
+		const shell = { name: 'Bash', folded: false }
+		expect(parsePolicyPermission('Bash(git log *)', shell)).toBe('git log *')
+		expect(parsePolicyPermission('Bash(ls:*)', shell)).toBe('ls *')
+		expect(parsePolicyPermission('Bash', shell)).toBe('*')
+		expect(parsePolicyPermission('Bash(Git Reset *)', shell)).toBe('Git Reset *')
+	})
+
+	it('lower-cases the pattern of a folded tool', () => {
+		const shell = { name: 'PowerShell', folded: true }
+		expect(parsePolicyPermission('PowerShell(Git Reset *)', shell)).toBe('git reset *')
+	})
+
+	it('answers undefined for an entry that scopes another tool', () => {
+		const shell = { name: 'Bash', folded: false }
+		expect(parsePolicyPermission('Read(.env)', shell)).toBeUndefined()
+		expect(parsePolicyPermission('Bashful(ls)', shell)).toBeUndefined()
+		expect(parsePolicyPermission('PowerShell(git log *)', shell)).toBeUndefined()
+		expect(parsePolicyPermission('Bash(ls', shell)).toBeUndefined()
+	})
+})
+
+describe('matchesPolicyPermission', () => {
+	it('matches a trailing spaced wildcard against the bare command and every argument form', () => {
+		expect(matchesPolicyPermission('ls *', 'ls')).toBe(true)
+		expect(matchesPolicyPermission('ls *', 'ls -la')).toBe(true)
+		expect(matchesPolicyPermission('git log *', 'git log')).toBe(true)
+		expect(matchesPolicyPermission('ls *', 'lsof')).toBe(false)
+	})
+
+	it('matches an unspaced wildcard against any continuation', () => {
+		expect(matchesPolicyPermission('ls*', 'lsof')).toBe(true)
+		expect(matchesPolicyPermission('git stash -*', 'git stash --keep-index')).toBe(true)
+		expect(matchesPolicyPermission('git stash -*', 'git stash list')).toBe(false)
+	})
+
+	it('matches a pattern without a wildcard against its own text alone', () => {
+		expect(matchesPolicyPermission('git stash', 'git stash')).toBe(true)
+		expect(matchesPolicyPermission('git stash', 'git stash list')).toBe(false)
+		expect(matchesPolicyPermission('a.b', 'aXb')).toBe(false)
+	})
+
+	it('keeps the bare-command reading to a pattern whose one wildcard is trailing', () => {
+		expect(matchesPolicyPermission('* --help *', 'npm --help x')).toBe(true)
+		expect(matchesPolicyPermission('* --help *', 'npm --help')).toBe(false)
+		expect(matchesPolicyPermission('git * main', 'git push origin main')).toBe(true)
+	})
+})
+
+describe('coversPolicyPermission', () => {
+	it('covers a prefix with a pattern whose one wildcard ends it and whose text opens the prefix', () => {
+		expect(coversPolicyPermission('git checkout *', 'git checkout ')).toBe(true)
+		expect(coversPolicyPermission('git checkout*', 'git checkout ')).toBe(true)
+		expect(coversPolicyPermission('git *', 'git checkout ')).toBe(true)
+		expect(coversPolicyPermission('*', 'git stash -')).toBe(true)
+		expect(coversPolicyPermission('git stash -*', 'git stash -')).toBe(true)
+	})
+
+	it('refuses a narrower pattern, a pattern without a wildcard, and one with a wildcard before its end', () => {
+		expect(coversPolicyPermission('git checkout -B *', 'git checkout ')).toBe(false)
+		expect(coversPolicyPermission('git checkout', 'git checkout ')).toBe(false)
+		expect(coversPolicyPermission('* checkout *', 'git checkout ')).toBe(false)
+		expect(coversPolicyPermission('git stash drop *', 'git stash -')).toBe(false)
+	})
+})
+
+describe('reachesPolicyPermission', () => {
+	it('reaches a prefix that a narrower, a wider, or a bare pattern matches some command of', () => {
+		expect(reachesPolicyPermission('git checkout -B *', 'git checkout ')).toBe(true)
+		expect(reachesPolicyPermission('git *', 'git checkout ')).toBe(true)
+		expect(reachesPolicyPermission('* --version', 'python ')).toBe(true)
+		expect(reachesPolicyPermission('git checkout', 'git checkout ')).toBe(true)
+		expect(reachesPolicyPermission('git checkout -b topic', 'git checkout ')).toBe(true)
+	})
+
+	it('refuses a pattern whose text parts from the prefix', () => {
+		expect(reachesPolicyPermission('git checkoutx *', 'git checkout ')).toBe(false)
+		expect(reachesPolicyPermission('git checkouts', 'git checkout ')).toBe(false)
+		expect(reachesPolicyPermission('which *', 'python ')).toBe(false)
+		expect(reachesPolicyPermission('git stash -*', 'git stash list ')).toBe(false)
+		expect(reachesPolicyPermission('pytest *', 'py ')).toBe(false)
+	})
+})
+
+describe('confinesPolicyPermission', () => {
+	it('confines a pattern whose every match begins with the prefix', () => {
+		expect(confinesPolicyPermission('git stash list *', 'git stash list ')).toBe(true)
+		expect(confinesPolicyPermission('git stash list', 'git stash list ')).toBe(true)
+		expect(confinesPolicyPermission('git stash list --all', 'git stash list ')).toBe(true)
+	})
+
+	it('refuses a pattern that matches a command outside the prefix', () => {
+		expect(confinesPolicyPermission('git stash list*', 'git stash list ')).toBe(false)
+		expect(confinesPolicyPermission('git stash *', 'git stash list ')).toBe(false)
+		expect(confinesPolicyPermission('git stash', 'git stash list ')).toBe(false)
+	})
+})
+
+describe('readPolicySettings', () => {
+	it('reads the allow and deny lists, an absent list as empty, and refuses every other shape', () => {
+		const scratch = createScratch({ prefix: 'policy-settings-' })
+		try {
+			scratch.write(
+				'both.json',
+				'{"permissions": {"allow": ["Bash(ls *)"], "deny": ["Bash(rm *)"]}}',
+			)
+			scratch.write('allow.json', '{"permissions": {"allow": ["Bash(ls *)"]}}')
+			scratch.write('number.json', '{"permissions": {"deny": [7]}}')
+			scratch.write('string.json', '{"permissions": {"allow": "Bash(ls *)"}}')
+			scratch.write('bare.json', '{"env": {}}')
+			scratch.write('list.json', '[]')
+			scratch.write('broken.json', '{"permissions": ')
+			expect(readPolicySettings(join(scratch.path, 'both.json'))).toEqual({
+				allow: ['Bash(ls *)'],
+				deny: ['Bash(rm *)'],
+			})
+			expect(readPolicySettings(join(scratch.path, 'allow.json'))).toEqual({
+				allow: ['Bash(ls *)'],
+				deny: [],
+			})
+			expect(readPolicySettings(join(scratch.path, 'number.json'))).toBeUndefined()
+			expect(readPolicySettings(join(scratch.path, 'string.json'))).toBeUndefined()
+			expect(readPolicySettings(join(scratch.path, 'bare.json'))).toBeUndefined()
+			expect(readPolicySettings(join(scratch.path, 'list.json'))).toBeUndefined()
+			expect(readPolicySettings(join(scratch.path, 'broken.json'))).toBeUndefined()
+			expect(readPolicySettings(join(scratch.path, 'absent.json'))).toBeUndefined()
+		} finally {
+			scratch.destroy()
+		}
 	})
 })

@@ -20,6 +20,7 @@ import {
 	inspectPolicyMirrors,
 	inspectPolicyPortability,
 	inspectPolicyShellPaths,
+	inspectPolicySettings,
 	inspectPolicyShells,
 	inspectPolicyText,
 	inspectPolicyWiring,
@@ -42,6 +43,9 @@ import {
 	POLICY_SUPPRESSION_DIRECTIVE,
 	POLICY_TERM_FILE,
 	POLICY_TERM_HEADING,
+	PERMISSION_POLICY_CONTROLS,
+	PERMISSION_POLICY_DENY,
+	POLICY_SETTINGS_FILE,
 	PORTABILITY_POLICY_CONTROLS,
 	PROSE_POLICY_CONTROLS,
 	PROSE_POLICY_MANIFEST,
@@ -50,6 +54,7 @@ import {
 	readPolicyPackage,
 	readPolicyPaths,
 	readPolicyProse,
+	renderPolicySettings,
 	readPolicyTerms,
 	readSkillFamily,
 	RULES_POLICY_CONTROLS,
@@ -802,6 +807,40 @@ describe('portability policy', () => {
 	})
 })
 
+describe('permission policy', () => {
+	it.for(PERMISSION_POLICY_CONTROLS)(
+		'passes the control that $label [membership: $membership]',
+		(control) => {
+			expect(
+				inspectPolicyControl(control).filter((violation) => violation.rule === 'permission'),
+			).toEqual(control.violations)
+		},
+	)
+
+	it('reports nothing for a workspace without a permission file and refuses one planted there', () => {
+		const scratch = createPolicyScratch({ prefix: 'orkestrel-policy-settings-' })
+		try {
+			expect(inspectPolicySettings(scratch.path)).toEqual([])
+			// The control: a permission file with an empty deny list, planted in the same workspace,
+			// reports, so the empty result is the absent file and not a reader that reads nothing.
+			scratch.write(POLICY_SETTINGS_FILE, renderPolicySettings([], []))
+			expect(inspectPolicySettings(scratch.path)).toContainEqual({
+				rule: 'permission',
+				path: '.claude/settings.json',
+				message:
+					'permission deny list leaves git checkout * open, which .agents/orchestration.md § Permission floor forbids: add Bash(git checkout *)',
+			})
+		} finally {
+			scratch.destroy()
+		}
+	})
+
+	it('holds the shipped permission file to the permission laws', () => {
+		expect(isPolicyFile(process.cwd(), POLICY_SETTINGS_FILE)).toBe(true)
+		expect(inspectPolicySettings(process.cwd())).toEqual([])
+	})
+})
+
 describe('dist import policy', () => {
 	it.for(DIST_POLICY_CONTROLS)(
 		'passes the control that $label [membership: $membership]',
@@ -997,7 +1036,7 @@ describe('repository policy', () => {
 				'AGENTS.md',
 				'# AGENTS.md\n\nRead `node_modules/@orkestrel/scaffold/dist/host/AGENTS.md` for the canon.\n',
 			)
-			scratch.write('.claude/settings.json', '{\n\t"permissions": {\n\t\t"allow": []\n\t}\n}\n')
+			scratch.write(POLICY_SETTINGS_FILE, renderPolicySettings([], PERMISSION_POLICY_DENY))
 			scratch.write(
 				'.claude/agents/orkestrel.md',
 				'# Orkestrel\n\nThe agent carrying the package catalog.\n',

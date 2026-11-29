@@ -48,6 +48,7 @@ export type PolicyRule =
 	| 'bridge'
 	| 'dist'
 	| 'mirror'
+	| 'permission'
 	| 'portability'
 	| 'prose'
 	| 'rules'
@@ -3557,6 +3558,316 @@ export function inspectPolicyPortability(root: string): readonly PolicyViolation
 	]
 }
 
+/** Holds the allow and deny entries a permission file declares, each as written. */
+export interface PolicyPermissions {
+	readonly allow: readonly string[]
+	readonly deny: readonly string[]
+}
+
+/**
+ * Describes one shell tool whose permission rules scope a command pattern.
+ *
+ * @remarks
+ * `name` is the tool name a rule opens with, and `folded` is true when the tool matches a command
+ * case-insensitively.
+ */
+export interface PolicyShell {
+	readonly name: string
+	readonly folded: boolean
+}
+
+/**
+ * Describes one command a permission law forbids, by the invocations a deny entry must cover.
+ *
+ * @remarks
+ * `command` is the bare command text, which a deny entry must match. `forms` are invocation
+ * prefixes: one deny entry must match every command text that begins with each, and a prefix
+ * ending in a space also stands for the bare command. `exempt` holds the prefixes the law admits,
+ * which no deny entry may reach and to which an allow entry may be confined. `law` names the rule
+ * the command breaks.
+ */
+export interface PolicyCommand {
+	readonly command: string
+	readonly forms: readonly string[]
+	readonly exempt: readonly string[]
+	readonly law: string
+}
+
+/** Names the harness permission file the sweep checks against the permission laws. */
+export const POLICY_SETTINGS_FILE = '.claude/settings.json'
+
+/** Lists the shell tools whose rules Claude Code matches against a command's text. */
+export const POLICY_PERMISSION_SHELLS: readonly PolicyShell[] = Object.freeze([
+	Object.freeze({ name: 'Bash', folded: false }),
+	Object.freeze({ name: 'PowerShell', folded: true }),
+])
+
+/** Names the law that forbids every role a git command that discards or moves work. */
+export const POLICY_FLOOR_LAW = '.agents/orchestration.md § Permission floor'
+
+/** Names the law that forbids running a program through a Python interpreter. */
+export const POLICY_INTERPRETER_LAW = 'AGENTS.md § Non-negotiable rules'
+
+/** Lists the `git stash` subcommands git 2.56 accepts other than the `list` and `show` reads. */
+export const POLICY_STASH_SUBCOMMANDS: readonly string[] = Object.freeze([
+	'apply',
+	'branch',
+	'clear',
+	'create',
+	'drop',
+	'export',
+	'import',
+	'pop',
+	'push',
+	'save',
+	'store',
+])
+
+/** Lists the program names a Python interpreter answers to on Windows and Linux hosts. */
+export const POLICY_INTERPRETERS: readonly string[] = Object.freeze([
+	'python',
+	'python3',
+	'py',
+	'python.exe',
+	'python3.exe',
+	'py.exe',
+])
+
+/** Lists every command the permission laws forbid, with the invocations a deny entry must cover. */
+export const POLICY_PERMISSION_COMMANDS: readonly PolicyCommand[] = Object.freeze([
+	...['git checkout', 'git restore', 'git reset', 'git clean'].map((command) =>
+		Object.freeze({
+			command,
+			forms: Object.freeze([`${command} `]),
+			exempt: Object.freeze([]),
+			law: POLICY_FLOOR_LAW,
+		}),
+	),
+	Object.freeze({
+		command: 'git stash',
+		forms: Object.freeze([
+			'git stash -',
+			...POLICY_STASH_SUBCOMMANDS.map((subcommand) => `git stash ${subcommand} `),
+		]),
+		exempt: Object.freeze(['git stash list ', 'git stash show ']),
+		law: POLICY_FLOOR_LAW,
+	}),
+	...POLICY_INTERPRETERS.map((command) =>
+		Object.freeze({
+			command,
+			forms: Object.freeze([`${command} `]),
+			exempt: Object.freeze([]),
+			law: POLICY_INTERPRETER_LAW,
+		}),
+	),
+])
+
+/**
+ * Parses one permission entry into the command pattern it scopes for a shell tool.
+ *
+ * @remarks
+ * Claude Code reads a trailing `:*` as a trailing ` *` and a bare tool name as every command, and
+ * a folded tool's pattern is lower-cased because that tool matches without regard to case.
+ *
+ * @param entry - The permission entry as the file writes it, such as `Bash(git log *)`.
+ * @param shell - The shell tool whose rules are read.
+ * @returns The command pattern, or `undefined` when the entry scopes another tool.
+ */
+export function parsePolicyPermission(entry: string, shell: PolicyShell): string | undefined {
+	const open = `${shell.name}(`
+	const pattern =
+		entry === shell.name
+			? '*'
+			: entry.startsWith(open) && entry.endsWith(')')
+				? entry.slice(open.length, -1)
+				: undefined
+	if (pattern === undefined) return undefined
+	const spaced = pattern.endsWith(':*') ? `${pattern.slice(0, -2)} *` : pattern
+	return shell.folded ? spaced.toLowerCase() : spaced
+}
+
+/**
+ * Checks whether a command pattern matches one command text under Claude Code's documented rule.
+ *
+ * @remarks
+ * A `*` matches any text, spaces included, and a pattern with no `*` matches its own text alone. A
+ * pattern whose one `*` ends it after a space also matches the command without that space.
+ *
+ * @param pattern - The command pattern a permission entry scopes.
+ * @param command - The command text.
+ * @returns True if the pattern matches the command; false otherwise.
+ */
+export function matchesPolicyPermission(pattern: string, command: string): boolean {
+	const parts = pattern.split('*')
+	const expression = new RegExp(
+		`^${parts.map((part) => part.replace(/[\\^$.*+?()[\]{}|/]/gu, '\\$&')).join('[\\s\\S]*')}$`,
+		'u',
+	)
+	const bare = parts.length === 2 && parts[1] === '' && pattern.endsWith(' *')
+	return expression.test(command) || (bare && command === pattern.slice(0, -2))
+}
+
+/**
+ * Checks whether a command pattern matches every command text that begins with a prefix.
+ *
+ * @remarks
+ * Only a pattern whose one `*` ends it covers a prefix, and it does when its text before the `*`
+ * opens the prefix. A prefix ending in a space then covers the bare command too.
+ *
+ * @param pattern - The command pattern a permission entry scopes.
+ * @param form - The invocation prefix.
+ * @returns True if the pattern matches every command beginning with the prefix; false otherwise.
+ */
+export function coversPolicyPermission(pattern: string, form: string): boolean {
+	return pattern.indexOf('*') === pattern.length - 1 && form.startsWith(pattern.slice(0, -1))
+}
+
+/**
+ * Checks whether a command pattern matches some command text that begins with a prefix.
+ *
+ * @remarks
+ * A pattern with a `*` reaches the prefix when its text before the first `*` and the prefix agree
+ * as far as the shorter runs. A pattern with no `*` reaches it when its text begins with the prefix,
+ * or equals the bare command a prefix ending in a space stands for.
+ *
+ * @param pattern - The command pattern a permission entry scopes.
+ * @param form - The invocation prefix.
+ * @returns True if the pattern matches at least one command beginning with the prefix; false
+ * otherwise.
+ */
+export function reachesPolicyPermission(pattern: string, form: string): boolean {
+	const star = pattern.indexOf('*')
+	if (star === -1) return pattern.startsWith(form) || `${pattern} ` === form
+	const literal = pattern.slice(0, star)
+	return literal.startsWith(form) || form.startsWith(literal)
+}
+
+/**
+ * Checks whether every command text a pattern matches begins with a prefix.
+ *
+ * @remarks
+ * A pattern with a `*` is confined when its text before the first `*` begins with the prefix. A
+ * pattern with no `*` is confined when its text followed by a space begins with the prefix, so
+ * the bare command a prefix ending in a space stands for counts as inside it.
+ *
+ * @param pattern - The command pattern a permission entry scopes.
+ * @param form - The invocation prefix.
+ * @returns True if no command outside the prefix matches the pattern; false otherwise.
+ */
+export function confinesPolicyPermission(pattern: string, form: string): boolean {
+	const star = pattern.indexOf('*')
+	return (star === -1 ? `${pattern} ` : pattern.slice(0, star)).startsWith(form)
+}
+
+/**
+ * Reads the allow and deny entries of one permission file.
+ *
+ * @param path - The absolute path of the permission file.
+ * @returns The entries, an absent list read as empty, or `undefined` when the file holds no JSON
+ * record with a `permissions` record whose `allow` and `deny` members are lists of strings.
+ */
+export function readPolicySettings(path: string): PolicyPermissions | undefined {
+	const settings = readPolicyJSON(path)
+	if (!isRecord(settings)) return undefined
+	const permissions: unknown = Object.getOwnPropertyDescriptor(settings, 'permissions')?.value
+	if (!isRecord(permissions)) return undefined
+	const [allow, deny] = ['allow', 'deny'].map((key): readonly string[] | undefined => {
+		const value: unknown = Object.getOwnPropertyDescriptor(permissions, key)?.value
+		if (value === undefined) return []
+		if (!Array.isArray(value)) return undefined
+		const entries = value.flatMap((entry: unknown) => (typeof entry === 'string' ? [entry] : []))
+		return entries.length === value.length ? entries : undefined
+	})
+	return allow === undefined || deny === undefined ? undefined : { allow, deny }
+}
+
+/**
+ * Inspects one shell tool's permission entries against every command the permission laws forbid.
+ *
+ * @param permissions - The allow and deny entries the permission file declares.
+ * @param shell - The shell tool whose entries are read.
+ * @returns One violation per allow entry that admits a forbidden command, per bare command and
+ * invocation prefix no deny entry covers, and per deny entry that reaches an exempt read.
+ */
+export function inspectPolicyPermissions(
+	permissions: PolicyPermissions,
+	shell: PolicyShell,
+): readonly PolicyViolation[] {
+	const [allow = [], deny = []] = [permissions.allow, permissions.deny].map((entries) =>
+		entries.flatMap((entry) => {
+			const pattern = parsePolicyPermission(entry, shell)
+			return pattern === undefined ? [] : [{ entry, pattern }]
+		}),
+	)
+	return POLICY_PERMISSION_COMMANDS.flatMap((command) => [
+		...allow
+			.filter(
+				({ pattern }) =>
+					reachesPolicyPermission(pattern, `${command.command} `) &&
+					!command.exempt.some((exempt) => confinesPolicyPermission(pattern, exempt)),
+			)
+			.map(({ entry }) =>
+				createPolicyViolation(
+					'permission',
+					POLICY_SETTINGS_FILE,
+					`permission allow entry ${entry} admits ${command.command}, which ${command.law} forbids: remove the entry`,
+				),
+			),
+		...(command.forms.includes(`${command.command} `) ||
+		deny.some(({ pattern }) => matchesPolicyPermission(pattern, command.command))
+			? []
+			: [
+					createPolicyViolation(
+						'permission',
+						POLICY_SETTINGS_FILE,
+						`permission deny list leaves the bare ${command.command} open, which ${command.law} forbids: add ${shell.name}(${command.command})`,
+					),
+				]),
+		...command.forms
+			.filter((form) => !deny.some(({ pattern }) => coversPolicyPermission(pattern, form)))
+			.map((form) =>
+				createPolicyViolation(
+					'permission',
+					POLICY_SETTINGS_FILE,
+					`permission deny list leaves ${form}* open, which ${command.law} forbids: add ${shell.name}(${form}*)`,
+				),
+			),
+		...command.exempt.flatMap((exempt) =>
+			deny
+				.filter(({ pattern }) => reachesPolicyPermission(pattern, exempt))
+				.map(({ entry }) =>
+					createPolicyViolation(
+						'permission',
+						POLICY_SETTINGS_FILE,
+						`permission deny entry ${entry} refuses ${exempt.trimEnd()}, a read the deny list keeps open: narrow the entry`,
+					),
+				),
+		),
+	])
+}
+
+/**
+ * Inspects the workspace permission file against every command the permission laws forbid.
+ *
+ * @param root - The workspace root to inspect.
+ * @returns Every permission violation for each shell tool, one violation when the file holds no
+ * readable permission lists, and none when the workspace holds no permission file.
+ */
+export function inspectPolicySettings(root: string): readonly PolicyViolation[] {
+	if (!isPolicyFile(root, POLICY_SETTINGS_FILE)) return []
+	const permissions = readPolicySettings(join(root, POLICY_SETTINGS_FILE))
+	if (permissions === undefined) {
+		return [
+			createPolicyViolation(
+				'permission',
+				POLICY_SETTINGS_FILE,
+				'permission file holds a JSON record whose permissions.allow and permissions.deny are lists of strings',
+			),
+		]
+	}
+	return POLICY_PERMISSION_SHELLS.flatMap((shell) => inspectPolicyPermissions(permissions, shell))
+}
+
 /**
  * Locates parsed exports at their physical declaration lines.
  *
@@ -3932,8 +4243,8 @@ export function inspectPolicySurface(root: string): readonly PolicyViolation[] {
  * Inspects every policy rule across one workspace.
  *
  * @param root - The workspace root to inspect.
- * @returns Every mirror, suppression, dist import, text, skill, bridge, portability, prose, and
- * surface violation.
+ * @returns Every mirror, suppression, dist import, text, skill, bridge, portability, permission,
+ * prose, and surface violation.
  */
 export function inspectPolicyWorkspace(root: string): readonly PolicyViolation[] {
 	return [
@@ -3944,6 +4255,7 @@ export function inspectPolicyWorkspace(root: string): readonly PolicyViolation[]
 		...inspectSkillFamily(root),
 		...inspectSkillBridges(root),
 		...inspectPolicyPortability(root),
+		...inspectPolicySettings(root),
 		...inspectPolicyProse(root),
 		...inspectPolicySurface(root),
 	]
@@ -5376,6 +5688,216 @@ export const PORTABILITY_POLICY_CONTROLS: readonly PolicyControl[] = Object.free
 		rule: 'portability',
 		message: 'scripts holds .sh files and nothing else',
 		files: [{ path: 'scripts/probe.ts', content: '' }],
+	},
+])
+
+/**
+ * Lists a deny list, written by hand, that covers every command the permission laws forbid for
+ * both shell tools, with a colon-form wildcard and a mixed-case folded entry among them.
+ */
+export const PERMISSION_POLICY_DENY: readonly string[] = Object.freeze([
+	'Bash(git checkout *)',
+	'Bash(git restore:*)',
+	'Bash(git reset *)',
+	'Bash(git clean *)',
+	'Bash(git stash)',
+	'Bash(git stash -*)',
+	'Bash(git stash apply *)',
+	'Bash(git stash branch *)',
+	'Bash(git stash clear *)',
+	'Bash(git stash create *)',
+	'Bash(git stash drop *)',
+	'Bash(git stash export *)',
+	'Bash(git stash import *)',
+	'Bash(git stash pop *)',
+	'Bash(git stash push *)',
+	'Bash(git stash save *)',
+	'Bash(git stash store *)',
+	'Bash(python*)',
+	'Bash(py *)',
+	'Bash(py.exe *)',
+	'PowerShell(git checkout *)',
+	'PowerShell(git restore *)',
+	'PowerShell(Git Reset *)',
+	'PowerShell(git clean *)',
+	'PowerShell(git stash)',
+	'PowerShell(git stash -*)',
+	'PowerShell(git stash apply *)',
+	'PowerShell(git stash branch *)',
+	'PowerShell(git stash clear *)',
+	'PowerShell(git stash create *)',
+	'PowerShell(git stash drop *)',
+	'PowerShell(git stash export *)',
+	'PowerShell(git stash import *)',
+	'PowerShell(git stash pop *)',
+	'PowerShell(git stash push *)',
+	'PowerShell(git stash save *)',
+	'PowerShell(git stash store *)',
+	'PowerShell(python*)',
+	'PowerShell(py *)',
+	'PowerShell(py.exe *)',
+])
+
+/**
+ * Renders a permission file holding the given allow and deny entries.
+ *
+ * @param allow - The allow entries.
+ * @param deny - The deny entries.
+ * @returns The permission file's JSON text, tab-indented and newline-terminated.
+ */
+export function renderPolicySettings(allow: readonly string[], deny: readonly string[]): string {
+	return `${JSON.stringify({ permissions: { allow, deny } }, null, '\t')}\n`
+}
+
+/** Lists the physical controls for each refusal the permission rule makes over the permission file. */
+export const PERMISSION_POLICY_CONTROLS: readonly PolicyControl[] = Object.freeze([
+	{
+		label:
+			'accepts a deny list that covers every forbidden command and an allow entry confined to a stash read',
+		membership: 'the shipped permission file shape, with colon-form, folded, and exempt entries',
+		rule: 'permission',
+		files: [
+			{
+				path: '.claude/settings.json',
+				content: renderPolicySettings(
+					['Bash(git log *)', 'Bash(git stash list *)', 'Bash(git stash show)'],
+					PERMISSION_POLICY_DENY,
+				),
+			},
+		],
+		violations: [],
+	},
+	{
+		label: 'rejects an allow entry that admits git checkout or a Python interpreter',
+		membership: 'allow entries whose pattern reaches a forbidden command',
+		rule: 'permission',
+		files: [
+			{
+				path: '.claude/settings.json',
+				content: renderPolicySettings(
+					['Bash(git checkout -B *)', 'Bash(git stash list *)', 'Bash(python3 *)'],
+					PERMISSION_POLICY_DENY,
+				),
+			},
+		],
+		violations: [
+			{
+				rule: 'permission',
+				path: '.claude/settings.json',
+				message:
+					'permission allow entry Bash(git checkout -B *) admits git checkout, which .agents/orchestration.md § Permission floor forbids: remove the entry',
+			},
+			{
+				rule: 'permission',
+				path: '.claude/settings.json',
+				message:
+					'permission allow entry Bash(python3 *) admits python3, which AGENTS.md § Non-negotiable rules forbids: remove the entry',
+			},
+		],
+	},
+	{
+		label: 'rejects a deny list that refuses only git stash drop and clear',
+		membership: 'deny lists that leave a git stash invocation other than list and show open',
+		rule: 'permission',
+		files: [
+			{
+				path: '.claude/settings.json',
+				content: renderPolicySettings(
+					[],
+					[
+						...PERMISSION_POLICY_DENY.filter((entry) => !entry.startsWith('Bash(git stash')),
+						'Bash(git stash drop)',
+						'Bash(git stash drop *)',
+						'Bash(git stash clear)',
+					],
+				),
+			},
+		],
+		violations: [
+			'permission deny list leaves the bare git stash open, which .agents/orchestration.md § Permission floor forbids: add Bash(git stash)',
+			...[
+				'-',
+				'apply ',
+				'branch ',
+				'clear ',
+				'create ',
+				'export ',
+				'import ',
+				'pop ',
+				'push ',
+				'save ',
+				'store ',
+			].map(
+				(form) =>
+					`permission deny list leaves git stash ${form}* open, which .agents/orchestration.md § Permission floor forbids: add Bash(git stash ${form}*)`,
+			),
+		].map((message): PolicyViolation => ({
+			rule: 'permission',
+			path: '.claude/settings.json',
+			message,
+		})),
+	},
+	{
+		label: 'rejects a deny entry that refuses the git stash list and show reads',
+		membership: 'deny entries whose pattern reaches an exempt read',
+		rule: 'permission',
+		files: [
+			{
+				path: '.claude/settings.json',
+				content: renderPolicySettings([], [...PERMISSION_POLICY_DENY, 'Bash(git stash *)']),
+			},
+		],
+		violations: [
+			{
+				rule: 'permission',
+				path: '.claude/settings.json',
+				message:
+					'permission deny entry Bash(git stash *) refuses git stash list, a read the deny list keeps open: narrow the entry',
+			},
+			{
+				rule: 'permission',
+				path: '.claude/settings.json',
+				message:
+					'permission deny entry Bash(git stash *) refuses git stash show, a read the deny list keeps open: narrow the entry',
+			},
+		],
+	},
+	{
+		label: 'rejects a deny list whose PowerShell entries leave git checkout open',
+		membership: 'the PowerShell tool, read apart from the Bash tool',
+		rule: 'permission',
+		files: [
+			{
+				path: '.claude/settings.json',
+				content: renderPolicySettings(
+					[],
+					PERMISSION_POLICY_DENY.filter((entry) => entry !== 'PowerShell(git checkout *)'),
+				),
+			},
+		],
+		violations: [
+			{
+				rule: 'permission',
+				path: '.claude/settings.json',
+				message:
+					'permission deny list leaves git checkout * open, which .agents/orchestration.md § Permission floor forbids: add PowerShell(git checkout *)',
+			},
+		],
+	},
+	{
+		label: 'rejects a permission file that holds no permission lists',
+		membership:
+			'permission files that are not JSON or whose lists hold a value other than a string',
+		rule: 'permission',
+		files: [{ path: '.claude/settings.json', content: '{"permissions": {"deny": [7]}}\n' }],
+		violations: [
+			{
+				rule: 'permission',
+				path: '.claude/settings.json',
+				message:
+					'permission file holds a JSON record whose permissions.allow and permissions.deny are lists of strings',
+			},
+		],
 	},
 ])
 

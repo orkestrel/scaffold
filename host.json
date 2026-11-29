@@ -16,7 +16,7 @@
 			"storage": "agents/orchestration.md",
 			"destination": ".agents/orchestration.md",
 			"executable": false,
-			"digest": "a0d736002b36d76b938c96d1cb97c4b7765fe59c0b44977c20bcc12c5483a0c2"
+			"digest": "b1a62779c3484d474f28efa4410afe9f2ea256eb6e852e275dd28b583c69f3c9"
 		},
 		{
 			"storage": "agents/platforms/posix.md",
@@ -748,7 +748,7 @@
 			"storage": "claude/settings.json",
 			"destination": ".claude/settings.json",
 			"executable": false,
-			"digest": "d51ad87c5d690e6d2d31e729293d1cebf9aa4883215ccd4930d49cbdb468fc15"
+			"digest": "9dbda4471a64e891a3fbac93a509e2c5cd50eb70f6d8bba2f275f4521e0cc6c8"
 		},
 		{
 			"storage": "claude/skills/enterprise-bootstrap/SKILL.md",
@@ -1342,13 +1342,13 @@
 			"storage": "tests/policy.test.ts",
 			"destination": "tests/policy.test.ts",
 			"executable": false,
-			"digest": "702a322ad750c9ecbd20410a05117fdf116d85ea78d2b0f2c7ce82ee3eae48c2"
+			"digest": "c93fd09df2e3cf399a22a208da2d5dde0b76bd6c325e340f8401b4198c423f71"
 		},
 		{
 			"storage": "tests/setupPolicy.ts",
 			"destination": "tests/setupPolicy.ts",
 			"executable": false,
-			"digest": "4ccab1e175e54fe1399d2322d37f99280b988f32a4e5ee038ed83c8eb517d03a"
+			"digest": "82e177b2abb42bdfd5425ac3ae6f3590bbe9b2bff0969d438b22efd422fce664"
 		}
 	],
 	"roots": [
@@ -1417,5 +1417,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "51eb9aff17ff025df054add42719bea46e7a1e317436851f9cc5e8904fbbf35f"
+	"digest": "9d1e1a9685bcc884a088d174784ac65a9ed463c9982ccf8c570fda3ff59ee575"
 }
