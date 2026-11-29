@@ -10,3 +10,4 @@
 | 2026-11-28 | Design round, objective lane in place of `analyst` | `planner`, Claude Opus 5.5 | `plan.md` § Design |
 | 2026-11-28 | Ruling: enforce in scaffold as if fleet-wide; each package adopts by its scaffold bump | user | `plan.md` § Rulings |
 | 2026-11-28 | U1: probes of the static list, the reader, the locator, and Oxlint's output | `opus`, Claude Opus 5.5 | `plan.md` § Design |
+| 2026-11-28 | Lessons from learn's debriefs folded into U3, U5, U7, and U8 | `learn` Orchestrator | `plan.md` § Sequence |
