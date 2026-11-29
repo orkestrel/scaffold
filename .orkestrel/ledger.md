@@ -27,3 +27,6 @@
 | 2026-11-29 | Ruling: LLM-optimized wording for every rule text; drafts land after a Fable wording pass | user | `plan.md` § Rulings |
 | 2026-11-29 | Wording and coherence pass on the DB0 drafts | `planner`, Claude Fable 5.2 | `plan.md` § Debrief landing |
 | 2026-11-29 | Ruling: the settings change of D41, D40, and D83 lands in DB8 | user | `plan.md` § Rulings |
+| 2026-11-29 | U3b: the branch and collection rules | `opus`, Claude Opus 5.5 | `b9279b34e` |
+| 2026-11-29 | U3b review and re-audit | `reviewer`, Claude Sonnet 5.5 | `b9279b34e` |
+| 2026-11-29 | U3b closure check | `checker`, Claude Haiku 5.5 | `b9279b34e` |
