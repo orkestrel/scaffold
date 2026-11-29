@@ -132,4 +132,6 @@ Order: DB0 beside U2; then U3, DB1 to DB6, U4 to U7, DB7, U8, DB8, the audit, U9
 
 - 2026-11-29: U4 closed in `2f22cd4a9`: `discovery.ts --cases` registers every case without running one; one review, one fix round, and a re-audit. `fa2cf848a` states the title rule's alias reason truthfully, after U4 measured that Vitest's static list counts an `{ it as spec }` import alias.
 
-Next action: dispatch U4b.
+- 2026-11-29: U4b closed in `359d7a676`: every top-level `describe` in scaffold's tests names its subject; the register reads 0 `orphan` rows, and every file keeps its case count.
+
+Next action: dispatch U5 in the main checkout beside U7a and DB8a in their worktrees.
