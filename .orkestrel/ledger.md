@@ -15,3 +15,5 @@
 | 2026-11-28 | Ruling: land learn's debrief rows by carrier; the user reviews root-contract rows; difficult decisions to Fable | user | `plan.md` § Rulings |
 | 2026-11-28 | DB0: drafts of the root-contract debrief rows | `opus`, Claude Opus 5.5 | `plan.md` § Debrief landing |
 | 2026-11-28 | Consultation on D52, D71, D73, and D78 | `planner`, Claude Fable 5.2 | `plan.md` § Debrief landing |
+| 2026-11-28 | U2: `policy/no-malformed-title` and scaffold's titles | `opus`, Claude Opus 5.5 | pending commit |
+| 2026-11-28 | U2 review, objective lane | `reviewer`, Claude Sonnet 5.5 | pending commit |
