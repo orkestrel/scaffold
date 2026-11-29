@@ -51,3 +51,7 @@
 | 2026-11-29 | DB8b: the root-contract debrief rows | `opus`, Claude Opus 5.5 | `d4e43685c` |
 | 2026-11-29 | DB8b row check | `checker`, Claude Haiku 5.5 | `d4e43685c` |
 | 2026-11-29 | DB8c: the write-law pointers | `builder`, Claude Sonnet 5.5 | `d4e43685c` |
+| 2026-11-29 | U6a: the report keeper, two rounds | `opus`, Claude Opus 5.5 | `859b9d7cd` |
+| 2026-11-29 | U6a review | `reviewer`, Claude Sonnet 5.5 | `859b9d7cd` |
+| 2026-11-29 | U7b: the function-body list, two rounds | `opus`, Claude Opus 5.5 | `5e1fc4b36` |
+| 2026-11-29 | U7b review | `reviewer`, Claude Sonnet 5.5 | `5e1fc4b36` |
