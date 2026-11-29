@@ -89,6 +89,7 @@ Each batch is one `opus` unit carrying the full text of its rows, a `checker` pa
 - **DB6, the harness and platform pages:** D6, D15, D17, D54.
 - **DB7, `orkestrel-falsify`:** D9, D13, D21, D22, D58, D68, D70, D87, after U7, which carries the `mutate.ts` half of D21, D58, D68, D70, and D67.
 - **DB8, the user's rows, landed** after the user's review of DB0.
+- **Consultation, 2026-11-28.** `planner` on Claude Fable 5.2 answered D52 (land a contract with its consumers as one unit; carriers `orkestrel-harden` step 4 and `.claude/rules/quality.md` § Instruments), D71 (a consultation never stands in for the design round; `.agents/orchestration.md` § Campaign step 2 and `.claude/agents/planner.md`), D73 (split a claim both Claude writers built; else a `reviewer` on `model: haiku` with each claim's probe named; else the user; § Benches), and D78 (`lane` is the one term; § Roles and the charters). Next checks, not run: a `prove` call with a contract and its consumers in one case (D52), and a Haiku `reviewer` on learn's claims 7 and 11 at the pre-fix commit (D73). The Orchestrator adopted all four, D73 dated as measured; the root edits wait on the user's review with DB0.
 - **Rows that name no carrier** (D76, D78, D80, D83, D88) go to the Fable consultation, which names a carrier or rules each out.
 
 Order: DB0 beside U2; then U3, DB1 to DB6, U4 to U7, DB7, U8, DB8, the audit, U9, and the release.

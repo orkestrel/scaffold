@@ -13,3 +13,5 @@
 | 2026-11-28 | Lessons from learn's debriefs folded into U3, U5, U7, and U8 | `learn` Orchestrator | `plan.md` § Sequence |
 | 2026-11-28 | Triage of learn's debrief rows D1 to D97 | `distiller`, Claude Haiku 5.5 | `plan.md` § Debrief landing |
 | 2026-11-28 | Ruling: land learn's debrief rows by carrier; the user reviews root-contract rows; difficult decisions to Fable | user | `plan.md` § Rulings |
+| 2026-11-28 | DB0: drafts of the root-contract debrief rows | `opus`, Claude Opus 5.5 | `plan.md` § Debrief landing |
+| 2026-11-28 | Consultation on D52, D71, D73, and D78 | `planner`, Claude Fable 5.2 | `plan.md` § Debrief landing |
