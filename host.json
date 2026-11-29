@@ -916,7 +916,7 @@
 			"storage": "configs/policy.ts",
 			"destination": "configs/policy.ts",
 			"executable": false,
-			"digest": "8610b0a0ba2d7f0104cbefd5e4608ee85274aaacc6b27b9061110a9b1e3e2a23"
+			"digest": "d5b9af97427099ee4d5cce53b2c9dfcdca1108700711aefa46630b1591e0d343"
 		},
 		{
 			"storage": "cursor/mcp.json",
@@ -1336,7 +1336,7 @@
 			"storage": "tests/config.test.ts",
 			"destination": "tests/config.test.ts",
 			"executable": false,
-			"digest": "9e77f9a18949dc2ab41cb04a5b1de394a2918a91a5927cf1400e689190ac52d8"
+			"digest": "9ab129e67ecf4f0ceae6dc5635941669e1abacab226cb7855ba4d672d5ed8980"
 		},
 		{
 			"storage": "tests/policy.test.ts",
@@ -1417,5 +1417,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "7e8ae4ec4669f78be6697d2e204eb95abc7322b70f7e95d4365c730a71232b38"
+	"digest": "51eb9aff17ff025df054add42719bea46e7a1e317436851f9cc5e8904fbbf35f"
 }

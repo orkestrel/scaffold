@@ -4050,7 +4050,7 @@ createSomething({
 				errors: Array.from({ length: 5 }, () => ({ messageId: 'runtime' })),
 			},
 			{
-				name: 'rejects a registration alias [membership: alias, bindings the static list reads no case from]',
+				name: 'rejects a registration alias [membership: alias, aliases this rule judges no title through]',
 				code: [
 					'const spec = it',
 					'const withRoot = test.extend({})',

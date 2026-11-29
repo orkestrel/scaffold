@@ -1415,8 +1415,8 @@ export function isPolicyExtending(node: PolicyExpression): boolean {
 }
 
 /**
- * Reports a Vitest import of `it` or `test` under a name Vitest's static list reads no case from,
- * unless every use of that name ends at an `extend` factory call.
+ * Reports a Vitest import of `it` or `test` under another name, under which this rule judges no
+ * title, unless every use of that name ends at an `extend` factory call.
  */
 export function reportAliasImport(context: PolicyContext, node: PolicyExpression): void {
 	if (expressionToPolicyText(node.source) !== 'vitest') return
@@ -2534,7 +2534,7 @@ export const TITLE_RULE: PolicyRuleInterface = {
 		type: 'problem',
 		docs: {
 			description:
-				'Disallow an it or test title that does not open with a third-person present verb, a registration title built at runtime, and a binding of it, test, or a test.extend result under a name the Vitest static list reads no case from.',
+				'Disallow an it or test title that does not open with a third-person present verb, a registration title built at runtime, and an alias of it, test, or a test.extend result, under which this rule judges no title.',
 		},
 		messages: {
 			verb: `Open this test title with a third-person present verb that completes "SUBJECT TITLE", such as returns, rejects, or reads; {{opener}} is no such verb. A leading code span can name a sub-subject, and one of ${POLICY_TITLE_ADVERBS.join(', ')} can precede the verb.`,
@@ -2550,7 +2550,7 @@ export const TITLE_RULE: PolicyRuleInterface = {
 			runtime:
 				"Write this title as a string literal, or register the cases through .each or .for with a literal title and %s or $name placeholders; Vitest's static list reads no case name built at runtime.",
 			alias:
-				"Bind this registration function to it, test, a name that starts with test, or a name that ends in Test; Vitest's static list reads no case from {{name}}.",
+				'Register through it, test, a name that starts with test, or a name that ends in Test; this rule judges no title registered through {{name}}.',
 		},
 	},
 	create(context) {
