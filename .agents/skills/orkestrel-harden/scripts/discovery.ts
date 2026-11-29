@@ -81,7 +81,8 @@
 // report holds no location. Each report case no row joins lists under
 // `extras`, with reason `skip` when its status is `skipped` or `todo`. `--bound MS`, with
 // `--report`, adds a case flag:
-//   long        the file's report cases' summed duration passes MS milliseconds, with both.
+//   long        the file's report cases' summed duration passes MS milliseconds, with both; a
+//               list-only row carries none.
 // `--history`, with `--cases`, reads every report `keep.ts` kept, each `tmp/reports/KEY/START.json`
 // with its `START.tree.json` (`{"commit","dirty"}`), and joins each onto the register through the
 // same join: a literal row by file and full name, with no rename tracking, and a table, template,
@@ -92,9 +93,10 @@
 // counted per file.
 // A report runs a row when one of the row's joined cases passed or failed in it, and then counts
 // the row `failed` when one of them failed and `passed` when one passed and none failed; a report
-// that joins the row with every case skipped counts it `skipped`. Each row gains `history`: `ran`
-// (the reports that ran it), `passed`, `failed`, `skipped`, and `commits` and `trees` (the
-// distinct commits and tree keys among its runs); a row no kept report ran reads `ran: 0`. The
+// that joins the row with every case skipped counts it `skipped`. Each row other than a list-only
+// row gains `history`: `ran` (the reports that ran it), `passed`, `failed`, `skipped`, and
+// `commits` and `trees` (the distinct commits and tree keys among its runs); a row no kept report
+// ran reads `ran: 0`, and the history line's `unran` count reads those rows. The
 // never-failed set, the rows with a run and no failure, prints one line per row with its run and
 // commit counts. It adds a case flag:
 //   mixed       the row passed in one kept report and failed in another under one tree key, with
@@ -3607,7 +3609,8 @@ export function joinReport(rows: readonly CaseRow[], report: TestReport): JoinRe
  * @param rows - The register's rows.
  * @param report - The report; a case with no duration adds 0.
  * @param bound - The bound in milliseconds; a file whose sum equals it is not flagged.
- * @returns The rows, each of a long file carrying its summed duration and the bound.
+ * @returns The rows, each case row of a long file carrying its summed duration and the bound; a
+ * list-only row is returned unflagged.
  */
 export function flagLong(
 	rows: readonly CaseRow[],
@@ -3622,7 +3625,7 @@ export function flagLong(
 	)
 	return rows.map((row) => {
 		const duration = durations.get(row.file)
-		return duration !== undefined && duration > bound
+		return duration !== undefined && duration > bound && row.call === undefined
 			? { ...row, flags: sortFlags([...row.flags, { flag: 'long', duration, bound }]) }
 			: row
 	})
@@ -4025,8 +4028,9 @@ export function findMixed(outcomes: readonly RowOutcome[]): readonly string[] {
  *
  * @param rows - The register's rows.
  * @param runs - The kept reports with their held files.
- * @returns Each row with its `history` and, where it both passed and failed under one tree key, a
- * `mixed` flag naming each such key; and each file with a count of unjoined cases, sorted by file.
+ * @returns Each case row with its `history` and, where it both passed and failed under one tree key,
+ * a `mixed` flag naming each such key, each list-only row as it was; and each file with a count of
+ * unjoined cases, sorted by file.
  */
 export function joinHistory(rows: readonly CaseRow[], runs: readonly KeptRun[]): HistoryResult {
 	const files = new Set(rows.map((row) => row.file))
@@ -4044,6 +4048,7 @@ export function joinHistory(rows: readonly CaseRow[], runs: readonly KeptRun[]):
 		.sort((left, right) => (left.file < right.file ? -1 : left.file > right.file ? 1 : 0))
 	return {
 		rows: rows.map((row, index) => {
+			if (row.call !== undefined) return row
 			const outcomes = joins.flatMap(({ run, joined, ran }): readonly RowOutcome[] => {
 				const executed = ran.rows[index]
 				const status =
@@ -4072,7 +4077,7 @@ export function joinHistory(rows: readonly CaseRow[], runs: readonly KeptRun[]):
  * @param unjoined - Each file's count of unjoined cases.
  * @param reports - The count of kept reports read.
  * @returns The line, counting the reports, the rows with a run, the `mixed` rows, the never-failed
- * rows, the rows with `ran: 0`, and the unjoined cases.
+ * rows, the rows whose history reads `ran: 0`, and the unjoined cases.
  */
 export function renderHistory(
 	rows: readonly CaseRow[],
@@ -4082,8 +4087,9 @@ export function renderHistory(
 	const ran = rows.filter((row) => (row.history?.ran ?? 0) > 0)
 	const mixed = rows.filter((row) => row.flags.some((flag) => flag.flag === 'mixed'))
 	const never = ran.filter((row) => row.history?.failed === 0)
+	const unran = rows.filter((row) => row.history?.ran === 0)
 	const cases = unjoined.reduce((sum, entry) => sum + entry.cases, 0)
-	return `discovery: history reports=${String(reports)} ran=${String(ran.length)} mixed=${String(mixed.length)} never=${String(never.length)} unran=${String(rows.length - ran.length)} unjoined=${String(cases)}`
+	return `discovery: history reports=${String(reports)} ran=${String(ran.length)} mixed=${String(mixed.length)} never=${String(never.length)} unran=${String(unran.length)} unjoined=${String(cases)}`
 }
 
 /**

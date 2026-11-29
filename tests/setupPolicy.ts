@@ -3593,6 +3593,20 @@ export interface PolicyCommand {
 	readonly law: string
 }
 
+/**
+ * Describes one command text a deny entry must refuse that no forbidden command's forms prove.
+ *
+ * @remarks
+ * `command` is the sample, which one deny entry of the shipped permission file alone matches.
+ * `entry` is that entry's command pattern, which a refusal names as the fix. `law` names the rule
+ * the sample breaks.
+ */
+export interface PolicySample {
+	readonly command: string
+	readonly entry: string
+	readonly law: string
+}
+
 /** Names the harness permission file the sweep checks against the permission laws. */
 export const POLICY_SETTINGS_FILE = '.claude/settings.json'
 
@@ -3674,6 +3688,24 @@ export const POLICY_PERMISSION_COMMANDS: readonly PolicyCommand[] = Object.freez
 			law: POLICY_WRITE_LAW,
 		}),
 	),
+])
+
+/**
+ * Lists one sample per floor deny entry that no forbidden command's forms prove, so deleting any
+ * such entry from the shipped permission file leaves its sample open.
+ */
+export const POLICY_PERMISSION_SAMPLES: readonly PolicySample[] = Object.freeze([
+	Object.freeze({ command: 'git reset', entry: 'git reset', law: POLICY_FLOOR_LAW }),
+	Object.freeze({ command: 'git clean', entry: 'git clean', law: POLICY_FLOOR_LAW }),
+	Object.freeze({ command: 'git switch main', entry: 'git switch *', law: POLICY_FLOOR_LAW }),
+	Object.freeze({ command: 'py', entry: 'py', law: POLICY_INTERPRETER_LAW }),
+	Object.freeze({ command: 'py.exe', entry: 'py.exe', law: POLICY_INTERPRETER_LAW }),
+	Object.freeze({ command: 'sed -n -i', entry: 'sed * -i*', law: POLICY_WRITE_LAW }),
+	Object.freeze({
+		command: 'sed -n --in-place',
+		entry: 'sed * --in-place*',
+		law: POLICY_WRITE_LAW,
+	}),
 ])
 
 /**
@@ -3798,10 +3830,15 @@ export function readPolicySettings(path: string): PolicyPermissions | undefined 
 /**
  * Inspects one shell tool's permission entries against every command the permission laws forbid.
  *
+ * @remarks
+ * A sample counts as refused only by an entry that matches it outside the bare reading of a
+ * trailing ` *`, so a bare sample needs an entry that names the bare command.
+ *
  * @param permissions - The allow and deny entries the permission file declares.
  * @param shell - The shell tool whose entries are read.
  * @returns One violation per allow entry that admits a forbidden command, per bare command and
- * invocation prefix no deny entry covers, and per deny entry that reaches an exempt read.
+ * invocation prefix no deny entry covers, per deny entry that reaches an exempt read, and per
+ * sample no deny entry refuses.
  */
 export function inspectPolicyPermissions(
 	permissions: PolicyPermissions,
@@ -3813,7 +3850,20 @@ export function inspectPolicyPermissions(
 			return pattern === undefined ? [] : [{ entry, pattern }]
 		}),
 	)
-	return POLICY_PERMISSION_COMMANDS.flatMap((command) => [
+	const samples = POLICY_PERMISSION_SAMPLES.filter(
+		(sample) =>
+			!deny.some(
+				({ pattern }) =>
+					pattern !== `${sample.command} *` && matchesPolicyPermission(pattern, sample.command),
+			),
+	).map((sample) =>
+		createPolicyViolation(
+			'permission',
+			POLICY_SETTINGS_FILE,
+			`permission deny list leaves ${sample.command} open, which ${sample.law} forbids: add ${shell.name}(${sample.entry})`,
+		),
+	)
+	const commands = POLICY_PERMISSION_COMMANDS.flatMap((command) => [
 		...allow
 			.filter(
 				({ pattern }) =>
@@ -3858,6 +3908,7 @@ export function inspectPolicyPermissions(
 				),
 		),
 	])
+	return [...commands, ...samples]
 }
 
 /**
@@ -5712,8 +5763,11 @@ export const PORTABILITY_POLICY_CONTROLS: readonly PolicyControl[] = Object.free
 export const PERMISSION_POLICY_DENY: readonly string[] = Object.freeze([
 	'Bash(git checkout *)',
 	'Bash(git restore:*)',
+	'Bash(git reset)',
 	'Bash(git reset *)',
+	'Bash(git clean)',
 	'Bash(git clean *)',
+	'Bash(git switch *)',
 	'Bash(git stash)',
 	'Bash(git stash -*)',
 	'Bash(git stash apply *)',
@@ -5728,14 +5782,21 @@ export const PERMISSION_POLICY_DENY: readonly string[] = Object.freeze([
 	'Bash(git stash save *)',
 	'Bash(git stash store *)',
 	'Bash(python*)',
+	'Bash(py)',
 	'Bash(py *)',
+	'Bash(py.exe)',
 	'Bash(py.exe *)',
 	'Bash(sed -i*)',
 	'Bash(sed --in-place*)',
+	'Bash(sed * -i*)',
+	'Bash(sed * --in-place*)',
 	'PowerShell(git checkout *)',
 	'PowerShell(git restore *)',
+	'PowerShell(Git Reset)',
 	'PowerShell(Git Reset *)',
+	'PowerShell(git clean)',
 	'PowerShell(git clean *)',
+	'PowerShell(git switch *)',
 	'PowerShell(git stash)',
 	'PowerShell(git stash -*)',
 	'PowerShell(git stash apply *)',
@@ -5750,10 +5811,14 @@ export const PERMISSION_POLICY_DENY: readonly string[] = Object.freeze([
 	'PowerShell(git stash save *)',
 	'PowerShell(git stash store *)',
 	'PowerShell(python*)',
+	'PowerShell(py)',
 	'PowerShell(py *)',
+	'PowerShell(py.exe)',
 	'PowerShell(py.exe *)',
 	'PowerShell(sed -i*)',
 	'PowerShell(sed --in-place*)',
+	'PowerShell(sed * -i*)',
+	'PowerShell(sed * --in-place*)',
 ])
 
 /**
@@ -5941,6 +6006,45 @@ export const PERMISSION_POLICY_CONTROLS: readonly PolicyControl[] = Object.freez
 					'permission deny list leaves git checkout * open, which .agents/orchestration.md § Permission floor forbids: add PowerShell(git checkout *)',
 			},
 		],
+	},
+	{
+		label:
+			'rejects a deny list that leaves each sample open, a bare sample beside its spaced wildcard',
+		membership: 'the floor deny entries no forbidden command form proves, for the Bash tool',
+		rule: 'permission',
+		files: [
+			{
+				path: '.claude/settings.json',
+				content: renderPolicySettings(
+					[],
+					PERMISSION_POLICY_DENY.filter(
+						(entry) =>
+							![
+								'Bash(git reset)',
+								'Bash(git clean)',
+								'Bash(git switch *)',
+								'Bash(py)',
+								'Bash(py.exe)',
+								'Bash(sed * -i*)',
+								'Bash(sed * --in-place*)',
+							].includes(entry),
+					),
+				),
+			},
+		],
+		violations: [
+			'permission deny list leaves git reset open, which .agents/orchestration.md § Permission floor forbids: add Bash(git reset)',
+			'permission deny list leaves git clean open, which .agents/orchestration.md § Permission floor forbids: add Bash(git clean)',
+			'permission deny list leaves git switch main open, which .agents/orchestration.md § Permission floor forbids: add Bash(git switch *)',
+			'permission deny list leaves py open, which AGENTS.md § Non-negotiable rules forbids: add Bash(py)',
+			'permission deny list leaves py.exe open, which AGENTS.md § Non-negotiable rules forbids: add Bash(py.exe)',
+			'permission deny list leaves sed -n -i open, which AGENTS.md § Non-negotiable rules forbids: add Bash(sed * -i*)',
+			'permission deny list leaves sed -n --in-place open, which AGENTS.md § Non-negotiable rules forbids: add Bash(sed * --in-place*)',
+		].map((message): PolicyViolation => ({
+			rule: 'permission',
+			path: '.claude/settings.json',
+			message,
+		})),
 	},
 	{
 		label: 'rejects a permission file that holds no permission lists',

@@ -962,10 +962,12 @@ describe('launch.ts', () => {
 				).toBeUndefined()
 				const later = join(units, 'later.jsonl')
 				const waited = waitForConfirmation(later, join(units, 'later.err'), 30_000)
+				// Schedules the producer's write after the wait starts, so the wait observes a file that arrives late.
 				setTimeout(() => writeFileSync(`${later}.pid`, '777\n'), 50)
 				expect(await waited).toEqual({ pid: 777, refusal: undefined })
 				const declined = join(units, 'declined.jsonl')
 				const refusal = waitForConfirmation(declined, join(units, 'declined.err'), 30_000)
+				// Schedules the producer's refusal after the wait starts, so the wait observes a refusal that arrives late.
 				setTimeout(
 					() => writeFileSync(`${declined}${HANDOFF_SUFFIX}${REFUSED_SUFFIX}`, 'declined\n'),
 					50,

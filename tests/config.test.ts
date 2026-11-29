@@ -3834,6 +3834,14 @@ createSomething({
 				name: 'accepts a leading adverb before the verb',
 				code: "it('never calls the hook', () => {})",
 			},
+			{ name: 'accepts again before the verb', code: "it('again reads the cache', () => {})" },
+			{ name: 'accepts also before the verb', code: "it('also rejects a blank key', () => {})" },
+			{ name: 'accepts always before the verb', code: "it('always returns a copy', () => {})" },
+			{
+				name: 'accepts only before the verb',
+				code: "it('only writes the changed keys', () => {})",
+			},
+			{ name: 'accepts still before the verb', code: "it('still emits after a reset', () => {})" },
 			{
 				name: 'accepts a code-token opener before the verb',
 				code: "test('`parseArgs` reads every flag', () => {})",

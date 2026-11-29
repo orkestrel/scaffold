@@ -280,6 +280,7 @@ describe('helpers purity', () => {
 	it('answers identically after real time has passed', async () => {
 		const purityCases = buildPurityCases()
 		const before = purityCases.map((purityCase) => purityCase.call())
+		// Real time passing is this case's subject: a helper that read the clock would answer differently.
 		await waitForDelay(20)
 		expect(purityCases.map((purityCase) => purityCase.call())).toStrictEqual(before)
 	})

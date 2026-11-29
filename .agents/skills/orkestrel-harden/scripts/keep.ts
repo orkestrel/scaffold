@@ -23,8 +23,8 @@
 // (its bytes follow from KEY, so a remnant tree is replaced) and hard-links the copy into place,
 // which refuses an existing copy on Windows and POSIX, so a later concurrent keep exits 3. A copy
 // therefore never exists without its tree, and a failed keep leaves the whole pair or neither file.
-// Limits: an edit made after the run started and reverted before the keep leaves no changed path,
-// so the report keeps under the clean key; a submodule's content does not enter the key.
+// Limits: any edit reverted before the keep, whenever it was made, files the report under the key
+// of the remaining changes; a submodule's content does not enter the key.
 // It refuses a report that does not parse as JSON or holds no integer `startTime` or no
 // `testResults` array, and a checkout where git does not ignore the copy's path, because a kept
 // copy git reads would move its own key. The script reads its flags with `parseArgs` in strict

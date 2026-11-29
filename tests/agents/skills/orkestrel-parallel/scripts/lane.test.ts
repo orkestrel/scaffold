@@ -446,6 +446,7 @@ describe('lane.ts', () => {
 			const connected = Promise.withResolvers<void>()
 			const wait = parkOn(endpoint, false, connected.resolve)
 			await connected.promise
+			// A parked waiter emits no event while it stays parked, so a bounded window reads that it did not wake.
 			expect(
 				await Promise.race([wait.then(() => 'closed'), waitForDelay(200).then(() => 'open')]),
 			).toBe('open')
@@ -1660,10 +1661,12 @@ describe('lane.ts', () => {
 			const early = parkOn(endpoint, false, parked.resolve, undefined, true)
 			const leave = parkOn(endpoint, false, () => undefined)
 			await parked.promise
+			// The endpoint emits no event when it reads the early waiter's hold byte, so a bounded window lets that read land before the hold.
 			await waitForDelay(100)
 			token.hold()
 			expect(await early).toBeUndefined()
 			expect(await parkOn(endpoint, false, () => undefined, undefined, true)).toBeUndefined()
+			// A leave waiter emits no event while the hold keeps it parked, so a bounded window reads that it did not wake.
 			expect(
 				await Promise.race([leave.then(() => 'closed'), waitForDelay(200).then(() => 'open')]),
 			).toBe('open')
@@ -1682,6 +1685,7 @@ describe('lane.ts', () => {
 			token.hold()
 			token.leave()
 			const late = parkOn(endpoint, false, () => undefined, undefined, true)
+			// A late hold waiter emits no event while it stays parked, so a bounded window reads that it did not wake.
 			expect(
 				await Promise.race([late.then(() => 'closed'), waitForDelay(200).then(() => 'open')]),
 			).toBe('open')
@@ -3046,6 +3050,7 @@ describe('lane.ts', () => {
 			token.publish()
 			const two = bench.lane('two')
 			await two.reach('lane: waiting behind "planted"')
+			// A waiting lane emits no event while it stays out, so a bounded window reads that it did not enter.
 			await waitForDelay(200)
 			expect(bench.meter.marks).toStrictEqual([])
 			writeRun(bench.root, 1, { started: Date.now(), launcher: undefined, command: undefined })

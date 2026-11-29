@@ -3634,6 +3634,61 @@ export default ({ mode }) => {
 			)
 		})
 
+		it('leaves a list-only row without a long flag or a history, and out of the unran count', () => {
+			const row: CaseRow = {
+				project: 'alpha',
+				file: 'tests/a.test.ts',
+				line: 2,
+				column: 2,
+				path: ['A'],
+				title: 'returns one',
+				form: 'literal',
+				markers: [],
+				listed: true,
+				flags: [],
+			}
+			const unran: CaseRow = { ...row, line: 3, title: 'returns two' }
+			const helper: CaseRow = { ...row, line: 4, title: 'reads a helper row', call: 'tests.at' }
+			const report: TestReport = {
+				cases: [
+					{
+						file: 'tests/a.test.ts',
+						path: ['A'],
+						title: 'returns one',
+						status: 'passed',
+						duration: 9,
+						location: undefined,
+					},
+				],
+				files: new Map([['tests/a.test.ts', 1]]),
+			}
+			expect(flagLong([row, helper], report, 5)).toEqual([
+				{ ...row, flags: [{ flag: 'long', duration: 9, bound: 5 }] },
+				helper,
+			])
+			const read = joinHistory(
+				[row, unran, helper],
+				[
+					{
+						path: 'tmp/reports/k/1.json',
+						key: 'k',
+						commit: 'c',
+						dirty: false,
+						report,
+						held: new Set(['tests/a.test.ts']),
+					},
+				],
+			)
+			expect(read.rows).toEqual([
+				{ ...row, history: { ran: 1, passed: 1, failed: 0, skipped: 0, commits: 1, trees: 1 } },
+				{ ...unran, history: { ran: 0, passed: 0, failed: 0, skipped: 0, commits: 0, trees: 0 } },
+				helper,
+			])
+			expect(renderHistory(read.rows, read.unjoined, 1)).toBe(
+				'discovery: history reports=1 ran=1 mixed=0 never=1 unran=1 unjoined=0',
+			)
+		})
+
 		it('exits 2 naming the git command and the kept report when a tree read fails, and naming the git command when the working tree key fails', () => {
 			const scratch = createScratch({
 				prefix: 'orkestrel-discovery-history-git-',
