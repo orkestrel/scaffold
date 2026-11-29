@@ -6,3 +6,5 @@
 | 2026-11-28 | Research: test value, smells and titles, benches, studies, journeys and captures, run time | `researcher`, Claude Haiku 5.5 | `plan.md` § Rulings |
 | 2026-11-28 | Ruling: adopt the four recommendations, start in this session | user | `plan.md` § Rulings |
 | 2026-11-28 | Ruling: no fleet gate; each package conforms at the user's visit | user | `plan.md` § Rulings |
+| 2026-11-28 | Design round, subjective lane | `planner`, Claude Opus 5.5 | `plan.md` § Sequence |
+| 2026-11-28 | Design round, objective lane in place of `analyst` | `planner`, Claude Opus 5.5 | `plan.md` § Design |
