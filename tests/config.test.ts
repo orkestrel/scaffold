@@ -5196,6 +5196,13 @@ createSomething({
 		const parsed: unknown = JSON.parse(readFileSync(resolve(POLICY_ROOT, '.oxlintrc.json'), 'utf8'))
 		const bindings: ReadonlyArray<readonly [string, readonly string[]]> = [
 			['policy/no-malformed-title', POLICY_TITLE_GLOBS],
+			['vitest/prefer-lowercase-title', POLICY_TITLE_GLOBS],
+			['vitest/consistent-test-it', POLICY_TITLE_GLOBS],
+			['vitest/expect-expect', POLICY_TITLE_GLOBS],
+			['vitest/max-nested-describe', POLICY_TITLE_GLOBS],
+			['vitest/require-top-level-describe', POLICY_TITLE_GLOBS],
+			['vitest/valid-describe-callback', POLICY_TITLE_GLOBS],
+			['vitest/require-hook', POLICY_TITLE_GLOBS],
 			['policy/no-test-helper', POLICY_TEST_GLOBS],
 			['policy/no-malformed-script', POLICY_SCRIPT_GLOBS],
 			['policy/no-nested-functions', POLICY_NESTED_GLOBS],
@@ -5204,8 +5211,9 @@ createSomething({
 			['policy/no-mutable-property', POLICY_PLACEMENT_GLOBS],
 		]
 		expect(inspectPolicyBindings(parsed, bindings)).toEqual([])
-		// The control: the title rule moves into the test-helper override and leaves its own override
-		// empty, which the population check still passes and the binding check refuses.
+		// The control: the title override keeps its files and loses every rule, and the title rule moves
+		// into the test-helper override; the population check still passes, and the binding check
+		// refuses each rule the title override enabled.
 		const overrides: unknown = Object.getOwnPropertyDescriptor(parsed, 'overrides')?.value
 		if (!Array.isArray(overrides)) throw new Error('The Oxlint configuration has no overrides')
 		const moved = {
@@ -5225,9 +5233,21 @@ createSomething({
 		expect(inspectPolicyWiring(moved, ['policy/no-malformed-title'], [POLICY_TITLE_GLOBS])).toEqual(
 			[],
 		)
-		expect(inspectPolicyBindings(moved, bindings)).toEqual([
-			`policy/no-malformed-title is enabled at error by no override whose files list is exactly: ${POLICY_TITLE_GLOBS.join(' ')}`,
-		])
+		expect(inspectPolicyBindings(moved, bindings)).toEqual(
+			[
+				'policy/no-malformed-title',
+				'vitest/prefer-lowercase-title',
+				'vitest/consistent-test-it',
+				'vitest/expect-expect',
+				'vitest/max-nested-describe',
+				'vitest/require-top-level-describe',
+				'vitest/valid-describe-callback',
+				'vitest/require-hook',
+			].map(
+				(rule) =>
+					`${rule} is enabled at error by no override whose files list is exactly: ${POLICY_TITLE_GLOBS.join(' ')}`,
+			),
+		)
 	})
 
 	it('enables every plugin rule over the population its law names', () => {

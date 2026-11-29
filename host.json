@@ -970,7 +970,7 @@
 			"storage": "dotfiles/oxlintrc.json",
 			"destination": ".oxlintrc.json",
 			"executable": false,
-			"digest": "69ae481713e6745bf103d9400b9a83d0bc1f02879d86c5d506bf38ecdb44adf4"
+			"digest": "7d09d4019656d49e23dee14b8cac75615ed398cea4b091abcd6128653b7ad816"
 		},
 		{
 			"storage": "dotfiles/prettierignore",
@@ -1336,7 +1336,7 @@
 			"storage": "tests/config.test.ts",
 			"destination": "tests/config.test.ts",
 			"executable": false,
-			"digest": "6feab13886eccccfe24e86942fe992b7c595a9844f21bd0f4cd81e1836ea47dd"
+			"digest": "97ca972019c9e54c80052231cb97fe17156382b151d8313f4f0fd67e2e93e872"
 		},
 		{
 			"storage": "tests/policy.test.ts",
@@ -1417,5 +1417,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "ec54f5f98daa29bec91e2e339222f7d358e9b22b22013abe89e3c2aa12a4b1ff"
+	"digest": "f3846ea976fe23cad59fb9af0d5c9290e57dba6911aa6b8e4106a96ea1c9d063"
 }

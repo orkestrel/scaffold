@@ -9,7 +9,8 @@ import type {
 	OverwriteResult,
 	RepairResult,
 } from '../../../src/bin/types.js'
-import { afterAll, describe, expect, it } from 'vitest'
+import type { TestUpstreamInterface } from '../../setupServer.js'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { configDefaults } from 'vitest/config'
 import { globSync } from 'node:fs'
 import { join, matchesGlob } from 'node:path'
@@ -66,6 +67,7 @@ import {
 	FILLED_SETUP_TEXT,
 	FLEET_NAMES,
 	HOOK_SETUP_TEXT,
+	TestHolder,
 } from '../../setup.js'
 import {
 	ALIGNED_MANIFEST_TEXT,
@@ -1737,14 +1739,29 @@ describe('surface creation and migration', () => {
 	})
 })
 
-// One fixture server per file: it answers the audit replies from load until `afterAll` stops it.
-const AUDIT_REGISTRY = await createUpstreamServer(AUDIT_REPLIES)
+// Each describe that reads the audit replies starts one fixture server in `beforeAll` and stops it
+// in `afterAll`; the options read its base when a case constructs the CLI.
+const AUDIT_REGISTRY = new TestHolder<TestUpstreamInterface>()
 const REGISTRY_OPTIONS: CLIOptions = {
-	upstream: { registry: { base: AUDIT_REGISTRY.base }, repository: { base: AUDIT_REGISTRY.base } },
+	upstream: {
+		registry: {
+			get base() {
+				return AUDIT_REGISTRY.value.base
+			},
+		},
+		repository: {
+			get base() {
+				return AUDIT_REGISTRY.value.base
+			},
+		},
+	},
 }
-afterAll(async () => AUDIT_REGISTRY.destroy())
 
 describe('CLI usage', () => {
+	beforeAll(async () => {
+		AUDIT_REGISTRY.hold(await createUpstreamServer(AUDIT_REPLIES))
+	})
+	afterAll(async () => AUDIT_REGISTRY.clear()?.destroy())
 	it('refuses --bin by name on every reading verb', async () => {
 		for (const verb of ['audit', 'repair', 'catalog', 'overwrite']) {
 			const sink = createSink()
@@ -1868,6 +1885,10 @@ describe('CLI usage', () => {
 })
 
 describe('CLI sanitization', () => {
+	beforeAll(async () => {
+		AUDIT_REGISTRY.hold(await createUpstreamServer(AUDIT_REPLIES))
+	})
+	afterAll(async () => AUDIT_REGISTRY.clear()?.destroy())
 	it('carries every hostile byte before it is written, which is what makes the check below able to fail', () => {
 		for (const byte of HOSTILE_BYTES) expect(HOSTILE_ARGUMENT).toContain(byte)
 	})
@@ -1920,6 +1941,10 @@ describe('CLI sanitization', () => {
 })
 
 describe('CLI new', () => {
+	beforeAll(async () => {
+		AUDIT_REGISTRY.hold(await createUpstreamServer(AUDIT_REPLIES))
+	})
+	afterAll(async () => AUDIT_REGISTRY.clear()?.destroy())
 	it('creates the journey axis for a browser application and omits it for core', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
@@ -2195,6 +2220,10 @@ describe('CLI new', () => {
 })
 
 describe('CLI upstream baselines', () => {
+	beforeAll(async () => {
+		AUDIT_REGISTRY.hold(await createUpstreamServer(AUDIT_REPLIES))
+	})
+	afterAll(async () => AUDIT_REGISTRY.clear()?.destroy())
 	it('reports catalog offline as a usage error', async () => {
 		const sink = createSink()
 		expect(await new CLI(sink.options).execute(['catalog', '--offline'])).toBe(EXIT_USAGE)
@@ -2527,6 +2556,10 @@ describe('CLI upstream baselines', () => {
 })
 
 describe('CLI audit', () => {
+	beforeAll(async () => {
+		AUDIT_REGISTRY.hold(await createUpstreamServer(AUDIT_REPLIES))
+	})
+	afterAll(async () => AUDIT_REGISTRY.clear()?.destroy())
 	// A sheet test is birth-owned, so a target born before the relative import keeps
 	// its root-relative one while the content-owned lint configuration refuses it.
 	it('asks for the relative specifier a birth-owned sheet test imports by a root-relative one, and raises nothing over the relative import', async () => {
@@ -7069,6 +7102,10 @@ describe('CLI audit', () => {
 })
 
 describe('CLI repair', () => {
+	beforeAll(async () => {
+		AUDIT_REGISTRY.hold(await createUpstreamServer(AUDIT_REPLIES))
+	})
+	afterAll(async () => AUDIT_REGISTRY.clear()?.destroy())
 	it('raises a major-zero floor to the newest stable release in its declared major', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		const server = await createUpstreamServer({
@@ -7849,6 +7886,10 @@ describe('CLI repair', () => {
 })
 
 describe('CLI overwrite', () => {
+	beforeAll(async () => {
+		AUDIT_REGISTRY.hold(await createUpstreamServer(AUDIT_REPLIES))
+	})
+	afterAll(async () => AUDIT_REGISTRY.clear()?.destroy())
 	it('lifts declared toolchain majors and reports the written ranges without changing peers', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		const server = await createUpstreamServer({
