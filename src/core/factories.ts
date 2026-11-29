@@ -69,7 +69,7 @@ export function createBlueprint(name: string, input?: Partial<Omit<Blueprint, 'n
 		integration: input?.integration ?? false,
 		conformance: input?.conformance ?? false,
 		tree: input?.tree ?? false,
-		service: input?.service ?? false,
+		services: input?.services ?? [],
 		vendors: input?.vendors ?? [],
 		studies: input?.studies ?? false,
 		global: input?.global ?? false,

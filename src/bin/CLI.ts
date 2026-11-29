@@ -92,7 +92,6 @@ import {
 	replaceManifestOverrides,
 	replacePlanRanges,
 	ScaffoldError,
-	SERVICE_SETUP_PATH,
 	SKILLS_CONFIG_PATH,
 	SHOWCASE_DEV_DEPENDENCIES,
 } from '@src/core'
@@ -1454,10 +1453,11 @@ export class CLI implements CLIInterface {
 	// The blueprint a target describes about itself: manifest identity and fleet
 	// packages, environment directories, and exact structural files. Vendors stay
 	// unknown because their birth-owned script is not a declaration of its list.
-	// The live-service project does not wait on that list: it follows its own
-	// readiness module, which the root configuration names by path. The study
-	// project follows the exact-case test files beneath `tests/studies` outside any
-	// `node_modules` or `.git` directory, the population its include collects.
+	// A live service's project does not wait on that list: each directory beneath
+	// `tests/services` whose exact-case tree holds a test file outside any
+	// `node_modules` or `.git` directory names one service, the population its
+	// include collects. The study project follows the exact-case test files beneath
+	// `tests/studies` outside those directories, for the same reason.
 	#derive(target: string): Blueprint {
 		const manifest = this.#manifest(target)
 		const declared = manifestToName(manifest)
@@ -1471,7 +1471,6 @@ export class CLI implements CLIInterface {
 		const integration = resolveContainedPath(target, INTEGRATION_TEST_PATH)
 		const conformance = resolveContainedPath(target, CONFORMANCE_TEST_PATH)
 		const tree = resolveContainedPath(target, TREE_TEST_PATH)
-		const service = resolveContainedPath(target, SERVICE_SETUP_PATH)
 		const global = resolveContainedPath(target, GLOBAL_SETUP_PATH)
 		const isolation = resolveContainedPath(target, ISOLATION_SETUP_PATH)
 		const journey = resolveContainedPath(target, JOURNEY_CONFIG_PATH)
@@ -1489,6 +1488,27 @@ export class CLI implements CLIInterface {
 			const study = resolveContainedPath(tests, path)
 			return study !== undefined && isExactCaseFile(study)
 		})
+		const services = [
+			...new Set(
+				files.flatMap((path): readonly string[] => {
+					const segments = path.split('/')
+					const [root, service] = segments
+					if (
+						tests === undefined ||
+						root !== 'services' ||
+						service === undefined ||
+						segments.length < 3 ||
+						!path.endsWith('.test.ts') ||
+						// Vitest's default exclude collects nothing beneath these directories.
+						segments.some((segment) => segment === 'node_modules' || segment === '.git')
+					) {
+						return []
+					}
+					const proof = resolveContainedPath(tests, path)
+					return proof !== undefined && isExactCaseFile(proof) ? [service] : []
+				}),
+			),
+		].sort()
 		const setup = new Set<SetupRuntime>(
 			files.flatMap((path): readonly SetupRuntime[] => {
 				if (
@@ -1517,7 +1537,7 @@ export class CLI implements CLIInterface {
 			integration: integration !== undefined && isExactCaseFile(integration),
 			conformance: conformance !== undefined && isExactCaseFile(conformance),
 			tree: tree !== undefined && isExactCaseFile(tree),
-			service: service !== undefined && isExactCaseFile(service),
+			services,
 			studies,
 			global: global !== undefined && isExactCaseFile(global),
 			isolation: isolation !== undefined && isExactCaseFile(isolation),

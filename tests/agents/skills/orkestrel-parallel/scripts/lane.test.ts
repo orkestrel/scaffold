@@ -41,6 +41,8 @@ import {
 	HISTORY_AGE_MS,
 	HISTORY_DIRECTORY,
 	HANDOVER_MS,
+	HEAVY_PROJECTS,
+	HEAVY_SCRIPTS,
 	HISTORY_KEYS,
 	isBreach,
 	isGone,
@@ -65,6 +67,7 @@ import {
 	parseSample,
 	parseStat,
 	matchesEnded,
+	matchesHeavyName,
 	pruneHistory,
 	RECENT_RUNS,
 	RUN_SUFFIX,
@@ -1335,11 +1338,20 @@ describe('lane.ts', () => {
 			['a journey project', [...VITEST, '--project', 'journey'], 'heavy'],
 			['a capture', [...NPM, 'run', 'test:capture'], 'heavy'],
 			['a live-service run', [...NPM, 'run', 'test:live'], 'heavy'],
-			['the live-service project script', [...NPM, 'run', 'test:service'], 'heavy'],
+			['one live service suite script', [...NPM, 'run', 'test:service:ollama'], 'heavy'],
+			['a bare live-service prefix script', [...NPM, 'run', 'test:service:'], 'light'],
+			['a live-service script with no service', [...NPM, 'run', 'test:service'], 'light'],
 			['the pack-and-install script', [...NPM, 'run', 'test:distribution'], 'heavy'],
 			['the source aggregate script', [...NPM, 'run', 'test:src'], 'heavy'],
 			['the application aggregate script', [...NPM, 'run', 'test:app'], 'heavy'],
-			['the live-service project', [...VITEST, '--project', 'service'], 'heavy'],
+			['one live service project', [...VITEST, '--project', 'service:ollama'], 'heavy'],
+			[
+				'one live service project in the equals form',
+				[...VITEST, '--project=service:search'],
+				'heavy',
+			],
+			['a bare live-service prefix project', [...VITEST, '--project', 'service:'], 'light'],
+			['a live-service project with no service', [...VITEST, '--project', 'service'], 'light'],
 			['the benchmark script', [...NPM, 'run', 'test:bench'], 'heavy'],
 			['a whole browser project', [...VITEST, '--project', 'src:browser'], 'heavy'],
 			['a whole Vue project', [...VITEST, '--project', 'app:vue'], 'heavy'],
@@ -1467,6 +1479,20 @@ describe('lane.ts', () => {
 			],
 		])('seeds %s', (_name, command, expected) => {
 			expect(readSeed(command)).toBe(expected)
+		})
+
+		it('covers a name an entry equals or a longer name a colon-ending entry opens', () => {
+			const names = ['distribution', 'service:']
+			expect(matchesHeavyName('distribution', names)).toBe(true)
+			expect(matchesHeavyName('service:ollama', names)).toBe(true)
+			expect(matchesHeavyName('service:', names)).toBe(false)
+			expect(matchesHeavyName('service', names)).toBe(false)
+			expect(matchesHeavyName('distributions', names)).toBe(false)
+			expect(matchesHeavyName('src:service:ollama', names)).toBe(false)
+			expect(matchesHeavyName('test:service:ollama', HEAVY_SCRIPTS)).toBe(true)
+			expect(matchesHeavyName('test:service', HEAVY_SCRIPTS)).toBe(false)
+			expect(matchesHeavyName('service:ollama', HEAVY_PROJECTS)).toBe(true)
+			expect(matchesHeavyName('service', HEAVY_PROJECTS)).toBe(false)
 		})
 
 		it('fits the slots and each budget, and the boundary fits', () => {

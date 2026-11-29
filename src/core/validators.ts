@@ -446,7 +446,7 @@ export const isBlueprint: Guard<Blueprint> = recordOf(
 		integration: isBoolean,
 		conformance: isBoolean,
 		tree: isBoolean,
-		service: isBoolean,
+		services: andOf(isCollection, arrayOf(isString)),
 		vendors: andOf(isCollection, arrayOf(isString)),
 		studies: isBoolean,
 		global: isBoolean,

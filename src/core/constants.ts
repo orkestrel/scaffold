@@ -536,14 +536,33 @@ export const CONFORMANCE_TEST_PATH = 'tests/conformance.test.ts'
 /** Names the real-tree proof whose presence makes a workspace `tree`. */
 export const TREE_TEST_PATH = 'tests/tree.test.ts'
 
-/** Names the live-service readiness module whose presence makes a workspace `service`. */
-export const SERVICE_SETUP_PATH = 'tests/setupService.ts'
+/** Names the shared live-service readiness module every `service:<service>` project loads. */
+export const SERVICE_SETUP_PATH = 'tests/setupServices.ts'
 
 /**
- * Names the include the live-service project covers, which is a directory rather than
- * one proof.
+ * Names the directory whose `<service>` directories hold each live service's proofs, where a
+ * `*.test.ts` file at any depth registers the `service:<service>` project.
  */
-export const SERVICE_TEST_INCLUDE = 'tests/service/**/*.test.ts'
+export const SERVICE_TEST_ROOT = 'tests/services'
+
+/** Matches a live service's name: one lowercase word of letters and digits, letter first. */
+export const SERVICE_NAME_PATTERN = /^[a-z][a-z0-9]*$/
+
+/**
+ * Lists the names a live service cannot take, because its `tests/setup<Service>.ts` would be a
+ * root setup module another role owns, such as `tests/setupBrowser.ts`.
+ */
+export const SERVICE_RESERVED_NAMES: readonly string[] = Object.freeze([
+	'browser',
+	'distribution',
+	'global',
+	'isolation',
+	'policy',
+	'server',
+	'services',
+	'study',
+	'styles',
+])
 
 /**
  * Names the include the study project covers, where an exact-case `*.test.ts` file beneath

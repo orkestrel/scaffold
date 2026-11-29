@@ -462,19 +462,24 @@ export const HEAVY_VERBS: readonly string[] = [
 
 /**
  * Lists the package scripts a seed reads heavy: the full suite, the aggregates that build and run
- * several projects, the pack-and-install suite, the live-service suite, and the benchmark run.
+ * several projects, the pack-and-install suite, each live service's suite under the
+ * `test:service:` prefix, and the benchmark run. {@link matchesHeavyName} reads an entry ending in
+ * `:` as a prefix.
  */
 export const HEAVY_SCRIPTS: readonly string[] = [
 	'test',
 	'test:src',
 	'test:app',
 	'test:distribution',
-	'test:service',
+	'test:service:',
 	'test:bench',
 ]
 
-/** Lists the Vitest projects a seed reads heavy: the pack-and-install project and the live-service project. */
-export const HEAVY_PROJECTS: readonly string[] = ['distribution', 'service']
+/**
+ * Lists the Vitest projects a seed reads heavy: the pack-and-install project and each live
+ * service's project under the `service:` prefix, which {@link matchesHeavyName} reads.
+ */
+export const HEAVY_PROJECTS: readonly string[] = ['distribution', 'service:']
 
 /** Matches a browser face's Vitest project, whose whole run a seed reads heavy: `src:browser`, `app:vue`. */
 export const BROWSER_PROJECT = /(?:^|:)(?:browser|vue)$/u
@@ -1727,6 +1732,20 @@ export function readOperands(
 }
 
 /**
+ * Checks whether a list of heavy names covers a script or project name.
+ *
+ * @param name - The script or project name.
+ * @param names - The heavy names: an entry ending in `:` covers each longer name it opens, and any
+ * other entry covers the name equal to it.
+ * @returns True if an entry covers the name; false otherwise.
+ */
+export function matchesHeavyName(name: string, names: readonly string[]): boolean {
+	return names.some((entry) =>
+		entry.endsWith(':') ? name.length > entry.length && name.startsWith(entry) : name === entry,
+	)
+}
+
+/**
  * Reads the lane a package script's name seeds.
  *
  * @param name - The script's name.
@@ -1734,7 +1753,7 @@ export function readOperands(
  * check and any other `test:` suite, and undefined for any other script.
  */
 export function readScriptSeed(name: string): Seed | undefined {
-	if (HEAVY_SCRIPTS.includes(name)) return 'heavy'
+	if (matchesHeavyName(name, HEAVY_SCRIPTS)) return 'heavy'
 	return CHECK_SCRIPT.test(name) || SCOPED_SCRIPT.test(name) ? 'light' : undefined
 }
 
@@ -1755,7 +1774,7 @@ export function readVitestSeed(args: readonly string[]): Seed | undefined {
 	})
 	if (
 		projects.length > 1 ||
-		projects.some((project) => project.includes('*') || HEAVY_PROJECTS.includes(project))
+		projects.some((project) => project.includes('*') || matchesHeavyName(project, HEAVY_PROJECTS))
 	) {
 		return 'heavy'
 	}

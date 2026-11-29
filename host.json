@@ -16,7 +16,7 @@
 			"storage": "agents/orchestration.md",
 			"destination": ".agents/orchestration.md",
 			"executable": false,
-			"digest": "a0420ffc04e226d5712cd29445914b869d72ff089c305536ec66155243a0a767"
+			"digest": "82a26759fb1d1fb5f214129f62c16cab764b8b37f7c0c1735e2a437c77d93755"
 		},
 		{
 			"storage": "agents/platforms/posix.md",
@@ -304,7 +304,7 @@
 			"storage": "agents/skills/orkestrel-harden/references/hardening.md",
 			"destination": ".agents/skills/orkestrel-harden/references/hardening.md",
 			"executable": false,
-			"digest": "80f7a985722f7447b420e6907ebcc5b3449a44187badcd9c1d9828e6ee701ca3"
+			"digest": "98588ed48049a475b573248f0f0dd8858e0b520cd5c0e5eeccd50037c58b6749"
 		},
 		{
 			"storage": "agents/skills/orkestrel-harden/references/methods.md",
@@ -448,7 +448,7 @@
 			"storage": "agents/skills/orkestrel-parallel/scripts/lane.ts",
 			"destination": ".agents/skills/orkestrel-parallel/scripts/lane.ts",
 			"executable": false,
-			"digest": "61cac45c0be8d185f0773bc6450301ca5c9119ad03cc2300dd72ce86d240a571"
+			"digest": "0f238cbe931b25e60fade6830127a3e50642d27073815b3396b149d46f7502c7"
 		},
 		{
 			"storage": "agents/skills/orkestrel-polish/SKILL.md",
@@ -730,7 +730,7 @@
 			"storage": "claude/rules/tests.md",
 			"destination": ".claude/rules/tests.md",
 			"executable": false,
-			"digest": "2edab87b2942da877d984817710e4dbf5a1c9c6b07ec05ca308f49f0c925b7de"
+			"digest": "e6aafeb40813ef1b2012ee94182541e1e127d05370af6e951b4f42246aa11a3a"
 		},
 		{
 			"storage": "claude/rules/typescript.md",
@@ -742,7 +742,7 @@
 			"storage": "claude/rules/workspace.md",
 			"destination": ".claude/rules/workspace.md",
 			"executable": false,
-			"digest": "4474ead524a158906b36654e85ec98d8bb81525be27f83ea97ba147329ea3869"
+			"digest": "b3baa35c0701aa33ccada05c67a1ed0aff3ba95ad98dc7681556f14c72a077b3"
 		},
 		{
 			"storage": "claude/rules/writing.md",
@@ -1204,7 +1204,7 @@
 			"storage": "guides/scaffold.md",
 			"destination": "guides/scaffold.md",
 			"executable": false,
-			"digest": "fc704dfec2b62f6fdc7419b952da61fc51dd082d8d3124a374752495aa282cd3"
+			"digest": "eee4c56657644efce797e263d1a2b7bdcc06c3e79bdc7dadefb7c145b6ec57f3"
 		},
 		{
 			"storage": "guides/sea.md",
@@ -1342,7 +1342,7 @@
 			"storage": "tests/config.test.ts",
 			"destination": "tests/config.test.ts",
 			"executable": false,
-			"digest": "e835f36c027307571f615a02eed708b92f137493cd0481e2b3793ed21b982928"
+			"digest": "00212442ead710b08eeee926a4feefbeec46075e7abc763c23ec249ca2f82b57"
 		},
 		{
 			"storage": "tests/policy.test.ts",
@@ -1354,7 +1354,7 @@
 			"storage": "tests/setupPolicy.ts",
 			"destination": "tests/setupPolicy.ts",
 			"executable": false,
-			"digest": "7949f6e4b7b5d4c838d7a90637346c983833087c5c84b4ef4ef91250a86774dd"
+			"digest": "1a6115da7478222393f7561657e7915e7da854f1ca7d71bc3030ba21066a64c1"
 		}
 	],
 	"roots": [
@@ -1423,5 +1423,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "47a8d5e029a37aa01a36164cab3b88c375ef46f91c44ce49bcfc337433cf975d"
+	"digest": "090dda1927846d29bd15d383b82fae40f3bc955e8a0416ac91422dffe3f0f09f"
 }

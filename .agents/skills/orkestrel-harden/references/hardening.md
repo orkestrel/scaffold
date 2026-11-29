@@ -115,7 +115,7 @@ Then rank the cases per `.claude/rules/tests.md` § Value tiers, cheapest signal
 3. Keep the report with `scripts/keep.ts --report FILE.json`, and read every kept report with `scripts/discovery.ts --cases --history`.
 4. For each module whose cases the earlier steps leave unranked, run `.agents/skills/orkestrel-falsify/scripts/mutate.ts --sweep PATH -- COMMAND` as one lane ticket, where `PATH` is the module and `COMMAND` selects its cases by test file.
 
-Collection evaluates the `setupFiles` of every project the census lists, so each listed project's setup module runs its load-time work; `--projects a,b` lists only the named projects, so a project outside the names never loads. When a setup module contacts a live service at load, such as a `service` project's readiness gate in `tests/setupService.ts`, run the census only while an instance the run may contact is up and the service's address points at it, or name the other projects with `--projects`; with the address on a closed port, a listed project's listing fails and the census exits 2 naming its gate.
+Collection evaluates the `setupFiles` of every project the census lists, so each listed project's setup module runs its load-time work; `--projects a,b` lists only the named projects, so a project outside the names never loads. When a setup module contacts a live service at load, such as a `service:<service>` project's readiness gate in `tests/setupServices.ts`, run the census only while an instance the run may contact is up and the service's address points at it, or name the other projects with `--projects`; with the address on a closed port, a listed project's listing fails and the census exits 2 naming its gate.
 
 ## Inspect generated outputs
 

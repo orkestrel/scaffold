@@ -919,7 +919,8 @@ export const POLICY_TESTS_MODULE_GLOB = `tests/**/${POLICY_TESTS_MODULE_PREFIX}*
 
 /**
  * Lists the root setup modules a workspace authors; scaffold owns `tests/setupPolicy.ts` and
- * `tests/setupDistribution.ts` beside them.
+ * `tests/setupDistribution.ts` beside them, and each live service `collectServices` reads may add
+ * its own `tests/setup<Service>.ts`.
  */
 export const POLICY_SETUP_MODULES: readonly string[] = Object.freeze([
 	'tests/setup.ts',
@@ -927,13 +928,13 @@ export const POLICY_SETUP_MODULES: readonly string[] = Object.freeze([
 	'tests/setupBrowser.ts',
 	'tests/setupStyles.ts',
 	'tests/setupStudy.ts',
-	'tests/setupService.ts',
+	'tests/setupServices.ts',
 	'tests/setupGlobal.ts',
 	'tests/setupIsolation.ts',
 ])
 
 /** Names the correction a tests-tree module outside the root setup modules receives. */
-export const POLICY_INFRASTRUCTURE_MESSAGE = `test infrastructure lives only in ${POLICY_SETUP_MODULES.join(', ')}: move this module's declarations into the one its environment names, or under a fixtures/ directory when a test runs it as its own entry`
+export const POLICY_INFRASTRUCTURE_MESSAGE = `test infrastructure lives only in ${POLICY_SETUP_MODULES.join(', ')}, and in tests/setup<Service>.ts for a service whose tests/services/<service> directory holds a test file: move this module's declarations into the one its environment names, or under a fixtures/ directory when a test runs it as its own entry`
 
 /** Matches every TypeScript module the tests tree holds. */
 export const POLICY_TESTS_SOURCE_GLOB = 'tests/**/*.{ts,mts,cts,tsx}'
@@ -1356,7 +1357,13 @@ export function inspectPolicySetup(root: string): readonly PolicyViolation[] {
 				: [createPolicyViolation('mirror', path, `setup proof requires its module: ${module}`)]
 		}
 		// A setup-named module outside the canon's set is the placement inspector's finding alone.
-		if (!POLICY_SETUP_MODULES.includes(path) && path !== DISTRIBUTION_SETUP_PATH) return []
+		if (
+			!POLICY_SETUP_MODULES.includes(path) &&
+			path !== DISTRIBUTION_SETUP_PATH &&
+			!matchesServiceSetup(path, root)
+		) {
+			return []
+		}
 		return /^export /m.test(readFileSync(join(root, path), 'utf8')) &&
 			!paths.has(path.replace(/\.ts$/u, '.test.ts')) &&
 			!imports.has(path)
@@ -1377,7 +1384,8 @@ export function inspectPolicySetup(root: string): readonly PolicyViolation[] {
  * @param path - The workspace-relative module path.
  * @param root - The workspace root whose manifest determines harness ownership.
  * @returns True if the module is a test, a bench, a declaration file, a root setup module the
- * canon names, a scaffold-owned module, or a file under a `fixtures/` directory; false otherwise.
+ * canon names, a live service's own setup module, a scaffold-owned module, or a file under a
+ * `fixtures/` directory; false otherwise.
  * @example
  * ```ts
  * matchesPolicyInfrastructure('tests/setupServer.ts', root) // true
@@ -1391,6 +1399,7 @@ export function matchesPolicyInfrastructure(path: string, root: string): boolean
 		/\.d\.[cm]?ts$/u.test(normalized) ||
 		POLICY_SETUP_MODULES.includes(normalized) ||
 		normalized === DISTRIBUTION_SETUP_PATH ||
+		matchesServiceSetup(normalized, root) ||
 		matchesScaffoldSetup(normalized, root) ||
 		normalized.split('/').includes('fixtures')
 	)
@@ -6666,6 +6675,82 @@ export function collectStudies(directory: string): readonly string[] {
 		}
 	}
 	return studies.sort()
+}
+
+/**
+ * Collects the live services a workspace holds beneath `tests/services`.
+ * @param directory - The workspace root.
+ * @returns The sorted stored names of the `tests/services/<service>` directories whose tree holds
+ * a physical `*.test.ts` file at any depth, outside any `node_modules` or `.git` directory, which
+ * Vitest's default exclude never collects, beneath a `tests/services` directory whose stored name
+ * has exactly that case; empty when the directory is absent, is not a directory, or holds none.
+ * @example
+ * ```ts
+ * collectServices(root) // ['ollama'] where tests/services/ollama/live.test.ts exists
+ * ```
+ */
+export function collectServices(directory: string): readonly string[] {
+	const tests = resolve(directory, 'tests')
+	if (!existsSync(tests)) return []
+	// A directory entry carries the name the host stores, so matching it keeps the selection exact-case
+	// on a host that folds case, and its type excludes a link without following it.
+	const held = readdirSync(tests, { withFileTypes: true })
+	if (!held.some((entry) => entry.name === 'services' && entry.isDirectory())) return []
+	const pending = readdirSync(resolve(tests, 'services'), { withFileTypes: true })
+		.filter(
+			(entry) => entry.isDirectory() && entry.name !== 'node_modules' && entry.name !== '.git',
+		)
+		.map((entry) => ({ service: entry.name, path: `tests/services/${entry.name}` }))
+	const found: string[] = []
+	while (pending.length > 0) {
+		const current = pending.pop()
+		if (current === undefined) break
+		for (const entry of readdirSync(resolve(directory, current.path), { withFileTypes: true })) {
+			const path = `${current.path}/${entry.name}`
+			if (entry.isDirectory()) {
+				if (entry.name !== 'node_modules' && entry.name !== '.git')
+					pending.push({ service: current.service, path })
+			} else if (
+				entry.isFile() &&
+				entry.name.endsWith('.test.ts') &&
+				lstatSync(resolve(directory, path)).nlink === 1
+			)
+				found.push(current.service)
+		}
+	}
+	return [...new Set(found)].sort()
+}
+
+/**
+ * Names the optional setup module of one live service.
+ * @param service - The service's name, one lowercase word.
+ * @returns `tests/setup<Service>.ts`, the name with its first letter upper-cased.
+ * @example
+ * ```ts
+ * serviceToSetupPath('ollama') // 'tests/setupOllama.ts'
+ * ```
+ */
+export function serviceToSetupPath(service: string): string {
+	return `tests/setup${service.charAt(0).toUpperCase()}${service.slice(1)}.ts`
+}
+
+/**
+ * Checks whether a tests-tree path is the own setup module of a live service the workspace holds.
+ * @param path - The workspace-relative module path.
+ * @param root - The workspace root whose `tests/services` tree names its services.
+ * @returns True if the path is `tests/setup<Service>.ts` for a service `collectServices` reads;
+ * false otherwise.
+ * @example
+ * ```ts
+ * matchesServiceSetup('tests/setupOllama.ts', root) // true where tests/services/ollama holds a test
+ * ```
+ */
+export function matchesServiceSetup(path: string, root: string): boolean {
+	const normalized = normalizePolicyPath(path)
+	return (
+		/^tests\/setup[A-Z][a-z0-9]*\.ts$/u.test(normalized) &&
+		collectServices(root).some((service) => serviceToSetupPath(service) === normalized)
+	)
 }
 
 /**

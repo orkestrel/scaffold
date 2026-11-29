@@ -55,6 +55,7 @@ import {
 	matchesSurfaceStructure,
 	MAX_MANIFEST_BYTES,
 	nameToGuide,
+	serviceToFactory,
 	planToSummary,
 	PRINT_WIDTH,
 	scanManifestTokens,
@@ -616,6 +617,14 @@ describe('nameToGuide', () => {
 	it('derives one mirror path per name', () => {
 		expect(nameToGuide('@orkestrel/router')).toBe('guides/router.md')
 		expect(nameToGuide('scaffold')).toBe('guides/scaffold.md')
+	})
+})
+
+describe('serviceToFactory', () => {
+	it('names the factory for the project label with its colon folded into an upper-case letter', () => {
+		expect(serviceToFactory('ollama')).toBe('serviceOllama')
+		expect(serviceToFactory('s3')).toBe('serviceS3')
+		expect(serviceToFactory('search')).not.toBe('servicesearch')
 	})
 })
 

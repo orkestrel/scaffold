@@ -730,15 +730,25 @@ describe('CONFIG_TEMPLATES emitted workspaces under their own gates', () => {
 		}
 	}, 240_000)
 
-	it('runs the vendored registration and gate proofs with and without tree', async () => {
+	it('runs the vendored registration and gate proofs with and without tree and two services', async () => {
 		const workspace = createScratch({ parent: ensureTmpRoot(), prefix: 'scaffold-tree-config-' })
 		try {
-			for (const { tree, proofs } of [
-				{ tree: false, proofs: [] },
-				{ tree: true, proofs: ['tests/tree.test.ts'] },
+			for (const { prefix, tree, services, proofs } of [
+				{ prefix: 'absent', tree: false, services: [], proofs: [] },
+				{ prefix: 'present', tree: true, services: [], proofs: ['tests/tree.test.ts'] },
+				// One service owns its setup module and the other does not.
+				{
+					prefix: 'served',
+					tree: false,
+					services: ['ollama', 'search'],
+					proofs: [
+						'tests/services/ollama/live.test.ts',
+						'tests/services/search/nested/live.test.ts',
+						'tests/setupOllama.ts',
+					],
+				},
 			]) {
-				const blueprint = createBlueprint('sample', { src: ['core'], tree })
-				const prefix = tree ? 'present' : 'absent'
+				const blueprint = createBlueprint('sample', { src: ['core'], tree, services })
 				stageRootConfig(blueprint, workspace, prefix)
 				workspace.link(`${prefix}/node_modules/@orkestrel/scaffold`, resolve('.'))
 				for (const artifact of [
@@ -793,7 +803,7 @@ describe('CONFIG_TEMPLATES emitted workspaces under their own gates', () => {
 				conformance: true,
 				skills: true,
 				tree: true,
-				service: true,
+				services: ['ollama', 'search'],
 				studies: true,
 			})
 			stageRootConfig(blueprint, workspace, 'selected')
@@ -803,7 +813,14 @@ describe('CONFIG_TEMPLATES emitted workspaces under their own gates', () => {
 				workspace.write(`selected/${artifact.path}`, artifact.content)
 			}
 			workspace.ensure('selected/app/browser')
-			for (const name of ['setup', 'setupBrowser', 'setupStyles', 'setupServer', 'setupService']) {
+			for (const name of [
+				'setup',
+				'setupBrowser',
+				'setupStyles',
+				'setupServer',
+				'setupServices',
+				'setupOllama',
+			]) {
 				workspace.write(`selected/tests/${name}.ts`, 'export {}\n')
 			}
 			const files = [
@@ -826,7 +843,8 @@ describe('CONFIG_TEMPLATES emitted workspaces under their own gates', () => {
 				'tree',
 				'agents/sample',
 				'distribution',
-				'service/sample',
+				'services/ollama/sample',
+				'services/search/sample',
 				'studies/sample',
 			]
 			for (const file of files) {
@@ -877,8 +895,20 @@ describe('CONFIG_TEMPLATES emitted workspaces under their own gates', () => {
 				'guides',
 				'integration (chromium)',
 				'studies',
+				'service:ollama',
+				'service:search',
 			]) {
 				expect(collected.some((entry) => isRecord(entry) && entry.projectName === name)).toBe(true)
+			}
+			// Each service project collects its own directory and nothing beneath the other's.
+			for (const service of ['ollama', 'search']) {
+				expect(
+					collected.flatMap((entry) =>
+						isRecord(entry) && entry.projectName === `service:${service}` && isString(entry.file)
+							? [entry.file.replaceAll('\\', '/').split('/selected/')[1]]
+							: [],
+					),
+				).toStrictEqual([`tests/services/${service}/sample.test.ts`])
 			}
 			const run = await execute(
 				{

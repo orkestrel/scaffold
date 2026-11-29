@@ -38,7 +38,7 @@ describe('createBlueprint defaults', () => {
 		expect(blueprint.guides).toBe(false)
 		expect(blueprint.integration).toBe(false)
 		expect(blueprint.conformance).toBe(false)
-		expect(blueprint.service).toBe(false)
+		expect(blueprint.services).toStrictEqual([])
 		expect(blueprint.studies).toBe(false)
 		expect(blueprint.global).toBe(false)
 		expect(blueprint.showcase).toBe(false)

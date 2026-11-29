@@ -81,8 +81,10 @@ import tsconfig from '../tsconfig.json' with { type: 'json' }
 import {
 	COMPUTED_IMPORT_PATHS,
 	collectSheets,
+	collectServices,
 	collectStudies,
 	collectFrameworks,
+	serviceToSetupPath,
 	readConfigRecord,
 	readConfigScript,
 	readPolicyApplicability,
@@ -297,6 +299,48 @@ describe('selected faces', () => {
 				'tests/studies/memory/deep/adapter.test.ts',
 				'tests/studies/session.test.ts',
 			])
+		} finally {
+			fixture.destroy()
+		}
+	})
+
+	it('collects each live service whose directory holds a test at any depth, and nothing a lookalike supplies', () => {
+		// Each lookalike gets its own workspace, because a host that folds case writes
+		// `tests/Services/ollama/live.test.ts` into an existing `tests/services` directory.
+		const lookalikes = [
+			['no tests directory', []],
+			['the shared readiness module alone', ['tests/setupServices.ts']],
+			['a service setup module alone', ['tests/setupOllama.ts']],
+			['a directory holding no test file', ['tests/services/ollama/fixture.json']],
+			['a test directly under the root', ['tests/services/live.test.ts']],
+			['a case-folded directory', ['tests/Services/ollama/live.test.ts']],
+			['the singular directory', ['tests/service/ollama/live.test.ts']],
+			['a test of another suffix', ['tests/services/ollama/live.test.js']],
+			['a services entry that is a file', ['tests/services']],
+			['a service named node_modules', ['tests/services/node_modules/live.test.ts']],
+			['a test inside a nested node_modules', ['tests/services/ollama/node_modules/live.test.ts']],
+			['a test inside a .git directory', ['tests/services/ollama/.git/hooks/live.test.ts']],
+		] as const
+		for (const [label, paths] of lookalikes) {
+			const fixture = createPolicyScratch({ prefix: 'config-services-lookalike-' })
+			try {
+				for (const path of paths) fixture.write(path, '')
+				expect({ label, services: collectServices(fixture.path) }).toEqual({ label, services: [] })
+			} finally {
+				fixture.destroy()
+			}
+		}
+		const fixture = createPolicyScratch({ prefix: 'config-services-' })
+		try {
+			for (const path of [
+				'tests/services/search/deep/nested/query.test.ts',
+				'tests/services/ollama/live.test.ts',
+				'tests/services/ollama/stream.test.ts',
+				'tests/services/vector/notes.md',
+				'tests/setupOllama.ts',
+			])
+				fixture.write(path, '')
+			expect(collectServices(fixture.path)).toEqual(['ollama', 'search'])
 		} finally {
 			fixture.destroy()
 		}
@@ -1004,20 +1048,22 @@ describe('root configuration', () => {
 						] satisfies [string, PolicyProject],
 					]
 				: []),
-			// The live-service project covers a directory rather than one proof, so its
-			// readiness module is the fact that selects it. A suite beneath
-			// `tests/service` with no setup module is a project nothing configures.
-			...(existsSync(resolve(POLICY_ROOT, 'tests/setupService.ts'))
-				? [
-						[
-							'service',
-							{
-								include: 'tests/service/**/*.test.ts',
-								setup: ['./tests/setup.ts', './tests/setupService.ts'],
-							},
-						] satisfies [string, PolicyProject],
-					]
-				: []),
+			// Each live service's project covers its own directory, and the test files beneath
+			// `tests/services/<service>` select it. Its own setup module joins the shared
+			// readiness module only where the file exists, and selects nothing by itself.
+			...collectServices(POLICY_ROOT).map((service): [string, PolicyProject] => [
+				`service:${service}`,
+				{
+					include: `tests/services/${service}/**/*.test.ts`,
+					setup: [
+						'./tests/setup.ts',
+						'./tests/setupServices.ts',
+						...(existsSync(resolve(POLICY_ROOT, serviceToSetupPath(service)))
+							? [`./${serviceToSetupPath(service)}`]
+							: []),
+					],
+				},
+			]),
 			// The study project covers a directory too, and the exact-case test files beneath
 			// `tests/studies` select it, outside any `node_modules` or `.git` directory, which Vitest's
 			// default exclude never collects. `tests/setupStudy.ts` is a harness module those tests import
@@ -1174,6 +1220,17 @@ describe('root configuration', () => {
 		// before its result is read. Extra factories are ignored without validating their result shape.
 		expect(extraLoads).toStrictEqual([])
 		for (const [label, project] of expected) expect(configured.get(label)).toStrictEqual(project)
+		// A registered service factory names a service whose directory holds a test file, so the
+		// configuration registers exactly the services the tree holds, in their sorted order.
+		expect(
+			projects.flatMap((entry) =>
+				typeof entry === 'function' && /^service[A-Z]/u.test(entry.name) ? [entry.name] : [],
+			),
+		).toStrictEqual(
+			collectServices(POLICY_ROOT).map(
+				(service) => `service${service.charAt(0).toUpperCase()}${service.slice(1)}`,
+			),
+		)
 		// Each optional project is required exactly where the root configuration registers its factory.
 		const optional = ['setup', 'setup:browser', 'tree']
 		const reason = 'no present path requires the project'
@@ -2015,7 +2072,6 @@ describe('root configuration', () => {
 		const integration = Object.getOwnPropertyDescriptor(scripts, 'test:integration')?.value
 		const conformance = Object.getOwnPropertyDescriptor(scripts, 'test:conformance')?.value
 		const tree = Object.getOwnPropertyDescriptor(scripts, 'test:tree')?.value
-		const service = Object.getOwnPropertyDescriptor(scripts, 'test:service')?.value
 		const studies = Object.getOwnPropertyDescriptor(scripts, 'test:studies')?.value
 		const publish = Object.getOwnPropertyDescriptor(scripts, 'prepublishOnly')?.value
 		const hasIntegration = existsSync(resolve(POLICY_ROOT, 'tests/integration.test.ts'))
@@ -2043,7 +2099,6 @@ describe('root configuration', () => {
 		const hasConformance = registered.has('conformance')
 		const hasTree = registered.has('tree')
 		const hasDistribution = registered.has('distribution')
-		const hasService = registered.has('service')
 		const hasStudies = registered.has('studies')
 		expect(config).toBe(
 			'vitest run --config vite.config.ts --no-cache --reporter=dot --project config',
@@ -2091,17 +2146,44 @@ describe('root configuration', () => {
 		)
 		expect(typeof test === 'string' && test.includes('npm run test:tree')).toBe(hasTree)
 		expect(typeof publish === 'string' && publish.includes('npm run test:tree')).toBe(false)
-		expect(service).toBe(
-			hasService
-				? 'vitest run --config vite.config.ts --no-cache --reporter=dot --project service'
-				: undefined,
+		// Each live service has its own script and gate step, and no aggregate runs them together.
+		const services = collectServices(POLICY_ROOT)
+		expect(Object.hasOwn(scripts, 'test:service')).toBe(false)
+		expect(
+			Object.keys(scripts)
+				.filter((name) => name.startsWith('test:service:'))
+				.sort(),
+		).toStrictEqual(
+			services
+				.filter((service) =>
+					registered.has(`service${service.charAt(0).toUpperCase()}${service.slice(1)}`),
+				)
+				.map((service) => `test:service:${service}`),
 		)
-		expect(typeof test === 'string' && test.includes('npm run test:service')).toBe(
-			hasService && !manifestPublishes,
-		)
-		expect(typeof publish === 'string' && publish.includes('npm run test:service')).toBe(
-			hasService && manifestPublishes,
-		)
+		for (const service of services) {
+			const direct = `test:service:${service}`
+			const hasService = registered.has(
+				`service${service.charAt(0).toUpperCase()}${service.slice(1)}`,
+			)
+			expect({
+				direct,
+				script: Object.getOwnPropertyDescriptor(scripts, direct)?.value,
+			}).toStrictEqual({
+				direct,
+				script: hasService
+					? `vitest run --config vite.config.ts --no-cache --reporter=dot --project service:${service}`
+					: undefined,
+			})
+			expect({
+				direct,
+				test: typeof test === 'string' && test.split(' && ').includes(`npm run ${direct}`),
+				publish: typeof publish === 'string' && publish.split(' && ').includes(`npm run ${direct}`),
+			}).toStrictEqual({
+				direct,
+				test: hasService && !manifestPublishes,
+				publish: hasService && manifestPublishes,
+			})
+		}
 		expect(studies).toBe(
 			hasStudies
 				? 'vitest run --config vite.config.ts --no-cache --reporter=dot --project studies'

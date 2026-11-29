@@ -64,6 +64,8 @@ import {
 	matchesPolicyCharacter,
 	matchesSkillToken,
 	matchesScaffoldSetup,
+	matchesServiceSetup,
+	serviceToSetupPath,
 	normalizePolicyFilename,
 	normalizePolicyPath,
 	parsePolicyJSON,
@@ -592,6 +594,34 @@ describe('inspectPolicySetup', () => {
 					.filter(({ rule }) => rule === 'surface')
 					.map(({ rule, path }) => ({ rule, path })),
 			).toEqual([{ rule: 'surface', path: 'tests/setupGlobal.ts' }])
+		} finally {
+			scratch.destroy()
+		}
+	})
+	it('admits a service setup module only beside a test under that service and holds it to its proof', () => {
+		const scratch = createPolicyScratch({ prefix: 'scaffold-service-setup-' })
+		try {
+			const misplaced = { rule: 'mirror', path: 'tests/setupOllama.ts' }
+			scratch.write('tests/setupOllama.ts', 'export function readModel() {}\n')
+			scratch.write('tests/services/ollama/fixture.json', '{}\n')
+			// A directory holding no test file names no service, so the module is misplaced.
+			expect(matchesServiceSetup('tests/setupOllama.ts', scratch.path)).toBe(false)
+			expect(
+				inspectPolicyInfrastructure(scratch.path).map(({ rule, path }) => ({ rule, path })),
+			).toEqual([misplaced])
+			expect(inspectPolicySetup(scratch.path)).toEqual([])
+			scratch.write('tests/services/ollama/live.test.ts', '')
+			expect(serviceToSetupPath('ollama')).toBe('tests/setupOllama.ts')
+			expect(matchesServiceSetup('tests\\setupOllama.ts', scratch.path)).toBe(true)
+			expect(matchesServiceSetup('tests/setupSearch.ts', scratch.path)).toBe(false)
+			expect(matchesServiceSetup('tests/nested/setupOllama.ts', scratch.path)).toBe(false)
+			expect(inspectPolicyInfrastructure(scratch.path)).toEqual([])
+			// The exporting module owes its sibling proof as every root setup module does.
+			expect(inspectPolicySetup(scratch.path).map(({ rule, path }) => ({ rule, path }))).toEqual([
+				misplaced,
+			])
+			scratch.write('tests/setupOllama.test.ts', '')
+			expect(inspectPolicySetup(scratch.path)).toEqual([])
 		} finally {
 			scratch.destroy()
 		}

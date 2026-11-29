@@ -194,12 +194,16 @@ These rules bind every probe:
 
 Live external services/models are the deliberate exception to fast hermetic defaults:
 
-- Put them in the `service` project, under `tests/service/`, with `tests/setupService.ts` for setup
-  and a longer timeout. That module's presence is what registers the project, so a live proof with
-  no readiness setup is a project nothing configures.
-- `.claude/rules/workspace.md` fixes which gate runs the `service` project, and that gate is not the
+- Put each service's proofs under `tests/services/<service>/`, where `<service>` is one lowercase
+  word naming the service it drives, such as `tests/services/ollama/`. A `*.test.ts` file at any
+  depth there registers that service's `service:<service>` project and its
+  `test:service:<service>` script; write no `test:service` script that runs every service.
+- Warm and verify every service's readiness in the shared `tests/setupServices.ts`. When one
+  service needs setup of its own, write it in `tests/setup<Service>.ts`, the name with its first
+  letter upper-cased, such as `tests/setupOllama.ts`; that service's project loads it after the
+  shared module, and the module registers nothing by itself.
+- `.claude/rules/workspace.md` fixes which gate runs each service project, and that gate is not the
   same one in a publishing and a `private: true` workspace.
-- Warm and verify service readiness in `tests/setupService.ts`.
 - Hard-require readiness: throw loudly; never silently skip.
 - Verify service-dependent logic through that service's project, not unrelated module tests or scattered conditional skips.
 - Tune each request to the smallest input/context/output that proves one behavior without becoming brittle or expensive.
@@ -213,7 +217,7 @@ A test that spawns a process, packs, installs, or drives a real build is a proof
 - Keep it out of the default run where the workspace has a gate that can hold it.
   `.claude/rules/workspace.md` fixes where each isolated project runs, and that placement
   differs between a publishing and a `private: true` workspace.
-- Use `distribution` and `service` as the fixed expensive-proof projects.
+- Use `distribution` and each `service:<service>` project as the fixed expensive-proof projects.
 - When a change alters what a package ships, such as an export, its declaration text, or a packed
   path, run its `distribution` project before accepting the change.
 - Put a study's proofs under `tests/studies/` in the `studies` project, which
@@ -293,7 +297,8 @@ refuses a helper placed under `fixtures/` outside the permitted raw-runtime supp
 - `tests/setupBrowser.ts`: DOM/Vue/browser helpers and setup CSS. Lint refuses a `node:` import here and in `tests/setupStyles.ts`.
 - `tests/setupStyles.ts`: the CSSOM and sheet helpers `.claude/rules/styles.md` places there; a
   sheet-face project loads it after `tests/setupBrowser.ts` when the target has the file.
-- `tests/setupService.ts`: the `service` project's readiness setup, per § Live-service tests.
+- `tests/setupServices.ts`: the readiness setup every `service:<service>` project loads, and
+  `tests/setup<Service>.ts`: one service's own setup, per § Live-service tests.
 - `tests/setupGlobal.ts`: the `globalSetup` module `.claude/rules/workspace.md` § Test project
   matrix assigns to `src:browser`, `setup:browser`, and `integration`.
 - `tests/setupIsolation.ts`: the isolation guard `src:browser` and `app:browser` load when it exists, per `.claude/rules/workspace.md` § Test project matrix; it exports nothing and owes no proof.

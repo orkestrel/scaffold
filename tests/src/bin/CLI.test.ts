@@ -4246,7 +4246,7 @@ describe('CLI audit', () => {
 			expect(absent).not.toContain("label: 'integration'")
 			expect(absent).not.toContain("label: 'conformance'")
 			expect(absent).not.toContain("label: 'tree'")
-			expect(absent).not.toContain("label: 'service'")
+			expect(absent).not.toContain('export function service')
 			expect(absent).not.toContain('globalSetup:')
 			expect(absent).not.toContain('appShowcase')
 
@@ -4257,6 +4257,7 @@ describe('CLI audit', () => {
 			workspace.write('target/tests/Tree.test.ts', 'export {}\n')
 			workspace.write('target/tests/Setup.test.ts', 'export {}\n')
 			workspace.write('target/tests/nested/setup.test.ts', 'export {}\n')
+			workspace.write('target/tests/Services/ollama/live.test.ts', 'export {}\n')
 			expect(
 				await new CLI({ ...REGISTRY_OPTIONS, ...createSink().options }).execute([
 					'repair',
@@ -4272,10 +4273,12 @@ describe('CLI audit', () => {
 			expect(workspace.read('target/vite.config.ts')).not.toContain("label: 'guides'")
 			expect(workspace.read('target/vite.config.ts')).not.toContain("label: 'tree'")
 			expect(workspace.read('target/vite.config.ts')).not.toContain("label: 'setup'")
+			expect(workspace.read('target/vite.config.ts')).not.toContain('export function service')
 			workspace.remove('target/src/bin/Main.ts')
 			workspace.remove('target/tests/Guides.test.ts')
 			workspace.remove('target/tests/Tree.test.ts')
 			workspace.remove('target/tests/Setup.test.ts')
+			workspace.remove('target/tests/Services')
 
 			workspace.write('target/src/bin/main.ts', 'export {}\n')
 			workspace.write('target/src/bin/reporter.ts', 'export {}\n')
@@ -4284,7 +4287,15 @@ describe('CLI audit', () => {
 			workspace.write('target/tests/integration.test.ts', 'export {}\n')
 			workspace.write('target/tests/conformance.test.ts', 'export {}\n')
 			workspace.write('target/tests/tree.test.ts', 'export {}\n')
-			workspace.write('target/tests/setupService.ts', 'export {}\n')
+			workspace.write('target/tests/services/search/nested/live.test.ts', 'export {}\n')
+			workspace.write('target/tests/services/ollama/live.test.ts', 'export {}\n')
+			// None of these names a service: a proof directly under the root, a directory holding no
+			// test file, a proof beneath `node_modules` or `.git`, and a suffix that differs by case.
+			workspace.write('target/tests/services/direct.test.ts', 'export {}\n')
+			workspace.write('target/tests/services/vector/notes.md', '# Notes\n')
+			workspace.write('target/tests/services/cache/node_modules/live.test.ts', 'export {}\n')
+			workspace.write('target/tests/services/mirror/.git/hooks/live.test.ts', 'export {}\n')
+			workspace.write('target/tests/services/queue/live.Test.ts', 'export {}\n')
 			workspace.write('target/tests/setupGlobal.ts', 'export {}\n')
 			workspace.write('target/app/browser/main.ts', 'export {}\n')
 			workspace.write('target/configs/app/vite.showcase.config.ts', 'export {}\n')
@@ -4296,7 +4307,7 @@ describe('CLI audit', () => {
 				guides: true,
 				integration: true,
 				conformance: true,
-				service: true,
+				services: ['ollama', 'search'],
 				tree: true,
 				global: true,
 				showcase: true,
@@ -4322,7 +4333,12 @@ describe('CLI audit', () => {
 			expect(present).toContain("label: 'integration'")
 			expect(present).toContain("label: 'conformance'")
 			expect(present).toContain("label: 'tree'")
-			expect(present).toContain("label: 'service'")
+			expect(
+				[...(present ?? '').matchAll(/^export function (service[A-Z]\w*)\(/gmu)].map(
+					([, name]) => name,
+				),
+			).toStrictEqual(['serviceOllama', 'serviceSearch'])
+			expect(present).toMatch(/projects: \[[^\]]*\bserviceOllama,\s+serviceSearch\b/u)
 			expect(present).toContain("globalSetup: ['./tests/setupGlobal.ts']")
 			expect(present).toContain('appShowcase')
 		} finally {
@@ -5482,10 +5498,11 @@ describe('CLI audit', () => {
 		const privateWorkspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
 			const fleet = createFleet(privateWorkspace)
-			const blueprint = createBlueprint('sample', { app: ['core'], service: true })
+			const blueprint = createBlueprint('sample', { app: ['core'], services: ['ollama'] })
 			privateWorkspace.remove('target/src/core')
 			privateWorkspace.ensure('target/app/core')
-			privateWorkspace.write('target/tests/setupService.ts', 'export {}\n')
+			privateWorkspace.write('target/tests/setupServices.ts', 'export {}\n')
+			privateWorkspace.write('target/tests/services/ollama/live.test.ts', 'export {}\n')
 			privateWorkspace.write('target/package.json', blueprintToManifest(blueprint))
 			const sink = createSink()
 			expect(
@@ -5503,7 +5520,7 @@ describe('CLI audit', () => {
 			// module this fixture needs draws its own advisory, and nothing else does.
 			expect(audit.questions.filter((question) => question.field === 'projects')).toStrictEqual([])
 			expect(audit.questions).toStrictEqual([
-				buildSetupQuestion(fleet.target, 'tests/setupService.ts'),
+				buildSetupQuestion(fleet.target, 'tests/setupServices.ts'),
 			])
 		} finally {
 			privateWorkspace.destroy()
@@ -5512,8 +5529,9 @@ describe('CLI audit', () => {
 		const publishedWorkspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
 			const fleet = createFleet(publishedWorkspace)
-			const blueprint = createBlueprint('sample', { src: ['core'], service: true })
-			publishedWorkspace.write('target/tests/setupService.ts', 'export {}\n')
+			const blueprint = createBlueprint('sample', { src: ['core'], services: ['ollama'] })
+			publishedWorkspace.write('target/tests/setupServices.ts', 'export {}\n')
+			publishedWorkspace.write('target/tests/services/ollama/live.test.ts', 'export {}\n')
 			publishedWorkspace.write('target/package.json', blueprintToManifest(blueprint))
 			const sink = createSink()
 			expect(
@@ -5528,7 +5546,7 @@ describe('CLI audit', () => {
 			).toBe(EXIT_DRIFT)
 			const audit: Audit = JSON.parse(sink.output[0] ?? '')
 			expect(audit.questions).toStrictEqual([
-				buildSetupQuestion(fleet.target, 'tests/setupService.ts'),
+				buildSetupQuestion(fleet.target, 'tests/setupServices.ts'),
 			])
 		} finally {
 			publishedWorkspace.destroy()
@@ -5539,7 +5557,7 @@ describe('CLI audit', () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
 			const fleet = createFleet(workspace)
-			const blueprint = createBlueprint('sample', { app: ['core'], service: true })
+			const blueprint = createBlueprint('sample', { app: ['core'], services: ['ollama'] })
 			const planned = blueprintToScripts(blueprint)
 			const test = planned.test
 			if (test === undefined) throw new Error('The private workspace carries no test gate')
@@ -5547,8 +5565,8 @@ describe('CLI audit', () => {
 				...planned,
 				// A step the plan does not generate keeps the chain package-owned, so the
 				// remedy names the hand edit rather than a write that closes the gap.
-				test: `${test.replace(' && npm run test:service', '')} && npm run lint:check`,
-				prepublishOnly: 'npm run test:service',
+				test: `${test.replace(' && npm run test:service:ollama', '')} && npm run lint:check`,
+				prepublishOnly: 'npm run test:service:ollama',
 			}
 			const manifest = buildAlignedManifest(blueprint, undefined, undefined, scripts).replace(
 				'"name": "@orkestrel/sample",',
@@ -5556,7 +5574,8 @@ describe('CLI audit', () => {
 			)
 			workspace.remove('target/src/core')
 			workspace.ensure('target/app/core')
-			workspace.write('target/tests/setupService.ts', 'export {}\n')
+			workspace.write('target/tests/setupServices.ts', 'export {}\n')
+			workspace.write('target/tests/services/ollama/live.test.ts', 'export {}\n')
 			workspace.write('target/package.json', manifest)
 			const sink = createSink()
 			expect(
@@ -5572,17 +5591,17 @@ describe('CLI audit', () => {
 			const audit: Audit = JSON.parse(sink.output[0] ?? '')
 			expect(audit.questions).toHaveLength(2)
 			expect(audit.questions[1]).toStrictEqual(
-				buildSetupQuestion(fleet.target, 'tests/setupService.ts'),
+				buildSetupQuestion(fleet.target, 'tests/setupServices.ts'),
 			)
 			expect(audit.questions[0]).toMatchObject({ field: 'projects', blocking: false })
 			expect(audit.questions[0]?.message).toContain(
-				'does not reach a Vitest project the planned configuration registers: service. No chain from test invokes it.',
+				'does not reach a Vitest project the planned configuration registers: service:ollama. No chain from test invokes it.',
 			)
 			// The remedy is the half that has to be right. This manifest already
-			// declares `test:service`, so prescribing that script line would name a
+			// declares `test:service:ollama`, so prescribing that script line would name a
 			// line already present and leave the question firing forever.
 			expect(audit.questions[0]?.message).toContain(
-				'test:service is already declared, so the gate is missing rather than the script: invoke it by name from the test chain.',
+				'test:service:ollama is already declared, so the gate is missing rather than the script: invoke it by name from the test chain.',
 			)
 			expect(audit.questions[0]?.message).not.toContain('exact script line')
 		} finally {
@@ -5594,7 +5613,7 @@ describe('CLI audit', () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
 			const fleet = createFleet(workspace)
-			const blueprint = createBlueprint('sample', { app: ['core'], service: true })
+			const blueprint = createBlueprint('sample', { app: ['core'], services: ['ollama'] })
 			const planned = blueprintToScripts(blueprint)
 			const test = planned.test
 			if (test === undefined) throw new Error('The private workspace carries no test gate')
@@ -5604,16 +5623,17 @@ describe('CLI audit', () => {
 				...planned,
 				// A step the plan does not generate keeps the chain package-owned, so the
 				// remedy names the hand edit rather than a write that closes the gap.
-				test: `${test.replace(' && npm run test:service', '')} && npm run lint:check`,
+				test: `${test.replace(' && npm run test:service:ollama', '')} && npm run lint:check`,
 			}
-			delete scripts['test:service']
+			delete scripts['test:service:ollama']
 			const manifest = buildAlignedManifest(blueprint, undefined, undefined, scripts).replace(
 				'"name": "@orkestrel/sample",',
 				'"name": "sample",\n\t"private": true,',
 			)
 			workspace.remove('target/src/core')
 			workspace.ensure('target/app/core')
-			workspace.write('target/tests/setupService.ts', 'export {}\n')
+			workspace.write('target/tests/setupServices.ts', 'export {}\n')
+			workspace.write('target/tests/services/ollama/live.test.ts', 'export {}\n')
 			workspace.write('target/package.json', manifest)
 			const sink = createSink()
 			expect(
@@ -5629,17 +5649,17 @@ describe('CLI audit', () => {
 			const audit: Audit = JSON.parse(sink.output[0] ?? '')
 			expect(audit.questions).toHaveLength(3)
 			expect(audit.questions[2]).toStrictEqual(
-				buildSetupQuestion(fleet.target, 'tests/setupService.ts'),
+				buildSetupQuestion(fleet.target, 'tests/setupServices.ts'),
 			)
 			expect(audit.questions[0]).toMatchObject({ field: 'scripts', blocking: false })
 			expect(audit.questions[0]?.message).toContain('this exact script line to package.json:')
-			expect(audit.questions[0]?.message).toContain('"test:service":')
+			expect(audit.questions[0]?.message).toContain('"test:service:ollama":')
 			expect(audit.questions[1]).toMatchObject({ field: 'projects', blocking: false })
 			// The projected region would declare the script, but the manifest the
 			// developer is reading does not. The advisory states the manifest's own
 			// state, so it never contradicts the `scripts` question beside it.
 			expect(audit.questions[1]?.message).toContain(
-				'test:service is not declared, so the script is missing as well as the gate: declare it and invoke it by name from the test chain.',
+				'test:service:ollama is not declared, so the script is missing as well as the gate: declare it and invoke it by name from the test chain.',
 			)
 			expect(audit.questions[1]?.message).not.toContain('already declared')
 		} finally {
@@ -5746,17 +5766,15 @@ describe('CLI audit', () => {
 		try {
 			const fleet = createFleet(workspace)
 			workspace.ensure('target/tests')
-			const scripts = blueprintToScripts(
-				createBlueprint('sample', { src: ['core'], conformance: true, service: true }),
-			)
+			const served = createBlueprint('sample', {
+				src: ['core'],
+				conformance: true,
+				services: ['ollama', 'search'],
+			})
+			const scripts = blueprintToScripts(served)
 			workspace.write(
 				'target/package.json',
-				buildAlignedManifest(
-					createBlueprint('sample', { src: ['core'], conformance: true, service: true }),
-					undefined,
-					undefined,
-					scripts,
-				),
+				buildAlignedManifest(served, undefined, undefined, scripts),
 			)
 			const refused = createSink()
 			expect(
@@ -5780,13 +5798,31 @@ describe('CLI audit', () => {
 				},
 				{
 					field: 'projects',
-					message: `The manifest at ${fleet.target} names Vitest projects the planned configuration does not register: conformance, service. Add each project to vite.config.ts or remove the scripts that name them.`,
+					message: `The manifest at ${fleet.target} names Vitest projects the planned configuration does not register: conformance, service:ollama, service:search. Add each project to vite.config.ts or remove the scripts that name them.`,
 					blocking: false,
 				},
 			])
 
 			workspace.write('target/tests/conformance.test.ts', 'export {}\n')
-			workspace.write('target/tests/setupService.ts', 'export {}\n')
+			workspace.write('target/tests/setupServices.ts', 'export {}\n')
+			workspace.write('target/tests/services/ollama/live.test.ts', 'export {}\n')
+			// The shared readiness module alone registers no service.
+			const shared = createSink()
+			expect(
+				await new CLI({ ...REGISTRY_OPTIONS, ...shared.options }).execute([
+					'audit',
+					'--from',
+					fleet.host,
+					'--target',
+					fleet.target,
+					'--json',
+				]),
+			).toBe(EXIT_DRIFT)
+			const partial: Audit = JSON.parse(shared.output[0] ?? '')
+			expect(partial.questions.find(({ field }) => field === 'projects')?.message).toContain(
+				'does not register: service:search.',
+			)
+			workspace.write('target/tests/services/search/live.test.ts', 'export {}\n')
 			const accepted = createSink()
 			expect(
 				await new CLI({ ...REGISTRY_OPTIONS, ...accepted.options }).execute([
@@ -5800,7 +5836,7 @@ describe('CLI audit', () => {
 			).toBe(EXIT_DRIFT)
 			const after: Audit = JSON.parse(accepted.output[0] ?? '')
 			expect(after.questions).toStrictEqual([
-				buildSetupQuestion(fleet.target, 'tests/setupService.ts'),
+				buildSetupQuestion(fleet.target, 'tests/setupServices.ts'),
 			])
 		} finally {
 			workspace.destroy()

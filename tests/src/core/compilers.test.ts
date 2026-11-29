@@ -44,6 +44,7 @@ import {
 	dependenciesToQuestions,
 	ENVIRONMENTS,
 	FLOOR_RANGE_PATTERN,
+	MAX_NAME_LENGTH,
 	FRAMEWORK_MATRIX,
 	HOST_PATHS,
 	insertManifestDependencies,
@@ -402,6 +403,59 @@ describe('blueprintToProjects', () => {
 		}
 	})
 
+	it('loads each service project with its own setup only where the target owns the file', async () => {
+		const workspace = createScratch({ parent: ensureTmpRoot(), prefix: 'scaffold-service-setup-' })
+		try {
+			stageRootConfig(
+				createBlueprint('desk', { src: ['core'], services: ['ollama', 'search'] }),
+				workspace,
+				'selected',
+			)
+			workspace.write(
+				'selected/ollama.config.ts',
+				"import { serviceOllama } from './vite.config.ts'\nexport default serviceOllama()\n",
+			)
+			workspace.write(
+				'selected/search.config.ts',
+				"import { serviceSearch } from './vite.config.ts'\nexport default serviceSearch()\n",
+			)
+			workspace.write('selected/tests/setupOllama.ts', 'export {}\n')
+			// A file beside the module the search project reads, which no project names.
+			workspace.write('selected/tests/setupSearch.test.ts', 'export {}\n')
+			const root = join(workspace.path, 'selected')
+			const [ollama, search] = await Promise.all(
+				['ollama', 'search'].map((name) =>
+					loadConfigFromFile(
+						{ command: 'serve', mode: 'test' },
+						join(root, `${name}.config.ts`),
+						root,
+					),
+				),
+			)
+			expect(ollama?.config.test?.name).toEqual({ label: 'service:ollama', color: 'red' })
+			expect(ollama?.config.test?.include).toEqual(['tests/services/ollama/**/*.test.ts'])
+			expect(ollama?.config.test?.setupFiles).toEqual([
+				'./tests/setup.ts',
+				'./tests/setupServices.ts',
+				'./tests/setupOllama.ts',
+			])
+			expect(search?.config.test?.name).toEqual({ label: 'service:search', color: 'red' })
+			expect(search?.config.test?.include).toEqual(['tests/services/search/**/*.test.ts'])
+			expect(search?.config.test?.setupFiles).toEqual([
+				'./tests/setup.ts',
+				'./tests/setupServices.ts',
+			])
+			for (const loaded of [ollama, search]) {
+				expect(loaded?.config.test?.fileParallelism).toBe(false)
+				expect(loaded?.config.test?.testTimeout).toBe(120_000)
+				expect(loaded?.config.test?.hookTimeout).toBe(120_000)
+				expect(loaded?.config.test?.sequence?.groupOrder).toBe(1)
+			}
+		} finally {
+			workspace.destroy()
+		}
+	})
+
 	it('registers browser setup only when a browser setup proof is present', () => {
 		for (const blueprint of [
 			createBlueprint('paper', { styles: true }),
@@ -453,7 +507,7 @@ describe('blueprintToProjects', () => {
 			guides: true,
 			skills: true,
 			conformance: true,
-			service: true,
+			services: ['ollama', 'search'],
 			studies: true,
 			integration: true,
 			showcase: true,
@@ -482,7 +536,8 @@ describe('blueprintToProjects', () => {
 			'guides',
 			'skills',
 			'conformance',
-			'service',
+			'service:ollama',
+			'service:search',
 			'studies',
 			'distribution',
 			'integration',
@@ -515,11 +570,13 @@ describe('blueprintToProjects', () => {
 			'probe',
 			'probe (bench)',
 		])
-		expect(blueprintToProjects(buildBlueprint({ service: true, studies: true }))).toStrictEqual([
+		expect(
+			blueprintToProjects(buildBlueprint({ services: ['ollama'], studies: true })),
+		).toStrictEqual([
 			'src:core',
 			'policy',
 			'config',
-			'service',
+			'service:ollama',
 			'studies',
 			'distribution',
 			'probe',
@@ -2758,16 +2815,23 @@ describe('blueprintToScripts config projects', () => {
 
 	// The vendor list and the live-service axis are separate facts, so each is measured
 	// against the other's absence rather than only against its own presence.
-	it('gates the live-service proof on its readiness module rather than on a vendor list', () => {
-		const live = blueprintToScripts(buildBlueprint({ service: true }))
-		expect(live['test:service']).toBe(
-			'vitest run --config vite.config.ts --no-cache --reporter=dot --project service',
-		)
+	it('gates each live service on its own suite rather than on a vendor list', () => {
+		const vitest = 'vitest run --config vite.config.ts --no-cache --reporter=dot'
+		const live = blueprintToScripts(buildBlueprint({ services: ['ollama', 'search'] }))
+		const services = Object.entries(live).filter(([name]) => name.startsWith('test:service'))
+		expect(services).toStrictEqual([
+			['test:service:ollama', `${vitest} --project service:ollama`],
+			['test:service:search', `${vitest} --project service:search`],
+		])
+		expect(live).not.toHaveProperty('test:service')
 		expect(live.test).not.toContain('test:service')
-		expect(live.prepublishOnly).toContain('npm run test:service')
+		expect(live.prepublishOnly?.split(' && ').slice(-2)).toStrictEqual([
+			'npm run test:service:ollama',
+			'npm run test:service:search',
+		])
 
-		const vendors = blueprintToScripts(buildBlueprint({ vendors: ['ollama'], service: false }))
-		expect(vendors['test:service']).toBeUndefined()
+		const vendors = blueprintToScripts(buildBlueprint({ vendors: ['ollama'], services: [] }))
+		expect(Object.keys(vendors).filter((name) => name.startsWith('test:service'))).toStrictEqual([])
 		expect(vendors.prepublishOnly).not.toContain('test:service')
 	})
 
@@ -2797,9 +2861,9 @@ describe('blueprintToScripts config projects', () => {
 		expect(studied.test).not.toContain('test:studies')
 		expect(studied.prepublishOnly).toBe(`${gates} && npm test && ${RELEASE_PROOF_COMMAND}`)
 
-		const served = blueprintToScripts(buildBlueprint({ studies: true, service: true }))
+		const served = blueprintToScripts(buildBlueprint({ studies: true, services: ['ollama'] }))
 		expect(served.prepublishOnly).toBe(
-			`${gates} && npm test && ${RELEASE_PROOF_COMMAND} && npm run test:service`,
+			`${gates} && npm test && ${RELEASE_PROOF_COMMAND} && npm run test:service:ollama`,
 		)
 		for (const command of Object.values(served)) {
 			expect(command).not.toContain('npm run test:studies')
@@ -2819,10 +2883,10 @@ describe('blueprintToScripts config projects', () => {
 		expect(studied.test).toBe('npm run test:app && npm run test:policy && npm run test:config')
 
 		const served = blueprintToScripts(
-			buildBlueprint({ src: [], app: ['core'], studies: true, service: true }),
+			buildBlueprint({ src: [], app: ['core'], studies: true, services: ['ollama', 'search'] }),
 		)
 		expect(served.test).toBe(
-			'npm run test:app && npm run test:policy && npm run test:config && npm run test:service',
+			'npm run test:app && npm run test:policy && npm run test:config && npm run test:service:ollama && npm run test:service:search',
 		)
 		for (const command of Object.values(served)) {
 			expect(command).not.toContain('npm run test:studies')
@@ -2947,29 +3011,29 @@ describe('blueprintToScripts config projects', () => {
 	})
 
 	it('withholds publish-only machinery from a private workspace', () => {
-		const blueprint = createBlueprint('demo', { app: ['core'], service: true })
+		const blueprint = createBlueprint('demo', { app: ['core'], services: ['ollama'] })
 		const configuration = blueprintToRootVite(blueprint)
 		const scripts = blueprintToScripts(blueprint)
 
-		expect(configuration).toContain("name: { label: 'service', color: 'red' }")
+		expect(configuration).toContain('export function serviceOllama(override?: UserConfig)')
 		expect(configuration).not.toContain("name: { label: 'distribution',")
 		expect(scripts).not.toHaveProperty('prepublishOnly')
 		expect(scripts).not.toHaveProperty('test:distribution')
-		expect(scripts.test).toContain('npm run test:service')
-		expect(scripts['test:service']).toBe(
-			'vitest run --config vite.config.ts --no-cache --reporter=dot --project service',
+		expect(scripts.test?.split(' && ').at(-1)).toBe('npm run test:service:ollama')
+		expect(scripts['test:service:ollama']).toBe(
+			'vitest run --config vite.config.ts --no-cache --reporter=dot --project service:ollama',
 		)
 	})
 
 	it('keeps publish proofs in the publish gate for a source workspace', () => {
-		const blueprint = createBlueprint('demo', { src: ['core'], service: true })
+		const blueprint = createBlueprint('demo', { src: ['core'], services: ['ollama'] })
 		const configuration = blueprintToRootVite(blueprint)
 		const scripts = blueprintToScripts(blueprint)
 
 		expect(configuration).toContain("name: { label: 'distribution', color: 'cyan' }")
 		expect(scripts.test).not.toContain('test:service')
 		expect(scripts.prepublishOnly).toContain('npm run test:distribution -- --mode release')
-		expect(scripts.prepublishOnly).toContain('npm run test:service')
+		expect(scripts.prepublishOnly?.split(' && ').at(-1)).toBe('npm run test:service:ollama')
 	})
 
 	it('omits the distribution proof from a workspace that packs no published source', () => {
@@ -3894,7 +3958,7 @@ describe('blueprintToScripts config projects', () => {
 				setup: ['node'],
 				guides: true,
 				conformance: true,
-				service: true,
+				services: ['ollama'],
 				integration: true,
 				showcase: true,
 			}),
@@ -3929,6 +3993,61 @@ describe('blueprintToScripts config projects', () => {
 })
 
 describe('blueprintToQuestions blueprint gate laws', () => {
+	it('admits each live service named by one lowercase word', () => {
+		const longest = `s${'1'.repeat(MAX_NAME_LENGTH - 1)}`
+		expect(
+			blueprintToQuestions(buildBlueprint({ services: ['ollama', 's3', longest] })),
+		).toStrictEqual([])
+	})
+
+	it.each([
+		['an upper-case letter', 'Ollama'],
+		['a hyphen', 'web-search'],
+		['a leading digit', '3s'],
+		['an empty name', ''],
+		['a name past the length limit', `s${'1'.repeat(MAX_NAME_LENGTH)}`],
+	])('refuses a live service name with %s and names the directory to rename', (_label, name) => {
+		expect(blueprintToQuestions(buildBlueprint({ services: ['ollama', name] }))).toStrictEqual([
+			{
+				field: 'services',
+				message: `${JSON.stringify(name.slice(0, MAX_NAME_LENGTH))} is not a live service name: rename tests/services/<service> to one lowercase word of 1 to ${String(MAX_NAME_LENGTH)} letters and digits, starting with a letter.`,
+				blocking: true,
+			},
+		])
+	})
+
+	it.each([
+		['browser', 'tests/setupBrowser.ts'],
+		['server', 'tests/setupServer.ts'],
+		['services', 'tests/setupServices.ts'],
+	])('refuses the live service %s, whose own setup would be %s', (name, setup) => {
+		expect(blueprintToQuestions(buildBlueprint({ services: [name] }))).toStrictEqual([
+			{
+				field: 'services',
+				message: `${name} would load ${setup}, a root setup module another role owns, as its own setup: rename tests/services/${name} to a name outside browser, distribution, global, isolation, policy, server, services, study, styles.`,
+				blocking: true,
+			},
+		])
+	})
+
+	it('refuses a live service declared twice', () => {
+		expect(
+			blueprintToQuestions(buildBlueprint({ services: ['ollama', 'search', 'ollama'] })),
+		).toStrictEqual([
+			{
+				field: 'services',
+				message: 'ollama is declared more than once on services.',
+				blocking: true,
+			},
+		])
+	})
+
+	it('refuses a hole in the live services a blueprint declares', () => {
+		expect(() =>
+			blueprintToQuestions(buildBlueprint({ services: buildTrailingHole('ollama') })),
+		).toThrow(TypeError)
+	})
+
 	it('admits a foreign peer at a floor range', () => {
 		expect(
 			blueprintToQuestions(buildBlueprint({ peers: [{ name: 'typescript', range: '>=6.0.0' }] })),
@@ -4221,7 +4340,7 @@ describe('blueprintToRootVite fixed proofs', () => {
 	it('keeps only packing, study, and live-service proofs on expensive-project budgets', () => {
 		const integration = CONFIG_TEMPLATES.factories.integration.module
 		const distribution = CONFIG_TEMPLATES.factories.distribution
-		const service = CONFIG_TEMPLATES.factories.service
+		const service = CONFIG_TEMPLATES.factories.service.project
 		const studies = CONFIG_TEMPLATES.factories.studies
 
 		expect(integration).not.toContain('testTimeout')
@@ -4343,7 +4462,7 @@ describe('blueprintToRootVite fixed proofs', () => {
 	it('registers the conformance and live-service projects only when their fact is set', () => {
 		const bare = blueprintToRootVite(buildBlueprint())
 		expect(bare).not.toContain("name: { label: 'conformance',")
-		expect(bare).not.toContain("name: { label: 'service',")
+		expect(bare).not.toContain('export function service')
 
 		const measured = blueprintToRootVite(buildBlueprint({ conformance: true }))
 		expect(measured).toContain(
@@ -4355,27 +4474,43 @@ describe('blueprintToRootVite fixed proofs', () => {
 			'projects: [srcCore, policy, config, conformance, distribution, probe]',
 		)
 
-		// The live project names its readiness module by path, so the registration
+		// Each service project names the shared readiness module by path, so the registration
 		// and the emitted setup module have to agree on that exact path.
-		const live = blueprintToRootVite(buildBlueprint({ service: true }))
+		const live = blueprintToRootVite(buildBlueprint({ services: ['ollama', 'search'] }))
 		expect(live).toContain(
-			'export function service(override?: UserConfig): UserConfig {\n\tconst project: UserConfig = {\n\t\tresolve,\n',
+			'export function service(name: string, override?: UserConfig): UserConfig {\n',
 		)
-		expect(live).toContain("include: ['tests/service/**/*.test.ts']")
-		expect(live).toContain("setupFiles: ['./tests/setup.ts', './tests/setupService.ts'],")
+		expect(live).toContain("\t\t\tname: { label: `service:${name}`, color: 'red' },\n")
+		expect(live).toContain('\t\t\tinclude: [`tests/services/${name}/**/*.test.ts`],\n')
+		expect(live).toContain(
+			"\t\t\tsetupFiles: [\n\t\t\t\t'./tests/setup.ts',\n\t\t\t\t'./tests/setupServices.ts',\n",
+		)
 		expect(live).toContain('\t\t\tfileParallelism: false,\n')
-		expect(live).toContain('projects: [srcCore, policy, config, service, distribution, probe]')
-		expect(
-			blueprintToTestArtifacts(buildBlueprint({ service: true })).map(({ path }) => path),
-		).toContain('tests/setupService.ts')
+		expect(live).toContain(
+			"export function serviceOllama(override?: UserConfig): UserConfig {\n\treturn service('ollama', override)\n}\n",
+		)
+		expect(live).toContain(
+			"export function serviceSearch(override?: UserConfig): UserConfig {\n\treturn service('search', override)\n}\n",
+		)
+		expect(live).toContain(
+			'projects: [srcCore, policy, config, serviceOllama, serviceSearch, distribution, probe]',
+		)
+		expect(live).toContain("import { existsSync } from 'node:fs'")
+		expect(bare).not.toContain("import { existsSync } from 'node:fs'")
+		const artifacts = blueprintToTestArtifacts(
+			buildBlueprint({ services: ['ollama', 'search'] }),
+		).map(({ path }) => path)
+		expect(artifacts.filter((path) => /^tests\/setupServ/u.test(path))).toStrictEqual([
+			'tests/setupServices.ts',
+		])
 
 		// A vendor list is not the axis. It emits the provisioner and nothing that
 		// runs against it.
 		const vendors = blueprintToRootVite(buildBlueprint({ vendors: ['ollama'] }))
-		expect(vendors).not.toContain("name: { label: 'service',")
+		expect(vendors).not.toContain('export function service')
 		expect(
 			blueprintToTestArtifacts(buildBlueprint({ vendors: ['ollama'] })).map(({ path }) => path),
-		).not.toContain('tests/setupService.ts')
+		).not.toContain('tests/setupServices.ts')
 	})
 
 	// The study project follows the test files beneath `tests/studies`. Its harness module,
@@ -4398,11 +4533,11 @@ describe('blueprintToRootVite fixed proofs', () => {
 		expect(studied).not.toContain('setupStudy')
 		expect(studied).toContain('projects: [srcCore, policy, config, studies, distribution, probe]')
 
-		const both = blueprintToRootVite(buildBlueprint({ service: true, studies: true }))
+		const both = blueprintToRootVite(buildBlueprint({ services: ['ollama'], studies: true }))
 		expect(both).toContain(
-			'projects: [srcCore, policy, config, service, studies, distribution, probe]',
+			'projects: [srcCore, policy, config, serviceOllama, studies, distribution, probe]',
 		)
-		expect(both.indexOf('export function service(')).toBeLessThan(
+		expect(both.indexOf('export function serviceOllama(')).toBeLessThan(
 			both.indexOf('export function studies('),
 		)
 		expect(both.indexOf('export function studies(')).toBeLessThan(
@@ -4415,13 +4550,13 @@ describe('blueprintToRootVite fixed proofs', () => {
 				createBlueprint('desk', {
 					src: ['core', 'server'],
 					bin: ['main'],
-					service: true,
+					services: ['ollama'],
 					studies: true,
 				}),
 			).plan
 			const paths = plan?.artifacts.map(({ path }) => path) ?? []
 			// The plan must hold the neighbouring harness module, or an empty list proves nothing.
-			expect(paths).toContain('tests/setupService.ts')
+			expect(paths).toContain('tests/setupServices.ts')
 			expect(paths.filter((path) => path.includes('setupStudy'))).toEqual([])
 		} finally {
 			compiler.destroy()
@@ -5260,7 +5395,7 @@ describe('blueprintToTestArtifacts emitted setup claims', () => {
 			styles: true,
 			themes: true,
 			global: true,
-			service: true,
+			services: ['ollama'],
 			journey: true,
 		})
 		const setups = blueprintToTestArtifacts(blueprint).filter(({ path }) =>
@@ -5291,7 +5426,7 @@ describe('blueprintToTestArtifacts emitted setup claims', () => {
 			'tests/setupDistribution.ts',
 			'tests/setupGlobal.ts',
 			'tests/setupServer.ts',
-			'tests/setupService.ts',
+			'tests/setupServices.ts',
 		])
 	})
 })

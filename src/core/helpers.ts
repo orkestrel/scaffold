@@ -720,6 +720,27 @@ export function nameToGuide(name: string): string {
 }
 
 /**
+ * Projects a live service's name onto the root configuration factory that registers its project.
+ *
+ * @param service - The service's name, one lowercase word.
+ * @returns `service` followed by the name with its first letter upper-cased.
+ *
+ * @remarks
+ * The factory carries the `service:<service>` project label with its colon removed and the
+ * following letter upper-cased, the name a reader of the root configuration's projects finds it by.
+ *
+ * @example
+ * ```ts
+ * import { serviceToFactory } from '@orkestrel/scaffold'
+ *
+ * serviceToFactory('ollama') // 'serviceOllama'
+ * ```
+ */
+export function serviceToFactory(service: string): string {
+	return `service${service.charAt(0).toUpperCase()}${service.slice(1)}`
+}
+
+/**
  * Tests whether one emitted line fits the vendored formatter width.
  *
  * @param line - One emitted line, leading tabs included.

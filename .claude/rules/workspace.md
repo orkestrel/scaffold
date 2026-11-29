@@ -208,7 +208,7 @@ one environment, so each is its own project:
 | `skills`            | `tests/agents/**/*.test.ts`                                    | Each skill script under `.agents/skills/*/scripts/` does what its `SKILL.md` states: its mirrored proof tests its exported functions and drives its command line as a child process against a scratch fixture; the census controls hold each hit fixture of `bindings.md` to its signatures; `configs/agents/tsconfig.skills.json` selects the project | `test`                                |
 | `distribution`      | `tests/distribution.test.ts`                                   | The packed package installs and resolves through its public exports                                                                                                                                                                                                                                                                                    | `prepublishOnly`; absent when private |
 | `integration`       | `tests/integration.test.ts`                                    | The package's features work together end to end across environments                                                                                                                                                                                                                                                                                    | `test`                                |
-| `service`           | `tests/service/**/*.test.ts`                                   | The live external services this package drives, driven for real                                                                                                                                                                                                                                                                                        | `prepublishOnly`; `test` when private |
+| `service:<service>` | `tests/services/<service>/**/*.test.ts`                        | One live external service this package drives, driven for real, with `tests/setupServices.ts` and `tests/setup<Service>.ts` where that file exists                                                                                                                                                                                                     | `prepublishOnly`; `test` when private |
 | `studies`           | `tests/studies/**/*.test.ts`                                   | Run the study proofs the `@orkestrel/study` engine drives.                                                                                                                                                                                                                                                                                             | Run `npm run test:studies` on demand. |
 
 - Define the Node `setup` project when `global` selects its seeded proof or a root file matches
@@ -237,16 +237,18 @@ one environment, so each is its own project:
   from its application project. Generate `test:journey` when the workspace has the base entry `app/browser/main.ts`, and one `test:journey:<framework>` per
   app-side browser extension, and place them by the gate-placement paragraph that follows.
 
-Keep `conformance`, `tree`, `integration`, `distribution`, `studies`, and `service` as separate
-subjects.
+Keep `conformance`, `tree`, `integration`, `distribution`, `studies`, and each `service:<service>`
+project as separate subjects.
 Keep `conformance` in `test`: measure this package against an installed official artifact, and start
 any server the proof drives itself. Keep `tree` in `test`: read the real tree in Node and drive no
 build, install, or service. Keep `integration` in `test` whatever its cost: compose the workspace's public
 surfaces without packing, installing, or driving an external service. In a publishing workspace,
-run `distribution` and `service` from `prepublishOnly`: pack and install the package in
-`distribution`, and drive the real service with `tests/setupService.ts`, longer timeouts, and no file
-parallelism in `service`. In a `private: true` workspace, never declare `prepublishOnly`; omit
-`distribution`, reach `service` from `test`, and retain each isolated project's configuration.
+run `distribution` and then each `test:service:<service>` script in turn from `prepublishOnly`:
+pack and install the package in `distribution`, and drive each real service in its
+`service:<service>` project with `tests/setupServices.ts`, longer timeouts, and no file
+parallelism. In a `private: true` workspace, never declare `prepublishOnly`; omit
+`distribution`, reach each `test:service:<service>` script in turn from `test`, and retain each
+isolated project's configuration. Declare no `test:service` script that runs every service.
 In both kinds of workspace, run `studies` on demand through `npm run test:studies` alone.
 Keep `test:studies` out of every gate and chain.
 In a publishing workspace, run application and journey suites on demand through `test:app`,
@@ -272,9 +274,9 @@ joins no chain, so no gate runs a probe or bench project; the `probe` project's 
 ignored by git; and `.claude/rules/tests.md` governs what may live there.
 
 - Define a cross-cutting project only for a proof the package actually has.
-- Prepare the external service before invoking the `service` project. Use `tests/setupService.ts`
-  to verify readiness, apply `.claude/rules/tests.md`, and name the project `service` whatever it
-  drives.
+- Prepare each external service before invoking its `service:<service>` project, and name the
+  project for the service it drives. Apply `.claude/rules/tests.md` § Live-service tests for its
+  directory and its setup modules.
 - The proof's subject decides its project, and its cost decides only its budget and isolation inside that project.
 - Give every isolated project its own script, and place that script by the preceding paragraph.
 
@@ -287,7 +289,7 @@ Scope with `test:src`, `test:src:core`, `test:src:<face>`, `test:app`, `test:app
 equivalent scripts. Each cross-cutting project has its own script too: `test:policy`,
 `test:config`, `test:setup`, `test:setup:browser`, `test:journey`, `test:journey:<framework>`,
 `test:guides`, `test:conformance`, `test:tree`, `test:distribution`, `test:integration`,
-`test:studies`, `test:service`.
+`test:studies`, and one `test:service:<service>` per live service.
 
 ## Typechecking and environment isolation
 

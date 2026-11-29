@@ -283,7 +283,7 @@ export interface Override {
  * are runtime `@orkestrel/*` packages. A peer in the `@orkestrel` scope is a
  * fleet pin; every other peer is a floor. `extras` are package-specific
  * development dependencies and may carry any valid npm name.
- * `bin`, `setup`, `guides`, `integration`, `conformance`, `tree`, `service`,
+ * `bin`, `setup`, `guides`, `integration`, `conformance`, `tree`, `services`,
  * `vendors`, `studies`, `global`, `isolation`, `showcase`, `journey`, `base`, `styles`, `themes`, and `skills` are structural facts: each is
  * set only when the workspace physically ships the directory or exact-case file
  * that defines it, never because of the workspace's name and never because a
@@ -306,12 +306,13 @@ export interface Override {
  * axis with a non-blocking question, so a caller that set the flag learns it
  * emitted nothing and the compile still completes.
  *
- * `service` says the workspace runs a live-service Vitest project over
- * `tests/service`, and it alone registers that project. `vendors` names each
- * external service the workspace drives and emits an inventory skeleton that
- * starts nothing. Neither is derivable from the other: a workspace may declare
- * vendors before it writes a suite, and a suite may drive a service the skeleton
- * does not start.
+ * `services` names, sorted, each live service whose `tests/services/<service>`
+ * directory holds a `*.test.ts` file at any depth, outside any `node_modules` or
+ * `.git` directory, and it alone registers that service's `service:<service>`
+ * Vitest project. `vendors` names each external service the workspace drives and
+ * emits an inventory skeleton that starts nothing. Neither is derivable from the
+ * other: a workspace may declare vendors before it writes a suite, and a suite
+ * may drive a service the skeleton does not start.
  *
  * `studies` says the workspace holds at least one exact-case `*.test.ts` file
  * beneath `tests/studies`, nested or direct, outside any `node_modules` or `.git`
@@ -349,7 +350,7 @@ export interface Blueprint {
 	readonly integration: boolean
 	readonly conformance: boolean
 	readonly tree: boolean
-	readonly service: boolean
+	readonly services: readonly string[]
 	readonly vendors: readonly string[]
 	readonly studies: boolean
 	readonly global: boolean
@@ -883,7 +884,7 @@ export interface ConfigTemplateSet {
 		readonly skills: string
 		readonly tree: string
 		readonly conformance: string
-		readonly service: string
+		readonly service: { readonly project: string; readonly entry: string }
 		readonly studies: string
 		readonly distribution: string
 		readonly probe: string

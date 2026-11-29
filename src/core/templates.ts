@@ -5,7 +5,8 @@ import {
 	DISTRIBUTION_TEST_PATH,
 	GUIDES_TEST_PATH,
 	INTEGRATION_TEST_PATH,
-	SERVICE_TEST_INCLUDE,
+	SERVICE_SETUP_PATH,
+	SERVICE_TEST_ROOT,
 	STUDIES_TEST_INCLUDE,
 } from './constants.js'
 
@@ -849,16 +850,24 @@ export function conformance(override?: UserConfig): UserConfig {
 	return mergeOverride(project, override)
 }
 `,
-		service: `// The caller prepares the live external services before this project.
-// \`tests/setupService.ts\` verifies readiness, and the project stays out of \`npm test\`
-// because a real service answers it.
-export function service(override?: UserConfig): UserConfig {
+		service: Object.freeze({
+			project: `// The caller prepares each live external service before its project. \`${SERVICE_SETUP_PATH}\`
+// verifies readiness, \`tests/setup<Service>.ts\` adds one service's own setup where the file
+// exists, and no service project runs in \`npm test\`, because a real service answers it.
+// Vitest calls each registered factory with its invocation, so each service registers the
+// factory after this one that names it.
+export function service(name: string, override?: UserConfig): UserConfig {
+	const setup = \`tests/setup\${name.charAt(0).toUpperCase()}\${name.slice(1)}.ts\`
 	const project: UserConfig = {
 		resolve,
 		test: {
-			name: { label: 'service', color: 'red' },
-			include: ['${SERVICE_TEST_INCLUDE}'],
-			setupFiles: ['./tests/setup.ts', './tests/setupService.ts'],
+			name: { label: \`service:\${name}\`, color: 'red' },
+			include: [\`${SERVICE_TEST_ROOT}/\${name}/**/*.test.ts\`],
+			setupFiles: [
+				'./tests/setup.ts',
+				'./${SERVICE_SETUP_PATH}',
+				...(existsSync(resolveWorkspacePath(setup)) ? [\`./\${setup}\`] : []),
+			],
 			environment: 'node',
 			browser: { enabled: false },
 			testTimeout: 120_000,
@@ -870,6 +879,11 @@ export function service(override?: UserConfig): UserConfig {
 	return mergeOverride(project, override)
 }
 `,
+			entry: `export function {{factory}}(override?: UserConfig): UserConfig {
+	return service({{service}}, override)
+}
+`,
+		}),
 		studies: `// Run these @orkestrel/study proofs on demand with npm run test:studies;
 // no gate or chain runs them.
 export function studies(override?: UserConfig): UserConfig {

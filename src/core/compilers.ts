@@ -71,8 +71,11 @@ import {
 	ORKESTREL_RANGE_PATTERN,
 	RELEASE_PROOF_COMMAND,
 	SEED_GUIDE_PATHS,
+	SERVICE_NAME_PATTERN,
+	SERVICE_RESERVED_NAMES,
 	SERVICE_SCRIPT_PATH,
 	SERVICE_SETUP_PATH,
+	SERVICE_TEST_ROOT,
 	SHOWCASE_CONFIG_PATH,
 	SHOWCASE_DEV_DEPENDENCIES,
 	SHOWCASE_OVERRIDES,
@@ -99,6 +102,7 @@ import {
 	scanManifestTokens,
 	serializeTypeScriptString,
 	selectHostPaths,
+	serviceToFactory,
 	srcToRoot,
 } from './helpers.js'
 import { ARTIFACT_TEMPLATES, CONFIG_TEMPLATES } from './templates.js'
@@ -739,7 +743,7 @@ export function blueprintToScripts(blueprint: Blueprint): Readonly<Record<string
 			...(blueprint.conformance ? ['npm run test:conformance'] : []),
 			...(blueprint.tree ? ['npm run test:tree'] : []),
 			...(integrates ? ['npm run test:integration'] : []),
-			...(!publishes && blueprint.service ? ['npm run test:service'] : []),
+			...(!publishes ? blueprint.services.map((name) => `npm run test:service:${name}`) : []),
 		].join(' && '),
 		...(compiles
 			? {
@@ -842,7 +846,12 @@ export function blueprintToScripts(blueprint: Blueprint): Readonly<Record<string
 		].join(' '),
 		...(publishes ? { 'test:distribution': `${vitest} --project distribution` } : {}),
 		...(integrates ? { 'test:integration': `${vitest} --project integration` } : {}),
-		...(blueprint.service ? { 'test:service': `${vitest} --project service` } : {}),
+		...Object.fromEntries(
+			blueprint.services.map((name) => [
+				`test:service:${name}`,
+				`${vitest} --project service:${name}`,
+			]),
+		),
 		...(blueprint.studies ? { 'test:studies': `${vitest} --project studies` } : {}),
 		build: [
 			'npm run clean',
@@ -948,7 +957,7 @@ export function blueprintToScripts(blueprint: Blueprint): Readonly<Record<string
 							: []),
 						'npm test',
 						RELEASE_PROOF_COMMAND,
-						...(blueprint.service ? ['npm run test:service'] : []),
+						...blueprint.services.map((name) => `npm run test:service:${name}`),
 					].join(' && '),
 				}
 			: {}),
@@ -1434,7 +1443,7 @@ export function blueprintToProjects(blueprint: Blueprint): readonly string[] {
 		...(blueprint.skills ? ['skills'] : []),
 		...(blueprint.conformance ? ['conformance'] : []),
 		...(blueprint.tree ? ['tree'] : []),
-		...(blueprint.service ? ['service'] : []),
+		...blueprint.services.map((name) => `service:${name}`),
 		...(blueprint.studies ? ['studies'] : []),
 		...(blueprint.src.length > 0 || styled ? ['distribution'] : []),
 		...(blueprint.integration ? ['integration'] : []),
@@ -1525,10 +1534,12 @@ export function blueprintToRootVite(blueprint: Blueprint): string {
 	const isolated = blueprint.isolation && (planned.has('src:browser') || planned.has('app:browser'))
 	const headers = isolated ? '\t\tserver: { headers: isolation },\n' : ''
 	const guard = isolated ? ", './tests/setupIsolation.ts'" : ''
+	// A sheet project and a service project each read an optional setup module at load time.
+	const probed = styled || blueprint.services.length > 0
 	const imports = [
-		...(styled || machinery.showcase
+		...(probed || machinery.showcase
 			? [
-					`import { ${[...(styled ? ['existsSync'] : []), ...(machinery.showcase ? ['renameSync'] : [])].join(', ')} } from 'node:fs'`,
+					`import { ${[...(probed ? ['existsSync'] : []), ...(machinery.showcase ? ['renameSync'] : [])].join(', ')} } from 'node:fs'`,
 				]
 			: []),
 		...(machinery.browser ? ["import { playwright } from '@vitest/browser-playwright'"] : []),
@@ -1670,7 +1681,17 @@ export function blueprintToRootVite(blueprint: Blueprint): string {
 		...(planned.has('skills') ? [CONFIG_TEMPLATES.factories.skills] : []),
 		...(planned.has('conformance') ? [CONFIG_TEMPLATES.factories.conformance] : []),
 		...(planned.has('tree') ? [CONFIG_TEMPLATES.factories.tree] : []),
-		...(planned.has('service') ? [CONFIG_TEMPLATES.factories.service] : []),
+		...(blueprint.services.length > 0
+			? [
+					CONFIG_TEMPLATES.factories.service.project,
+					...blueprint.services.map((name) =>
+						fillTemplate(CONFIG_TEMPLATES.factories.service.entry, {
+							factory: serviceToFactory(name),
+							service: serializeTypeScriptString(name),
+						}),
+					),
+				]
+			: []),
 		...(planned.has('studies') ? [CONFIG_TEMPLATES.factories.studies] : []),
 		...(planned.has('distribution') ? [CONFIG_TEMPLATES.factories.distribution] : []),
 		...(planned.has('integration')
@@ -1736,7 +1757,7 @@ export function blueprintToRootVite(blueprint: Blueprint): string {
 		...(planned.has('skills') ? ['skills'] : []),
 		...(planned.has('conformance') ? ['conformance'] : []),
 		...(planned.has('tree') ? ['tree'] : []),
-		...(planned.has('service') ? ['service'] : []),
+		...blueprint.services.map((name) => serviceToFactory(name)),
 		...(planned.has('studies') ? ['studies'] : []),
 		...(planned.has('distribution') ? ['distribution'] : []),
 		...(planned.has('integration') ? ['integration'] : []),
@@ -2295,8 +2316,8 @@ export function blueprintToSourceArtifacts(blueprint: Blueprint): readonly Conte
  *
  * The conformance proof is not emitted either, for the reason the guide proof
  * is not: it names an official artifact only the package knows, so a generated
- * placeholder would read as a proof while measuring nothing. `service` emits its
- * readiness setup alone, because the root configuration names that module by
+ * placeholder would read as a proof while measuring nothing. `services` emits the
+ * shared readiness setup alone, because every service project names that module by
  * path. `studies` emits nothing: the root configuration names no study harness,
  * so `tests/setupStudy.ts` is the package's own module.
  *
@@ -2439,21 +2460,23 @@ export function blueprintToTestArtifacts(blueprint: Blueprint): readonly Content
 					},
 				]
 			: []
-	// The live-service project names this module in `setupFiles`, so a registered
-	// project whose setup module is absent fails to load at all. The suite beneath
-	// `tests/service` is not emitted beside it: what a live proof drives is the
-	// package's own service, which this package cannot write for it.
-	const services: readonly ContentArtifact[] = blueprint.service
-		? [
-				{
-					path: SERVICE_SETUP_PATH,
-					group: 'tests',
-					ownership: 'birth',
-					origin: 'template',
-					content: ARTIFACT_TEMPLATES.tests.setup,
-				},
-			]
-		: []
+	// Every service project names this module in `setupFiles`, so a registered
+	// project whose shared setup module is absent fails to load at all. A service's
+	// own `tests/setup<Service>.ts` and the suite beneath `tests/services/<service>`
+	// are not emitted: what a live proof drives is the package's own service, which
+	// this package cannot write for it, and the project loads that setup only where it exists.
+	const services: readonly ContentArtifact[] =
+		blueprint.services.length > 0
+			? [
+					{
+						path: SERVICE_SETUP_PATH,
+						group: 'tests',
+						ownership: 'birth',
+						origin: 'template',
+						content: ARTIFACT_TEMPLATES.tests.setup,
+					},
+				]
+			: []
 	// The guard reads the page it runs in, so it plans beside the global setup it parallels and
 	// loads only where a browser project names it in `setupFiles`.
 	const isolations: readonly ContentArtifact[] = blueprint.isolation
@@ -4098,6 +4121,38 @@ export function blueprintToQuestions(blueprint: Blueprint): readonly Question[] 
 							]
 						: [],
 			),
+		// The iterator visits a hole, so a hole reaches the length read and refuses the list.
+		...Iterator.from(blueprint.services)
+			.toArray()
+			.flatMap((name, index, declared): readonly Question[] => {
+				if (name.length > MAX_NAME_LENGTH || !SERVICE_NAME_PATTERN.test(name)) {
+					return [
+						{
+							field: 'services',
+							message: `${JSON.stringify(name.slice(0, MAX_NAME_LENGTH))} is not a live service name: rename ${SERVICE_TEST_ROOT}/<service> to one lowercase word of 1 to ${String(MAX_NAME_LENGTH)} letters and digits, starting with a letter.`,
+							blocking: true,
+						},
+					]
+				}
+				if (SERVICE_RESERVED_NAMES.includes(name)) {
+					return [
+						{
+							field: 'services',
+							message: `${name} would load tests/setup${name.charAt(0).toUpperCase()}${name.slice(1)}.ts, a root setup module another role owns, as its own setup: rename ${SERVICE_TEST_ROOT}/${name} to a name outside ${SERVICE_RESERVED_NAMES.join(', ')}.`,
+							blocking: true,
+						},
+					]
+				}
+				return declared.indexOf(name) < index
+					? [
+							{
+								field: 'services',
+								message: `${name} is declared more than once on services.`,
+								blocking: true,
+							},
+						]
+					: []
+			}),
 		...(blueprint.showcase && !blueprint.app.includes('browser')
 			? [
 					{
