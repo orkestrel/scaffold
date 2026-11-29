@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { closeSync, writeFileSync } from 'node:fs'
+import { closeSync, readdirSync, writeFileSync } from 'node:fs'
 import { constants } from 'node:os'
 import { basename, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -12,6 +12,7 @@ import {
 	MUTATE_CHECK_SCRIPT,
 	MUTATE_SCRIPT,
 	WORKSPACE_ROOT,
+	readTreeDigest,
 	renderEditFile,
 	runSkillScript,
 	runFlagRefusals,
@@ -23,22 +24,28 @@ import {
 	RESTORE_DELAY_MS,
 	TAIL_LINES,
 	applyEdits,
+	buildRows,
 	closeRun,
 	countOccurrences,
 	digestBytes,
 	digestFile,
 	foldPath,
+	indexLines,
 	isInside,
+	isLocatorRecord,
 	isManifestEntry,
 	keyEdit,
 	matchesRetry,
+	matchesSpan,
 	openLog,
 	parseArguments,
 	parseEdits,
 	quote,
+	readDiagnostics,
 	readFileProblem,
 	readLeftovers,
 	readManifest,
+	readPlace,
 	readSignals,
 	readStrays,
 	readTail,
@@ -1267,6 +1274,769 @@ describe('mutate.ts', () => {
 		} finally {
 			scratch.destroy()
 		}
+	})
+
+	describe('the --sweep --list mode', () => {
+		it('lists each located form with its name, place, range, and form, a range slicing to the body exactly', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-mutate-list-forms-' })
+			try {
+				scratch.link('node_modules', join(WORKSPACE_ROOT, 'node_modules'))
+				const text = [
+					'export function declared(): string {',
+					"\treturn 'declared'",
+					'}',
+					'export default function () {',
+					"\treturn 'default'",
+					'}',
+					'export const bound = (value: number): number => value * 2',
+					'export const expressed = function named(): string {',
+					"\treturn 'expressed'",
+					'}',
+					'class Base {',
+					'\tconstructor() {',
+					"\t\tthis.ready = 'constructed'",
+					'\t}',
+					"\tready = 'field'",
+					"\tfield = (): string => 'class field'",
+					'\tstatic #hidden = function (): string {',
+					"\t\treturn 'hidden'",
+					'\t}',
+					'\tread(): string {',
+					"\t\treturn 'method'",
+					'\t}',
+					'\tget size(): string {',
+					"\t\treturn 'getter'",
+					'\t}',
+					'\tset size(value: string) {',
+					'\t\tthis.ready = value',
+					'\t}',
+					'\t[Symbol.iterator](): Iterator<string> {',
+					"\t\treturn ['computed'].values()",
+					'\t}',
+					'}',
+					'export const api = {',
+					'\twrite() {',
+					"\t\treturn 'object method'",
+					'\t},',
+					'\ttotal: (value: number): number => value - 3,',
+					'\tget count(): string {',
+					"\t\treturn 'object getter'",
+					'\t},',
+					'}',
+					'export let assigned: () => string',
+					"assigned = () => 'assigned'",
+					"export const nested = (): (() => string) => () => 'returned'",
+					"export const invoked = ((): string => 'invoked')()",
+					'',
+				].join('\n')
+				scratch.write('forms.ts', text)
+				const table: ReadonlyArray<readonly [string, number, number, string, string, string]> = [
+					['declared', 1, 8, 'block', 'function declared', "{\n\treturn 'declared'\n}"],
+					['default', 4, 16, 'block', 'default function', "{\n\treturn 'default'\n}"],
+					['bound', 7, 14, 'expression', 'const bound', 'value * 2'],
+					['expressed', 8, 14, 'block', 'const expressed', "{\n\treturn 'expressed'\n}"],
+					[
+						'Base.constructor',
+						12,
+						2,
+						'block',
+						'constructor()',
+						"{\n\t\tthis.ready = 'constructed'\n\t}",
+					],
+					['Base.field', 16, 2, 'expression', 'field =', "'class field'"],
+					['Base.#hidden', 17, 2, 'block', '#hidden', "{\n\t\treturn 'hidden'\n\t}"],
+					['Base.read', 20, 2, 'block', 'read()', "{\n\t\treturn 'method'\n\t}"],
+					['Base.size', 23, 2, 'block', 'get size', "{\n\t\treturn 'getter'\n\t}"],
+					['Base.size', 26, 2, 'block', 'set size', '{\n\t\tthis.ready = value\n\t}'],
+					[
+						'Base.[Symbol.iterator]',
+						29,
+						2,
+						'block',
+						'[Symbol.iterator]',
+						"{\n\t\treturn ['computed'].values()\n\t}",
+					],
+					['api.write', 34, 2, 'block', 'write()', "{\n\t\treturn 'object method'\n\t}"],
+					['api.total', 37, 2, 'expression', 'total:', 'value - 3'],
+					['api.count', 38, 2, 'block', 'get count', "{\n\t\treturn 'object getter'\n\t}"],
+					['assigned', 43, 1, 'expression', 'assigned =', "'assigned'"],
+					['nested', 44, 14, 'expression', 'const nested', "() => 'returned'"],
+					['anonymous', 44, 45, 'expression', 'const nested', "'returned'"],
+					['anonymous', 45, 25, 'expression', 'const invoked', "'invoked'"],
+				]
+				const run = runSkillScript(MUTATE_SCRIPT, ['--sweep', 'forms.ts', '--list'], {
+					cwd: scratch.path,
+				})
+				expect(run.stderr).toContain('listed 18 bodies in 1 files')
+				expect(run.status).toBe(0)
+				expect(
+					run.stdout
+						.split(/\r\n|\n/u)
+						.filter((line) => line !== '')
+						.map((line): unknown => JSON.parse(line)),
+				).toStrictEqual(
+					table.map(([name, line, column, form, from, body]) => ({
+						path: 'forms.ts',
+						name,
+						line,
+						column,
+						range: [
+							text.indexOf(body, text.indexOf(from)),
+							text.indexOf(body, text.indexOf(from)) + body.length,
+						],
+						form,
+					})),
+				)
+				expect(table.filter(([, , , , from]) => text.indexOf(from) === -1)).toStrictEqual([])
+				expect(scratch.read('forms.ts')).toBe(text)
+				expect(readdirSync(join(scratch.path, 'tmp/probes/mutate'))).toStrictEqual([])
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('marks a constructor whose body calls super( and a body already empty as skipped, and no other body', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-mutate-list-skips-' })
+			try {
+				scratch.link('node_modules', join(WORKSPACE_ROOT, 'node_modules'))
+				const text = [
+					'class Base {',
+					'\tconstructor() {',
+					'\t\tthis.ready = true',
+					'\t}',
+					'\tready = false',
+					'\tmethod(): string {',
+					"\t\treturn 'base'",
+					'\t}',
+					'}',
+					'export class Derived extends Base {',
+					'\tconstructor() {',
+					'\t\tsuper()',
+					'\t}',
+					'\tmethod(): string {',
+					'\t\treturn super.method()',
+					'\t}',
+					'}',
+					'export class Deferred extends Base {',
+					'\tconstructor() {',
+					'\t\tconst call = (): void => {',
+					'\t\t\tsuper()',
+					'\t\t}',
+					'\t\tcall()',
+					'\t}',
+					'}',
+					'export function none(): void {}',
+					'export const nothing = (): undefined => undefined',
+					'export function commented(): void {',
+					'\t// a comment and no statement',
+					'}',
+					'',
+				].join('\n')
+				scratch.write('skips.ts', text)
+				const table: ReadonlyArray<
+					readonly [string, number, number, string, string, string, string]
+				> = [
+					[
+						'Base.constructor',
+						2,
+						2,
+						'block',
+						'constructor()',
+						'{\n\t\tthis.ready = true\n\t}',
+						'none',
+					],
+					['Base.method', 6, 2, 'block', 'method()', "{\n\t\treturn 'base'\n\t}", 'none'],
+					['Derived.constructor', 11, 2, 'block', 'class Derived', '{\n\t\tsuper()\n\t}', 'super'],
+					[
+						'Derived.method',
+						14,
+						2,
+						'block',
+						'class Derived',
+						'{\n\t\treturn super.method()\n\t}',
+						'none',
+					],
+					[
+						'Deferred.constructor',
+						19,
+						2,
+						'block',
+						'class Deferred',
+						'{\n\t\tconst call = (): void => {\n\t\t\tsuper()\n\t\t}\n\t\tcall()\n\t}',
+						'super',
+					],
+					['call', 20, 9, 'block', 'const call', '{\n\t\t\tsuper()\n\t\t}', 'none'],
+					['none', 26, 8, 'block', 'function none', '{}', 'empty'],
+					['nothing', 27, 14, 'expression', '=> undefined', 'undefined', 'empty'],
+					[
+						'commented',
+						28,
+						8,
+						'block',
+						'function commented',
+						'{\n\t// a comment and no statement\n}',
+						'empty',
+					],
+				]
+				const run = runSkillScript(MUTATE_SCRIPT, ['--sweep', 'skips.ts', '--list'], {
+					cwd: scratch.path,
+				})
+				expect(run.status).toBe(0)
+				expect(
+					run.stdout
+						.split(/\r\n|\n/u)
+						.filter((line) => line !== '')
+						.map((line): unknown => JSON.parse(line)),
+				).toStrictEqual(
+					table.map(([name, line, column, form, from, body, skip]) => ({
+						path: 'skips.ts',
+						name,
+						line,
+						column,
+						range: [
+							text.indexOf(body, text.indexOf(from)),
+							text.indexOf(body, text.indexOf(from)) + body.length,
+						],
+						form,
+						...(skip === 'none' ? {} : { skip }),
+					})),
+				)
+				expect(run.stderr).toContain('the sweep empties 4 and skips 5')
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('leaves out a function passed as an argument to a call or a new, bare or wrapped in parentheses, as, satisfies, !, or <T>, and lists the invoked and returned functions', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-mutate-list-callbacks-' })
+			try {
+				scratch.link('node_modules', join(WORKSPACE_ROOT, 'node_modules'))
+				scratch.write(
+					'callbacks.ts',
+					[
+						'export function caller(values: readonly number[]): readonly number[] {',
+						'\treturn values.map((value) => value * 2).filter(function (value) {',
+						'\t\treturn value > 2',
+						'\t})',
+						'}',
+						"export const built = new Promise<string>((settle) => settle('built'))",
+						'export const wrapped = [1].map(((value: number) => value + 1) as (value: number) => number)',
+						'export const later = setTimeout(() => undefined, 0)',
+						"export const invoked = ((): string => 'invoked')()",
+						'export function outer(): () => string {',
+						"\treturn () => 'returned'",
+						'}',
+						'export const parenthesized = [1].map(((value: number) => value + 1))',
+						'export const satisfied = [1].map(((value: number) => value + 2) satisfies Step)',
+						'export const asserted = [1].map(((value: number) => value + 3)!)',
+						'export const angled = [1].map(<Step>((value: number) => value + 4))',
+						'type Step = (value: number) => number',
+						'',
+					].join('\n'),
+				)
+				const run = runSkillScript(MUTATE_SCRIPT, ['--sweep', 'callbacks.ts', '--list'], {
+					cwd: scratch.path,
+				})
+				expect(run.status).toBe(0)
+				expect(
+					run.stdout
+						.split(/\r\n|\n/u)
+						.filter((line) => line !== '')
+						.map((line): unknown => JSON.parse(line)),
+				).toMatchObject([
+					{ name: 'caller', line: 1 },
+					{ name: 'anonymous', line: 9 },
+					{ name: 'outer', line: 10 },
+					{ name: 'anonymous', line: 11 },
+				])
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('slices each body of the brace-defeating control fixture exactly, and empties an expression body inside its parentheses', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-mutate-list-controls-' })
+			try {
+				scratch.link('node_modules', join(WORKSPACE_ROOT, 'node_modules'))
+				const text = [
+					'// Each function body here defeats a brace-counting locator.',
+					"const greeting = 'café — naïve 😀 𝒜𝒷𝒸'",
+					'',
+					'export function matchBrace(text: string): boolean {',
+					'\treturn /\\{[a-z]+\\}|[{]/u.test(text)',
+					'}',
+					'',
+					'export function shape(): { a: number } {',
+					'\treturn { a: 1 }',
+					'}',
+					'',
+					'export function render(): string {',
+					"\treturn `value ${ {} } and ${ { b: '}' }.b } end`",
+					'}',
+					'',
+					'export function unicode(): string {',
+					'\treturn `${greeting} 😀 ünïcode {`',
+					'}',
+					'',
+					'export const twice = (value: number): number => value * 2',
+					'',
+					'export const pair = (): { a: number } => ({ a: 1 })',
+					'',
+					'export class Holder {',
+					'\t#value: { readonly a: number }',
+					'\tconstructor(value: { readonly a: number }) {',
+					'\t\tthis.#value = value',
+					'\t}',
+					'\tget value(): { readonly a: number } {',
+					'\t\treturn this.#value',
+					'\t}',
+					"\tread(this: Holder, key: '}'): string {",
+					'\t\treturn `${key}😀`',
+					'\t}',
+					'}',
+					'',
+					'export function overloaded(value: string): string',
+					'export function overloaded(value: number): number',
+					'export function overloaded(value: string | number): string | number {',
+					'\treturn value',
+					'}',
+					'',
+					'export const nested = function outer(): () => string {',
+					"\treturn () => '{'",
+					'}',
+					'',
+				].join('\n')
+				scratch.write('controls.ts', text)
+				const table: ReadonlyArray<readonly [string, number, number, string, string, string]> = [
+					[
+						'matchBrace',
+						4,
+						8,
+						'block',
+						'function matchBrace',
+						'{\n\treturn /\\{[a-z]+\\}|[{]/u.test(text)\n}',
+					],
+					['shape', 8, 8, 'block', 'function shape', '{\n\treturn { a: 1 }\n}'],
+					[
+						'render',
+						12,
+						8,
+						'block',
+						'function render',
+						"{\n\treturn `value ${ {} } and ${ { b: '}' }.b } end`\n}",
+					],
+					[
+						'unicode',
+						16,
+						8,
+						'block',
+						'function unicode',
+						'{\n\treturn `${greeting} 😀 ünïcode {`\n}',
+					],
+					['twice', 20, 14, 'expression', 'const twice', 'value * 2'],
+					['pair', 22, 14, 'expression', '=> (', '{ a: 1 }'],
+					['Holder.constructor', 26, 2, 'block', 'constructor(', '{\n\t\tthis.#value = value\n\t}'],
+					['Holder.value', 29, 2, 'block', 'get value', '{\n\t\treturn this.#value\n\t}'],
+					['Holder.read', 32, 2, 'block', 'read(this', '{\n\t\treturn `${key}😀`\n\t}'],
+					[
+						'overloaded',
+						39,
+						8,
+						'block',
+						'string | number): string | number',
+						'{\n\treturn value\n}',
+					],
+					['nested', 43, 14, 'block', 'const nested', "{\n\treturn () => '{'\n}"],
+					['anonymous', 44, 9, 'expression', '() => ', "'{'"],
+				]
+				const expected = table.map(([name, line, column, form, from, body]) => ({
+					path: 'controls.ts',
+					name,
+					line,
+					column,
+					range: [
+						text.indexOf(body, text.indexOf(from)),
+						text.indexOf(body, text.indexOf(from)) + body.length,
+					],
+					form,
+				}))
+				const run = runSkillScript(MUTATE_SCRIPT, ['--sweep', 'controls.ts', '--list'], {
+					cwd: scratch.path,
+				})
+				expect(run.status).toBe(0)
+				expect(
+					run.stdout
+						.split(/\r\n|\n/u)
+						.filter((line) => line !== '')
+						.map((line): unknown => JSON.parse(line)),
+				).toStrictEqual(expected)
+				const pair = expected[5]?.range ?? [0, 0]
+				expect(text.slice((pair[0] ?? 0) - 1, (pair[1] ?? 0) + 1)).toBe('({ a: 1 })')
+				expect(`${text.slice(0, pair[0])}undefined${text.slice(pair[1])}`).toContain(
+					'export const pair = (): { a: number } => (undefined)\n',
+				)
+				expect(
+					['matchBrace', 'render', 'unicode'].map((name) => {
+						const body = table.find((row) => row[0] === name)?.[5] ?? ''
+						return [name, body.split('{').length === body.split('}').length]
+					}),
+				).toStrictEqual([
+					['matchBrace', false],
+					['render', false],
+					['unicode', false],
+				])
+				const shape = expected[1]?.range[0] ?? 0
+				expect(text.indexOf('{', text.indexOf('function shape'))).toBeLessThan(shape)
+				const unicode = expected[3]?.range[0] ?? 0
+				expect(Buffer.byteLength(text.slice(0, unicode), 'utf8')).toBeGreaterThan(unicode)
+				expect([...text.slice(0, unicode)].length).toBeLessThan(unicode)
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('places each range in the file’s own text past a byte-order mark and counts lines across CRLF endings', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-mutate-list-bom-' })
+			try {
+				scratch.link('node_modules', join(WORKSPACE_ROOT, 'node_modules'))
+				const text =
+					"\uFEFFexport function marked(): string {\r\n\treturn 'marked'\r\n}\r\nexport const second = (): string => 'second'\r\n"
+				scratch.write('marked.ts', text)
+				const run = runSkillScript(MUTATE_SCRIPT, ['--sweep', 'marked.ts', '--list'], {
+					cwd: scratch.path,
+				})
+				expect(run.status).toBe(0)
+				const body = "{\r\n\treturn 'marked'\r\n}"
+				expect(
+					run.stdout
+						.split(/\r\n|\n/u)
+						.filter((line) => line !== '')
+						.map((line): unknown => JSON.parse(line)),
+				).toStrictEqual([
+					{
+						path: 'marked.ts',
+						name: 'marked',
+						line: 1,
+						column: 9,
+						range: [text.indexOf(body), text.indexOf(body) + body.length],
+						form: 'block',
+					},
+					{
+						path: 'marked.ts',
+						name: 'second',
+						line: 4,
+						column: 14,
+						range: [text.indexOf("'second'"), text.indexOf("'second'") + 8],
+						form: 'expression',
+					},
+				])
+				expect(text.indexOf(body)).toBe(34)
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('refuses a .vue path, a declaration file, a non-module, a missing file, an outside path, and a file named twice with exit 64, writing nothing', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-mutate-list-paths-' })
+			try {
+				scratch.write('component.vue', '<script setup lang="ts">\nconst x = 1\n</script>\n')
+				scratch.write('types.d.ts', 'export declare function typed(): void\n')
+				scratch.write('types.d.mts', 'export declare function typed(): void\n')
+				scratch.write('notes.md', '# notes\n')
+				scratch.write('module.ts', 'export function kept(): number {\n\treturn 1\n}\n')
+				const before = readTreeDigest(scratch.path)
+				const run = runSkillScript(
+					MUTATE_SCRIPT,
+					[
+						...['component.vue', 'types.d.ts', 'types.d.mts', 'notes.md', 'absent.ts'],
+						...['../outside.ts', 'module.ts', './module.ts'],
+					].flatMap((path) => ['--sweep', path, '--list']),
+					{ cwd: scratch.path },
+				)
+				expect(run.status).toBe(64)
+				expect(run.stdout).toBe('')
+				for (const part of [
+					'"component.vue": a .vue file is not swept',
+					'"types.d.ts": a declaration file holds no function body',
+					'"types.d.mts": a declaration file holds no function body',
+					'"notes.md": not a TypeScript or JavaScript module',
+					'"absent.ts": no such file',
+					'"../outside.ts": path leaves the working directory',
+					'"./module.ts": names a file an earlier --sweep names',
+				]) {
+					expect.soft(run.stderr, part).toContain(part)
+				}
+				expect(run.stderr).not.toContain('"module.ts":')
+				const vue = runSkillScript(
+					MUTATE_SCRIPT,
+					['--sweep', 'module.ts', '--sweep', 'component.vue', '--list'],
+					{ cwd: scratch.path },
+				)
+				expect(vue.status).toBe(64)
+				expect(vue.stdout).toBe('')
+				expect(readTreeDigest(scratch.path)).toBe(before)
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('refuses --sweep without --list, --list without --sweep, a command after --list, and a second mode with exit 64', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-mutate-list-usage-' })
+			try {
+				scratch.write('module.ts', 'export function kept(): number {\n\treturn 1\n}\n')
+				scratch.write('edits.md', MUTATE_BREAK_EDIT)
+				const before = readTreeDigest(scratch.path)
+				const cases: ReadonlyArray<readonly [readonly string[], string]> = [
+					[['--sweep', 'module.ts'], '--sweep runs only with --list'],
+					[['--list'], '--list needs at least one --sweep PATH'],
+					[
+						['--sweep', 'module.ts', '--list', '--', process.execPath, '-e', '0'],
+						'--list runs no command',
+					],
+					[['--sweep', 'module.ts', '--list', '--edits', 'edits.md'], '--edits is another'],
+					[
+						['--sweep', 'module.ts', '--list', '--restore', 'tmp/probes/mutate/run-x'],
+						'--restore is another',
+					],
+					[['--sweep', 'module.ts', '--list=yes'], "'--list'"],
+				]
+				for (const [args, part] of cases) {
+					const run = runSkillScript(MUTATE_SCRIPT, args, { cwd: scratch.path })
+					expect.soft(run.status, args.join(' ')).toBe(64)
+					expect.soft(run.stderr, args.join(' ')).toContain(part)
+					expect.soft(run.stdout, args.join(' ')).toBe('')
+				}
+				expect(readTreeDigest(scratch.path)).toBe(before)
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('exits 2 when the locator fails: a file Oxlint cannot parse, and a checkout with no Oxlint', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-mutate-list-locator-' })
+			try {
+				scratch.write('broken.ts', 'export function broken( {\n')
+				scratch.write('module.ts', 'export function kept(): number {\n\treturn 1\n}\n')
+				const missing = runSkillScript(MUTATE_SCRIPT, ['--sweep', 'module.ts', '--list'], {
+					cwd: scratch.path,
+				})
+				expect(missing.status).toBe(2)
+				expect(missing.stderr).toContain('--list needs "node_modules/oxlint/bin/oxlint"')
+				expect(missing.stdout).toBe('')
+				scratch.link('node_modules', join(WORKSPACE_ROOT, 'node_modules'))
+				const broken = runSkillScript(
+					MUTATE_SCRIPT,
+					['--sweep', 'module.ts', '--sweep', 'broken.ts', '--list'],
+					{ cwd: scratch.path },
+				)
+				expect(broken.status).toBe(2)
+				expect(broken.stderr).toContain('a diagnostic outside mutate(bodies)')
+				expect(broken.stderr).toContain('broken.ts')
+				expect(broken.stdout).toBe('')
+				expect(readdirSync(join(scratch.path, 'tmp/probes/mutate'))).toStrictEqual([])
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('exits 2 naming tmp/probes/mutate, with no stack trace, when the locator directory cannot be created', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-mutate-list-setup-' })
+			try {
+				scratch.link('node_modules', join(WORKSPACE_ROOT, 'node_modules'))
+				scratch.write('module.ts', 'export function kept(): number {\n\treturn 1\n}\n')
+				scratch.write('tmp', 'a regular file where the tmp directory belongs\n')
+				const run = runSkillScript(MUTATE_SCRIPT, ['--sweep', 'module.ts', '--list'], {
+					cwd: scratch.path,
+				})
+				expect(run.status).toBe(2)
+				expect(run.stderr).toContain(
+					"mutate: the locator failed, so no body was listed: the locator's files under tmp/probes/mutate cannot be written or removed: ",
+				)
+				expect(run.stderr).not.toMatch(/^\s+at /mu)
+				expect(run.stdout).toBe('')
+				expect(scratch.read('tmp')).toBe('a regular file where the tmp directory belongs\n')
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('exits 2 with nothing on standard output when the locator reports a span or a length the text disagrees with', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-mutate-list-disagree-' })
+			try {
+				scratch.link('node_modules', join(WORKSPACE_ROOT, 'node_modules'))
+				const text = 'export function kept(): number {\n\treturn 1\n}\n'
+				scratch.write('module.ts', text)
+				const range = [text.indexOf('{'), text.lastIndexOf('}') + 1]
+				const runs = [
+					['agrees', text.length, range],
+					['span', text.length, [(range[0] ?? 0) + 1, (range[1] ?? 0) + 1]],
+					['length', text.length + 1, range],
+				].map(([label, length, body]) => {
+					const records = [
+						{ record: 'file', length },
+						{ record: 'body', name: 'kept', start: 0, range: body, form: 'block' },
+					]
+					const code = [
+						`const m = await import(${JSON.stringify(pathToFileURL(join(WORKSPACE_ROOT, MUTATE_SCRIPT)).href)})`,
+						"const path = await import('node:path')",
+						'const root = process.cwd()',
+						`const records = ${JSON.stringify(records)}`,
+						"process.exitCode = m.listSweep(root, ['module.ts'], () => ({ success: true, value: new Map([[path.resolve(root, 'module.ts'), records]]) }))",
+					].join('\n')
+					const run = spawnSync(process.execPath, ['--input-type=module', '-e', code], {
+						cwd: scratch.path,
+						encoding: 'utf8',
+						windowsHide: true,
+					})
+					return { label, status: run.status, stdout: run.stdout, stderr: run.stderr }
+				})
+				expect(runs.map(({ label, status }) => [label, status])).toStrictEqual([
+					['agrees', 0],
+					['span', 2],
+					['length', 2],
+				])
+				expect(runs[0]?.stdout).toBe(
+					`${JSON.stringify({ path: 'module.ts', name: 'kept', line: 1, column: 1, range, form: 'block' })}\n`,
+				)
+				expect(runs.slice(1).map((run) => run.stdout)).toStrictEqual(['', ''])
+				expect(runs[1]?.stderr).toContain(
+					`mutate: the locator's ranges disagree with the text: the block span [${String((range[0] ?? 0) + 1)},${String((range[1] ?? 0) + 1)}] of kept`,
+				)
+				expect(runs[2]?.stderr).toContain(
+					`mutate: the locator's ranges disagree with the text: the locator read ${String(text.length + 1)} characters of "module.ts"`,
+				)
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('orders rows by the --sweep path arguments and then by offset, an arrow in a default parameter before its function', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-mutate-list-order-' })
+			try {
+				scratch.link('node_modules', join(WORKSPACE_ROOT, 'node_modules'))
+				const second = [
+					'export function f(a = () => 0) {',
+					'\treturn a()',
+					'}',
+					'export function g(): number {',
+					'\treturn 2',
+					'}',
+					'',
+				].join('\n')
+				const first = 'export function h(): number {\n\treturn 3\n}\n'
+				scratch.write('b.ts', second)
+				scratch.write('a.ts', first)
+				const run = runSkillScript(
+					MUTATE_SCRIPT,
+					['--sweep', 'b.ts', '--sweep', 'a.ts', '--list'],
+					{ cwd: scratch.path },
+				)
+				expect(run.status).toBe(0)
+				const table: ReadonlyArray<
+					readonly [string, string, number, number, string, string, string]
+				> = [
+					['b.ts', 'anonymous', 1, 23, 'expression', '=> ', '0'],
+					['b.ts', 'f', 1, 8, 'block', 'function f', '{\n\treturn a()\n}'],
+					['b.ts', 'g', 4, 8, 'block', 'function g', '{\n\treturn 2\n}'],
+					['a.ts', 'h', 1, 8, 'block', 'function h', '{\n\treturn 3\n}'],
+				]
+				expect(
+					run.stdout
+						.split(/\r\n|\n/u)
+						.filter((line) => line !== '')
+						.map((line): unknown => JSON.parse(line)),
+				).toStrictEqual(
+					table.map(([path, name, line, column, form, from, body]) => {
+						const text = path === 'b.ts' ? second : first
+						const start = text.indexOf(body, text.indexOf(from))
+						return { path, name, line, column, range: [start, start + body.length], form }
+					}),
+				)
+				expect(second.indexOf('0')).toBeLessThan(second.indexOf('{'))
+				expect(run.stderr).toContain('listed 4 bodies in 2 files')
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('lists a file whose name opens with a dash, which Oxlint reads as a path after its bare --', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-mutate-list-dash-' })
+			try {
+				scratch.link('node_modules', join(WORKSPACE_ROOT, 'node_modules'))
+				const text = 'export function dashed(): number {\n\treturn 1\n}\n'
+				scratch.write('-c.ts', text)
+				const run = runSkillScript(MUTATE_SCRIPT, ['--sweep=-c.ts', '--list'], {
+					cwd: scratch.path,
+				})
+				expect(run.stderr).toContain('listed 1 bodies in 1 files')
+				expect(run.status).toBe(0)
+				expect(run.stdout).toBe(
+					`${JSON.stringify({
+						path: '-c.ts',
+						name: 'dashed',
+						line: 1,
+						column: 8,
+						range: [text.indexOf('{'), text.lastIndexOf('}') + 1],
+						form: 'block',
+					})}\n`,
+				)
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('refuses a block span that does not begin with { and end with }, a span outside the text, and a text of another length', () => {
+			expect(matchesSpan('a {b} c', 'block', [2, 5])).toBe(true)
+			expect(matchesSpan('a {b} c', 'block', [1, 5])).toBe(false)
+			expect(matchesSpan('a {b} c', 'block', [2, 4])).toBe(false)
+			expect(matchesSpan('a {b} c', 'block', [2, 9])).toBe(false)
+			expect(matchesSpan('a {b} c', 'expression', [0, 1])).toBe(true)
+			expect(matchesSpan('a {b} c', 'expression', [1, 1])).toBe(false)
+			const text = 'function f() {\n\treturn 1\n}\n'
+			const file = { record: 'file', length: text.length } as const
+			const body = {
+				record: 'body',
+				name: 'f',
+				start: 0,
+				range: [13, 26],
+				form: 'block',
+			} as const
+			expect(buildRows('f.ts', '/root', text, [file, body])).toStrictEqual({
+				rows: [{ path: 'f.ts', name: 'f', line: 1, column: 1, range: [13, 26], form: 'block' }],
+				problems: [],
+			})
+			const shifted = buildRows('f.ts', '/root', text, [file, { ...body, range: [14, 27] }])
+			expect(shifted.problems).toStrictEqual([
+				'the block span [14,27] of f in "f.ts" reads "\\n\\treturn 1\\n}\\n", which is no block body',
+			])
+			expect(
+				buildRows('f.ts', '/root', `\uFEFF${text}`, [file, body]).rows.map((row) => row.range),
+			).toStrictEqual([[14, 27]])
+			expect(
+				buildRows('f.ts', '/root', `${text}\n`, [file, body]).problems.map((problem) =>
+					problem.startsWith(`the locator read ${String(text.length)} characters`),
+				),
+			).toStrictEqual([true])
+		})
+
+		it('reads a locator record and an Oxlint report only in their declared shapes', () => {
+			expect(isLocatorRecord({ record: 'file', length: 3 })).toBe(true)
+			expect(isLocatorRecord({ record: 'file', length: 1.5 })).toBe(false)
+			const body = { record: 'body', name: 'f', start: 0, range: [1, 2], form: 'block' }
+			expect(isLocatorRecord(body)).toBe(true)
+			expect(isLocatorRecord({ ...body, skip: 'super' })).toBe(true)
+			expect(isLocatorRecord({ ...body, skip: 'other' })).toBe(false)
+			expect(isLocatorRecord({ ...body, range: [2, 1] })).toBe(false)
+			expect(isLocatorRecord({ ...body, form: 'arrow' })).toBe(false)
+			expect(isLocatorRecord({ ...body, name: 1 })).toBe(false)
+			expect(isLocatorRecord('body')).toBe(false)
+			expect(readDiagnostics('not json')).toBeUndefined()
+			expect(readDiagnostics('{"rows":[]}')).toBeUndefined()
+			expect(
+				readDiagnostics('{"diagnostics":[{"message":"m","filename":"f.ts"},7]}'),
+			).toStrictEqual([{ code: '', file: 'f.ts', message: 'm' }])
+			expect(readPlace(indexLines('ab\ncd\r\nef'), 7)).toStrictEqual({ line: 3, column: 1 })
+		})
 	})
 
 	describe('the parseArgs refusals', () => {

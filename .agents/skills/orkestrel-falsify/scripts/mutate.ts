@@ -40,16 +40,42 @@
 // writes each saved original back under the same rule, proves each file's SHA-256 digest against
 // the run's manifest, deletes the run directory, and prints
 // `{"files":[{"path":"...","digest":"..."}],"restored":true}`.
+// List: node .agents/skills/orkestrel-falsify/scripts/mutate.ts --sweep PATH [--sweep PATH ...] --list
+// lists each function body the sweep empties, writes no source file, and runs no command. `--sweep`
+// repeats, one module path each. The script writes a locator plugin (`BODY_RULE`, imported by
+// `locator.mjs`) and its config into a fresh `locate-` directory under `tmp/probes/mutate/`, runs
+// the installed Oxlint with `--format json` over the paths, deletes that directory, and prints one
+// JSON line per body, ordered by path argument and offset:
+// `{"path":"...","name":"...","line":N,"column":N,"range":[START,END],"form":"block","skip":"super"}`.
+// `range` holds UTF-16 offsets into the file's text, a byte-order mark included; `line` and `column`
+// count from 1, a line ends at a line feed, and a column counts UTF-16 code units, at the start of
+// the declaration, member, property, or binding that names the function. `form` is `block` (the
+// sweep writes `{}`) or `expression` (it writes `undefined`, inside any parentheses around the
+// expression, which the range leaves out). `skip` is present where the sweep must not empty the
+// body: `super` for a constructor whose body calls `super(`, and `empty` for a block with no
+// statement or an expression that is `undefined`. The locator reads function declarations,
+// methods, accessors, constructors, class-field, variable-bound, and assigned functions, object
+// methods and function-valued properties, and returned and invoked functions; it leaves out a
+// function passed as an argument to a call or a `new`, which emptying the function around it covers.
+// Each offset is read from the plugin's message, never from a label span, which counts UTF-8 bytes.
+// A `.vue` path, a declaration file (`.d.ts`, `.d.mts`, `.d.cts`), a path that is no TypeScript or
+// JavaScript module, a missing file, a path outside the working directory, and a file named twice
+// exit 64 with nothing written. A missing Oxlint, a locator directory or file under
+// `tmp/probes/mutate/` that cannot be written or removed, an Oxlint run with no JSON report or an exit
+// other than 0 or 1, a diagnostic of another rule (a parse error included), a malformed record, a
+// file the locator read no record of, a text whose length differs from the one the locator read,
+// and a block span that does not begin with `{` and end with `}` exit 2.
 // The script reads its flags before the first bare `--` with `parseArgs` in strict mode, and passes
 // every argument after it to the command.
-// Exit 0 when the mutated run failed and the restored run passed (or a `--restore` is proven), 3
-// when either did not, 2 when a restore is not proven or the command cannot start or a log cannot
-// be opened, 64 on usage, an edit that does not resolve, a file that changed after the edits
-// resolved, or a run directory an earlier run left, 128 plus the number of a signal that ended the
-// run after a proven restore.
+// Exit 0 when the mutated run failed and the restored run passed (or a `--restore` is proven, or a
+// `--list` printed its rows), 3 when either did not, 2 when a restore is not proven or the command
+// cannot start or a log cannot be opened or the locator fails, 64 on usage, an edit that does not
+// resolve, a file that changed after the edits resolved, a run directory an earlier run left, or a
+// `--sweep` path the locator does not read, 128 plus the number of a signal that ended the run
+// after a proven restore.
 import type { ChildProcess } from 'node:child_process'
 import type { ParseArgsOptionsConfig } from 'node:util'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
 	closeSync,
@@ -66,16 +92,19 @@ import {
 } from 'node:fs'
 import { constants } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 
 /** Holds the usage line printed when a call names no edit file or no command. */
 export const USAGE =
-	'usage: mutate.ts --edits EDITS.md -- COMMAND [ARGS...] | mutate.ts --restore tmp/probes/mutate/run-NAME'
+	'usage: mutate.ts --edits EDITS.md -- COMMAND [ARGS...] | mutate.ts --restore tmp/probes/mutate/run-NAME | mutate.ts --sweep PATH [--sweep PATH ...] --list'
 
 /** Declares every flag the script reads, for `parseArgs`. */
 export const OPTIONS: ParseArgsOptionsConfig = Object.freeze({
 	edits: Object.freeze({ type: 'string' }),
 	restore: Object.freeze({ type: 'string' }),
+	sweep: Object.freeze({ type: 'string', multiple: true }),
+	list: Object.freeze({ type: 'boolean' }),
 })
 
 /** Describes the arguments `parseArgs` read: each flag's value by name, and the positionals. */
@@ -958,14 +987,881 @@ export function restoreRun(root: string, argument: string, writer: Writer = writ
 	return 0
 }
 
+/** Holds the installed Oxlint entry, relative to the working directory. */
+export const LINTER = 'node_modules/oxlint/bin/oxlint'
+
+/** Holds the name each locator directory under {@link BACKUP_ROOT} opens with. */
+export const LOCATOR_PREFIX = 'locate-'
+
+/** Holds the diagnostic code Oxlint gives each record of the locator rule. */
+export const LOCATOR_CODE = 'mutate(bodies)'
+
+/** Lists the extensions of the modules the locator reads. */
+export const MODULE_EXTENSIONS: readonly string[] = Object.freeze([
+	'.ts',
+	'.tsx',
+	'.mts',
+	'.cts',
+	'.js',
+	'.jsx',
+	'.mjs',
+	'.cjs',
+])
+
+/** Matches the path of an ambient declaration file, which holds no function body. */
+export const AMBIENT_PATTERN = /\.d\.[cm]?ts$/u
+
+/**
+ * Lists the node types that wrap an expression without changing where it sits.
+ *
+ * @remarks
+ * Oxlint's tree holds no node for parentheses, so a parenthesized callback's parent is the call.
+ */
+export const WRAPPER_TYPES: ReadonlySet<string> = new Set([
+	'TSAsExpression',
+	'TSSatisfiesExpression',
+	'TSNonNullExpression',
+	'TSTypeAssertion',
+])
+
+/** Lists the node types of a class member whose value can be a function. */
+export const MEMBER_TYPES: ReadonlySet<string> = new Set(['MethodDefinition', 'PropertyDefinition'])
+
+/** Names how the sweep empties a body: `block` writes `{}`, `expression` writes `undefined`. */
+export type BodyForm = 'block' | 'expression'
+
+/**
+ * Names why the sweep leaves a body as it is: `super` for a constructor whose body calls `super(`,
+ * `empty` for a body that already holds nothing.
+ */
+export type SkipReason = 'super' | 'empty'
+
+/** Describes the parts of an ESTree node, as Oxlint's JS plugins receive it, the locator reads. */
+export interface LocatorNode {
+	readonly type: string
+	readonly range: readonly [number, number]
+	readonly parent?: LocatorNode | null
+	readonly body?: LocatorNode | readonly LocatorNode[] | null
+	readonly id?: LocatorNode | null
+	readonly key?: LocatorNode
+	readonly computed?: boolean
+	readonly kind?: string
+	readonly name?: unknown
+	readonly value?: unknown
+	readonly callee?: LocatorNode
+	readonly arguments?: readonly LocatorNode[]
+	readonly left?: LocatorNode
+	readonly right?: LocatorNode
+	readonly init?: LocatorNode | null
+}
+
+/** Describes one diagnostic the locator rule reports: the node it marks and its message. */
+export interface LocatorReport {
+	readonly node: LocatorNode
+	readonly message: string
+}
+
+/** Describes the parts of an Oxlint rule context the locator rule reads. */
+export interface LocatorContext {
+	readonly sourceCode: { readonly text: string }
+	report(diagnostic: LocatorReport): void
+}
+
+/** Maps each node selector the locator rule visits to its handler. */
+export type LocatorVisitor = Readonly<Record<string, (node: LocatorNode) => void>>
+
+/** Describes an Oxlint rule: its metadata and the visitor it creates for one file. */
+export interface LocatorRule {
+	readonly meta: { readonly type: string }
+	create(context: LocatorContext): LocatorVisitor
+}
+
+/** Describes the record the locator reports once per file: the length of the text it read. */
+export interface FileRecord {
+	readonly record: 'file'
+	readonly length: number
+}
+
+/**
+ * Describes the record the locator reports per body: the function's name, the offset of the node
+ * that names it, the body's range, its form, and the reason to skip it, all in the text Oxlint read.
+ */
+export interface BodyRecord {
+	readonly record: 'body'
+	readonly name: string
+	readonly start: number
+	readonly range: readonly [number, number]
+	readonly form: BodyForm
+	readonly skip?: SkipReason
+}
+
+/** Describes one record the locator rule reports. */
+export type LocatorRecord = FileRecord | BodyRecord
+
+/** Describes one row the list prints: a body the sweep empties, or skips with its reason. */
+export interface BodyRow {
+	readonly path: string
+	readonly name: string
+	readonly line: number
+	readonly column: number
+	readonly range: readonly [number, number]
+	readonly form: BodyForm
+	readonly skip?: SkipReason
+}
+
+/** Describes one file's rows, or each problem that keeps them from being trusted. */
+export interface FileRows {
+	readonly rows: readonly BodyRow[]
+	readonly problems: readonly string[]
+}
+
+/** Describes one diagnostic of Oxlint's JSON output: its code, its file, and its message. */
+export interface LintDiagnostic {
+	readonly code: string
+	readonly file: string
+	readonly message: string
+}
+
+/** Describes what the locator read: each path's records, or the reason the run is refused. */
+export type LocatorResult =
+	| { readonly success: true; readonly value: ReadonlyMap<string, readonly LocatorRecord[]> }
+	| { readonly success: false; readonly error: string }
+
+/**
+ * Describes the run that reads the paths with the locator config: the working directory, the
+ * Oxlint entry, the config's path, and the paths.
+ */
+export type Locate = (
+	root: string,
+	linter: string,
+	config: string,
+	paths: readonly string[],
+) => LocatorResult
+
+/**
+ * Checks whether a value is an ESTree node the locator can read.
+ *
+ * @param value - The value to inspect.
+ * @returns True when the value is an object with a string `type` and an array `range`; false
+ * otherwise.
+ */
+export function isLocatorNode(value: unknown): value is LocatorNode {
+	return (
+		typeof value === 'object' &&
+		value !== null &&
+		'type' in value &&
+		typeof value.type === 'string' &&
+		'range' in value &&
+		Array.isArray(value.range)
+	)
+}
+
+/**
+ * Climbs from an expression through the wrappers around it.
+ *
+ * @param node - The expression.
+ * @returns The outermost wrapper {@link WRAPPER_TYPES} lists around the expression, or the
+ * expression itself.
+ */
+export function readOuter(node: LocatorNode): LocatorNode {
+	const parent = node.parent
+	return parent !== undefined && parent !== null && WRAPPER_TYPES.has(parent.type)
+		? readOuter(parent)
+		: node
+}
+
+/**
+ * Checks whether a function is passed as an argument to a call or a `new`.
+ *
+ * @param node - The function node.
+ * @returns True when the function, through any wrapper, is an argument of a `CallExpression` or a
+ * `NewExpression`; false for a callee, a returned or bound function, and every other position.
+ */
+export function isCallback(node: LocatorNode): boolean {
+	const outer = readOuter(node)
+	const parent = outer.parent
+	return (
+		(parent?.type === 'CallExpression' || parent?.type === 'NewExpression') &&
+		(parent.arguments ?? []).includes(outer)
+	)
+}
+
+/**
+ * Checks whether the sweep empties a function's body.
+ *
+ * @param node - The function node.
+ * @returns True when the function has a body and is no callback; false otherwise.
+ */
+export function isLocated(node: LocatorNode): boolean {
+	return isLocatorNode(node.body) && !isCallback(node)
+}
+
+/**
+ * Finds the function a node sits in, reading past arrow functions, which share their enclosing
+ * function's `super`.
+ *
+ * @param node - The node to start from.
+ * @returns The nearest enclosing function declaration or function expression, or undefined at the
+ * program.
+ */
+export function findFunction(node: LocatorNode): LocatorNode | undefined {
+	const parent = node.parent
+	if (parent === undefined || parent === null) return undefined
+	return parent.type === 'FunctionDeclaration' || parent.type === 'FunctionExpression'
+		? parent
+		: findFunction(parent)
+}
+
+/**
+ * Finds the constructor a `super` node calls the parent constructor from.
+ *
+ * @param node - The `Super` node.
+ * @returns The constructor's function node when the node is the callee of a call inside a
+ * constructor; undefined for a `super` member access and outside a constructor.
+ */
+export function findSuperCaller(node: LocatorNode): LocatorNode | undefined {
+	const call = node.parent
+	if (call?.type !== 'CallExpression' || call.callee !== node) return undefined
+	const owner = findFunction(call)
+	const member = owner?.parent
+	return member?.type === 'MethodDefinition' && member.kind === 'constructor' ? owner : undefined
+}
+
+/**
+ * Checks whether a body already holds nothing the sweep could empty.
+ *
+ * @param body - The body node.
+ * @returns True for a block with no statement and for the identifier `undefined`; false otherwise.
+ */
+export function isEmptyBody(body: LocatorNode): boolean {
+	return body.type === 'BlockStatement'
+		? Array.isArray(body.body) && body.body.length === 0
+		: body.type === 'Identifier' && body.name === 'undefined'
+}
+
+/**
+ * Reads why the sweep must leave a function's body as it is.
+ *
+ * @param node - The function node.
+ * @param body - The function's body.
+ * @param callers - The constructors whose body calls `super(`.
+ * @returns `super` for such a constructor, `empty` for an empty body, and undefined otherwise.
+ */
+export function readSkip(
+	node: LocatorNode,
+	body: LocatorNode,
+	callers: ReadonlySet<LocatorNode>,
+): SkipReason | undefined {
+	if (callers.has(node)) return 'super'
+	return isEmptyBody(body) ? 'empty' : undefined
+}
+
+/**
+ * Reads the name a property key spells.
+ *
+ * @param text - The text Oxlint read.
+ * @param key - The key node.
+ * @param computed - If `true`, the key is computed and reads as its source in brackets; if `false`,
+ * it reads as its identifier or literal.
+ * @returns The key's name, `#name` for a private name.
+ */
+export function readKey(text: string, key: LocatorNode, computed: boolean): string {
+	if (computed) return `[${text.slice(key.range[0], key.range[1])}]`
+	if (key.type === 'PrivateIdentifier') return `#${String(key.name)}`
+	if (key.type === 'Identifier') return String(key.name)
+	return String(key.value)
+}
+
+/**
+ * Reads the name a binding target spells.
+ *
+ * @param text - The text Oxlint read.
+ * @param node - The binding target, such as a declarator's id or an assignment's left side.
+ * @returns The identifier's name, or the target's source for a pattern or a member.
+ */
+export function readBinding(text: string, node: LocatorNode): string {
+	return node.type === 'Identifier' ? String(node.name) : text.slice(node.range[0], node.range[1])
+}
+
+/**
+ * Reads the name of the binding a class or an object literal is declared under.
+ *
+ * @param text - The text Oxlint read.
+ * @param node - The class or object node.
+ * @returns The class's own name, else the variable or assignment it is bound to, else undefined.
+ */
+export function readQualifier(
+	text: string,
+	node: LocatorNode | null | undefined,
+): string | undefined {
+	if (node === undefined || node === null) return undefined
+	if (isLocatorNode(node.id)) return readBinding(text, node.id)
+	const outer = readOuter(node)
+	const parent = outer.parent
+	if (parent?.type === 'VariableDeclarator' && isLocatorNode(parent.id)) {
+		return readBinding(text, parent.id)
+	}
+	if (
+		parent?.type === 'AssignmentExpression' &&
+		parent.right === outer &&
+		parent.left !== undefined
+	) {
+		return readBinding(text, parent.left)
+	}
+	return undefined
+}
+
+/**
+ * Joins a qualifier and a member name.
+ *
+ * @param qualifier - The class or object name, or undefined.
+ * @param member - The member name.
+ * @returns `qualifier.member`, or the member alone without a qualifier.
+ */
+export function joinName(qualifier: string | undefined, member: string): string {
+	return qualifier === undefined ? member : `${qualifier}.${member}`
+}
+
+/**
+ * Reads the node that names a function, where a reader finds it.
+ *
+ * @param node - The function node.
+ * @returns The class member, object property, declarator, or assignment that holds the function,
+ * or the function itself.
+ */
+export function readOwner(node: LocatorNode): LocatorNode {
+	if (node.type === 'FunctionDeclaration') return node
+	const parent = readOuter(node).parent
+	if (parent === undefined || parent === null) return node
+	return MEMBER_TYPES.has(parent.type) ||
+		parent.type === 'Property' ||
+		parent.type === 'VariableDeclarator' ||
+		parent.type === 'AssignmentExpression'
+		? parent
+		: node
+}
+
+/**
+ * Reads a function's name.
+ *
+ * @param text - The text Oxlint read.
+ * @param node - The function node.
+ * @returns The declared name (`default` for an anonymous default export), `Class.member` for a
+ * class member, `object.key` for an object member, the bound or assigned name, the function
+ * expression's own name, or `anonymous`.
+ */
+export function readFunctionName(text: string, node: LocatorNode): string {
+	const own = isLocatorNode(node.id) ? readBinding(text, node.id) : undefined
+	if (node.type === 'FunctionDeclaration') return own ?? 'default'
+	const owner = readOwner(node)
+	if (MEMBER_TYPES.has(owner.type) || owner.type === 'Property') {
+		const container = owner.type === 'Property' ? owner.parent : owner.parent?.parent
+		const member =
+			owner.key === undefined ? 'anonymous' : readKey(text, owner.key, owner.computed === true)
+		return joinName(readQualifier(text, container), member)
+	}
+	if (owner.type === 'VariableDeclarator' && isLocatorNode(owner.id)) {
+		return readBinding(text, owner.id)
+	}
+	if (owner.type === 'AssignmentExpression' && owner.left !== undefined) {
+		return readBinding(text, owner.left)
+	}
+	return own ?? 'anonymous'
+}
+
+/**
+ * Collects one file's function bodies for the locator rule and reports them when the file ends.
+ *
+ * @remarks
+ * Oxlint visits a constructor before the `super` calls inside it, so the skip reasons are read at
+ * `Program:exit`, after every call is marked.
+ */
+export class BodyLocator {
+	readonly #context: LocatorContext
+	readonly #functions: LocatorNode[] = []
+	readonly #callers = new Set<LocatorNode>()
+
+	constructor(context: LocatorContext) {
+		this.#context = context
+	}
+
+	visit(node: LocatorNode): void {
+		if (isLocated(node)) this.#functions.push(node)
+	}
+
+	mark(node: LocatorNode): void {
+		const caller = findSuperCaller(node)
+		if (caller !== undefined) this.#callers.add(caller)
+	}
+
+	finish(node: LocatorNode): void {
+		const text = this.#context.sourceCode.text
+		const file: FileRecord = { record: 'file', length: text.length }
+		this.#context.report({ node, message: JSON.stringify(file) })
+		for (const located of this.#functions) {
+			const body = located.body
+			if (!isLocatorNode(body)) continue
+			const skip = readSkip(located, body, this.#callers)
+			const record: BodyRecord = {
+				record: 'body',
+				name: readFunctionName(text, located),
+				start: readOwner(located).range[0],
+				range: [body.range[0], body.range[1]],
+				form: body.type === 'BlockStatement' ? 'block' : 'expression',
+				...(skip === undefined ? {} : { skip }),
+			}
+			this.#context.report({ node: body, message: JSON.stringify(record) })
+		}
+	}
+}
+
+/** Declares the locator rule: one JSON record per diagnostic message. */
+export const BODY_RULE: LocatorRule = {
+	meta: { type: 'problem' },
+	create(context) {
+		const locator = new BodyLocator(context)
+		return {
+			FunctionDeclaration: (node) => locator.visit(node),
+			FunctionExpression: (node) => locator.visit(node),
+			ArrowFunctionExpression: (node) => locator.visit(node),
+			Super: (node) => locator.mark(node),
+			'Program:exit': (node) => locator.finish(node),
+		}
+	},
+}
+
+/**
+ * Renders the locator plugin, which loads the locator rule from this script.
+ *
+ * @param entry - The `file:` URL of this script or its built twin.
+ * @returns The plugin module's text.
+ */
+export function renderLocator(entry: string): string {
+	return [
+		`import { BODY_RULE } from ${JSON.stringify(entry)}`,
+		"export default { meta: { name: 'mutate' }, rules: { bodies: BODY_RULE } }",
+		'',
+	].join('\n')
+}
+
+/**
+ * Renders the config that enables the locator rule alone.
+ *
+ * @param plugin - The plugin's file name, beside the config.
+ * @returns The config's JSON text.
+ */
+export function renderLocatorConfig(plugin: string): string {
+	return `${JSON.stringify(
+		{
+			jsPlugins: [{ name: 'mutate', specifier: `./${plugin}` }],
+			categories: { correctness: 'off', suspicious: 'off' },
+			rules: { 'mutate/bodies': 'error' },
+		},
+		null,
+		'\t',
+	)}\n`
+}
+
+/**
+ * Names each `--sweep` path the locator does not read, before anything is written.
+ *
+ * @param root - The working directory the paths resolve against.
+ * @param paths - The paths as the caller gave them.
+ * @returns One problem per path that is a `.vue` file, a declaration file, no module, outside the
+ * working directory, missing, or a file an earlier path names; empty when every path is readable.
+ */
+export function readSweepProblems(root: string, paths: readonly string[]): readonly string[] {
+	return paths.flatMap((path, index) => {
+		const target = resolve(root, path)
+		const key = foldPath(target, process.platform)
+		const lower = path.toLowerCase()
+		if (lower.endsWith('.vue')) {
+			return [`${quote(path)}: a .vue file is not swept; name the TypeScript module it imports`]
+		}
+		if (AMBIENT_PATTERN.test(lower)) {
+			return [`${quote(path)}: a declaration file holds no function body`]
+		}
+		if (!MODULE_EXTENSIONS.some((extension) => lower.endsWith(extension))) {
+			return [
+				`${quote(path)}: not a TypeScript or JavaScript module (${MODULE_EXTENSIONS.join(', ')})`,
+			]
+		}
+		if (!isInside(root, target)) return [`${quote(path)}: path leaves the working directory`]
+		const problem = readFileProblem(target)
+		if (problem !== undefined) return [`${quote(path)}: ${problem}`]
+		const earlier = paths
+			.slice(0, index)
+			.some((other) => foldPath(resolve(root, other), process.platform) === key)
+		return earlier ? [`${quote(path)}: names a file an earlier --sweep names`] : []
+	})
+}
+
+/**
+ * Reads the diagnostics of Oxlint's JSON output.
+ *
+ * @param output - The text Oxlint printed.
+ * @returns Each diagnostic with its code (empty for a parse error), its file, and its message;
+ * undefined when the output is no report with a `diagnostics` array.
+ */
+export function readDiagnostics(output: string): readonly LintDiagnostic[] | undefined {
+	const report = parseJSON(output)
+	if (
+		typeof report !== 'object' ||
+		report === null ||
+		!('diagnostics' in report) ||
+		!Array.isArray(report.diagnostics)
+	) {
+		return undefined
+	}
+	return report.diagnostics.flatMap((diagnostic: unknown) =>
+		typeof diagnostic === 'object' && diagnostic !== null
+			? [
+					{
+						code:
+							'code' in diagnostic && typeof diagnostic.code === 'string' ? diagnostic.code : '',
+						file:
+							'filename' in diagnostic && typeof diagnostic.filename === 'string'
+								? diagnostic.filename
+								: '',
+						message:
+							'message' in diagnostic && typeof diagnostic.message === 'string'
+								? diagnostic.message
+								: '',
+					},
+				]
+			: [],
+	)
+}
+
+/**
+ * Parses JSON text.
+ *
+ * @param text - The text.
+ * @returns The parsed value, or undefined when the text is not JSON.
+ */
+export function parseJSON(text: string): unknown {
+	try {
+		return JSON.parse(text)
+	} catch {
+		return undefined
+	}
+}
+
+/**
+ * Checks whether a value is a pair of offsets.
+ *
+ * @param value - The value to inspect.
+ * @returns True for an array of two integers, the first no greater than the second; false otherwise.
+ */
+export function isRange(value: unknown): value is readonly [number, number] {
+	return (
+		Array.isArray(value) &&
+		value.length === 2 &&
+		Number.isInteger(value[0]) &&
+		Number.isInteger(value[1]) &&
+		value[0] <= value[1]
+	)
+}
+
+/**
+ * Checks whether a value is a record the locator rule reports.
+ *
+ * @param value - The parsed message.
+ * @returns True for a file record with its length and for a body record with every declared field;
+ * false otherwise.
+ */
+export function isLocatorRecord(value: unknown): value is LocatorRecord {
+	if (typeof value !== 'object' || value === null || !('record' in value)) return false
+	if (value.record === 'file') {
+		return 'length' in value && Number.isInteger(value.length)
+	}
+	return (
+		value.record === 'body' &&
+		'name' in value &&
+		typeof value.name === 'string' &&
+		'start' in value &&
+		Number.isInteger(value.start) &&
+		'range' in value &&
+		isRange(value.range) &&
+		'form' in value &&
+		(value.form === 'block' || value.form === 'expression') &&
+		(!('skip' in value) || value.skip === 'super' || value.skip === 'empty')
+	)
+}
+
+/**
+ * Runs the installed Oxlint with the locator config over the paths.
+ *
+ * @param root - The working directory the paths resolve against.
+ * @param linter - The Oxlint entry.
+ * @param config - The locator config's path.
+ * @param paths - The paths, each readable.
+ * @returns Each path's records by its resolved path, or the reason the locator's output cannot be
+ * trusted.
+ */
+export function runLocator(
+	root: string,
+	linter: string,
+	config: string,
+	paths: readonly string[],
+): LocatorResult {
+	const run = spawnSync(
+		process.execPath,
+		[linter, '--config', config, '--format', 'json', '--no-ignore', '--', ...paths],
+		{ cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, windowsHide: true },
+	)
+	const diagnostics = run.error === undefined ? readDiagnostics(run.stdout) : undefined
+	if (diagnostics === undefined || (run.status !== 0 && run.status !== 1)) {
+		const cause = (run.error?.message ?? (run.stderr || run.stdout)).trim().slice(0, 2000)
+		return {
+			success: false,
+			error: `the linter exited ${String(run.status ?? 'by a signal')} without a JSON report: ${cause}`,
+		}
+	}
+	const foreign = diagnostics.filter((diagnostic) => diagnostic.code !== LOCATOR_CODE)
+	if (foreign.length > 0) {
+		return {
+			success: false,
+			error: `the linter reported a diagnostic outside ${LOCATOR_CODE}, so a file it could not read has no rows: ${foreign
+				.slice(0, 5)
+				.map((diagnostic) => quote(`${diagnostic.file} ${diagnostic.code} ${diagnostic.message}`))
+				.join(', ')}`,
+		}
+	}
+	const parsed = diagnostics.map((diagnostic) => ({
+		file: resolve(root, diagnostic.file),
+		record: parseJSON(diagnostic.message),
+	}))
+	const malformed = parsed.find((entry) => !isLocatorRecord(entry.record))
+	if (malformed !== undefined) {
+		return {
+			success: false,
+			error: `the locator reported a malformed record for ${quote(malformed.file)}`,
+		}
+	}
+	const records = new Map(
+		[...Map.groupBy(parsed, (entry) => entry.file)].map(([file, group]) => [
+			file,
+			group.flatMap((entry) => (isLocatorRecord(entry.record) ? [entry.record] : [])),
+		]),
+	)
+	const unread = paths.filter(
+		(path) => !(records.get(resolve(root, path)) ?? []).some((record) => record.record === 'file'),
+	)
+	if (unread.length > 0) {
+		return {
+			success: false,
+			error: `the linter read no record of ${unread.slice(0, 5).map(quote).join(', ')}`,
+		}
+	}
+	return { success: true, value: records }
+}
+
+/**
+ * Lists the offset each line of a text starts at.
+ *
+ * @param text - The text.
+ * @returns Offset 0, then the offset after each line feed.
+ */
+export function indexLines(text: string): readonly number[] {
+	return [0, ...[...text.matchAll(/\n/gu)].map((match) => match.index + 1)]
+}
+
+/**
+ * Reads the line and column of a UTF-16 offset.
+ *
+ * @param lines - The line starts `indexLines` returned.
+ * @param offset - The offset.
+ * @returns The line and column, both from 1; a column counts UTF-16 code units.
+ */
+export function readPlace(
+	lines: readonly number[],
+	offset: number,
+): { readonly line: number; readonly column: number } {
+	const index = lines.findLastIndex((start) => start <= offset)
+	return { line: index + 1, column: offset - (lines[index] ?? 0) + 1 }
+}
+
+/**
+ * Checks whether a range of a text spans a body of its form.
+ *
+ * @param text - The file's text.
+ * @param form - The body's form.
+ * @param range - The body's offsets.
+ * @returns True when the range lies inside the text, a block span begins with `{` and ends with
+ * `}`, and an expression span is not empty; false otherwise.
+ */
+export function matchesSpan(
+	text: string,
+	form: BodyForm,
+	range: readonly [number, number],
+): boolean {
+	if (range[0] < 0 || range[1] > text.length) return false
+	const slice = text.slice(range[0], range[1])
+	if (form === 'block') return slice.startsWith('{') && slice.endsWith('}')
+	return slice.length > 0
+}
+
+/**
+ * Builds one file's rows from the locator's records and the file's own text.
+ *
+ * @remarks
+ * Oxlint reads a file's text without its byte-order mark, so each offset moves past the mark into
+ * the text the file holds.
+ *
+ * @param path - The path as the caller gave it.
+ * @param root - The working directory the path resolves against.
+ * @param text - The file's text, read as UTF-8 with any byte-order mark kept.
+ * @param records - The locator's records of the file.
+ * @returns The rows in offset order, and one problem when the locator read a text of another
+ * length or a span does not match its form.
+ */
+export function buildRows(
+	path: string,
+	root: string,
+	text: string,
+	records: readonly LocatorRecord[],
+): FileRows {
+	const shift = text.startsWith('\uFEFF') ? 1 : 0
+	const shown = relative(root, resolve(root, path)).split(sep).join('/')
+	const lengths = records.flatMap((record) => (record.record === 'file' ? [record.length] : []))
+	if (lengths.some((length) => length !== text.length - shift)) {
+		return {
+			rows: [],
+			problems: [
+				`the locator read ${lengths.join(', ')} characters of ${quote(shown)}, which holds ${String(text.length - shift)} after any byte-order mark`,
+			],
+		}
+	}
+	const lines = indexLines(text)
+	const rows = records
+		.flatMap((record) => (record.record === 'body' ? [record] : []))
+		.map((record): BodyRow => {
+			const place = readPlace(lines, record.start + shift)
+			return {
+				path: shown,
+				name: record.name,
+				line: place.line,
+				column: place.column,
+				range: [record.range[0] + shift, record.range[1] + shift],
+				form: record.form,
+				...(record.skip === undefined ? {} : { skip: record.skip }),
+			}
+		})
+		.sort((left, right) => left.range[0] - right.range[0])
+	const problems = rows.flatMap((row) =>
+		matchesSpan(text, row.form, row.range)
+			? []
+			: [
+					`the ${row.form} span ${JSON.stringify(row.range)} of ${row.name} in ${quote(shown)} reads ${quote(text.slice(row.range[0], row.range[1]))}, which is no ${row.form} body`,
+				],
+	)
+	return { rows, problems }
+}
+
+/**
+ * Writes the locator plugin and its config into a fresh directory, runs the locator, and deletes
+ * the directory.
+ *
+ * @param root - The working directory the backup root sits under.
+ * @param linter - The Oxlint entry.
+ * @param paths - The paths, each readable.
+ * @param locate - The run that reads the paths with the written config. Default: {@link runLocator}.
+ * @returns What `locate` read, or a failure naming {@link BACKUP_ROOT} and the host's message when
+ * a directory or a file of the locator cannot be written or removed.
+ */
+export function locateBodies(
+	root: string,
+	linter: string,
+	paths: readonly string[],
+	locate: Locate = runLocator,
+): LocatorResult {
+	try {
+		const base = resolve(root, BACKUP_ROOT)
+		mkdirSync(base, { recursive: true })
+		const directory = mkdtempSync(join(base, LOCATOR_PREFIX))
+		try {
+			writeFileSync(
+				join(directory, 'locator.mjs'),
+				renderLocator(pathToFileURL(import.meta.filename).href),
+			)
+			const config = join(directory, 'locator.json')
+			writeFileSync(config, renderLocatorConfig('locator.mjs'))
+			return locate(root, linter, config, paths)
+		} finally {
+			rmSync(directory, { recursive: true, force: true, maxRetries: REMOVE_RETRIES })
+		}
+	} catch (error) {
+		return {
+			success: false,
+			error: `the locator's files under ${BACKUP_ROOT} cannot be written or removed: ${error instanceof Error ? error.message : String(error)}`,
+		}
+	}
+}
+
+/**
+ * Lists each function body the sweep empties in the named files, writing no source file and running
+ * no command.
+ *
+ * @param root - The working directory the paths resolve against.
+ * @param paths - The `--sweep` paths as the caller gave them.
+ * @param locate - The run that reads the paths with the written config. Default: {@link runLocator}.
+ * @returns The exit code: 0 after the rows print, 2 when the locator fails or a span does not
+ * match its form, 64 when a path is one the locator does not read.
+ */
+export function listSweep(
+	root: string,
+	paths: readonly string[],
+	locate: Locate = runLocator,
+): number {
+	const problems = readSweepProblems(root, paths)
+	if (problems.length > 0) {
+		console.error(`mutate: no body was listed and nothing was written: ${problems.join('; ')}`)
+		return 64
+	}
+	const linter = join(root, LINTER)
+	if (!existsSync(linter)) {
+		console.error(
+			`mutate: --list needs ${quote(LINTER)} in the working directory; run from the checkout root after npm ci`,
+		)
+		return 2
+	}
+	const located = locateBodies(root, linter, paths, locate)
+	if (!located.success) {
+		console.error(`mutate: the locator failed, so no body was listed: ${located.error}`)
+		return 2
+	}
+	const files = paths.map((path) =>
+		buildRows(
+			path,
+			root,
+			readFileSync(resolve(root, path), 'utf8'),
+			located.value.get(resolve(root, path)) ?? [],
+		),
+	)
+	const refused = files.flatMap((file) => file.problems)
+	if (refused.length > 0) {
+		console.error(`mutate: the locator's ranges disagree with the text: ${refused.join('; ')}`)
+		return 2
+	}
+	const rows = files.flatMap((file) => file.rows)
+	for (const row of rows) console.log(JSON.stringify(row))
+	const skipped = rows.filter((row) => row.skip !== undefined).length
+	console.error(
+		`mutate: listed ${String(rows.length)} bodies in ${String(paths.length)} files; the sweep empties ${String(rows.length - skipped)} and skips ${String(skipped)}`,
+	)
+	return 0
+}
+
 /**
  * Runs the script on its arguments.
  *
  * @param argv - The arguments after the script path.
- * @returns The exit code: 0 when the mutated run failed and the restored run passed or a `--restore`
- * is proven, 3 when either did not, 2 when a restore is not proven or the command cannot start, 64
- * on usage, an edit that does not resolve, a file that changed after the edits resolved, or a run
- * directory an earlier run left.
+ * @returns The exit code: 0 when the mutated run failed and the restored run passed, a `--restore`
+ * is proven, or a `--list` printed its rows, 3 when either run did not, 2 when a restore is not
+ * proven, the command cannot start, or the locator fails, 64 on usage, an edit that does not
+ * resolve, a file that changed after the edits resolved, a run directory an earlier run left, or a
+ * `--sweep` path the locator does not read.
  */
 export async function main(argv: readonly string[]): Promise<number> {
 	const end = argv.indexOf('--')
@@ -979,6 +1875,28 @@ export async function main(argv: readonly string[]): Promise<number> {
 	const { values } = parsed.value
 	const source = typeof values.edits === 'string' ? values.edits : undefined
 	const restore = typeof values.restore === 'string' ? values.restore : undefined
+	const sweep = Array.isArray(values.sweep)
+		? values.sweep.filter((path) => typeof path === 'string')
+		: []
+	if (sweep.length > 0 || values.list === true) {
+		if (source !== undefined || restore !== undefined) {
+			console.error(
+				`mutate: --sweep with --list is one mode and ${source === undefined ? '--restore' : '--edits'} is another; name one; ${USAGE}`,
+			)
+			return 64
+		}
+		if (sweep.length === 0 || values.list !== true) {
+			console.error(
+				`mutate: ${sweep.length === 0 ? '--list needs at least one --sweep PATH' : '--sweep runs only with --list, which lists the bodies the sweep empties'}; ${USAGE}`,
+			)
+			return 64
+		}
+		if (end !== -1) {
+			console.error(`mutate: --list runs no command; drop the -- and what follows it; ${USAGE}`)
+			return 64
+		}
+		return listSweep(process.cwd(), sweep)
+	}
 	if (restore !== undefined) {
 		if (end !== -1 || source !== undefined) {
 			console.error(
