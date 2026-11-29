@@ -67,12 +67,11 @@ Claims 1 to 5 each have a mirrored proof, under `tests/agents/skills/` for a scr
 
 One writer at a time, in this order; each brief names its role:
 
-1. **U6b, `discovery.ts --history`.** `--history` reads every kept report and marks `mixed` (pass and fail under one tree key), the never-failed set with its run and commit counts, and `ran:0`.
-2. **U7c, `mutate.ts --sweep PATH ... [--budget MS] -- COMMAND`.** A green baseline runs first and the estimated cost prints before the first mutant; each body becomes `{}` or `undefined` in turn, under a time budget that terminates the process tree, with a proven restore before the next. A survivor is uncovered or pseudo-tested, and its row says the sweep cannot tell which.
-3. **U8, rule text and records.** `.claude/rules/tests.md` gains § Titles (the ruling's grammar; no `should`, condition opener, id, method name alone, or `handles`, `does`, or `works`; literal or `.each` titles; registration names the static list reads; `policy/no-malformed-title` enforces it), § Value tiers (rank by the cheapest signal; delete an orphan, a duplicate whose twin kills every mutant it kills, or a stale probe; replace a survivor's, an unasserted, or a fixed-delay test's assertions; demote a costly never-failed test; treat a `mixed` case as a defect; never decide on coverage alone), § Bench, study, and capture measures (a study seals its conditions before any answer and commits its generator with its fixture, sizes an agreement read by a floor of decisive positions per stratum, holds a speed bar only on repeated solo runs with the host load recorded, and records host and engine beside a digest; learn D84, D89, D92), and the absence proof (wait on the event that ends the writer, such as a child's exit, then assert the absence; where no such event exists, wait the shortest bounded window and state why); § Discovery and adequacy audit points at them. The harden and falsify `SKILL.md` rows, `references/hardening.md` § Audit the tests themselves, `.agents/platforms/windows.md`, and `ROADMAP.md` follow what shipped.
-4. **Audit.** One `orkestrel-falsify` round on the integrated result.
-5. **U9, gates.** `verifier` runs the tree-wide gates once and regenerates `host.json` through `build`.
-6. **Release.** The next scaffold release carries this campaign beside ROADMAP 200, under `orkestrel-publish`.
+1. **Re-audit.** One fresh `reviewer` re-audits the repaired claims of the U5, U6a, U7b, U7c, and U6b fix rounds, then one closure check per `.agents/orchestration.md` § Size gate.
+2. **DB7**, then **U8, rule text and records.** `.claude/rules/tests.md` gains § Titles (the ruling's grammar; no `should`, condition opener, id, method name alone, or `handles`, `does`, or `works`; literal or `.each` titles; registration names the static list reads; `policy/no-malformed-title` enforces it), § Value tiers (rank by the cheapest signal; delete an orphan, a duplicate whose twin kills every mutant it kills, or a stale probe; replace a survivor's, an unasserted, or a fixed-delay test's assertions; demote a costly never-failed test; treat a `mixed` case as a defect; never decide on coverage alone), § Bench, study, and capture measures (a study seals its conditions before any answer and commits its generator with its fixture, sizes an agreement read by a floor of decisive positions per stratum, holds a speed bar only on repeated solo runs with the host load recorded, and records host and engine beside a digest; learn D84, D89, D92), and the absence proof (wait on the event that ends the writer, such as a child's exit, then assert the absence; where no such event exists, wait the shortest bounded window and state why); § Discovery and adequacy audit points at them. The harden and falsify `SKILL.md` rows, `references/hardening.md` § Audit the tests themselves, `.agents/platforms/windows.md`, and `ROADMAP.md` follow what shipped.
+3. **Audit.** One `orkestrel-falsify` round on the integrated result.
+4. **U9, gates.** `verifier` runs the tree-wide gates once and regenerates `host.json` through `build`.
+5. **Release.** The next scaffold release carries this campaign beside ROADMAP 200, under `orkestrel-publish`.
 
 ## Debrief landing
 
@@ -106,6 +105,8 @@ Order: DB0 beside U2; then U3, DB1 to DB6, U4 to U7, DB7, U8, DB8, the audit, U9
 - Each fleet package bumps to the release that carries this campaign, conforms its tests to the enforced rules, and runs the audit. Trigger: the user touches the package. Owner: that package.
 - U3b's two cases that run on Linux only: the lane's released split inside its Linux `describe.runIf` block in `tests/agents/skills/orkestrel-parallel/scripts/lane.test.ts`, and the `skipIf(win32)` escape case in `tests/src/server/helpers.test.ts`. Trigger: a Linux host. Owner: scaffold.
 - The configuration case over a face-only workspace's real config loads: it needs `@vitejs/plugin-vue`, `@orkestrel/capture`, and `vite-plugin-singlefile`, which scaffold does not install, so U3c proved its declaration on compiled face-only and base workspaces. Trigger: the first face-only package's bump to the release this campaign ships. Owner: that package, reporting to scaffold.
+- `mutate.ts --sweep`'s POSIX tree kill (`ps`, then `SIGKILL` to each member): unit cases over a fixture listing only; the outcomes case's detached grandchild proves the kill on Windows. Trigger: a Linux host. Owner: scaffold.
+- `--report` and `--history` under `--projects`: a report names no project, so a file that an unlisted project also collects reads unambiguous, and a run under that project credits the listed project's rows. Trigger: a package that joins reports under `--projects`. Owner: scaffold.
 - A fleet driver that writes one register per checkout. Trigger: a visit that spans packages. Owner: scaffold.
 - `--cases` over runtime collection. Trigger: a package whose runtime titles dominate its flags. Owner: scaffold.
 - Moving the lexers in `discovery.ts` and `titles.ts` onto the plugin reader. Trigger: the next defect in either lexer. Owner: scaffold.
@@ -144,4 +145,8 @@ Order: DB0 beside U2; then U3, DB1 to DB6, U4 to U7, DB7, U8, DB8, the audit, U9
 
 - 2026-11-29: U7b closed in `5e1fc4b36`: `mutate.ts --sweep … --list` lists each function body the sweep empties, with its range, form, and skip; one review, one fix round.
 
-Next action: accept U6b (main checkout) and U7c (branch `tq-u7`, from `3d8260b61`); fold U7c by cherry-pick of its commit alone, because `5e1fc4b36` already holds U7b.
+- 2026-11-29: U6b closed in `cb06f063e`: `discovery.ts --cases --history` reads every kept report into the register, flags `mixed` with its key, and lists the never-failed and unrun rows; one review, one fix round.
+
+- 2026-11-29: U7c closed in `13a14ece2`: `mutate.ts --sweep … -- COMMAND` runs a green baseline, then empties each body under a budget that ends the process tree, and refuses a sweep in which no mutant ran to an exit; one review, one fix round. Its real reading killed all 5 bodies of `src/core/parsers.ts`.
+
+Next action: rule on the re-audit of the five fix rounds; accept DB7 (branch `tq-u7`, from `709a5befc`) and fold it by cherry-pick; then dispatch U8 in the main checkout.

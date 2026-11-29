@@ -55,3 +55,7 @@
 | 2026-11-29 | U6a review | `reviewer`, Claude Sonnet 5.5 | `859b9d7cd` |
 | 2026-11-29 | U7b: the function-body list, two rounds | `opus`, Claude Opus 5.5 | `5e1fc4b36` |
 | 2026-11-29 | U7b review | `reviewer`, Claude Sonnet 5.5 | `5e1fc4b36` |
+| 2026-11-29 | U6b: the history reading, two rounds | `opus`, Claude Opus 5.5 | `cb06f063e` |
+| 2026-11-29 | U6b review | `reviewer`, Claude Sonnet 5.5 | `cb06f063e` |
+| 2026-11-29 | U7c: the sweep run mode, two rounds | `opus`, Claude Opus 5.5 | `13a14ece2` |
+| 2026-11-29 | U7c review | `reviewer`, Claude Sonnet 5.5 | `13a14ece2` |
