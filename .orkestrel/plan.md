@@ -67,7 +67,7 @@ Claims 1 to 5 each have a mirrored proof, under `tests/agents/skills/` for a scr
 
 One writer at a time, in this order; each brief names its role:
 
-1. **Audit.** One `orkestrel-falsify` round on the integrated result: the objective and subjective lanes on one claims file, beside a wording pass on U8's text by `planner` on Claude Fable 5.2.
+1. **R200, ROADMAP item 200.** Each live service gets `tests/services/<service>/`, an optional `tests/setup<Service>.ts` beside the shared `tests/setupServices.ts`, a `service:<service>` project, and a `test:service:<service>` script, with no aggregate `test:service`; one review, then the fold.
 2. **U9, gates.** `verifier` runs the tree-wide gates once and regenerates `host.json` through `build`.
 3. **Release.** The next scaffold release carries this campaign beside ROADMAP 200, under `orkestrel-publish`.
 
@@ -106,6 +106,8 @@ Order: DB0 beside U2; then U3, DB1 to DB6, U4 to U7, DB7, U8, DB8, the audit, U9
 - `mutate.ts --sweep`'s POSIX tree kill (`ps`, then `SIGKILL` to each member): unit cases over a fixture listing only; the outcomes case's detached grandchild proves the kill on Windows. Trigger: a Linux host. Owner: scaffold.
 - `--report` and `--history` under `--projects`: a report names no project, so a file that an unlisted project also collects reads unambiguous, and a run under that project credits the listed project's rows. Trigger: a package that joins reports under `--projects`. Owner: scaffold.
 - The re-audit's advisories: a mutated write the host refuses part way leaves the file neither original nor mutated, and the restore names it; a link failure in one `keep.ts` can remove a concurrent keep's identical tree; `keep.ts` needs a filesystem that supports hard links. Trigger: a reported loss on any of them. Owner: scaffold.
+- A run-start record in `keep.ts`, so an edit reverted before the keep cannot share a key with the run it changed. Trigger: a `mixed` row ruled to that limit on a fleet package. Owner: scaffold.
+- A deny entry for every `git` global-option spelling and every `sed` flag cluster: a prefix match cannot express them without denying reads, so the `AGENTS.md` write law and § Permission floor bind those spellings. Trigger: a recorded run of one of them. Owner: scaffold.
 - A fleet driver that writes one register per checkout. Trigger: a visit that spans packages. Owner: scaffold.
 - `--cases` over runtime collection. Trigger: a package whose runtime titles dominate its flags. Owner: scaffold.
 - Moving the lexers in `discovery.ts` and `titles.ts` onto the plugin reader. Trigger: the next defect in either lexer. Owner: scaffold.
@@ -156,4 +158,6 @@ Order: DB0 beside U2; then U3, DB1 to DB6, U4 to U7, DB7, U8, DB8, the audit, U9
 
 - 2026-11-29: U8 closed in `ae3f21be9`: `.claude/rules/tests.md` § Titles, § Value tiers, § Absence proofs, and § Bench, study, and capture measures, with the records that follow what shipped. The design round's "records host and engine beside a digest" clause is dropped, because no row or instrument backs it.
 
-Next action: rule on the audit round's two lanes and the wording pass; then dispatch U9's gates to `verifier`.
+- 2026-11-29: the campaign's falsify round closed. Its objective lane (`reviewer` on Claude Sonnet 5.5; the Codex bench read dark) and its subjective lane (`reviewer` on Claude Opus 5.5) confirmed claims 1 to 3 after settling runs. Claim 4 was overstated; the script already states its write window. Claims 5 to 7 broke on the stated `keep.ts` limit, eight `tests.md` sentences, and the permission file's prefix reach. `0bc6c48e2` repaired them with the 15 wording edits of the Claude Fable 5.2 wording pass, and `cb2a64ed5` and `ddffc9816` repaired the re-audit's one sentence and its closure check's one line. `0693a3845` killed the sweep's one survivor in `src/core/helpers.ts`.
+
+Next action: review and fold R200 (branch `tq-r200`, from `ece12b160`); then dispatch the release preparation, whose `prepublishOnly` chain is U9's gate run.

@@ -63,3 +63,10 @@
 | 2026-11-29 | DB7: the falsify-skill debrief rows | `opus`, Claude Opus 5.5 | `31d9da9b1` |
 | 2026-11-29 | DB7 row check | `checker`, Claude Haiku 5.5 | `31d9da9b1` |
 | 2026-11-29 | U8: the test-quality rules | `opus`, Claude Opus 5.5 | `ae3f21be9` |
+| 2026-11-29 | Audit round, objective lane | `reviewer`, Claude Sonnet 5.5 | `plan.md` § State |
+| 2026-11-29 | Audit round, subjective lane | `reviewer`, Claude Opus 5.5 | `plan.md` § State |
+| 2026-11-29 | Wording pass on U8's text | `planner`, Claude Fable 5.2 | `0bc6c48e2` |
+| 2026-11-29 | Audit fix round | `opus`, Claude Opus 5.5 | `0bc6c48e2` |
+| 2026-11-29 | Re-audit of the audit repairs | `reviewer`, Claude Sonnet 5.5 | `cb2a64ed5` |
+| 2026-11-29 | Closure checks of the audit repairs | `checker`, Claude Haiku 5.5 | `ddffc9816` |
+| 2026-11-29 | R200: the per-service test layout | `opus`, Claude Opus 5.5 | pending |
