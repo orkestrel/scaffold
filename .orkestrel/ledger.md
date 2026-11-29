@@ -21,5 +21,6 @@
 | 2026-11-28 | U2 re-audit | `reviewer`, Claude Sonnet 5.5 | `0192c5cb9` |
 | 2026-11-28 | U2 closure check | `checker`, Claude Haiku 5.5 | `0192c5cb9` |
 | 2026-11-28 | U2 gates | `verifier`, Claude Haiku 5.5 | `0192c5cb9` |
-| 2026-11-28 | U3: seven `vitest/*` rules and scaffold's conformance | `opus`, Claude Opus 5.5 | pending commit |
+| 2026-11-28 | U3: seven `vitest/*` rules and scaffold's conformance | `opus`, Claude Opus 5.5 | `a70f1ebad` |
 | 2026-11-28 | Consultation on tq-u3's three questions | `planner`, Claude Fable 5.2 | `plan.md` § Design |
+| 2026-11-28 | U3 review, objective lane | `reviewer`, Claude Sonnet 5.5 | `a70f1ebad` |
