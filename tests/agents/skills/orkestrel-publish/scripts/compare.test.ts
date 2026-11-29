@@ -249,166 +249,168 @@ describe('compare.ts', () => {
 			scratch.destroy()
 		}
 	})
-})
 
-describe('the material rule', () => {
-	it('rules a text file by its non-whitespace content and a file holding a NUL by its bytes', () => {
-		expect(differs(Buffer.from('a b\n'), Buffer.from('a  b'))).toBe(false)
-		expect(differs(Buffer.from('ab'), Buffer.from('ac'))).toBe(true)
-		expect(differs(Buffer.from('b\0c'), Buffer.from('b\0c'))).toBe(false)
-		expect(differs(Buffer.from('b\0c'), Buffer.from('b\0 c'))).toBe(true)
-		expect(differs(Buffer.from('b\0c'), Buffer.from('b c'))).toBe(true)
-		expect(differs(Buffer.alloc(0), Buffer.alloc(0))).toBe(false)
+	describe('the material rule', () => {
+		it('rules a text file by its non-whitespace content and a file holding a NUL by its bytes', () => {
+			expect(differs(Buffer.from('a b\n'), Buffer.from('a  b'))).toBe(false)
+			expect(differs(Buffer.from('ab'), Buffer.from('ac'))).toBe(true)
+			expect(differs(Buffer.from('b\0c'), Buffer.from('b\0c'))).toBe(false)
+			expect(differs(Buffer.from('b\0c'), Buffer.from('b\0 c'))).toBe(true)
+			expect(differs(Buffer.from('b\0c'), Buffer.from('b c'))).toBe(true)
+			expect(differs(Buffer.alloc(0), Buffer.alloc(0))).toBe(false)
+		})
+
+		it('leaves sourcemaps out of the comparison and nothing else', () => {
+			expect(isMaterial('index.js')).toBe(true)
+			expect(isMaterial('index.js.map')).toBe(false)
+			expect(isMaterial('maps/index.js')).toBe(true)
+			expect(isMaterial('map')).toBe(true)
+		})
 	})
 
-	it('leaves sourcemaps out of the comparison and nothing else', () => {
-		expect(isMaterial('index.js')).toBe(true)
-		expect(isMaterial('index.js.map')).toBe(false)
-		expect(isMaterial('maps/index.js')).toBe(true)
-		expect(isMaterial('map')).toBe(true)
-	})
-})
+	describe('the tar reader', () => {
+		it('reads npm values and header fields', () => {
+			expect(readField('"1.2.3"')).toBe('1.2.3')
+			expect(readField('1.2.3')).toBe('1.2.3')
+			expect(readField('""')).toBeUndefined()
+			expect(readField('')).toBeUndefined()
+			const header = Buffer.alloc(16)
+			header.write('abc', 4)
+			expect(readHeaderText(header, 4, 8)).toBe('abc')
+			expect(readHeaderText(Buffer.from('abcdef'), 0, 3)).toBe('abc')
+			expect(readHeaderText(header, 0, 4)).toBe('')
+		})
 
-describe('the tar reader', () => {
-	it('reads npm values and header fields', () => {
-		expect(readField('"1.2.3"')).toBe('1.2.3')
-		expect(readField('1.2.3')).toBe('1.2.3')
-		expect(readField('""')).toBeUndefined()
-		expect(readField('')).toBeUndefined()
-		const header = Buffer.alloc(16)
-		header.write('abc', 4)
-		expect(readHeaderText(header, 4, 8)).toBe('abc')
-		expect(readHeaderText(Buffer.from('abcdef'), 0, 3)).toBe('abc')
-		expect(readHeaderText(header, 0, 4)).toBe('')
-	})
+		it('reads the path record of a pax header, past records it skips, and refuses a malformed one', () => {
+			const value = 'x'.repeat(120)
+			expect(readPaxPath(buildPaxRecord('path', value))).toBe(value)
+			const skipped = Buffer.concat([buildPaxRecord('mtime', '1.5'), buildPaxRecord('path', value)])
+			expect(readPaxPath(skipped)).toBe(value)
+			expect(readPaxPath(buildPaxRecord('mtime', '1.5'))).toBeUndefined()
+			expect(readPaxPath(Buffer.alloc(0))).toBeUndefined()
+			expect(readPaxPath(Buffer.from('zz path=x\n'))).toBeUndefined()
+			expect(readPaxPath(Buffer.from('0 path=x\n'))).toBeUndefined()
+			for (const length of [1, 85, 90, 91, 92, 100, 1000]) {
+				const sized = 'y'.repeat(length)
+				expect([length, readPaxPath(buildPaxRecord('path', sized))]).toStrictEqual([length, sized])
+			}
+		})
 
-	it('reads the path record of a pax header, past records it skips, and refuses a malformed one', () => {
-		const value = 'x'.repeat(120)
-		expect(readPaxPath(buildPaxRecord('path', value))).toBe(value)
-		const skipped = Buffer.concat([buildPaxRecord('mtime', '1.5'), buildPaxRecord('path', value)])
-		expect(readPaxPath(skipped)).toBe(value)
-		expect(readPaxPath(buildPaxRecord('mtime', '1.5'))).toBeUndefined()
-		expect(readPaxPath(Buffer.alloc(0))).toBeUndefined()
-		expect(readPaxPath(Buffer.from('zz path=x\n'))).toBeUndefined()
-		expect(readPaxPath(Buffer.from('0 path=x\n'))).toBeUndefined()
-		for (const length of [1, 85, 90, 91, 92, 100, 1000]) {
-			const sized = 'y'.repeat(length)
-			expect([length, readPaxPath(buildPaxRecord('path', sized))]).toStrictEqual([length, sized])
-		}
-	})
-
-	it('reads regular files from a ustar name, a ustar prefix, a pax path, and a GNU long name', () => {
-		const long = 'p'.repeat(120)
-		const archive = Buffer.concat([
-			buildTarEntry('package/a.txt', Buffer.from('a')),
-			buildTarEntry('b.txt', Buffer.from('b'), '0', 'package/dist/deep'),
-			buildTarEntry('pax-header', buildPaxRecord('path', `package/dist/${long}.js`), 'x'),
-			buildTarEntry('truncated-name', Buffer.from('c')),
-			buildTarEntry('././@LongLink', Buffer.from(`package/dist/${long}.cjs\0`), 'L'),
-			buildTarEntry('truncated-too', Buffer.from('d')),
-			buildTarEntry('package/dir/', Buffer.alloc(0), '5'),
-			buildTarEntry('package/after.txt', Buffer.from('e')),
-			TAR_END,
-			buildTarEntry('package/past-the-end.txt', Buffer.from('f')),
-		])
-		const files = readTar(archive)
-		expect([...files.keys()]).toStrictEqual([
-			'package/a.txt',
-			'package/dist/deep/b.txt',
-			`package/dist/${long}.js`,
-			`package/dist/${long}.cjs`,
-			'package/after.txt',
-		])
-		expect(files.get(`package/dist/${long}.js`)?.toString()).toBe('c')
-		expect(files.get(`package/dist/${long}.cjs`)?.toString()).toBe('d')
-	})
-
-	it('lets a later entry replace an earlier one at the earlier position', () => {
-		const files = readTar(
-			Buffer.concat([
-				buildTarEntry('package/x', Buffer.from('1')),
-				buildTarEntry('package/y', Buffer.from('y')),
-				buildTarEntry('package/x', Buffer.from('2')),
+		it('reads regular files from a ustar name, a ustar prefix, a pax path, and a GNU long name', () => {
+			const long = 'p'.repeat(120)
+			const archive = Buffer.concat([
+				buildTarEntry('package/a.txt', Buffer.from('a')),
+				buildTarEntry('b.txt', Buffer.from('b'), '0', 'package/dist/deep'),
+				buildTarEntry('pax-header', buildPaxRecord('path', `package/dist/${long}.js`), 'x'),
+				buildTarEntry('truncated-name', Buffer.from('c')),
+				buildTarEntry('././@LongLink', Buffer.from(`package/dist/${long}.cjs\0`), 'L'),
+				buildTarEntry('truncated-too', Buffer.from('d')),
+				buildTarEntry('package/dir/', Buffer.alloc(0), '5'),
+				buildTarEntry('package/after.txt', Buffer.from('e')),
 				TAR_END,
-			]),
-		)
-		expect([...files.keys()]).toStrictEqual(['package/x', 'package/y'])
-		expect(files.get('package/x')?.toString()).toBe('2')
+				buildTarEntry('package/past-the-end.txt', Buffer.from('f')),
+			])
+			const files = readTar(archive)
+			expect([...files.keys()]).toStrictEqual([
+				'package/a.txt',
+				'package/dist/deep/b.txt',
+				`package/dist/${long}.js`,
+				`package/dist/${long}.cjs`,
+				'package/after.txt',
+			])
+			expect(files.get(`package/dist/${long}.js`)?.toString()).toBe('c')
+			expect(files.get(`package/dist/${long}.cjs`)?.toString()).toBe('d')
+		})
+
+		it('lets a later entry replace an earlier one at the earlier position', () => {
+			const files = readTar(
+				Buffer.concat([
+					buildTarEntry('package/x', Buffer.from('1')),
+					buildTarEntry('package/y', Buffer.from('y')),
+					buildTarEntry('package/x', Buffer.from('2')),
+					TAR_END,
+				]),
+			)
+			expect([...files.keys()]).toStrictEqual(['package/x', 'package/y'])
+			expect(files.get('package/x')?.toString()).toBe('2')
+		})
+
+		it('unpacks a gzip archive and returns the error that stopped an unreadable one', () => {
+			const packed = unpackTar(
+				gzipSync(Buffer.concat([buildTarEntry('package/a.txt', Buffer.from('a')), TAR_END])),
+			)
+			if (packed instanceof Error) throw packed
+			expect([...packed.keys()]).toStrictEqual(['package/a.txt'])
+			expect(unpackTar(Buffer.from('garbage'))).toBeInstanceOf(Error)
+		})
+
+		it('reports a fetch that cannot connect as no archive', async () => {
+			expect(await fetchTarball('http://127.0.0.1:1/missing.tgz')).toBeUndefined()
+		})
 	})
 
-	it('unpacks a gzip archive and returns the error that stopped an unreadable one', () => {
-		const packed = unpackTar(
-			gzipSync(Buffer.concat([buildTarEntry('package/a.txt', Buffer.from('a')), TAR_END])),
-		)
-		if (packed instanceof Error) throw packed
-		expect([...packed.keys()]).toStrictEqual(['package/a.txt'])
-		expect(unpackTar(Buffer.from('garbage'))).toBeInstanceOf(Error)
+	describe('the copied helpers', () => {
+		it('normalizes slashes and parses a whole document as one record', () => {
+			expect(normalizeSlashes('a\\b\\c.ts')).toBe('a/b/c.ts')
+			expect(normalizeSlashes('a/b')).toBe('a/b')
+			expect(parseJsonRecord('{\n\t"name": "@fixture/pkg"\n}\n')).toEqual({ name: '@fixture/pkg' })
+			expect(parseJsonRecord('[1]')).toBeUndefined()
+			expect(parseJsonRecord('not json')).toBeUndefined()
+			expect(parseJsonRecord('')).toBeUndefined()
+			expect(readString({ b: 'x' }, 'b')).toBe('x')
+			expect(readString({ b: 1 }, 'b')).toBeUndefined()
+			expect(readString(undefined, 'b')).toBeUndefined()
+		})
+
+		it('reads the name and version a manifest declares and answers undefined for an absent or unreadable one', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-compare-manifest-' })
+			try {
+				expect(readManifest(scratch.path)).toEqual({ name: undefined, version: undefined })
+				scratch.write('package.json', '{"name":"@fixture/pkg","version":"1.0.0"}')
+				expect(readManifest(scratch.path)).toEqual({ name: '@fixture/pkg', version: '1.0.0' })
+				scratch.write('package.json', '{"name":"@fixture/pkg"}')
+				expect(readManifest(scratch.path)).toEqual({ name: '@fixture/pkg', version: undefined })
+				scratch.write('package.json', '{ this is not json')
+				expect(readManifest(scratch.path)).toEqual({ name: undefined, version: undefined })
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('lists files with forward slashes, skipping the excluded names exactly and at any depth', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-compare-walk-' })
+			try {
+				scratch.write('src/a.ts', '')
+				scratch.write('src/deep/b.ts', '')
+				scratch.write('src/dist/c.ts', '')
+				scratch.write('node_modules/pkg/index.js', '')
+				scratch.write('tmp/probe.ts', '')
+				const root = normalizeSlashes(scratch.path)
+				const paths = listFiles(scratch.path).map((file) => file.path.slice(root.length + 1))
+				expect(paths.every((path) => !path.includes('\\'))).toBe(true)
+				expect(paths.sort()).toEqual(['src/a.ts', 'src/deep/b.ts'])
+				expect(listFiles(scratch.path, new Set()).length).toBe(5)
+				expect(listFiles(scratch.path).every((file) => typeof file.modified === 'number')).toBe(
+					true,
+				)
+				expect(() => listFiles(`${scratch.path}/absent`)).toThrow(/ENOENT/u)
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('resolves an npm command that answers', () => {
+			const npm = resolveNpm()
+			expect(npm.prefix.length === 0 || existsSync(npm.prefix[0] ?? '')).toBe(true)
+			const result = runNpm(['--version'])
+			expect(result.status).toBe(0)
+			expect(/^\d+\.\d+\.\d+/u.test(result.stdout.trim())).toBe(true)
+		})
 	})
 
-	it('reports a fetch that cannot connect as no archive', async () => {
-		expect(await fetchTarball('http://127.0.0.1:1/missing.tgz')).toBeUndefined()
-	})
-})
-
-describe('the copied helpers', () => {
-	it('normalizes slashes and parses a whole document as one record', () => {
-		expect(normalizeSlashes('a\\b\\c.ts')).toBe('a/b/c.ts')
-		expect(normalizeSlashes('a/b')).toBe('a/b')
-		expect(parseJsonRecord('{\n\t"name": "@fixture/pkg"\n}\n')).toEqual({ name: '@fixture/pkg' })
-		expect(parseJsonRecord('[1]')).toBeUndefined()
-		expect(parseJsonRecord('not json')).toBeUndefined()
-		expect(parseJsonRecord('')).toBeUndefined()
-		expect(readString({ b: 'x' }, 'b')).toBe('x')
-		expect(readString({ b: 1 }, 'b')).toBeUndefined()
-		expect(readString(undefined, 'b')).toBeUndefined()
-	})
-
-	it('reads the name and version a manifest declares and answers undefined for an absent or unreadable one', () => {
-		const scratch = createScratch({ prefix: 'orkestrel-compare-manifest-' })
-		try {
-			expect(readManifest(scratch.path)).toEqual({ name: undefined, version: undefined })
-			scratch.write('package.json', '{"name":"@fixture/pkg","version":"1.0.0"}')
-			expect(readManifest(scratch.path)).toEqual({ name: '@fixture/pkg', version: '1.0.0' })
-			scratch.write('package.json', '{"name":"@fixture/pkg"}')
-			expect(readManifest(scratch.path)).toEqual({ name: '@fixture/pkg', version: undefined })
-			scratch.write('package.json', '{ this is not json')
-			expect(readManifest(scratch.path)).toEqual({ name: undefined, version: undefined })
-		} finally {
-			scratch.destroy()
-		}
-	})
-
-	it('lists files with forward slashes, skipping the excluded names exactly and at any depth', () => {
-		const scratch = createScratch({ prefix: 'orkestrel-compare-walk-' })
-		try {
-			scratch.write('src/a.ts', '')
-			scratch.write('src/deep/b.ts', '')
-			scratch.write('src/dist/c.ts', '')
-			scratch.write('node_modules/pkg/index.js', '')
-			scratch.write('tmp/probe.ts', '')
-			const root = normalizeSlashes(scratch.path)
-			const paths = listFiles(scratch.path).map((file) => file.path.slice(root.length + 1))
-			expect(paths.every((path) => !path.includes('\\'))).toBe(true)
-			expect(paths.sort()).toEqual(['src/a.ts', 'src/deep/b.ts'])
-			expect(listFiles(scratch.path, new Set()).length).toBe(5)
-			expect(listFiles(scratch.path).every((file) => typeof file.modified === 'number')).toBe(true)
-			expect(() => listFiles(`${scratch.path}/absent`)).toThrow(/ENOENT/u)
-		} finally {
-			scratch.destroy()
-		}
-	})
-
-	it('resolves an npm command that answers', () => {
-		const npm = resolveNpm()
-		expect(npm.prefix.length === 0 || existsSync(npm.prefix[0] ?? '')).toBe(true)
-		const result = runNpm(['--version'])
-		expect(result.status).toBe(0)
-		expect(/^\d+\.\d+\.\d+/u.test(result.stdout.trim())).toBe(true)
-	})
-})
-
-describe('the parseArgs refusals', () => {
-	it('names the flag parseArgs refuses through the source, a linked directory, and the built twin, and leaves the directory untouched', () => {
-		expect(runFlagRefusals(COMPARE_SCRIPT, OPTIONS)).toStrictEqual([])
+	describe('the parseArgs refusals', () => {
+		it('names the flag parseArgs refuses through the source, a linked directory, and the built twin, and leaves the directory untouched', () => {
+			expect(runFlagRefusals(COMPARE_SCRIPT, OPTIONS)).toStrictEqual([])
+		})
 	})
 })

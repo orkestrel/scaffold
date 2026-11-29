@@ -39,7 +39,7 @@ import {
 	selectHostileCase,
 } from '../../setup.js'
 
-describe('extension guards', () => {
+describe('isBlueprint extension guards', () => {
 	it('reads the supported surfaces and refuses targets and environments', () => {
 		expect(isSurface('browser')).toBe(true)
 		expect(isSurface('styles')).toBe(true)
@@ -122,7 +122,7 @@ describe('isBinModule', () => {
 	})
 })
 
-describe('guard totality', () => {
+describe('isCollection guard totality', () => {
 	it('reports a real failure when the probe under it is not total', () => {
 		const revoked = selectHostileCase('revoked proxy')
 		const oversized = selectHostileCase('oversized array')
@@ -177,7 +177,7 @@ describe('isPath', () => {
 	})
 })
 
-describe('discriminated branches', () => {
+describe('isArtifact discriminated branches', () => {
 	it.for(buildUnionCases())('refuses $label', (unionCase) => {
 		const changed = Object.keys({ ...unionCase.accepted, ...unionCase.refused }).filter(
 			(key) => unionCase.accepted[key] !== unionCase.refused[key],
@@ -273,7 +273,7 @@ describe('isCompilerHooks', () => {
 	})
 })
 
-describe('collection bounds', () => {
+describe('isArtifactGroups collection bounds', () => {
 	it('accepts a collection at the item ceiling and refuses one item past it', () => {
 		const atLimit: readonly ArtifactGroup[] = Array.from(
 			{ length: MAX_COLLECTION_ITEMS },

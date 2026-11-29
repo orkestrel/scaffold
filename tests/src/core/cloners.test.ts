@@ -11,7 +11,7 @@ import {
 	ERROR_ACCESSOR_DESCRIPTOR,
 } from '../../setup.js'
 
-describe('hostile ownership', () => {
+describe('parseOwnedJSONValue hostile ownership', () => {
 	it('answers every hostile value without throwing', () => {
 		for (const hostile of buildHostileCases()) {
 			expect(() => parseOwnedJSONValue(hostile.value)).not.toThrow()
@@ -34,7 +34,7 @@ describe('hostile ownership', () => {
 	})
 })
 
-describe('accessor properties', () => {
+describe('parseOwnedJSONValue accessor properties', () => {
 	it('refuses a record whose guarded property is a throwing accessor', () => {
 		const hostile = selectHostileCase('throwing accessor')
 		expect(parseOwnedJSONValue(hostile.value)).toBeUndefined()
@@ -56,7 +56,7 @@ describe('accessor properties', () => {
 	})
 })
 
-describe('owned shape', () => {
+describe('parseOwnedJSONValue owned shape', () => {
 	it('returns a frozen null-prototype record at every depth', () => {
 		const source: Record<string, unknown> = { inner: { deep: ['a'] } }
 		const clone = parseOwnedJSONValue(source)
@@ -95,7 +95,7 @@ describe('owned shape', () => {
 	})
 })
 
-describe('inexact data', () => {
+describe('parseOwnedJSONValue inexact data', () => {
 	it('refuses a value carrying anything JSON cannot state exactly', () => {
 		const withFunction: Record<string, unknown> = { call: createRecorder<readonly []>().handler }
 		const withAbsence: Record<string, unknown> = { absent: undefined }
@@ -116,7 +116,7 @@ describe('inexact data', () => {
 	})
 })
 
-describe('composition with the parsers', () => {
+describe('parseOwnedJSONValue composition with the parsers', () => {
 	it('parses a blueprint snapshot the cloner produced', () => {
 		const source = buildBlueprint({ description: 'A sample workspace.', src: ['core', 'server'] })
 		const parsed = parseBlueprint(parseOwnedJSONValue(source))

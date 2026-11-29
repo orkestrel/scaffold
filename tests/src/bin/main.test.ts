@@ -16,7 +16,7 @@ import {
 } from '../../setupServer.js'
 import { createScratch } from '@orkestrel/test/server'
 
-describe('scaffold', () => {
+describe('main scaffold', () => {
 	it('exits cleanly when a JSON consumer closes its pipe after ten bytes', async () => {
 		const control = spawnSync(
 			process.execPath,

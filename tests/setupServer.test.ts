@@ -275,7 +275,7 @@ describe('createDistributionScratch', () => {
 // executable themselves do. A case here fails when a fixture stopped supplying what
 // it declares to the suites that consume it.
 
-describe('the workspace anchors', () => {
+describe('WORKSPACE_ROOT the workspace anchors', () => {
 	it('resolves the repository this suite is running out of, from the module rather than the process', () => {
 		expect(existsSync(join(WORKSPACE_ROOT, 'package.json'))).toBe(true)
 		expect(existsSync(join(WORKSPACE_ROOT, 'tests', 'setupServer.ts'))).toBe(true)
@@ -322,7 +322,7 @@ describe('the workspace anchors', () => {
 	})
 })
 
-describe('the manifest builders', () => {
+describe('buildHostManifestEntry the manifest builders', () => {
 	it('digests the destination text every host root writes for an entry', () => {
 		const anchor = requireValue(DIGEST_CASES.find((digestCase) => digestCase.content === 'hi\n'))
 		// The entry's storage file carries `${destination}\n`, so a published SHA-256 of
@@ -467,7 +467,7 @@ describe('the manifest builders', () => {
 	})
 })
 
-describe('the real host and checkout fixtures', () => {
+describe('createHostRoot the real host and checkout fixtures', () => {
 	it('writes one storage file per entry and the manifest beside them', () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
@@ -618,7 +618,7 @@ describe('the real host and checkout fixtures', () => {
 	})
 })
 
-describe('the option builders', () => {
+describe('buildBoundaryCases the option builders', () => {
 	it('replaces only the named fields on the worktree and materializer builders', () => {
 		expect(buildWorktree()).toStrictEqual({
 			tracked: ['AGENTS.md', 'guides/router.md'],
@@ -678,7 +678,7 @@ describe('the option builders', () => {
 	})
 })
 
-describe('the refusal readers', () => {
+describe('captureScaffoldCode the refusal readers', () => {
 	it('reports the code and the message of a scaffold refusal, and undefined for every other outcome', () => {
 		expect(
 			captureScaffoldCode(() => {
@@ -719,7 +719,7 @@ describe('the refusal readers', () => {
 	})
 })
 
-describe('the parsed statement reader', () => {
+describe('readStatements the parsed statement reader', () => {
 	it('reads the export kind, the bindings, and the source slice of each top-level statement', () => {
 		const source = [
 			"import { join } from 'node:path'",
@@ -862,7 +862,7 @@ describe('the parsed statement reader', () => {
 	})
 })
 
-describe('the parsed specifier reader', () => {
+describe('readSpecifiers the parsed specifier reader', () => {
 	it('reads the module every import form names, in source order, and nothing a declaration names', () => {
 		const source = [
 			"import type { Plugin } from 'vite'",
@@ -941,7 +941,7 @@ describe('the parsed specifier reader', () => {
 	})
 })
 
-describe('the target fixtures', () => {
+describe('buildTargetManifest the target fixtures', () => {
 	it('reads the bytes at each path and marks stale exactly the paths the caller names', () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
@@ -1024,7 +1024,7 @@ describe('the target fixtures', () => {
 	})
 })
 
-describe('the upstream fixtures', () => {
+describe('createUpstreamServer the upstream fixtures', () => {
 	it('serves the abbreviated packument fields the registry serves, and omits an edge set it was not given', () => {
 		expect(
 			JSON.parse(
@@ -1343,7 +1343,7 @@ describe('the upstream fixtures', () => {
 	})
 })
 
-describe('the release-mode fixtures', () => {
+describe('parseVitestReport the release-mode fixtures', () => {
 	it('parses every test file a Vitest report records, and refuses a text that is not a report', () => {
 		const report = JSON.stringify({
 			testResults: [
@@ -1441,7 +1441,7 @@ describe('the release-mode fixtures', () => {
 	})
 })
 
-describe('the tables and the derived totals', () => {
+describe('DIGEST_CASES the tables and the derived totals', () => {
 	it('labels every row of every path table once, and maps each storage name once', () => {
 		expect(new Set(FILESYSTEM_PATH_CASES.map((row) => row.label)).size).toBe(
 			FILESYSTEM_PATH_CASES.length,
@@ -1542,7 +1542,7 @@ describe('the tables and the derived totals', () => {
 	})
 })
 
-describe('the manifest version reading', () => {
+describe('readManifestVersion the manifest version reading', () => {
 	it('reads the version a manifest text declares, and refuses text declaring none', () => {
 		// The reading is textual, so the shapes it must refuse rather than return are a text that
 		// parses to something other than a record and one whose version field is not a string.
@@ -1555,7 +1555,7 @@ describe('the manifest version reading', () => {
 	})
 })
 
-describe('the admitted npm', () => {
+describe('readNpmFloor the admitted npm', () => {
 	it('spawns npm in the scratch workspace with environment overrides and reports a refused script', async () => {
 		const teardown = createTeardown()
 		const workspace = createScratch({ prefix: 'scaffold-npm-spawn-' })
@@ -1704,7 +1704,7 @@ describe('the admitted npm', () => {
 	})
 })
 
-describe('the shadowed tool path', () => {
+describe('normalizeBashPath the shadowed tool path', () => {
 	it('renders an LF-framed launcher with a POSIX-quoted source and literal arguments', () => {
 		expect(renderLauncher("/path with spaces/owner's/tool")).toBe(`#!/bin/sh
 exec '/path with spaces/owner'"'"'s/tool' "$@"
@@ -1840,7 +1840,7 @@ printf 'executed\\n'
 })
 
 // The Windows hook evaluates its remote gate in process; POSIX executes the registered shell.
-describe.skipIf(process.platform !== 'win32')('Ollama Windows setup', () => {
+describe.skipIf(process.platform !== 'win32')('executeOllamaHook Ollama Windows setup', () => {
 	it('leaves local hooks idle and runs a remote hook against the selected fixture', async () => {
 		const server = await createOllamaServer()
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
@@ -1925,7 +1925,7 @@ describe.skipIf(process.platform !== 'win32')('Ollama Windows setup', () => {
 	)
 })
 
-describe('the mapped loopback reading', () => {
+describe('supportsMappedLoopback the mapped loopback reading', () => {
 	it('agrees with what an HTTP request to the rewritten address delivers, and with why it refused', async () => {
 		const reachable = await supportsMappedLoopback()
 		const loopback = await createLoopback(createServer((_request, response) => response.end('ok')))
@@ -1974,7 +1974,7 @@ describe('the mapped loopback reading', () => {
 	)
 })
 
-describe('the skill script runner', () => {
+describe('runSkillScript the skill script runner', () => {
 	it('runs a checkout script as a child and reads its exit and last JSON line', () => {
 		const scratch = createScratch({ prefix: 'orkestrel-setup-skill-' })
 		try {
@@ -2046,7 +2046,7 @@ describe('the skill script runner', () => {
 	})
 })
 
-describe('the endpoint reader', () => {
+describe('parseOllamaOrigin the endpoint reader', () => {
 	it('parses an HTTP origin and refuses every endpoint carrying more than an origin', () => {
 		expect(parseOllamaOrigin('127.0.0.1:11434')?.origin).toBe('http://127.0.0.1:11434')
 		expect(parseOllamaOrigin('https://example.test')?.protocol).toBe('https:')
@@ -2064,7 +2064,7 @@ describe('the endpoint reader', () => {
 	})
 })
 
-describe('the host probes', () => {
+describe('NPM_REGISTRY the host probes', () => {
 	it('reads the registry once, whichever way the host answers, and shares the reading', () => {
 		const first = new TestRegistry()
 		expect(typeof first.reachable).toBe('boolean')
@@ -2075,7 +2075,7 @@ describe('the host probes', () => {
 	})
 })
 
-describe('the example claim instrument', () => {
+describe('parseClaimVerdict the example claim instrument', () => {
 	it('lists each shipped declaration once, each with controls that hold exactly one claim', () => {
 		expect(new Set(DECLARATION_CASES.map(({ types }) => types)).size).toBe(DECLARATION_CASES.length)
 		for (const declaration of DECLARATION_CASES) {
@@ -2173,7 +2173,7 @@ describe('the example claim instrument', () => {
 	})
 })
 
-describe('the entry workspace runner', () => {
+describe('buildEntryWorkspace the entry workspace runner', () => {
 	it('links an installed package into a scratch workspace without installing it', () => {
 		const scratch = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
@@ -2227,7 +2227,7 @@ describe('the entry workspace runner', () => {
 	})
 })
 
-describe('the emitted-template staging', () => {
+describe('driveModule the emitted-template staging', () => {
 	it('creates the persistent scratch parent in the checkout', () => {
 		const directory = ensureTmpRoot()
 		expect(directory).toBe(join(WORKSPACE_ROOT, 'tmp').replace(/[\\/]$/u, ''))
@@ -2371,7 +2371,7 @@ describe('the emitted-template staging', () => {
 	})
 })
 
-describe('the command fixtures served from a registry', () => {
+describe('buildAlignedManifest the command fixtures served from a registry', () => {
 	it('uses the real built scaffold executable in a generated recording workspace', async () => {
 		const fixture = await createWaveRecorder('orkestrel-wave-real-cli-')
 		try {
@@ -2520,7 +2520,7 @@ describe('the command fixtures served from a registry', () => {
 	})
 })
 
-describe('the checkout readers', () => {
+describe('locatePackage the checkout readers', () => {
 	it('reads the manifest from disk and agrees with the compile-time import', () => {
 		expect(readCheckoutManifest().name).toBe(packageManifest.name)
 		expect(readCheckoutName()).toBe(packageManifest.name)
@@ -2580,7 +2580,7 @@ describe('the checkout readers', () => {
 	})
 })
 
-describe('the skill script fixtures', () => {
+describe('WAVE_STEPS the skill script fixtures', () => {
 	it('names an existing script of the checkout, with a mirrored proof, for each skill script', () => {
 		const paths = [
 			BENCH_SCRIPT,
@@ -2622,7 +2622,7 @@ describe('the skill script fixtures', () => {
 	})
 })
 
-describe('the whoami registry', () => {
+describe('createWhoamiRegistry the whoami registry', () => {
 	it('answers whoami with the user it was given, refuses uploads, and records every request', async () => {
 		const registry = await createWhoamiRegistry('fixture')
 		try {
@@ -2672,7 +2672,7 @@ describe('the whoami registry', () => {
 	})
 })
 
-describe('the swap fixtures', () => {
+describe('appendSwapLedgerRow the swap fixtures', () => {
 	it('writes three built sources and a consumer whose manifests are tab-indented and format-clean', () => {
 		const scratch = createScratch({ prefix: SCRATCH_PREFIX })
 		try {

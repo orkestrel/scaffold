@@ -63,7 +63,7 @@ import {
 } from '../../setupServer.js'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-describe('pointer documents', () => {
+describe('ARTIFACT_TEMPLATES pointer documents', () => {
 	// The pointer replaces the vendored copies of the canon, so its whole job is
 	// telling a reader where to read the canon. Every subject the read list names is
 	// asserted on each side, because a subject resolved on one side and not the
@@ -367,7 +367,7 @@ describe('configuration templates', () => {
 	})
 })
 
-describe('live browser factory names', () => {
+describe('templates live browser factory names', () => {
 	const held = new TestHolder<ScratchInterface>()
 	const blueprint = createBlueprint('sample', {
 		src: ['core', 'browser'],
@@ -565,7 +565,7 @@ describe('live browser factory names', () => {
 // corpus reports the same empty finding as a clean one. Each rule carries a
 // control drawn from outside the emitted population as well, because an
 // instrument that has never reported is not evidence that the corpus is clean.
-describe('emitted workspaces under their own gates', () => {
+describe('CONFIG_TEMPLATES emitted workspaces under their own gates', () => {
 	it('gives a generated browser instance the same name in root and wrapper listings', async () => {
 		const workspace = createScratch({ parent: ensureTmpRoot(), prefix: 'scaffold-instance-' })
 		try {
@@ -2431,7 +2431,7 @@ export default appServer(override)
 // workspace launches, so it is loaded and driven rather than read. Every fixture
 // below is a real directory of real executable files, and every answer comes back
 // from a Node process that imported the emitted module.
-describe('emitted browser resolver', () => {
+describe('templates emitted browser resolver', () => {
 	it('publishes every name the emitted root configuration is built on', () => {
 		const workspace = createScratch({
 			parent: ensureTmpRoot(),
@@ -2771,7 +2771,7 @@ describe('emitted browser resolver', () => {
 	}, 20_000)
 })
 
-describe('emitted distribution classifier', () => {
+describe('templates emitted distribution classifier', () => {
 	it('resolves file URL sources beside relative own sources', () => {
 		const workspace = createScratch({ parent: ensureTmpRoot(), prefix: 'scaffold-map-url-' })
 		try {

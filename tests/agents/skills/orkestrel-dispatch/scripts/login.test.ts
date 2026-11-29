@@ -154,296 +154,302 @@ describe('login.ts', () => {
 			scratch.destroy()
 		}
 	})
-})
 
-describe('the Claude login', () => {
-	it('reads live from a status command that exits 0 and prints its text', () => {
-		const outcome = loginClaude({
-			command: process.execPath,
-			args: ['-e', 'process.stdout.write(\'{"loggedIn":true}\\n\')'],
-		})
-		expect(outcome).toEqual({
-			report: { bench: 'claude', live: true, status: '{"loggedIn":true}' },
-			exit: 0,
-		})
-	})
-
-	it('reads dark from a status command that exits non-zero', () => {
-		const outcome = loginClaude({
-			command: process.execPath,
-			args: ['-e', "process.stderr.write('Not logged in'); process.exitCode = 1"],
-		})
-		expect(outcome).toEqual({
-			report: { bench: 'claude', live: false, status: 'Not logged in' },
-			exit: 3,
-		})
-	})
-})
-
-describe('the Codex login', () => {
-	it('answers at once and starts no login when the Codex status already reports one', async () => {
-		const scratch = createScratch({ prefix: 'orkestrel-login-codex-live-' })
-		try {
-			scratch.write('logged-in.marker', '')
-			const lines: string[] = []
-			const outcome = await loginCodex(60, buildFlow(scratch.path, true), (line) => {
-				lines.push(line)
+	describe('the Claude login', () => {
+		it('reads live from a status command that exits 0 and prints its text', () => {
+			const outcome = loginClaude({
+				command: process.execPath,
+				args: ['-e', 'process.stdout.write(\'{"loggedIn":true}\\n\')'],
 			})
-			expect(outcome.exit).toBe(0)
-			expect(outcome.report).toMatchObject({ bench: 'codex', live: true })
-			expect(String(outcome.report.status)).toContain('Logged in using the fixture')
-			expect(lines).toEqual([])
-			expect(scratch.has('tmp/codex/login.log')).toBe(false)
-			expect(scratch.has('device.pid')).toBe(false)
-		} finally {
-			scratch.destroy()
-		}
+			expect(outcome).toEqual({
+				report: { bench: 'claude', live: true, status: '{"loggedIn":true}' },
+				exit: 0,
+			})
+		})
+
+		it('reads dark from a status command that exits non-zero', () => {
+			const outcome = loginClaude({
+				command: process.execPath,
+				args: ['-e', "process.stderr.write('Not logged in'); process.exitCode = 1"],
+			})
+			expect(outcome).toEqual({
+				report: { bench: 'claude', live: false, status: 'Not logged in' },
+				exit: 3,
+			})
+		})
 	})
 
-	it('reports a Codex that cannot start as dark and starts no login', async () => {
-		const scratch = createScratch({ prefix: 'orkestrel-login-codex-absent-' })
-		try {
-			const flow: Flow = {
-				...buildFlow(scratch.path, true),
-				status: { command: 'this-command-does-not-exist-anywhere', args: [] },
+	describe('the Codex login', () => {
+		it('answers at once and starts no login when the Codex status already reports one', async () => {
+			const scratch = createScratch({ prefix: 'orkestrel-login-codex-live-' })
+			try {
+				scratch.write('logged-in.marker', '')
+				const lines: string[] = []
+				const outcome = await loginCodex(60, buildFlow(scratch.path, true), (line) => {
+					lines.push(line)
+				})
+				expect(outcome.exit).toBe(0)
+				expect(outcome.report).toMatchObject({ bench: 'codex', live: true })
+				expect(String(outcome.report.status)).toContain('Logged in using the fixture')
+				expect(lines).toEqual([])
+				expect(scratch.has('tmp/codex/login.log')).toBe(false)
+				expect(scratch.has('device.pid')).toBe(false)
+			} finally {
+				scratch.destroy()
 			}
-			const lines: string[] = []
-			const outcome = await loginCodex(60, flow, (line) => {
-				lines.push(line)
-			})
-			expect(lines).toEqual([])
-			expect(outcome.exit).toBe(3)
-			expect(outcome.report).toMatchObject({ bench: 'codex', live: false })
-			expect(String(outcome.report.status)).toContain('could not start')
-			expect(scratch.has('tmp/codex/login.log')).toBe(false)
-			expect(scratch.has('device.pid')).toBe(false)
-		} finally {
-			scratch.destroy()
-		}
-	})
-
-	it('echoes the device-auth URL and code, polls until the status answers, and ends the login child', async () => {
-		const scratch = createScratch({ prefix: 'orkestrel-login-codex-' })
-		try {
-			const lines: string[] = []
-			const outcome = await loginCodex(60, buildFlow(scratch.path, true), (line) => {
-				lines.push(line)
-			})
-			expect(outcome.exit).toBe(0)
-			expect(outcome.report).toMatchObject({
-				bench: 'codex',
-				live: true,
-				url: 'https://example.test/device',
-				code: 'ABCD-12345',
-			})
-			expect(outcome.report.journal).toBe(join(scratch.path, 'tmp', 'codex', 'login.log'))
-			expect(String(outcome.report.status)).toContain('Logged in using the fixture')
-			expect(lines).toEqual([
-				'login: open https://example.test/device',
-				'login: enter the code ABCD-12345',
-			])
-			expect(scratch.read('tmp/codex/login.log')).toContain('ABCD-12345')
-			const pid = Number(scratch.read('device.pid'))
-			expect(Number.isInteger(pid)).toBe(true)
-			await waitForCondition('the device-auth child is gone', () => !isProcessRunning(pid), {
-				budget: 15_000,
-			})
-		} finally {
-			scratch.destroy()
-		}
-	})
-
-	it('ends the poll at the cap with live false, still echoing the URL and code, and ends the login child', async () => {
-		const scratch = createScratch({ prefix: 'orkestrel-login-codex-cap-' })
-		try {
-			const lines: string[] = []
-			const outcome = await loginCodex(3, buildFlow(scratch.path, false), (line) => {
-				lines.push(line)
-			})
-			expect(outcome.exit).toBe(3)
-			expect(outcome.report).toMatchObject({
-				bench: 'codex',
-				live: false,
-				url: 'https://example.test/device',
-				code: 'ABCD-12345',
-			})
-			expect(lines).toContain('login: enter the code ABCD-12345')
-			const pid = Number(scratch.read('device.pid'))
-			await waitForCondition('the device-auth child is gone', () => !isProcessRunning(pid), {
-				budget: 15_000,
-			})
-		} finally {
-			scratch.destroy()
-		}
-	}, 60_000)
-})
-
-describe('the cap reader', () => {
-	it('defaults an absent cap and accepts a finite number of seconds above 0', () => {
-		expect(parseCap(undefined)).toBe(600)
-		expect(parseCap('1')).toBe(1)
-		expect(parseCap('0.5')).toBe(0.5)
-		expect(parseCap('1000000')).toBe(1_000_000)
-	})
-
-	it('refuses zero, a negative, a non-number, a blank, an infinity, and a cap past the longest', () => {
-		for (const text of [
-			'0',
-			'-1',
-			'abc',
-			'',
-			' ',
-			'Infinity',
-			'NaN',
-			'1e306',
-			String(MAX_CAP_SECONDS + 1),
-		]) {
-			expect({ text, cap: parseCap(text) }).toEqual({ text, cap: undefined })
-		}
-		expect(parseCap(String(MAX_CAP_SECONDS))).toBe(MAX_CAP_SECONDS)
-	})
-})
-
-describe('the login patterns', () => {
-	it('reads the verification URL up to a space or a quote, and nothing from text without one', () => {
-		expect('Open https://example.test/device?x=1 now'.match(URL_PATTERN)?.[0]).toBe(
-			'https://example.test/device?x=1',
-		)
-		expect('visit "https://a.test/b" today'.match(URL_PATTERN)?.[0]).toBe('https://a.test/b')
-		expect('http://localhost:1455/auth'.match(URL_PATTERN)?.[0]).toBe('http://localhost:1455/auth')
-		expect('no link here'.match(URL_PATTERN)).toBeNull()
-	})
-
-	it('reads a one-time code of two blocks of four or five capitals and digits', () => {
-		expect('enter ABCD-12345 now'.match(CODE_PATTERN)?.[1]).toBe('ABCD-12345')
-		expect('code 1A2B-3C4D.'.match(CODE_PATTERN)?.[1]).toBe('1A2B-3C4D')
-		expect('AB-123'.match(CODE_PATTERN)).toBeNull()
-		expect('abcd-1234'.match(CODE_PATTERN)).toBeNull()
-		expect('ABCDEF-1234'.match(CODE_PATTERN)).toBeNull()
-	})
-})
-
-describe('the status reader and the poll', () => {
-	it('reads live from a zero exit, dark from a non-zero exit, and the reason from a command that cannot start', () => {
-		const live = readLoginStatus(process.execPath, ['-e', 'process.stdout.write("ok\\n")'])
-		expect(live).toEqual({ started: true, live: true, text: 'ok' })
-		const dark = readLoginStatus(process.execPath, [
-			'-e',
-			'process.stderr.write("nope"); process.exit(1)',
-		])
-		expect(dark).toEqual({ started: true, live: false, text: 'nope' })
-		const absent = readLoginStatus('this-command-does-not-exist-anywhere', [])
-		expect(absent.started).toBe(false)
-		expect(absent.live).toBe(false)
-		expect(absent.text).toContain('this-command-does-not-exist-anywhere could not start')
-	})
-
-	it('ends a status read that outlasts its timeout and reads it as dark', () => {
-		const started = Date.now()
-		const hung = readLoginStatus(process.execPath, ['-e', 'setTimeout(() => {}, 20000)'], 300)
-		expect(hung).toEqual({
-			started: true,
-			live: false,
-			text: `${process.execPath} did not answer within the cap`,
 		})
-		expect(Date.now() - started).toBeLessThan(10_000)
-		expect(readLoginStatus(process.execPath, ['-e', 'process.stdout.write("ok")'], 10_000)).toEqual(
-			{
+
+		it('reports a Codex that cannot start as dark and starts no login', async () => {
+			const scratch = createScratch({ prefix: 'orkestrel-login-codex-absent-' })
+			try {
+				const flow: Flow = {
+					...buildFlow(scratch.path, true),
+					status: { command: 'this-command-does-not-exist-anywhere', args: [] },
+				}
+				const lines: string[] = []
+				const outcome = await loginCodex(60, flow, (line) => {
+					lines.push(line)
+				})
+				expect(lines).toEqual([])
+				expect(outcome.exit).toBe(3)
+				expect(outcome.report).toMatchObject({ bench: 'codex', live: false })
+				expect(String(outcome.report.status)).toContain('could not start')
+				expect(scratch.has('tmp/codex/login.log')).toBe(false)
+				expect(scratch.has('device.pid')).toBe(false)
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('echoes the device-auth URL and code, polls until the status answers, and ends the login child', async () => {
+			const scratch = createScratch({ prefix: 'orkestrel-login-codex-' })
+			try {
+				const lines: string[] = []
+				const outcome = await loginCodex(60, buildFlow(scratch.path, true), (line) => {
+					lines.push(line)
+				})
+				expect(outcome.exit).toBe(0)
+				expect(outcome.report).toMatchObject({
+					bench: 'codex',
+					live: true,
+					url: 'https://example.test/device',
+					code: 'ABCD-12345',
+				})
+				expect(outcome.report.journal).toBe(join(scratch.path, 'tmp', 'codex', 'login.log'))
+				expect(String(outcome.report.status)).toContain('Logged in using the fixture')
+				expect(lines).toEqual([
+					'login: open https://example.test/device',
+					'login: enter the code ABCD-12345',
+				])
+				expect(scratch.read('tmp/codex/login.log')).toContain('ABCD-12345')
+				const pid = Number(scratch.read('device.pid'))
+				expect(Number.isInteger(pid)).toBe(true)
+				await waitForCondition('the device-auth child is gone', () => !isProcessRunning(pid), {
+					budget: 15_000,
+				})
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('ends the poll at the cap with live false, still echoing the URL and code, and ends the login child', async () => {
+			const scratch = createScratch({ prefix: 'orkestrel-login-codex-cap-' })
+			try {
+				const lines: string[] = []
+				const outcome = await loginCodex(3, buildFlow(scratch.path, false), (line) => {
+					lines.push(line)
+				})
+				expect(outcome.exit).toBe(3)
+				expect(outcome.report).toMatchObject({
+					bench: 'codex',
+					live: false,
+					url: 'https://example.test/device',
+					code: 'ABCD-12345',
+				})
+				expect(lines).toContain('login: enter the code ABCD-12345')
+				const pid = Number(scratch.read('device.pid'))
+				await waitForCondition('the device-auth child is gone', () => !isProcessRunning(pid), {
+					budget: 15_000,
+				})
+			} finally {
+				scratch.destroy()
+			}
+		}, 60_000)
+	})
+
+	describe('the cap reader', () => {
+		it('defaults an absent cap and accepts a finite number of seconds above 0', () => {
+			expect(parseCap(undefined)).toBe(600)
+			expect(parseCap('1')).toBe(1)
+			expect(parseCap('0.5')).toBe(0.5)
+			expect(parseCap('1000000')).toBe(1_000_000)
+		})
+
+		it('refuses zero, a negative, a non-number, a blank, an infinity, and a cap past the longest', () => {
+			for (const text of [
+				'0',
+				'-1',
+				'abc',
+				'',
+				' ',
+				'Infinity',
+				'NaN',
+				'1e306',
+				String(MAX_CAP_SECONDS + 1),
+			]) {
+				expect({ text, cap: parseCap(text) }).toEqual({ text, cap: undefined })
+			}
+			expect(parseCap(String(MAX_CAP_SECONDS))).toBe(MAX_CAP_SECONDS)
+		})
+	})
+
+	describe('the login patterns', () => {
+		it('reads the verification URL up to a space or a quote, and nothing from text without one', () => {
+			expect('Open https://example.test/device?x=1 now'.match(URL_PATTERN)?.[0]).toBe(
+				'https://example.test/device?x=1',
+			)
+			expect('visit "https://a.test/b" today'.match(URL_PATTERN)?.[0]).toBe('https://a.test/b')
+			expect('http://localhost:1455/auth'.match(URL_PATTERN)?.[0]).toBe(
+				'http://localhost:1455/auth',
+			)
+			expect('no link here'.match(URL_PATTERN)).toBeNull()
+		})
+
+		it('reads a one-time code of two blocks of four or five capitals and digits', () => {
+			expect('enter ABCD-12345 now'.match(CODE_PATTERN)?.[1]).toBe('ABCD-12345')
+			expect('code 1A2B-3C4D.'.match(CODE_PATTERN)?.[1]).toBe('1A2B-3C4D')
+			expect('AB-123'.match(CODE_PATTERN)).toBeNull()
+			expect('abcd-1234'.match(CODE_PATTERN)).toBeNull()
+			expect('ABCDEF-1234'.match(CODE_PATTERN)).toBeNull()
+		})
+	})
+
+	describe('the status reader and the poll', () => {
+		it('reads live from a zero exit, dark from a non-zero exit, and the reason from a command that cannot start', () => {
+			const live = readLoginStatus(process.execPath, ['-e', 'process.stdout.write("ok\\n")'])
+			expect(live).toEqual({ started: true, live: true, text: 'ok' })
+			const dark = readLoginStatus(process.execPath, [
+				'-e',
+				'process.stderr.write("nope"); process.exit(1)',
+			])
+			expect(dark).toEqual({ started: true, live: false, text: 'nope' })
+			const absent = readLoginStatus('this-command-does-not-exist-anywhere', [])
+			expect(absent.started).toBe(false)
+			expect(absent.live).toBe(false)
+			expect(absent.text).toContain('this-command-does-not-exist-anywhere could not start')
+		})
+
+		it('ends a status read that outlasts its timeout and reads it as dark', () => {
+			const started = Date.now()
+			const hung = readLoginStatus(process.execPath, ['-e', 'setTimeout(() => {}, 20000)'], 300)
+			expect(hung).toEqual({
+				started: true,
+				live: false,
+				text: `${process.execPath} did not answer within the cap`,
+			})
+			expect(Date.now() - started).toBeLessThan(10_000)
+			expect(
+				readLoginStatus(process.execPath, ['-e', 'process.stdout.write("ok")'], 10_000),
+			).toEqual({
 				started: true,
 				live: true,
 				text: 'ok',
-			},
-		)
-	})
-
-	it('ends the poll at the cap although the status command never answers', async () => {
-		const scratch = createScratch({ prefix: 'orkestrel-login-poll-hung-' })
-		try {
-			const flow: Flow = {
-				...buildFlow(scratch.path, false),
-				status: { command: process.execPath, args: ['-e', 'setTimeout(() => {}, 20000)'] },
-			}
-			const started = Date.now()
-			const poll = await pollLogin(started, 0.2, flow, createRecorder<[line: string]>().handler)
-			expect(poll).toEqual({ url: undefined, code: undefined, live: false })
-			expect(Date.now() - started).toBeLessThan(STATUS_GRACE_MS * 8)
-		} finally {
-			scratch.destroy()
-		}
-	}, 30_000)
-
-	it('ends the process tree and tolerates a process that is already gone', async () => {
-		const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 20000)'], {
-			stdio: 'ignore',
-			windowsHide: true,
+			})
 		})
-		const closed = waitForEvent<[number | null]>(
-			(listener) => {
-				child.on('close', listener)
-			},
-			'the process closes after it is ended',
-			{ budget: 30_000 },
-		)
-		const pid = child.pid
-		expect(typeof pid).toBe('number')
-		if (pid === undefined) throw new Error('The child carries no pid')
-		terminateTree(pid)
-		await closed
-		expect(() => {
+
+		it('ends the poll at the cap although the status command never answers', async () => {
+			const scratch = createScratch({ prefix: 'orkestrel-login-poll-hung-' })
+			try {
+				const flow: Flow = {
+					...buildFlow(scratch.path, false),
+					status: { command: process.execPath, args: ['-e', 'setTimeout(() => {}, 20000)'] },
+				}
+				const started = Date.now()
+				const poll = await pollLogin(started, 0.2, flow, createRecorder<[line: string]>().handler)
+				expect(poll).toEqual({ url: undefined, code: undefined, live: false })
+				expect(Date.now() - started).toBeLessThan(STATUS_GRACE_MS * 8)
+			} finally {
+				scratch.destroy()
+			}
+		}, 30_000)
+
+		it('ends the process tree and tolerates a process that is already gone', async () => {
+			const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 20000)'], {
+				stdio: 'ignore',
+				windowsHide: true,
+			})
+			const closed = waitForEvent<[number | null]>(
+				(listener) => {
+					child.on('close', listener)
+				},
+				'the process closes after it is ended',
+				{ budget: 30_000 },
+			)
+			const pid = child.pid
+			expect(typeof pid).toBe('number')
+			if (pid === undefined) throw new Error('The child carries no pid')
 			terminateTree(pid)
-		}).not.toThrow()
+			await closed
+			expect(() => {
+				terminateTree(pid)
+			}).not.toThrow()
+		})
+
+		it('returns the URL and code it was given, not live, once the cap has already passed', async () => {
+			const scratch = createScratch({ prefix: 'orkestrel-login-poll-' })
+			try {
+				const flow = buildFlow(scratch.path, true)
+				const announced = createRecorder<[line: string]>()
+				const poll = await pollLogin(
+					Date.now() - 10_000,
+					1,
+					flow,
+					announced.handler,
+					'https://u.test',
+					'ABCD-1234',
+				)
+				expect(poll).toEqual({ url: 'https://u.test', code: 'ABCD-1234', live: false })
+				expect(await pollLogin(Date.now() - 10_000, 1, flow, announced.handler)).toEqual({
+					url: undefined,
+					code: undefined,
+					live: false,
+				})
+				expect(announced.calls).toEqual([])
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('announces the URL and the code once each, and keeps polling while the status is dark', async () => {
+			const scratch = createScratch({ prefix: 'orkestrel-login-poll-journal-' })
+			try {
+				const flow = buildFlow(scratch.path, false)
+				scratch.write(
+					'tmp/codex/login.log',
+					'Open https://example.test/device and enter the code ABCD-12345\n',
+				)
+				const lines: string[] = []
+				const poll = await pollLogin(Date.now(), 0.3, flow, (line) => {
+					lines.push(line)
+				})
+				expect(poll).toEqual({
+					url: 'https://example.test/device',
+					code: 'ABCD-12345',
+					live: false,
+				})
+				expect(lines).toEqual([
+					'login: open https://example.test/device',
+					'login: enter the code ABCD-12345',
+				])
+			} finally {
+				scratch.destroy()
+			}
+		})
 	})
 
-	it('returns the URL and code it was given, not live, once the cap has already passed', async () => {
-		const scratch = createScratch({ prefix: 'orkestrel-login-poll-' })
-		try {
-			const flow = buildFlow(scratch.path, true)
-			const announced = createRecorder<[line: string]>()
-			const poll = await pollLogin(
-				Date.now() - 10_000,
-				1,
-				flow,
-				announced.handler,
-				'https://u.test',
-				'ABCD-1234',
-			)
-			expect(poll).toEqual({ url: 'https://u.test', code: 'ABCD-1234', live: false })
-			expect(await pollLogin(Date.now() - 10_000, 1, flow, announced.handler)).toEqual({
-				url: undefined,
-				code: undefined,
-				live: false,
-			})
-			expect(announced.calls).toEqual([])
-		} finally {
-			scratch.destroy()
-		}
-	})
-
-	it('announces the URL and the code once each, and keeps polling while the status is dark', async () => {
-		const scratch = createScratch({ prefix: 'orkestrel-login-poll-journal-' })
-		try {
-			const flow = buildFlow(scratch.path, false)
-			scratch.write(
-				'tmp/codex/login.log',
-				'Open https://example.test/device and enter the code ABCD-12345\n',
-			)
-			const lines: string[] = []
-			const poll = await pollLogin(Date.now(), 0.3, flow, (line) => {
-				lines.push(line)
-			})
-			expect(poll).toEqual({ url: 'https://example.test/device', code: 'ABCD-12345', live: false })
-			expect(lines).toEqual([
-				'login: open https://example.test/device',
-				'login: enter the code ABCD-12345',
-			])
-		} finally {
-			scratch.destroy()
-		}
-	})
-})
-
-describe('the parseArgs refusals', () => {
-	it('names the flag parseArgs refuses through the source, a linked directory, and the built twin, and leaves the directory untouched', () => {
-		expect(runFlagRefusals(LOGIN_SCRIPT, OPTIONS)).toStrictEqual([])
+	describe('the parseArgs refusals', () => {
+		it('names the flag parseArgs refuses through the source, a linked directory, and the built twin, and leaves the directory untouched', () => {
+			expect(runFlagRefusals(LOGIN_SCRIPT, OPTIONS)).toStrictEqual([])
+		})
 	})
 })

@@ -153,7 +153,7 @@ import {
 // case fails when a fixture stopped supplying what it declares, and the mirrored
 // suites under `tests/src` own what the guards, parsers, and helpers themselves do.
 
-describe('the root configuration identifier readers', () => {
+describe('listUndeclaredIdentifiers the root configuration identifier readers', () => {
 	it('reports a used identifier the text never declares and accepts a declared one', () => {
 		expect(listUndeclaredIdentifiers('const applications = { vue: appVue }')).toStrictEqual([
 			'appVue',
@@ -220,7 +220,7 @@ describe('buildBlueprint', () => {
 	})
 })
 
-describe('the inert value builders', () => {
+describe('createServedList the inert value builders', () => {
 	it('builds a list whose holes are absent rather than undefined', () => {
 		const list = buildSparse(3, new Map([[1, 'b']]))
 		expect(list).toHaveLength(3)
@@ -618,7 +618,7 @@ describe('the inert value builders', () => {
 	})
 })
 
-describe('the hostile matrix', () => {
+describe('selectHostileCase the hostile matrix', () => {
 	it('rebuilds every value fresh, under labels no two cases share', () => {
 		const labels = buildHostileCases().map((hostile) => hostile.label)
 		expect(labels.length).toBeGreaterThan(0)
@@ -673,7 +673,7 @@ describe('the hostile matrix', () => {
 	})
 })
 
-describe('the case tables', () => {
+describe('PATH_CASES the case tables', () => {
 	it('names every guard case once, accepting only values that guard admits', () => {
 		const cases = buildGuardCases()
 		const names = cases.map((guardCase) => guardCase.name)
@@ -755,7 +755,7 @@ describe('the case tables', () => {
 	})
 })
 
-describe('the published fixtures', () => {
+describe('BROWSER_RESOLVER_EXPORTS the published fixtures', () => {
 	it('freezes the browser resolver surface and names each of its exports once', () => {
 		expect(Object.isFrozen(BROWSER_RESOLVER_EXPORTS)).toBe(true)
 		expect(new Set(BROWSER_RESOLVER_EXPORTS).size).toBe(BROWSER_RESOLVER_EXPORTS.length)
@@ -772,7 +772,7 @@ describe('the published fixtures', () => {
 	})
 })
 
-describe('the entry workspace fixtures', () => {
+describe('ENTRY_FILES the entry workspace fixtures', () => {
 	it('names the files of the entry workspace and varies each reported workspace by the files it plants', () => {
 		expect(Object.keys(ENTRY_FILES).toSorted()).toStrictEqual([
 			'README.md',
@@ -868,7 +868,7 @@ describe('the entry workspace fixtures', () => {
 	})
 })
 
-describe('the manifest fixtures', () => {
+describe('SCRIPT_MANIFEST the manifest fixtures', () => {
 	it('carries every dependency section the insertion proofs read', () => {
 		expect(JSON.parse(INSERTION_MANIFEST)).toMatchObject({
 			dependencies: expect.any(Object),
@@ -886,7 +886,7 @@ describe('the manifest fixtures', () => {
 	})
 })
 
-describe('the emitted-template fixtures', () => {
+describe('extractBindings the emitted-template fixtures', () => {
 	it('measures a tab as the columns the formatter prints it in', () => {
 		expect(TAB_COLUMNS).toBe(' '.repeat(TAB_WIDTH))
 		expect(measureWidth('\tx')).toBe(TAB_WIDTH + 1)
@@ -1026,7 +1026,7 @@ describe('the emitted-template fixtures', () => {
 	})
 })
 
-describe('the holder', () => {
+describe('TestHolder', () => {
 	it('holds a value, refuses a second, and gives the first up once', () => {
 		const holder = new TestHolder<string>()
 		expect(() => holder.value).toThrow('The holder holds no value')
@@ -1043,7 +1043,7 @@ describe('the holder', () => {
 	})
 })
 
-describe('the command fixtures', () => {
+describe('FLEET_NAMES the command fixtures', () => {
 	it('keeps a filled setup module apart from a hook-only one', () => {
 		expect(FILLED_SETUP_TEXT).toMatch(/^export const /u)
 		expect(HOOK_SETUP_TEXT).not.toMatch(/^export /mu)
@@ -1072,7 +1072,7 @@ describe('the command fixtures', () => {
 	})
 })
 
-describe('the dependency fixtures', () => {
+describe('TOOLCHAIN_RANGE_PATTERN the dependency fixtures', () => {
 	it('accepts a full-triple caret and refuses a lazy floor', () => {
 		expect(TOOLCHAIN_RANGE_PATTERN.test('^0.64.0')).toBe(true)
 		expect(TOOLCHAIN_RANGE_PATTERN.test('^6')).toBe(false)
@@ -1089,7 +1089,7 @@ describe('the dependency fixtures', () => {
 	})
 })
 
-describe('the artifact fixtures', () => {
+describe('MATERIALIZED_PATHS the artifact fixtures', () => {
 	it('names every ownership tier once and derives the matching and differing bytes from the planned text', () => {
 		expect(new Set(OWNERSHIPS).size).toBe(OWNERSHIPS.length)
 		expect(MATCHING_HEX).toBe(contentToHex(PLANNED_TEXT))

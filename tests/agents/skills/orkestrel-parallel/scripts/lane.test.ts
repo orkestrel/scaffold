@@ -3709,32 +3709,32 @@ describe('lane.ts', () => {
 			expect(bench.scratch.has(join('root', renderName(1, TICKET_SUFFIX)))).toBe(false)
 		})
 	})
-})
 
-describe('the lane marker', () => {
-	it('gives the command a run starts the run label in ORKESTREL_LANE', async () => {
-		const bench = await startLaneBench()
-		onTestFinished(() => bench.destroy())
-		const run = bench.spawn([
-			...renderLaneFlags(bench.root, bench.journals, 'marked'),
-			'--',
-			process.execPath,
-			'-e',
-			`process.stdout.write(String(process.env.${LANE_VARIABLE}))`,
-		])
-		expect(await run.exit()).toBe(0)
-		expect(readFileSync(join(bench.journals, 'marked.jsonl'), 'utf8')).toBe('marked')
+	describe('the lane marker', () => {
+		it('gives the command a run starts the run label in ORKESTREL_LANE', async () => {
+			const bench = await startLaneBench()
+			onTestFinished(() => bench.destroy())
+			const run = bench.spawn([
+				...renderLaneFlags(bench.root, bench.journals, 'marked'),
+				'--',
+				process.execPath,
+				'-e',
+				`process.stdout.write(String(process.env.${LANE_VARIABLE}))`,
+			])
+			expect(await run.exit()).toBe(0)
+			expect(readFileSync(join(bench.journals, 'marked.jsonl'), 'utf8')).toBe('marked')
+		})
+
+		it('drops an inherited variable whose name differs from an added one only by case', () => {
+			expect(
+				buildEnvironment({ orkestrel_lane: 'stale', Path: 'lead' }, { [LANE_VARIABLE]: 'marked' }),
+			).toEqual({ Path: 'lead', ORKESTREL_LANE: 'marked' })
+		})
 	})
 
-	it('drops an inherited variable whose name differs from an added one only by case', () => {
-		expect(
-			buildEnvironment({ orkestrel_lane: 'stale', Path: 'lead' }, { [LANE_VARIABLE]: 'marked' }),
-		).toEqual({ Path: 'lead', ORKESTREL_LANE: 'marked' })
-	})
-})
-
-describe('the parseArgs refusals', () => {
-	it('names the flag parseArgs refuses through the source, a linked directory, and the built twin, and leaves the directory untouched', () => {
-		expect(runFlagRefusals(LANE_SCRIPT, OPTIONS)).toStrictEqual([])
+	describe('the parseArgs refusals', () => {
+		it('names the flag parseArgs refuses through the source, a linked directory, and the built twin, and leaves the directory untouched', () => {
+			expect(runFlagRefusals(LANE_SCRIPT, OPTIONS)).toStrictEqual([])
+		})
 	})
 })

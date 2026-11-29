@@ -34,7 +34,7 @@ import { describe, expect, it } from 'vitest'
 
 // `configs/policy.ts` imports nothing and `src` imports no `configs` leaf, so neither list can
 // derive from the other; this case holds them to one set.
-describe('centralized file names', () => {
+describe('CENTRAL_FILE_NAMES centralized file names', () => {
 	it('holds the stems of the files the policy plugin reads as centralized kinds', () => {
 		expect(CENTRAL_FILE_NAMES).toStrictEqual(
 			CENTRAL_SOURCE_FILES.map((file) => file.slice(0, -'.ts'.length)),
@@ -43,7 +43,7 @@ describe('centralized file names', () => {
 	})
 })
 
-describe('browse upstream', () => {
+describe('BROWSE_UPSTREAM browse upstream', () => {
 	// A re-pin of the browser package can move its closure, and the omission it
 	// drives is only as current as this list.
 	it('equals the installed runtime closure of the browser package', () => {
@@ -52,7 +52,7 @@ describe('browse upstream', () => {
 	})
 })
 
-describe('capture upstream', () => {
+describe('CAPTURE_UPSTREAM capture upstream', () => {
 	it('freezes the sorted fleet closure and the capture package itself', () => {
 		expect(CAPTURE_UPSTREAM).toStrictEqual([
 			'@orkestrel/capture',
@@ -66,7 +66,7 @@ describe('capture upstream', () => {
 	})
 })
 
-describe('toolchain holds', () => {
+describe('TOOLCHAIN_HOLDS toolchain holds', () => {
 	it('ties each framework hold to its planned floor and the manifest baseline', () => {
 		const declared = readCheckoutRanges()
 		expect(Object.keys(TOOLCHAIN_HOLDS)).toStrictEqual(['typescript'])
@@ -87,14 +87,14 @@ describe('toolchain holds', () => {
 	})
 })
 
-describe('seed guide paths', () => {
+describe('SEED_GUIDE_PATHS seed guide paths', () => {
 	it('names the initial guide mirrors and freezes their membership', () => {
 		expect(SEED_GUIDE_PATHS).toStrictEqual(['guides/guide.md', 'guides/scaffold.md'])
 		expect(Object.isFrozen(SEED_GUIDE_PATHS)).toBe(true)
 	})
 })
 
-describe('shared dependency tables', () => {
+describe('BASE_DEV_DEPENDENCIES shared dependency tables', () => {
 	it('keeps the capture seed frozen at the release whose wrapper factory the journey calls', () => {
 		expect(CAPTURE_DEV_DEPENDENCIES).toStrictEqual({ '@orkestrel/capture': '^0.0.10' })
 		expect(Object.isFrozen(CAPTURE_DEV_DEPENDENCIES)).toBe(true)
@@ -250,7 +250,7 @@ describe('shared dependency tables', () => {
 	})
 })
 
-describe('registry read bounds', () => {
+describe('MAX_REGISTRY_BYTES registry read bounds', () => {
 	it('leaves the measured registry packuments and browser workspace set inside their bounds', () => {
 		expect(MAX_REGISTRY_BYTES).toBe(32 * 1_024 * 1_024)
 		expect(MAX_REGISTRY_BYTES).toBeGreaterThan(8_647_138)
@@ -259,7 +259,7 @@ describe('registry read bounds', () => {
 	})
 })
 
-describe('browser entries', () => {
+describe('BROWSER_ENTRIES browser entries', () => {
 	it('matches the packages whose vendored guide names its own /browser entry', () => {
 		const directory = join(WORKSPACE_ROOT, 'guides')
 		const named = readdirSync(directory)

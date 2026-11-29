@@ -33,7 +33,7 @@ describe('parseExtension', () => {
 	})
 })
 
-describe('parser soundness', () => {
+describe('parsers parser soundness', () => {
 	describe.for(buildParserCases())('$name', (parserCase) => {
 		it('returns the identical reference for every value its guard accepts', () => {
 			expect(parserCase.accepted.length).toBeGreaterThan(0)
@@ -88,7 +88,7 @@ describe('parseArtifactGroups', () => {
 	})
 })
 
-describe('absent input', () => {
+describe('parseBlueprint absent input', () => {
 	it('reads absence as a refusal rather than as defaults', () => {
 		expect(parseBlueprint(undefined)).toBeUndefined()
 		expect(parseArtifactGroups(undefined)).toBeUndefined()
@@ -97,7 +97,7 @@ describe('absent input', () => {
 	})
 })
 
-describe('field-level refusals', () => {
+describe('parseBlueprint field-level refusals', () => {
 	it('refuses a blueprint whose one field under test is off contract', () => {
 		const emptyName = buildBlueprint({ name: '' })
 		const wrongEnvironment: Record<string, unknown> = { ...buildBlueprint(), src: ['worker'] }

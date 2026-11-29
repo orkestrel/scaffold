@@ -67,7 +67,7 @@ import {
 	WORKSPACE_OWNED_PATHS,
 } from '@src/core'
 
-describe('surface claims', () => {
+describe('matchesGuideRefusal surface claims', () => {
 	it('groups bare names across owners and deduplicates one owner', () => {
 		const scratch = createScratch({
 			files: { 'alpha.txt': 'Shared\nShared\nshared', 'beta.txt': 'Shared' },
@@ -265,7 +265,7 @@ import {
 } from '../../setup.js'
 import { createRecorder, waitForDelay } from '@orkestrel/test'
 
-describe('purity', () => {
+describe('helpers purity', () => {
 	describe.for(buildPurityCases())('$helper', (purityCase) => {
 		it('repeats its answer and leaves its input untouched', () => {
 			const before = purityCase.inputs.map((input) => JSON.stringify(input))

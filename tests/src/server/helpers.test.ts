@@ -146,7 +146,7 @@ import {
 } from '../../setupServer.js'
 import { createScratch, supportsFileLinks, supportsMode } from '@orkestrel/test/server'
 
-describe('Ollama setup', () => {
+describe('helpers Ollama setup', () => {
 	it("uses the running host's Bash path form", () => {
 		const path = 'directory\\literal'
 		expect(normalizeBashPath(path)).toBe(process.platform === 'win32' ? 'directory/literal' : path)
@@ -161,7 +161,7 @@ describe('Ollama setup', () => {
 
 // scripts/ollama.sh requires a POSIX shell and POSIX process-group termination through
 // setsid. resolveOllamaShell refuses Windows, where Git Bash cannot terminate a daemon tree.
-describe.skipIf(resolveOllamaShell() === undefined)('Ollama POSIX setup', () => {
+describe.skipIf(resolveOllamaShell() === undefined)('helpers Ollama POSIX setup', () => {
 	it('invokes the registered hook only in Claude Code cloud', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
@@ -183,7 +183,7 @@ describe.skipIf(resolveOllamaShell() === undefined)('Ollama POSIX setup', () => 
 // no bash this proof can treat as that host's. Every case declares a floor the ambient npm meets,
 // or none, so no case installs anything.
 describe.skipIf(process.platform === 'win32' || resolveTool('bash') === undefined)(
-	'npm floor hook',
+	'helpers npm floor hook',
 	() => {
 		it('stays silent outside Claude Code cloud and in a checkout with no manifest', () => {
 			const workspace = createScratch({ prefix: SCRATCH_PREFIX })
@@ -321,7 +321,7 @@ describe.skipIf(process.platform === 'win32' || resolveTool('bash') === undefine
 // Windows protocol cases run the in-process HTTP helper and need no installed executable.
 // POSIX cases execute scripts/ollama.sh through their resolved shell.
 describe.skipIf(process.platform !== 'win32' && resolveOllamaShell() === undefined)(
-	'Ollama setup protocol',
+	'helpers Ollama setup protocol',
 	() => {
 		it('reuses a reachable daemon and serializes the selected model as JSON data', async () => {
 			const server = await createOllamaServer()
@@ -532,7 +532,7 @@ describe('matchesMissingPath', () => {
 	})
 })
 
-describe('path classification', () => {
+describe('matchesProtectedPath path classification', () => {
 	it.for(GIT_PATH_CASES)('`matchesGitPath` answers $matched for $label', (matchCase) => {
 		expect(matchesGitPath(matchCase.path)).toBe(matchCase.matched)
 	})
@@ -595,7 +595,7 @@ describe('matchesExecutablePath', () => {
 	})
 })
 
-describe('vendored imports', () => {
+describe('helpers vendored imports', () => {
 	// A vendored module resolves in every workspace or it dies in the target that
 	// received it, and what resolves everywhere is a `node:` module or a package
 	// `BASE_DEV_DEPENDENCIES` declares. A declared Orkestrel package resolves in its
@@ -699,7 +699,7 @@ describe('vendored imports', () => {
 	})
 })
 
-describe('vendored inventory', () => {
+describe('helpers vendored inventory', () => {
 	// A target receives one canon path, the catalog agent file, and reads the rest
 	// out of the installed package. The committed inventory is where the whole
 	// canon's arrival in the published root is visible.
@@ -869,7 +869,7 @@ describe('computeManifestDigest', () => {
 	})
 })
 
-describe('physical shape', () => {
+describe('isPhysicalFile physical shape', () => {
 	it('requires every file path segment to match its on-disk case exactly', () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
@@ -3815,7 +3815,7 @@ describe('stageInventory', () => {
 	})
 })
 
-describe('write anchors', () => {
+describe('readAnchor write anchors', () => {
 	it('captures exact native bigint device and inode values', () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
@@ -3944,7 +3944,7 @@ describe('write anchors', () => {
 	})
 })
 
-describe('write expectations', () => {
+describe('readExpectation write expectations', () => {
 	it('captures absence as a state rather than as a failure', () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
@@ -4025,7 +4025,7 @@ describe('write expectations', () => {
 	})
 })
 
-describe('write preconditions', () => {
+describe('matchesPrecondition write preconditions', () => {
 	it('binds an absent destination to its absence', () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
@@ -4425,7 +4425,7 @@ describe('filesToHost reads the entries the iterators of its lists yield, not th
 	})
 })
 
-describe('this repository read as a real target', () => {
+describe('helpers this repository read as a real target', () => {
 	it('reads its own checkout through the same helpers a target goes through', () => {
 		const snapshot = readSnapshot(WORKSPACE_ROOT, ['package.json', 'AGENTS.md', 'absent.md'])
 		expect(Object.keys(snapshot).sort()).toEqual(['AGENTS.md', 'package.json'])

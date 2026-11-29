@@ -148,7 +148,7 @@ describe('resolveFloor', () => {
 	})
 })
 
-describe('selected showcase declaration projection', () => {
+describe('manifestToWritableDependencies selected showcase declaration projection', () => {
 	it('projects both selected sections while retaining ordinary runtime precedence', () => {
 		const manifest = JSON.stringify({
 			dependencies: { vite: '^6.0.0', 'vite-plugin-singlefile': '2.3.3', typescript: '^6.0.3' },
@@ -179,7 +179,7 @@ describe('selected showcase declaration projection', () => {
 	})
 })
 
-describe('extension selections', () => {
+describe('selectionToExtensions extension selections', () => {
 	it('maps creation options to the command contract', () => {
 		expect(
 			argvToCommand([
@@ -220,7 +220,7 @@ describe('extension selections', () => {
 	})
 })
 
-describe('target src/bin modules', () => {
+describe('targetToModules target src/bin modules', () => {
 	// `my-tool.ts` precedes `my.ts` in file-name order because `-` sorts before `.`, so the stems
 	// read sorted only when the read sorts the stems themselves.
 	it('reads the direct lowercase .ts children by stem, sorted, and nothing nested', () => {
@@ -255,7 +255,7 @@ describe('target src/bin modules', () => {
 	})
 })
 
-describe('target extension markers', () => {
+describe('targetToFacts target extension markers', () => {
 	it('reads physical browser axes and sorted complete sheet pairs only', () => {
 		const scratch = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
@@ -591,7 +591,7 @@ describe('auditToExit', () => {
 	})
 })
 
-describe('release evidence', () => {
+describe('releasesToQuestions release evidence', () => {
 	it('projects concrete declarations to their exact distributed floors', () => {
 		expect(
 			dependenciesToFloors([
@@ -1436,7 +1436,7 @@ describe('errorToEnvelope', () => {
 	})
 })
 
-describe('isUsageError', () => {
+describe('helpers isUsageError', () => {
 	it('narrows a usage error', () => {
 		expect(isUsageError(new UsageError('bad'))).toBe(true)
 	})

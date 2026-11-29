@@ -457,85 +457,97 @@ describe('map.ts', () => {
 			scratch.destroy()
 		}
 	})
-})
 
-describe('the fence scan', () => {
-	it('marks the fence lines and the lines between them for a backtick, a tilde, and an indented fence', () => {
-		expect(scanFences(['# a', '```', '# b', '```', '# c'])).toEqual([
-			false,
-			true,
-			true,
-			true,
-			false,
-		])
-		expect(scanFences(['~~~ js', '# b', '~~~', '# c'])).toEqual([true, true, true, false])
-		expect(scanFences(['   ```', '# b', '   ```', '# c'])).toEqual([true, true, true, false])
-		expect(scanFences([])).toEqual([])
+	describe('the fence scan', () => {
+		it('marks the fence lines and the lines between them for a backtick, a tilde, and an indented fence', () => {
+			expect(scanFences(['# a', '```', '# b', '```', '# c'])).toEqual([
+				false,
+				true,
+				true,
+				true,
+				false,
+			])
+			expect(scanFences(['~~~ js', '# b', '~~~', '# c'])).toEqual([true, true, true, false])
+			expect(scanFences(['   ```', '# b', '   ```', '# c'])).toEqual([true, true, true, false])
+			expect(scanFences([])).toEqual([])
+		})
+
+		it('closes a fence only on a run of the same character at least as long', () => {
+			expect(scanFences(['````', '# a', '```', '# b', '````', '# c'])).toEqual([
+				true,
+				true,
+				true,
+				true,
+				true,
+				false,
+			])
+			expect(scanFences(['```', '# a', '`````', '# b'])).toEqual([true, true, true, false])
+			expect(scanFences(['```', '~~~', '# a', '```', '# b'])).toEqual([
+				true,
+				true,
+				true,
+				true,
+				false,
+			])
+			expect(scanFences(['~~~', '```', '# a', '~~~', '# b'])).toEqual([
+				true,
+				true,
+				true,
+				true,
+				false,
+			])
+		})
+
+		it('runs an unclosed fence to the end and reads an indent of four spaces as no fence', () => {
+			expect(scanFences(['# a', '```', '# b', '# c'])).toEqual([false, true, true, true])
+			expect(scanFences(['    ```', '# a'])).toEqual([false, false])
+			expect(scanFences(['``', '# a'])).toEqual([false, false])
+		})
 	})
 
-	it('closes a fence only on a run of the same character at least as long', () => {
-		expect(scanFences(['````', '# a', '```', '# b', '````', '# c'])).toEqual([
-			true,
-			true,
-			true,
-			true,
-			true,
-			false,
-		])
-		expect(scanFences(['```', '# a', '`````', '# b'])).toEqual([true, true, true, false])
-		expect(scanFences(['```', '~~~', '# a', '```', '# b'])).toEqual([true, true, true, true, false])
-		expect(scanFences(['~~~', '```', '# a', '~~~', '# b'])).toEqual([true, true, true, true, false])
+	describe('the census matcher and the text filter', () => {
+		it('matches a term exactly or without regard to case', () => {
+			expect(buildMatcher('Term', false)('a Term here')).toBe(true)
+			expect(buildMatcher('Term', false)('a term here')).toBe(false)
+			expect(buildMatcher('Term', true)('a TERM here')).toBe(true)
+			expect(buildMatcher('Term', true)('other')).toBe(false)
+		})
+
+		it('reads a binary extension and the generated host manifest as no text', () => {
+			for (const path of ['a.png', 'a/b.woff2', 'x.tgz', 'host.json', 'dist/host.json']) {
+				expect({ path, text: isText(path) }).toEqual({ path, text: false })
+			}
+			for (const path of ['a.md', 'a.ts', 'a.json', 'host.json.md']) {
+				expect({ path, text: isText(path) }).toEqual({ path, text: true })
+			}
+		})
 	})
 
-	it('runs an unclosed fence to the end and reads an indent of four spaces as no fence', () => {
-		expect(scanFences(['# a', '```', '# b', '# c'])).toEqual([false, true, true, true])
-		expect(scanFences(['    ```', '# a'])).toEqual([false, false])
-		expect(scanFences(['``', '# a'])).toEqual([false, false])
+	describe('the tree walk', () => {
+		it('lists files with forward slashes, skipping the excluded names exactly and at any depth', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-map-walk-' })
+			try {
+				scratch.write('src/a.ts', '')
+				scratch.write('src/deep/b.ts', '')
+				scratch.write('src/dist/c.ts', '')
+				scratch.write('node_modules/pkg/index.js', '')
+				scratch.write('tmp/probe.ts', '')
+				const root = normalizeSlashes(scratch.path)
+				const paths = listFiles(scratch.path).map((file) => file.path.slice(root.length + 1))
+				expect(paths.every((path) => !path.includes('\\'))).toBe(true)
+				expect(paths.sort()).toEqual(['src/a.ts', 'src/deep/b.ts'])
+				expect(listFiles(scratch.path, new Set()).length).toBe(5)
+				expect(() => listFiles(`${scratch.path}/absent`)).toThrow(/ENOENT/u)
+				expect(normalizeSlashes('a\\b\\c.ts')).toBe('a/b/c.ts')
+			} finally {
+				scratch.destroy()
+			}
+		})
 	})
-})
 
-describe('the census matcher and the text filter', () => {
-	it('matches a term exactly or without regard to case', () => {
-		expect(buildMatcher('Term', false)('a Term here')).toBe(true)
-		expect(buildMatcher('Term', false)('a term here')).toBe(false)
-		expect(buildMatcher('Term', true)('a TERM here')).toBe(true)
-		expect(buildMatcher('Term', true)('other')).toBe(false)
-	})
-
-	it('reads a binary extension and the generated host manifest as no text', () => {
-		for (const path of ['a.png', 'a/b.woff2', 'x.tgz', 'host.json', 'dist/host.json']) {
-			expect({ path, text: isText(path) }).toEqual({ path, text: false })
-		}
-		for (const path of ['a.md', 'a.ts', 'a.json', 'host.json.md']) {
-			expect({ path, text: isText(path) }).toEqual({ path, text: true })
-		}
-	})
-})
-
-describe('the tree walk', () => {
-	it('lists files with forward slashes, skipping the excluded names exactly and at any depth', () => {
-		const scratch = createScratch({ prefix: 'orkestrel-map-walk-' })
-		try {
-			scratch.write('src/a.ts', '')
-			scratch.write('src/deep/b.ts', '')
-			scratch.write('src/dist/c.ts', '')
-			scratch.write('node_modules/pkg/index.js', '')
-			scratch.write('tmp/probe.ts', '')
-			const root = normalizeSlashes(scratch.path)
-			const paths = listFiles(scratch.path).map((file) => file.path.slice(root.length + 1))
-			expect(paths.every((path) => !path.includes('\\'))).toBe(true)
-			expect(paths.sort()).toEqual(['src/a.ts', 'src/deep/b.ts'])
-			expect(listFiles(scratch.path, new Set()).length).toBe(5)
-			expect(() => listFiles(`${scratch.path}/absent`)).toThrow(/ENOENT/u)
-			expect(normalizeSlashes('a\\b\\c.ts')).toBe('a/b/c.ts')
-		} finally {
-			scratch.destroy()
-		}
-	})
-})
-
-describe('the parseArgs refusals', () => {
-	it('names the flag parseArgs refuses through the source, a linked directory, and the built twin, and leaves the directory untouched', () => {
-		expect(runFlagRefusals(MAP_SCRIPT, OPTIONS)).toStrictEqual([])
+	describe('the parseArgs refusals', () => {
+		it('names the flag parseArgs refuses through the source, a linked directory, and the built twin, and leaves the directory untouched', () => {
+			expect(runFlagRefusals(MAP_SCRIPT, OPTIONS)).toStrictEqual([])
+		})
 	})
 })

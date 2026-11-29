@@ -152,241 +152,246 @@ describe('bench.ts', () => {
 			}
 		},
 	)
-})
 
-// A Node program run with `-e` stands in for the CLI: the `--` after the program keeps the CLI
-// arguments the probe appends (`-p`, `--json`) from reaching Node as its own options, and the
-// program reads them from `process.argv.slice(1)`.
-describe('the Claude probe', () => {
-	it.each([
-		{ answer: 'READY', values: {}, model: 'opus', exit: 0, live: true },
-		{
-			answer: 'I cannot help with that.',
-			values: { model: 'sonnet' },
-			model: 'sonnet',
-			exit: 3,
-			live: false,
-		},
-	])(
-		'reports live $live for a CLI that streams the answer $answer through launch and result',
-		({ answer, values, model, exit, live }) => {
-			const scratch = createScratch({ prefix: 'orkestrel-bench-claude-' })
+	// A Node program run with `-e` stands in for the CLI: the `--` after the program keeps the CLI
+	// arguments the probe appends (`-p`, `--json`) from reaching Node as its own options, and the
+	// program reads them from `process.argv.slice(1)`.
+	describe('the Claude probe', () => {
+		it.each([
+			{ answer: 'READY', values: {}, model: 'opus', exit: 0, live: true },
+			{
+				answer: 'I cannot help with that.',
+				values: { model: 'sonnet' },
+				model: 'sonnet',
+				exit: 3,
+				live: false,
+			},
+		])(
+			'reports live $live for a CLI that streams the answer $answer through launch and result',
+			({ answer, values, model, exit, live }) => {
+				const scratch = createScratch({ prefix: 'orkestrel-bench-claude-' })
+				try {
+					const program = `if (process.argv[1] === '--version') { process.stdout.write('9.9.9 (fixture)\\n') } else { process.stdout.write(JSON.stringify({ type: 'system', subtype: 'init', session_id: 'fixture-session' }) + '\\n'); process.stdout.write(JSON.stringify({ type: 'result', result: ${JSON.stringify(answer)}, duration_ms: 7 }) + '\\n') }`
+					const probe = probeClaude(
+						[process.execPath, '-e', program, '--'],
+						values,
+						60,
+						scratch.path,
+					)
+					expect(probe.exit).toBe(exit)
+					expect(probe.report).toMatchObject({
+						bench: 'claude',
+						version: '9.9.9 (fixture)',
+						model,
+						session: 'fixture-session',
+						answer,
+						exit: 0,
+						capped: false,
+						live,
+						journal: 'tmp/claude/bench.jsonl',
+					})
+					expect(scratch.read('tmp/claude/bench-answer.md')).toBe(answer)
+					expect(scratch.read('tmp/claude/bench.jsonl')).toContain('fixture-session')
+					expect(scratch.read('tmp/claude/bench.err')).toMatch(/exit=0 signal=none capped=false/u)
+				} finally {
+					scratch.destroy()
+				}
+			},
+		)
+
+		it('passes the prompt, the output format, and the model to the CLI as its arguments', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-bench-claude-args-' })
 			try {
-				const program = `if (process.argv[1] === '--version') { process.stdout.write('9.9.9 (fixture)\\n') } else { process.stdout.write(JSON.stringify({ type: 'system', subtype: 'init', session_id: 'fixture-session' }) + '\\n'); process.stdout.write(JSON.stringify({ type: 'result', result: ${JSON.stringify(answer)}, duration_ms: 7 }) + '\\n') }`
-				const probe = probeClaude([process.execPath, '-e', program, '--'], values, 60, scratch.path)
-				expect(probe.exit).toBe(exit)
-				expect(probe.report).toMatchObject({
-					bench: 'claude',
-					version: '9.9.9 (fixture)',
-					model,
-					session: 'fixture-session',
-					answer,
-					exit: 0,
-					capped: false,
-					live,
-					journal: 'tmp/claude/bench.jsonl',
-				})
-				expect(scratch.read('tmp/claude/bench-answer.md')).toBe(answer)
-				expect(scratch.read('tmp/claude/bench.jsonl')).toContain('fixture-session')
-				expect(scratch.read('tmp/claude/bench.err')).toMatch(/exit=0 signal=none capped=false/u)
+				const program = `if (process.argv[1] === '--version') { process.stdout.write('1.0.0\\n') } else { process.stdout.write(JSON.stringify({ type: 'system', subtype: 'init', session_id: 's' }) + '\\n'); process.stdout.write(JSON.stringify({ type: 'result', result: process.argv.slice(1).join(' '), duration_ms: 1 }) + '\\n') }`
+				const probe = probeClaude([process.execPath, '-e', program, '--'], {}, 60, scratch.path)
+				expect(probe.report.answer).toBe(
+					'-p Reply with the single word READY and nothing else. --output-format stream-json --verbose --model opus',
+				)
+				expect(probe.exit).toBe(3)
 			} finally {
 				scratch.destroy()
 			}
-		},
-	)
+		})
 
-	it('passes the prompt, the output format, and the model to the CLI as its arguments', () => {
-		const scratch = createScratch({ prefix: 'orkestrel-bench-claude-args-' })
-		try {
-			const program = `if (process.argv[1] === '--version') { process.stdout.write('1.0.0\\n') } else { process.stdout.write(JSON.stringify({ type: 'system', subtype: 'init', session_id: 's' }) + '\\n'); process.stdout.write(JSON.stringify({ type: 'result', result: process.argv.slice(1).join(' '), duration_ms: 1 }) + '\\n') }`
-			const probe = probeClaude([process.execPath, '-e', program, '--'], {}, 60, scratch.path)
-			expect(probe.report.answer).toBe(
-				'-p Reply with the single word READY and nothing else. --output-format stream-json --verbose --model opus',
-			)
-			expect(probe.exit).toBe(3)
-		} finally {
-			scratch.destroy()
-		}
+		it('reports a CLI that cannot answer --version as dark without a round trip', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-bench-claude-mute-' })
+			try {
+				const probe = probeClaude(
+					[process.execPath, '-e', 'process.exitCode = 1', '--'],
+					{},
+					60,
+					scratch.path,
+				)
+				expect(probe).toEqual({ report: { bench: 'claude', live: false }, exit: 3 })
+				expect(scratch.has('tmp')).toBe(false)
+			} finally {
+				scratch.destroy()
+			}
+		})
 	})
 
-	it('reports a CLI that cannot answer --version as dark without a round trip', () => {
-		const scratch = createScratch({ prefix: 'orkestrel-bench-claude-mute-' })
-		try {
-			const probe = probeClaude(
-				[process.execPath, '-e', 'process.exitCode = 1', '--'],
-				{},
-				60,
-				scratch.path,
-			)
-			expect(probe).toEqual({ report: { bench: 'claude', live: false }, exit: 3 })
-			expect(scratch.has('tmp')).toBe(false)
-		} finally {
-			scratch.destroy()
-		}
-	})
-})
+	describe('the Codex probe', () => {
+		it('reads the version and login, runs the exec through launch and result, and reports live', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-bench-codex-' })
+			try {
+				const program = `const args = process.argv.slice(1); if (args[0] === '--version') { process.stdout.write('codex 9.9.9\\n') } else if (args[0] === 'login' && args[1] === 'status') { process.stdout.write('Logged in using the fixture\\n') } else if (args[0] === 'exec') { require('node:fs').writeFileSync(args[args.indexOf('--output-last-message') + 1], 'READY'); process.stdout.write(JSON.stringify({ type: 'thread.started', thread_id: 'thread-1' }) + '\\n') } else { process.exitCode = 2 }`
+				const probe = probeCodex(
+					[process.execPath, '-e', program, '--'],
+					{ model: 'm', sandbox: 'read-only' },
+					60,
+					scratch.path,
+				)
+				expect(probe.exit).toBe(0)
+				expect(probe.report).toMatchObject({
+					bench: 'codex',
+					version: 'codex 9.9.9',
+					login: 'Logged in using the fixture',
+					model: 'm',
+					sandbox: 'read-only',
+					session: 'thread-1',
+					answer: 'READY',
+					exit: 0,
+					capped: false,
+					live: true,
+					journal: 'tmp/codex/bench.jsonl',
+				})
+			} finally {
+				scratch.destroy()
+			}
+		})
 
-describe('the Codex probe', () => {
-	it('reads the version and login, runs the exec through launch and result, and reports live', () => {
-		const scratch = createScratch({ prefix: 'orkestrel-bench-codex-' })
-		try {
-			const program = `const args = process.argv.slice(1); if (args[0] === '--version') { process.stdout.write('codex 9.9.9\\n') } else if (args[0] === 'login' && args[1] === 'status') { process.stdout.write('Logged in using the fixture\\n') } else if (args[0] === 'exec') { require('node:fs').writeFileSync(args[args.indexOf('--output-last-message') + 1], 'READY'); process.stdout.write(JSON.stringify({ type: 'thread.started', thread_id: 'thread-1' }) + '\\n') } else { process.exitCode = 2 }`
-			const probe = probeCodex(
-				[process.execPath, '-e', program, '--'],
-				{ model: 'm', sandbox: 'read-only' },
-				60,
-				scratch.path,
-			)
-			expect(probe.exit).toBe(0)
-			expect(probe.report).toMatchObject({
-				bench: 'codex',
-				version: 'codex 9.9.9',
-				login: 'Logged in using the fixture',
-				model: 'm',
-				sandbox: 'read-only',
-				session: 'thread-1',
-				answer: 'READY',
-				exit: 0,
-				capped: false,
-				live: true,
-				journal: 'tmp/codex/bench.jsonl',
-			})
-		} finally {
-			scratch.destroy()
-		}
-	})
+		it('reports a CLI that is not logged in as dark without a round trip', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-bench-codex-out-' })
+			try {
+				const program = `if (process.argv[1] === '--version') { process.stdout.write('codex 9.9.9\\n') } else { process.stderr.write('Not logged in\\n'); process.exitCode = 1 }`
+				const probe = probeCodex([process.execPath, '-e', program, '--'], {}, 60, scratch.path)
+				expect(probe.exit).toBe(3)
+				expect(probe.report).toEqual({
+					bench: 'codex',
+					version: 'codex 9.9.9',
+					login: 'Not logged in',
+					live: false,
+				})
+				expect(scratch.has('tmp')).toBe(false)
+			} finally {
+				scratch.destroy()
+			}
+		})
 
-	it('reports a CLI that is not logged in as dark without a round trip', () => {
-		const scratch = createScratch({ prefix: 'orkestrel-bench-codex-out-' })
-		try {
-			const program = `if (process.argv[1] === '--version') { process.stdout.write('codex 9.9.9\\n') } else { process.stderr.write('Not logged in\\n'); process.exitCode = 1 }`
-			const probe = probeCodex([process.execPath, '-e', program, '--'], {}, 60, scratch.path)
-			expect(probe.exit).toBe(3)
-			expect(probe.report).toEqual({
-				bench: 'codex',
-				version: 'codex 9.9.9',
-				login: 'Not logged in',
-				live: false,
-			})
-			expect(scratch.has('tmp')).toBe(false)
-		} finally {
-			scratch.destroy()
-		}
+		it('reports an empty command as dark', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-bench-codex-empty-' })
+			try {
+				expect(probeCodex([], {}, 60, scratch.path)).toEqual({
+					report: { bench: 'codex', version: undefined, login: '', live: false },
+					exit: 3,
+				})
+			} finally {
+				scratch.destroy()
+			}
+		})
 	})
 
-	it('reports an empty command as dark', () => {
-		const scratch = createScratch({ prefix: 'orkestrel-bench-codex-empty-' })
-		try {
-			expect(probeCodex([], {}, 60, scratch.path)).toEqual({
-				report: { bench: 'codex', version: undefined, login: '', live: false },
-				exit: 3,
-			})
-		} finally {
-			scratch.destroy()
-		}
-	})
-})
-
-describe('the round trip', () => {
-	it('ends a command still running at the cap and reports it capped, with no session or answer', () => {
-		const scratch = createScratch({ prefix: 'orkestrel-bench-capped-' })
-		try {
-			const summary = runRoundTrip(
-				'claude',
-				[process.execPath, '-e', 'setTimeout(() => {}, 60000)'],
-				1,
-				scratch.path,
-			)
-			expect(summary.capped).toBe(true)
-			expect(summary.session).toBeUndefined()
-			expect(summary.answer).toBeUndefined()
-			expect(isLive(summary)).toBe(false)
-		} finally {
-			scratch.destroy()
-		}
-	})
-})
-
-describe('the cap reader', () => {
-	it('defaults an absent cap and accepts a finite number of seconds up to the longest cap', () => {
-		expect(parseCap(undefined)).toBe(DEFAULT_CAP)
-		expect(parseCap('1')).toBe(1)
-		expect(parseCap('0.5')).toBe(0.5)
-		expect(parseCap(String(MAX_CAP_SECONDS))).toBe(MAX_CAP_SECONDS)
+	describe('the round trip', () => {
+		it('ends a command still running at the cap and reports it capped, with no session or answer', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-bench-capped-' })
+			try {
+				const summary = runRoundTrip(
+					'claude',
+					[process.execPath, '-e', 'setTimeout(() => {}, 60000)'],
+					1,
+					scratch.path,
+				)
+				expect(summary.capped).toBe(true)
+				expect(summary.session).toBeUndefined()
+				expect(summary.answer).toBeUndefined()
+				expect(isLive(summary)).toBe(false)
+			} finally {
+				scratch.destroy()
+			}
+		})
 	})
 
-	it('refuses zero, a negative, a non-number, a blank, an infinity, and a cap past the longest', () => {
-		for (const text of [
-			'0',
-			'-1',
-			'abc',
-			'',
-			' ',
-			'Infinity',
-			'NaN',
-			String(MAX_CAP_SECONDS + 1),
-		]) {
-			expect({ text, cap: parseCap(text) }).toEqual({ text, cap: undefined })
-		}
+	describe('the cap reader', () => {
+		it('defaults an absent cap and accepts a finite number of seconds up to the longest cap', () => {
+			expect(parseCap(undefined)).toBe(DEFAULT_CAP)
+			expect(parseCap('1')).toBe(1)
+			expect(parseCap('0.5')).toBe(0.5)
+			expect(parseCap(String(MAX_CAP_SECONDS))).toBe(MAX_CAP_SECONDS)
+		})
+
+		it('refuses zero, a negative, a non-number, a blank, an infinity, and a cap past the longest', () => {
+			for (const text of [
+				'0',
+				'-1',
+				'abc',
+				'',
+				' ',
+				'Infinity',
+				'NaN',
+				String(MAX_CAP_SECONDS + 1),
+			]) {
+				expect({ text, cap: parseCap(text) }).toEqual({ text, cap: undefined })
+			}
+		})
 	})
-})
 
-describe('the liveness reading', () => {
-	const live = { session: 's', answer: 'READY', exit: 0, capped: false, durationMs: 1 }
+	describe('the liveness reading', () => {
+		const live = { session: 's', answer: 'READY', exit: 0, capped: false, durationMs: 1 }
 
-	it('is live for a session, a clean exit, no cap, and a READY answer with an optional full stop', () => {
-		expect(isLive(live)).toBe(true)
-		expect(isLive({ ...live, answer: 'READY.' })).toBe(true)
-		expect(isLive({ ...live, answer: '  READY\n' })).toBe(true)
+		it('is live for a session, a clean exit, no cap, and a READY answer with an optional full stop', () => {
+			expect(isLive(live)).toBe(true)
+			expect(isLive({ ...live, answer: 'READY.' })).toBe(true)
+			expect(isLive({ ...live, answer: '  READY\n' })).toBe(true)
+		})
+
+		it('is dark when any one of the four conditions fails', () => {
+			expect(isLive({ ...live, session: undefined })).toBe(false)
+			expect(isLive({ ...live, exit: 1 })).toBe(false)
+			expect(isLive({ ...live, exit: undefined })).toBe(false)
+			expect(isLive({ ...live, capped: true })).toBe(false)
+			expect(isLive({ ...live, answer: undefined })).toBe(false)
+			expect(isLive({ ...live, answer: 'READY now' })).toBe(false)
+			expect(isLive({ ...live, answer: 'ready' })).toBe(false)
+		})
 	})
 
-	it('is dark when any one of the four conditions fails', () => {
-		expect(isLive({ ...live, session: undefined })).toBe(false)
-		expect(isLive({ ...live, exit: 1 })).toBe(false)
-		expect(isLive({ ...live, exit: undefined })).toBe(false)
-		expect(isLive({ ...live, capped: true })).toBe(false)
-		expect(isLive({ ...live, answer: undefined })).toBe(false)
-		expect(isLive({ ...live, answer: 'READY now' })).toBe(false)
-		expect(isLive({ ...live, answer: 'ready' })).toBe(false)
+	describe('the version reader', () => {
+		it('reads the output of a command that answers --version and nothing from one that cannot', () => {
+			expect(readVersion([process.execPath])).toBe(process.version)
+			expect(readVersion([])).toBeUndefined()
+			expect(readVersion(['this-command-does-not-exist-anywhere'])).toBeUndefined()
+		})
 	})
-})
 
-describe('the version reader', () => {
-	it('reads the output of a command that answers --version and nothing from one that cannot', () => {
-		expect(readVersion([process.execPath])).toBe(process.version)
-		expect(readVersion([])).toBeUndefined()
-		expect(readVersion(['this-command-does-not-exist-anywhere'])).toBeUndefined()
+	describe('the quoter', () => {
+		it('encodes an untrusted text as JSON and cuts a long one inside the quotes', () => {
+			expect(quote('a"b')).toBe('"a\\"b"')
+			expect(quote('x'.repeat(100))).toBe(`"${'x'.repeat(80)}…"`)
+			expect(SANDBOX_MODES).toEqual(['read-only', 'workspace-write', 'danger-full-access'])
+		})
 	})
-})
 
-describe('the quoter', () => {
-	it('encodes an untrusted text as JSON and cuts a long one inside the quotes', () => {
-		expect(quote('a"b')).toBe('"a\\"b"')
-		expect(quote('x'.repeat(100))).toBe(`"${'x'.repeat(80)}…"`)
-		expect(SANDBOX_MODES).toEqual(['read-only', 'workspace-write', 'danger-full-access'])
+	describe('the record readers', () => {
+		it('reads the last JSON object line and typed members', () => {
+			expect(parseJsonLine('noise\n{"a":1,"b":"x"}\n\n')).toEqual({ a: 1, b: 'x' })
+			expect(parseJsonLine('{"a":1}\r\n{"a":2}\r\n')).toEqual({ a: 2 })
+			expect(parseJsonLine('{"a":1}\n[1]\n')).toBeUndefined()
+			expect(parseJsonLine('{"a":1}\nnot json\n')).toBeUndefined()
+			expect(parseJsonLine('')).toBeUndefined()
+			expect(parseJsonLine('\n  \n')).toBeUndefined()
+			expect(readString({ b: 'x' }, 'b')).toBe('x')
+			expect(readString({ b: 1 }, 'b')).toBeUndefined()
+			expect(readString(undefined, 'b')).toBeUndefined()
+			expect(readNumber({ a: 1 }, 'a')).toBe(1)
+			expect(readNumber({ a: Number.NaN }, 'a')).toBeUndefined()
+			expect(readNumber({ a: Number.POSITIVE_INFINITY }, 'a')).toBeUndefined()
+			expect(readNumber({ a: '1' }, 'a')).toBeUndefined()
+		})
 	})
-})
 
-describe('the record readers', () => {
-	it('reads the last JSON object line and typed members', () => {
-		expect(parseJsonLine('noise\n{"a":1,"b":"x"}\n\n')).toEqual({ a: 1, b: 'x' })
-		expect(parseJsonLine('{"a":1}\r\n{"a":2}\r\n')).toEqual({ a: 2 })
-		expect(parseJsonLine('{"a":1}\n[1]\n')).toBeUndefined()
-		expect(parseJsonLine('{"a":1}\nnot json\n')).toBeUndefined()
-		expect(parseJsonLine('')).toBeUndefined()
-		expect(parseJsonLine('\n  \n')).toBeUndefined()
-		expect(readString({ b: 'x' }, 'b')).toBe('x')
-		expect(readString({ b: 1 }, 'b')).toBeUndefined()
-		expect(readString(undefined, 'b')).toBeUndefined()
-		expect(readNumber({ a: 1 }, 'a')).toBe(1)
-		expect(readNumber({ a: Number.NaN }, 'a')).toBeUndefined()
-		expect(readNumber({ a: Number.POSITIVE_INFINITY }, 'a')).toBeUndefined()
-		expect(readNumber({ a: '1' }, 'a')).toBeUndefined()
-	})
-})
-
-describe('the parseArgs refusals', () => {
-	it('names the flag parseArgs refuses through the source, a linked directory, and the built twin, and leaves the directory untouched', () => {
-		expect(runFlagRefusals(BENCH_SCRIPT, OPTIONS)).toStrictEqual([])
+	describe('the parseArgs refusals', () => {
+		it('names the flag parseArgs refuses through the source, a linked directory, and the built twin, and leaves the directory untouched', () => {
+			expect(runFlagRefusals(BENCH_SCRIPT, OPTIONS)).toStrictEqual([])
+		})
 	})
 })

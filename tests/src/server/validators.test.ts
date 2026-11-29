@@ -27,7 +27,7 @@ import {
 } from '../../setupServer.js'
 import { createScratch } from '@orkestrel/test/server'
 
-describe('guard totality', () => {
+describe('isManifestRegionSet guard totality', () => {
 	it('accepts only string leaves in manifest override maps', () => {
 		const base = { pins: { runtime: [], development: [] }, scripts: [] }
 		expect(
@@ -292,13 +292,13 @@ describe('isHost', () => {
 	})
 })
 
-describe('boundary law', () => {
+describe('validators boundary law', () => {
 	it.for(buildBoundaryCases())('answers accepted=$accepted for $label', (boundaryCase) => {
 		expect(boundaryCase.guard(boundaryCase.value)).toBe(boundaryCase.accepted)
 	})
 })
 
-describe('composition with core', () => {
+describe('isDependencyNames composition with core', () => {
 	it('measures every list element by the core guard it names', () => {
 		expect(isDependencyNames(['router'])).toBe(false)
 		expect(isDependencyNames(['@orkestrel/../etc'])).toBe(false)

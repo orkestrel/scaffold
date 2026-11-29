@@ -1963,1084 +1963,1101 @@ describe('wave.ts', () => {
 			scratch.destroy()
 		}
 	})
-})
 
-describe('the prior ranges', () => {
-	it('reads the manifest of the newest commit whose subject is exactly the release of a version', () => {
-		const scratch = createScratch({ prefix: 'orkestrel-wave-released-' })
-		try {
-			const options = { cwd: scratch.path, env: { ...process.env, ...WAVE_IDENTITY } }
-			expect(readReleasedRanges(scratch.path, '1.0.0')).toBeUndefined()
-			createRepository(scratch.path)
-			for (const { subject, range } of [
-				{ subject: 'Release 1.0.0', range: '^1.0.0' },
-				{ subject: 'Release 1.0.0', range: '^1.1.0' },
-				{ subject: 'Release 1.0.0-rc.1', range: '^1.2.0' },
-				{ subject: 'Prepare Release 1.0.0', range: '^1.3.0' },
-			]) {
-				scratch.write(
-					'package.json',
-					renderPackageManifest({ name: '@fixture/pkg', dependencies: { left: range } }),
+	describe('the prior ranges', () => {
+		it('reads the manifest of the newest commit whose subject is exactly the release of a version', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-wave-released-' })
+			try {
+				const options = { cwd: scratch.path, env: { ...process.env, ...WAVE_IDENTITY } }
+				expect(readReleasedRanges(scratch.path, '1.0.0')).toBeUndefined()
+				createRepository(scratch.path)
+				for (const { subject, range } of [
+					{ subject: 'Release 1.0.0', range: '^1.0.0' },
+					{ subject: 'Release 1.0.0', range: '^1.1.0' },
+					{ subject: 'Release 1.0.0-rc.1', range: '^1.2.0' },
+					{ subject: 'Prepare Release 1.0.0', range: '^1.3.0' },
+				]) {
+					scratch.write(
+						'package.json',
+						renderPackageManifest({ name: '@fixture/pkg', dependencies: { left: range } }),
+					)
+					trackFiles(scratch.path)
+					expect(
+						spawnSync('git', ['commit', '--quiet', '--message', subject], options).status,
+					).toBe(0)
+				}
+				expect(readReleasedRanges(scratch.path, '1.0.0')).toEqual(
+					new Map([['dependencies left', '^1.1.0']]),
 				)
-				trackFiles(scratch.path)
-				expect(spawnSync('git', ['commit', '--quiet', '--message', subject], options).status).toBe(
-					0,
+				expect(readReleasedRanges(scratch.path, '1.0.0-rc.1')).toEqual(
+					new Map([['dependencies left', '^1.2.0']]),
 				)
+				expect(readReleasedRanges(scratch.path, '2.0.0')).toBeUndefined()
+			} finally {
+				scratch.destroy()
 			}
-			expect(readReleasedRanges(scratch.path, '1.0.0')).toEqual(
-				new Map([['dependencies left', '^1.1.0']]),
-			)
-			expect(readReleasedRanges(scratch.path, '1.0.0-rc.1')).toEqual(
-				new Map([['dependencies left', '^1.2.0']]),
-			)
-			expect(readReleasedRanges(scratch.path, '2.0.0')).toBeUndefined()
-		} finally {
-			scratch.destroy()
-		}
+		})
+
+		it('collects each distinct prior range whose key no longer holds it, in reading order', () => {
+			const after = new Map([
+				['dependencies a', '^2.0.0'],
+				['dependencies b', '^1.0.0'],
+				['devDependencies c', '^3.0.0'],
+			])
+			const released = new Map([
+				['dependencies a', '^1.0.0'],
+				['dependencies b', '^1.0.0'],
+				['devDependencies gone', '^9.0.0'],
+			])
+			const before = new Map([
+				['dependencies a', '^1.5.0'],
+				['devDependencies c', '^1.0.0'],
+			])
+			expect(collectPriorRanges(after, [released, before])).toEqual(['^1.0.0', '^9.0.0', '^1.5.0'])
+			expect(collectPriorRanges(after, [before])).toEqual(['^1.5.0', '^1.0.0'])
+			expect(collectPriorRanges(after, [after])).toEqual([])
+			expect(collectPriorRanges(after, [])).toEqual([])
+		})
 	})
 
-	it('collects each distinct prior range whose key no longer holds it, in reading order', () => {
-		const after = new Map([
-			['dependencies a', '^2.0.0'],
-			['dependencies b', '^1.0.0'],
-			['devDependencies c', '^3.0.0'],
-		])
-		const released = new Map([
-			['dependencies a', '^1.0.0'],
-			['dependencies b', '^1.0.0'],
-			['devDependencies gone', '^9.0.0'],
-		])
-		const before = new Map([
-			['dependencies a', '^1.5.0'],
-			['devDependencies c', '^1.0.0'],
-		])
-		expect(collectPriorRanges(after, [released, before])).toEqual(['^1.0.0', '^9.0.0', '^1.5.0'])
-		expect(collectPriorRanges(after, [before])).toEqual(['^1.5.0', '^1.0.0'])
-		expect(collectPriorRanges(after, [after])).toEqual([])
-		expect(collectPriorRanges(after, [])).toEqual([])
-	})
-})
+	describe('the refused sweep', () => {
+		it('fails the visit and reports no hit count when the sweep exits other than 0 or 3', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-wave-refused-' })
+			try {
+				scratch.write('node_modules/@orkestrel/scaffold/dist/bin/main.js', '')
+				scratch.write('package.json', '{"name":"@fixture/pkg","version":"1.0.0"}')
+				scratch.write('.claude/agents/orkestrel.md', 'no table\n')
+				scratch.write('src/a.ts', '"1.0.0"\n')
+				const run = runSkillScript(
+					WAVE_SCRIPT,
+					['--visit', '--from', 'pins', '--to', 'pins', '--json'],
+					{ cwd: scratch.path },
+				)
+				expect(run.status).toBe(1)
+				expect(run.json?.steps).toEqual([expect.objectContaining({ step: 'pins', exit: 64 })])
+				expect(run.json?.ruling).not.toHaveProperty('hits')
+			} finally {
+				scratch.destroy()
+			}
+		})
 
-describe('the refused sweep', () => {
-	it('fails the visit and reports no hit count when the sweep exits other than 0 or 3', () => {
-		const scratch = createScratch({ prefix: 'orkestrel-wave-refused-' })
-		try {
-			scratch.write('node_modules/@orkestrel/scaffold/dist/bin/main.js', '')
-			scratch.write('package.json', '{"name":"@fixture/pkg","version":"1.0.0"}')
-			scratch.write('.claude/agents/orkestrel.md', 'no table\n')
-			scratch.write('src/a.ts', '"1.0.0"\n')
-			const run = runSkillScript(
-				WAVE_SCRIPT,
-				['--visit', '--from', 'pins', '--to', 'pins', '--json'],
-				{ cwd: scratch.path },
-			)
-			expect(run.status).toBe(1)
-			expect(run.json?.steps).toEqual([expect.objectContaining({ step: 'pins', exit: 64 })])
-			expect(run.json?.ruling).not.toHaveProperty('hits')
-		} finally {
-			scratch.destroy()
-		}
+		it('reads a pins exit of 3 as a reading and any other nonzero exit as a failure', () => {
+			for (const [exit, expected] of [
+				[0, false],
+				[3, false],
+				[64, true],
+			] as const) {
+				const rows: readonly StepResult[] = [
+					{ step: 'pins', command: 'pins', exit, durationMs: 0, note: undefined },
+				]
+				expect([exit, failed(rows)]).toStrictEqual([exit, expected])
+			}
+		})
 	})
 
-	it('reads a pins exit of 3 as a reading and any other nonzero exit as a failure', () => {
-		for (const [exit, expected] of [
-			[0, false],
-			[3, false],
-			[64, true],
-		] as const) {
-			const rows: readonly StepResult[] = [
-				{ step: 'pins', command: 'pins', exit, durationMs: 0, note: undefined },
-			]
-			expect([exit, failed(rows)]).toStrictEqual([exit, expected])
-		}
-	})
-})
-
-describe('the failure predicate', () => {
-	it('reads a nonzero exit as a failure unless it is superseded, a dry run, or a pins or compare reading', () => {
-		for (const [label, rows, expected] of WAVE_FAILURE_ROWS) {
-			const steps = rows.map(([step, exit, superseded]): StepResult => ({
-				step,
-				command: step,
-				exit,
-				durationMs: 0,
-				note: undefined,
-				...(superseded ? { superseded: true as const } : {}),
-			}))
-			expect([label, failed(steps)]).toStrictEqual([label, expected])
-		}
-	})
-})
-
-describe('the dirty paths', () => {
-	it('reads each entry once and a rename or copy with its original path', () => {
-		expect(readDirtyPaths('')).toEqual([])
-		expect(readDirtyPaths('?? a.ts\0')).toEqual(['a.ts'])
-		expect(readDirtyPaths(' M src/b.ts\0A  c.ts\0')).toEqual(['src/b.ts', 'c.ts'])
-		expect(readDirtyPaths('R  new.ts\0M  old name.ts\0?? other.ts\0')).toEqual([
-			'new.ts',
-			'M  old name.ts',
-			'other.ts',
-		])
-		expect(readDirtyPaths('C  copy.ts\0src.ts\0')).toEqual(['copy.ts', 'src.ts'])
-		expect(readDirtyPaths(' R new.ts\0old.ts\0')).toEqual(['new.ts', 'old.ts'])
-		expect(readDirtyPaths('?? a\nb.ts\0')).toEqual(['a\nb.ts'])
-		expect(readDirtyPaths('?? Copy.ts\0?? Rename.ts\0')).toEqual(['Copy.ts', 'Rename.ts'])
-		expect(readDirtyPaths('?? last.ts')).toEqual(['last.ts'])
-	})
-
-	it('reads a status of many entries without recursing once per path', () => {
-		const paths = readDirtyPaths(buildDirtyStatus(50_000))
-		expect(paths).toHaveLength(50_000)
-		expect(paths[0]).toBe('src/file0.ts')
-		expect(paths.at(-1)).toBe('src/file49999.ts')
-	})
-})
-
-describe('the command rendering', () => {
-	it('names the running Node binary as node and joins the arguments', () => {
-		expect(renderCommand(process.execPath, ['x.js', '--a'])).toBe('node x.js --a')
-		expect(renderCommand('git', ['status', '--porcelain'])).toBe('git status --porcelain')
-		expect(renderCommand('git', [])).toBe('git')
-	})
-
-	it('renders a visit as one line per step, the ruling, each moved range, and the release row', () => {
-		const visit: Visit = {
-			target: '/t',
-			name: '@fixture/pkg',
-			version: '1.0.0',
-			steps: [
-				{ step: 'pin', command: 'npm install', exit: 0, durationMs: 12, note: 'done' },
-				{
-					step: 'compare',
-					command: 'x',
-					exit: undefined,
+	describe('the failure predicate', () => {
+		it('reads a nonzero exit as a failure unless it is superseded, a dry run, or a pins or compare reading', () => {
+			for (const [label, rows, expected] of WAVE_FAILURE_ROWS) {
+				const steps = rows.map(([step, exit, superseded]): StepResult => ({
+					step,
+					command: step,
+					exit,
 					durationMs: 0,
 					note: undefined,
-					journal: 'j.log',
-				},
-			],
-			ruling: { distMoved: true, rangesMoved: false, ranges: ['r1'], hits: 2 },
-			row: '| @fixture/pkg | 1.0.0 | bump | reading | round |',
-		}
-		const lines = renderVisit(visit).split('\n')
-		expect(lines[0]).toMatch(/^wave: pin +exit=0 +12 ms {2}npm install {2}\(done\)$/u)
-		expect(lines[1]).toMatch(/^wave: compare +exit=dry +0 ms {2}x {2}journal=j\.log$/u)
-		expect(lines.slice(2)).toEqual([
-			'wave: ruling dist moved, ranges same, 2 self-pin hit(s)',
-			'wave: range r1',
-			'| @fixture/pkg | 1.0.0 | bump | reading | round |',
-			'',
-		])
-		expect(describeChange(undefined, 'moved', 'same')).toBe('unanswered')
-		expect(describeChange(true, 'moved', 'same')).toBe('moved')
-		expect(describeChange(false, 'moved', 'same')).toBe('same')
-	})
-})
-
-describe('the audit readings', () => {
-	it('reads the release readings out of an audit envelope and refuses one that carries none', () => {
-		const envelope =
-			'noise\n{"releases":[{"name":"a","range":"^1.0.0","latest":"1.2.0"},{"name":"b"},5,{"name":"c","range":"1.0.0"}]}\n'
-		expect(readReleases(envelope)).toEqual([
-			{ name: 'a', range: '^1.0.0', latest: '1.2.0' },
-			{ name: 'c', range: '1.0.0', latest: undefined },
-		])
-		expect(readReleases('{"releases":[]}')).toEqual([])
-		expect(readReleases('{}')).toBeUndefined()
-		expect(readReleases('{"releases":"x"}')).toBeUndefined()
-		expect(readReleases('')).toBeUndefined()
+					...(superseded ? { superseded: true as const } : {}),
+				}))
+				expect([label, failed(steps)]).toStrictEqual([label, expected])
+			}
+		})
 	})
 
-	it('names a failure by its envelope, its note, or the tail of its standard error', () => {
-		expect(describeFailure(buildSpawnResult(0, '{"note":"n"}', 'e'))).toBeUndefined()
-		expect(
-			describeFailure(buildSpawnResult(1, '{"error":{"code":"TARGET","message":"m"}}', 'e')),
-		).toBe('TARGET: m')
-		expect(describeFailure(buildSpawnResult(1, '{"note":"n"}', 'e'))).toBe('n')
-		expect(describeFailure(buildSpawnResult(1, '', 'a\nb\n\nc\nd\n'))).toBe('b | c | d')
-		expect(describeFailure(buildSpawnResult(1, '{"error":{"code":"X"}}', 'e1\n'))).toBe('e1')
-		expect(readVerdict(buildSpawnResult(null))).toEqual({ exit: undefined, note: '' })
-		expect(readVerdict(buildSpawnResult(0))).toEqual({ exit: 0, note: undefined })
-	})
-
-	it('reads the pin audit exit 1 as the drift the step closes and refuses an audit with no envelope', () => {
-		const envelope = '{"releases":[{"name":"a","range":"^1.0.0","latest":"1.2.0"}]}'
-		expect(judgePin(buildSpawnResult(0, envelope))).toEqual({
-			exit: 0,
-			note: '1 release reading(s)',
-		})
-		expect(judgePin(buildSpawnResult(1, envelope))).toEqual({
-			exit: 0,
-			note: '1 release reading(s)',
-		})
-		expect(judgePin(buildSpawnResult(2, envelope, 'bad\n'))).toEqual({ exit: 2, note: 'bad' })
-		expect(judgePin(buildSpawnResult(0, ''))).toEqual({
-			exit: 2,
-			note: 'the audit printed no releases envelope',
-		})
-		expect(judgePin(buildSpawnResult(3, ''))).toEqual({
-			exit: 3,
-			note: 'the audit printed no releases envelope',
-		})
-		expect(judgePin(buildSpawnResult(null, ''))).toMatchObject({ exit: 2 })
-	})
-
-	it('reads the offline catalog refusal as a pass and every other overwrite exit by its code', () => {
-		const refusal = '{"note":"\'catalog\' does not take --offline"}'
-		for (const answer of [
-			refusal,
-			'{"note":"The catalog step did not complete: the catalog reads upstream and --offline reads none."}',
-		])
-			expect(judgeOverwrite(buildSpawnResult(1, answer), true)).toEqual({
-				exit: 0,
-				note: 'offline overwrite skipped the catalog step by design',
-			})
-		expect(
-			judgeOverwrite(
-				buildSpawnResult(1, '{"note":"The catalog step did not complete: FETCH: refused."}'),
-				true,
-			),
-		).toEqual({ exit: 1, note: 'The catalog step did not complete: FETCH: refused.' })
-		expect(judgeOverwrite(buildSpawnResult(1, '{"note":"other"}'), true)).toEqual({
-			exit: 1,
-			note: 'other',
-		})
-		expect(judgeOverwrite(buildSpawnResult(1, refusal), false)).toEqual({
-			exit: 1,
-			note: expect.any(String),
-		})
-		expect(judgeOverwrite(buildSpawnResult(0), true)).toEqual({ exit: 0, note: undefined })
-		expect(judgeOverwrite(buildSpawnResult(2, refusal), true).exit).toBe(2)
-	})
-
-	it('reads the verify audit exit 1 as expected on the scaffold checkout alone', () => {
-		const envelope = '{"releases":[]}'
-		expect(judgeVerify(buildSpawnResult(1, envelope), true)).toEqual({
-			exit: 0,
-			note: 'foreign-path findings are expected on the scaffold checkout',
-		})
-		expect(judgeVerify(buildSpawnResult(1, envelope, 'drift\n'), false)).toEqual({
-			exit: 1,
-			note: 'drift',
-		})
-		expect(judgeVerify(buildSpawnResult(0, envelope), false)).toEqual({ exit: 0, note: undefined })
-		expect(judgeVerify(buildSpawnResult(2, envelope), true).exit).toBe(2)
-		expect(judgeVerify(buildSpawnResult(1, ''), true)).toEqual({
-			exit: 1,
-			note: 'the audit printed no releases envelope',
-		})
-		expect(judgeVerify(buildSpawnResult(0, ''), false).exit).toBe(2)
-	})
-
-	it('reads the conflict an ERESOLVE install names and nothing from another failure', () => {
-		const code = 'npm error code ERESOLVE\n'
-		expect(
-			extractConflict(
-				buildSpawnResult(
-					1,
-					'',
-					`${code}npm error Could not resolve dependency:\nnpm error Conflicting peer dependency: x@1\n`,
-				),
-			),
-		).toBe('Conflicting peer dependency: x@1')
-		expect(
-			extractConflict(buildSpawnResult(1, '', `${code}npm ERR! Could not resolve dependency:\n`)),
-		).toBe('Could not resolve dependency:')
-		expect(extractConflict(buildSpawnResult(1, '', code))).toBe(
-			'the install could not move a locked peer',
-		)
-		expect(extractConflict(buildSpawnResult(1, '', 'npm error code E404\n'))).toBeUndefined()
-		expect(extractConflict(buildSpawnResult(0, '', 'ERESOLVEX'))).toBeUndefined()
-	})
-})
-
-describe('the manifest ranges', () => {
-	it('reads a manifest, the string ranges of its fields, and refuses an absent or unreadable one', () => {
-		const scratch = createScratch({ prefix: 'orkestrel-wave-ranges-' })
-		try {
-			expect(readManifest(scratch.path)).toBeUndefined()
-			scratch.write('package.json', '{ this is not json')
-			expect(readManifest(scratch.path)).toBeUndefined()
-			scratch.write(
-				'package.json',
-				JSON.stringify({
-					dependencies: { a: '^1.0.0' },
-					devDependencies: { b: '~2.0.0', n: 1 },
-					peerDependencies: 'x',
-				}),
-			)
-			const manifest = readManifest(scratch.path)
-			if (manifest === undefined) throw new Error('The manifest did not read')
-			expect([...readRanges(manifest, RANGE_FIELDS)]).toEqual([
-				['dependencies a', '^1.0.0'],
-				['devDependencies b', '~2.0.0'],
+	describe('the dirty paths', () => {
+		it('reads each entry once and a rename or copy with its original path', () => {
+			expect(readDirtyPaths('')).toEqual([])
+			expect(readDirtyPaths('?? a.ts\0')).toEqual(['a.ts'])
+			expect(readDirtyPaths(' M src/b.ts\0A  c.ts\0')).toEqual(['src/b.ts', 'c.ts'])
+			expect(readDirtyPaths('R  new.ts\0M  old name.ts\0?? other.ts\0')).toEqual([
+				'new.ts',
+				'M  old name.ts',
+				'other.ts',
 			])
-		} finally {
-			scratch.destroy()
-		}
-	})
-
-	it('lists each range the final set added, removed, or changed against the published set, sorted', () => {
-		expect(
-			compareRanges(
-				new Map([
-					['dependencies a', '^1.0.0'],
-					['dependencies c', '^1.0.0'],
-					['dependencies d', '^1.0.0'],
-				]),
-				new Map([
-					['dependencies a', '^1.1.0'],
-					['dependencies b', '^1.0.0'],
-					['dependencies d', '^1.0.0'],
-				]),
-			),
-		).toEqual([
-			'dependencies a ^1.0.0 -> ^1.1.0',
-			'dependencies b ^1.0.0 added',
-			'dependencies c ^1.0.0 removed',
-		])
-		expect(compareRanges(new Map(), new Map())).toEqual([])
-	})
-
-	it('moves each named dependency to the caret of its latest release, once per name', () => {
-		const releases: readonly Release[] = [
-			{ name: 'a', range: '^1.0.0', latest: '1.2.0' },
-			{ name: 'a', range: '^1.0.0', latest: '1.2.0' },
-			{ name: 'b', range: '^1.0.0', latest: undefined },
-			{ name: 'c', range: '^1.0.0', latest: '3.0.0' },
-		]
-		expect(computeRanges({ a: '^1.0.0', b: '^1.0.0', n: 1 }, releases)).toEqual({
-			ranges: { a: '^1.2.0', b: '^1.0.0', n: 1 },
-			moved: ['a ^1.0.0 -> ^1.2.0'],
+			expect(readDirtyPaths('C  copy.ts\0src.ts\0')).toEqual(['copy.ts', 'src.ts'])
+			expect(readDirtyPaths(' R new.ts\0old.ts\0')).toEqual(['new.ts', 'old.ts'])
+			expect(readDirtyPaths('?? a\nb.ts\0')).toEqual(['a\nb.ts'])
+			expect(readDirtyPaths('?? Copy.ts\0?? Rename.ts\0')).toEqual(['Copy.ts', 'Rename.ts'])
+			expect(readDirtyPaths('?? last.ts')).toEqual(['last.ts'])
 		})
-		expect(computeRanges({ a: '^1.2.0' }, releases)).toEqual({ ranges: { a: '^1.2.0' }, moved: [] })
-	})
 
-	it('moves only the arm of a disjunctive range in the release major and keeps every other arm', () => {
-		expect(moveRange('^4.1.11', '4.1.12')).toBe('^4.1.12')
-		expect(moveRange('^4.1.11 || ^5.0.4', '5.0.5')).toBe('^4.1.11 || ^5.0.5')
-		expect(moveRange('^6.0.3 || ^7.0.2', '6.0.3')).toBe('^6.0.3 || ^7.0.2')
-		expect(moveRange('^6.0.2||~7.0.1', '6.0.3')).toBe('^6.0.3 || ~7.0.1')
-		expect(moveRange('^4.1.12 || ^5.0.5', '6.0.0')).toBe('^4.1.12 || ^5.0.5')
-		expect(moveRange(undefined, '1.2.0')).toBe('^1.2.0')
-		const releases: readonly Release[] = [{ name: 'vitest', range: '^4.1.11', latest: '4.1.12' }]
-		expect(computeRanges({ vitest: '^4.1.11 || ^5.0.5' }, releases)).toEqual({
-			ranges: { vitest: '^4.1.12 || ^5.0.5' },
-			moved: ['vitest ^4.1.11 || ^5.0.5 -> ^4.1.12 || ^5.0.5'],
-		})
-		expect(computeRanges({ vitest: '^4.1.12 || ^5.0.5' }, releases)).toEqual({
-			ranges: { vitest: '^4.1.12 || ^5.0.5' },
-			moved: [],
+		it('reads a status of many entries without recursing once per path', () => {
+			const paths = readDirtyPaths(buildDirtyStatus(50_000))
+			expect(paths).toHaveLength(50_000)
+			expect(paths[0]).toBe('src/file0.ts')
+			expect(paths.at(-1)).toBe('src/file49999.ts')
 		})
 	})
 
-	it('rewrites the manifest only when a range moved', () => {
-		const scratch = createScratch({ prefix: 'orkestrel-wave-write-' })
-		try {
-			expect(writeRanges(scratch.path, [])).toEqual({ moved: [], kept: [] })
-			const original = `{\n  "name": "x",\n  "dependencies": { "a": "^1.2.0" }\n}\n`
-			scratch.write('package.json', original)
-			const same: readonly Release[] = [{ name: 'a', range: '^1.2.0', latest: '1.2.0' }]
-			expect(writeRanges(scratch.path, same)).toEqual({ moved: [], kept: [] })
-			expect(scratch.read('package.json')).toBe(original)
-			const peer = `{\n  "name": "x",\n  "peerDependencies": { "a": "^1.0.0" }\n}\n`
-			scratch.write('package.json', peer)
-			const moved: readonly Release[] = [{ name: 'a', range: '^1.0.0', latest: '1.2.0' }]
-			expect(writeRanges(scratch.path, moved)).toEqual({
-				moved: [],
-				kept: ['peer a ^1.0.0 kept, admits 1.2.0'],
-			})
-			expect(scratch.read('package.json')).toBe(peer)
-		} finally {
-			scratch.destroy()
-		}
-	})
+	describe('the command rendering', () => {
+		it('names the running Node binary as node and joins the arguments', () => {
+			expect(renderCommand(process.execPath, ['x.js', '--a'])).toBe('node x.js --a')
+			expect(renderCommand('git', ['status', '--porcelain'])).toBe('git status --porcelain')
+			expect(renderCommand('git', [])).toBe('git')
+		})
 
-	it('moves the runtime and development ranges and keeps a peer range the release satisfies', () => {
-		const scratch = createScratch({ prefix: 'orkestrel-wave-peer-' })
-		try {
-			scratch.write(
-				'package.json',
-				JSON.stringify({
-					name: '@fixture/capture',
-					dependencies: { '@orkestrel/contract': '^0.0.22' },
-					peerDependencies: { vite: '^8.3.7' },
-					devDependencies: { vite: '^8.3.7' },
-				}),
-			)
-			const releases: readonly Release[] = [
-				{ name: '@orkestrel/contract', range: '*', latest: '0.0.23' },
-				{ name: 'vite', range: '^8', latest: '8.3.8' },
-			]
-			expect(writeRanges(scratch.path, releases)).toEqual({
-				moved: ['@orkestrel/contract ^0.0.22 -> ^0.0.23', 'vite ^8.3.7 -> ^8.3.8'],
-				kept: ['peer vite ^8.3.7 kept, admits 8.3.8'],
-			})
-			expect(scratch.read('package.json')).toBe(
-				`${JSON.stringify(
+		it('renders a visit as one line per step, the ruling, each moved range, and the release row', () => {
+			const visit: Visit = {
+				target: '/t',
+				name: '@fixture/pkg',
+				version: '1.0.0',
+				steps: [
+					{ step: 'pin', command: 'npm install', exit: 0, durationMs: 12, note: 'done' },
 					{
-						name: '@fixture/capture',
-						dependencies: { '@orkestrel/contract': '^0.0.23' },
-						peerDependencies: { vite: '^8.3.7' },
-						devDependencies: { vite: '^8.3.8' },
+						step: 'compare',
+						command: 'x',
+						exit: undefined,
+						durationMs: 0,
+						note: undefined,
+						journal: 'j.log',
 					},
-					null,
-					'\t',
-				)}\n`,
-			)
-		} finally {
-			scratch.destroy()
-		}
-	})
-
-	it.each(WAVE_SATISFACTION_CASES)('computes whether %j admits %s', (range, version, satisfied) => {
-		expect(computeSatisfaction(range, version)).toBe(satisfied)
-	})
-
-	it('parses plain versions and the exact, caret, tilde, and disjunctive range forms alone', () => {
-		expect(parseVersion('0.0.24')).toEqual([0, 0, 24])
-		expect(parseVersion('01.0.0')).toBeUndefined()
-		expect(parseVersion('1.0')).toBeUndefined()
-		expect(parseRange('^0.0.23')).toEqual([{ floor: [0, 0, 23], ceiling: [0, 0, 24] }])
-		expect(parseRange('^0.2.3')).toEqual([{ floor: [0, 2, 3], ceiling: [0, 3, 0] }])
-		expect(parseRange('^8.3.7')).toEqual([{ floor: [8, 3, 7], ceiling: [9, 0, 0] }])
-		expect(parseRange('~4.1.11')).toEqual([{ floor: [4, 1, 11], ceiling: [4, 2, 0] }])
-		expect(parseRange('1.2.3')).toEqual([{ floor: [1, 2, 3], ceiling: [1, 2, 4] }])
-		expect(parseRange(' ^4.1.11 || 5.0.5 ')).toEqual([
-			{ floor: [4, 1, 11], ceiling: [5, 0, 0] },
-			{ floor: [5, 0, 5], ceiling: [5, 0, 6] },
-		])
-		for (const range of ['*', '^8', '>=8.0.0', '^8.3.7 ||', '8.3.7 - 9.0.0', 'workspace:^1.0.0'])
-			expect(parseRange(range)).toBeUndefined()
-	})
-
-	it('raises a peer range whose floor fails the served release and keeps every other one', () => {
-		expect(
-			raisePeer('@orkestrel/database', '^0.0.23', {
-				name: '@orkestrel/database',
-				range: '*',
-				latest: '0.0.24',
-			}),
-		).toEqual({
-			range: '^0.0.24',
-			message: 'peer @orkestrel/database ^0.0.23 -> ^0.0.24',
-			raised: true,
-		})
-		expect(raisePeer('vite', '^8.3.7', { name: 'vite', range: '*', latest: '8.3.8' })).toEqual({
-			range: '^8.3.7',
-			message: 'peer vite ^8.3.7 kept, admits 8.3.8',
-			raised: false,
-		})
-		expect(
-			raisePeer('vitest', '~4.1.11 || ^5.0.5', { name: 'vitest', range: '*', latest: '4.2.0' }),
-		).toEqual({
-			range: '^4.2.0 || ^5.0.5',
-			message: 'peer vitest ~4.1.11 || ^5.0.5 -> ^4.2.0 || ^5.0.5',
-			raised: true,
-		})
-		expect(
-			raisePeer('vitest', '^4.1.11 || ^5.0.5', { name: 'vitest', range: '*', latest: '4.1.12' })
-				.message,
-		).toBe('peer vitest ^4.1.11 || ^5.0.5 kept, admits 4.1.12')
-		expect(raisePeer('pp', '1.2.3', { name: 'pp', range: '*', latest: '1.2.4' })).toEqual({
-			range: '^1.2.4',
-			message: 'peer pp 1.2.3 -> ^1.2.4',
-			raised: true,
-		})
-		expect(raisePeer('pp', '>=1.0.0', { name: 'pp', range: '*', latest: '1.2.4' }).message).toBe(
-			'peer pp >=1.0.0 kept, unreadable range',
-		)
-		expect(raisePeer('pp', '*', undefined).message).toBe('peer pp * kept, unreadable range')
-		expect(raisePeer('pp', '^1.0.0', undefined).message).toBe(
-			'peer pp ^1.0.0 kept, no release reading',
-		)
-		expect(
-			raisePeer('pp', '^1.0.0', { name: 'pp', range: '*', latest: '2.0.0-rc.1' }).message,
-		).toBe('peer pp ^1.0.0 kept, unreadable release 2.0.0-rc.1')
-		expect(
-			raisePeer('pp', '^4.1.11 || ^5.0.5', { name: 'pp', range: '*', latest: '6.0.0' }),
-		).toEqual({
-			range: '^4.1.11 || ^5.0.5',
-			message: 'peer pp ^4.1.11 || ^5.0.5 kept, no arm in the major of 6.0.0',
-			raised: false,
-		})
-		expect(raisePeer('pp', '^1.2.0', { name: 'pp', range: '*', latest: '1.1.0' }).message).toBe(
-			'peer pp ^1.2.0 kept, its floor is above 1.1.0',
-		)
-		expect(raisePeer('pp', '^0.2.0', { name: 'pp', range: '*', latest: '0.1.5' }).message).toBe(
-			'peer pp ^0.2.0 kept, its floor is above 0.1.5',
-		)
-	})
-
-	it('keeps a peer that carries a reading with no release or several arms in the release major', () => {
-		expect(raisePeer('pp', '^1.0.0', { name: 'pp', range: '^1', latest: undefined })).toEqual({
-			range: '^1.0.0',
-			message: 'peer pp ^1.0.0 kept, no eligible release',
-			raised: false,
-		})
-		expect(raisePeer('pp', '>=1.0.0', { name: 'pp', range: '^1', latest: undefined }).message).toBe(
-			'peer pp >=1.0.0 kept, unreadable range',
-		)
-		expect(
-			raisePeer('pp', '1.2.3 || ^1.5.0', { name: 'pp', range: '^1', latest: '1.3.0' }),
-		).toEqual({
-			range: '1.2.3 || ^1.5.0',
-			message: 'peer pp 1.2.3 || ^1.5.0 kept, several arms in the major of 1.3.0',
-			raised: false,
-		})
-		expect(
-			raisePeer('pp', '1.2.3 || ^1.5.0', { name: 'pp', range: '^1', latest: '1.5.2' }).message,
-		).toBe('peer pp 1.2.3 || ^1.5.0 kept, admits 1.5.2')
-	})
-
-	it('keeps a peer range with several arms in the release major instead of lowering or merging them', () => {
-		const scratch = createScratch({ prefix: 'orkestrel-wave-arms-' })
-		try {
-			const declared = {
-				name: '@fixture/arms',
-				peerDependencies: {
-					one: '1.2.3 || ^1.5.0',
-					zero: '^0.1.0 || ^0.2.0',
-					twin: '1.2.3 || 1.2.5',
-				},
-			}
-			scratch.write('package.json', JSON.stringify(declared))
-			const releases: readonly Release[] = [
-				{ name: 'one', range: '^1', latest: '1.3.0' },
-				{ name: 'zero', range: '^0', latest: '0.3.0' },
-				{ name: 'twin', range: '^1', latest: '1.2.4' },
-			]
-			expect(writeRanges(scratch.path, releases)).toEqual({
-				moved: [],
-				kept: [
-					'peer one 1.2.3 || ^1.5.0 kept, several arms in the major of 1.3.0',
-					'peer zero ^0.1.0 || ^0.2.0 kept, several arms in the major of 0.3.0',
-					'peer twin 1.2.3 || 1.2.5 kept, several arms in the major of 1.2.4',
 				],
-			})
-			expect(readManifest(scratch.path)).toEqual(declared)
-		} finally {
-			scratch.destroy()
-		}
-	})
-
-	it('applies a peer-only reading to the peer range alone and never to a dependency range', () => {
-		const scratch = createScratch({ prefix: 'orkestrel-wave-leak-' })
-		try {
-			const declared = {
-				name: '@fixture/leak',
-				peerDependencies: { typescript: '^5.0.0', pp: '1.0.0' },
-				devDependencies: { typescript: '~5.8.0', pp: '~1.0.0' },
+				ruling: { distMoved: true, rangesMoved: false, ranges: ['r1'], hits: 2 },
+				row: '| @fixture/pkg | 1.0.0 | bump | reading | round |',
 			}
-			scratch.write('package.json', JSON.stringify(declared))
-			const peers: readonly Release[] = [
-				{ name: 'typescript', range: '^5', latest: '5.9.3' },
-				{ name: 'pp', range: '^1', latest: '1.0.1' },
-			]
-			expect(writeRanges(scratch.path, [], peers)).toEqual({
-				moved: ['peer pp 1.0.0 -> ^1.0.1'],
-				kept: ['peer typescript ^5.0.0 kept, admits 5.9.3'],
-			})
-			expect(readManifest(scratch.path)).toEqual({
-				...declared,
-				peerDependencies: { typescript: '^5.0.0', pp: '^1.0.1' },
-			})
-		} finally {
-			scratch.destroy()
-		}
+			const lines = renderVisit(visit).split('\n')
+			expect(lines[0]).toMatch(/^wave: pin +exit=0 +12 ms {2}npm install {2}\(done\)$/u)
+			expect(lines[1]).toMatch(/^wave: compare +exit=dry +0 ms {2}x {2}journal=j\.log$/u)
+			expect(lines.slice(2)).toEqual([
+				'wave: ruling dist moved, ranges same, 2 self-pin hit(s)',
+				'wave: range r1',
+				'| @fixture/pkg | 1.0.0 | bump | reading | round |',
+				'',
+			])
+			expect(describeChange(undefined, 'moved', 'same')).toBe('unanswered')
+			expect(describeChange(true, 'moved', 'same')).toBe('moved')
+			expect(describeChange(false, 'moved', 'same')).toBe('same')
+		})
 	})
 
-	it('keeps a peer whose lookup served no eligible release and names it', () => {
-		const scratch = createScratch({ prefix: 'orkestrel-wave-eligible-' })
-		try {
-			const declared = { name: '@fixture/eligible', peerDependencies: { pp: '^1.0.0' } }
-			scratch.write('package.json', JSON.stringify(declared))
+	describe('the audit readings', () => {
+		it('reads the release readings out of an audit envelope and refuses one that carries none', () => {
+			const envelope =
+				'noise\n{"releases":[{"name":"a","range":"^1.0.0","latest":"1.2.0"},{"name":"b"},5,{"name":"c","range":"1.0.0"}]}\n'
+			expect(readReleases(envelope)).toEqual([
+				{ name: 'a', range: '^1.0.0', latest: '1.2.0' },
+				{ name: 'c', range: '1.0.0', latest: undefined },
+			])
+			expect(readReleases('{"releases":[]}')).toEqual([])
+			expect(readReleases('{}')).toBeUndefined()
+			expect(readReleases('{"releases":"x"}')).toBeUndefined()
+			expect(readReleases('')).toBeUndefined()
+		})
+
+		it('names a failure by its envelope, its note, or the tail of its standard error', () => {
+			expect(describeFailure(buildSpawnResult(0, '{"note":"n"}', 'e'))).toBeUndefined()
 			expect(
-				writeRanges(scratch.path, [], [{ name: 'pp', range: '^1', latest: undefined }]),
-			).toEqual({ moved: [], kept: ['peer pp ^1.0.0 kept, no eligible release'] })
-			expect(writeRanges(scratch.path, [], [])).toEqual({
-				moved: [],
-				kept: ['peer pp ^1.0.0 kept, no release reading'],
+				describeFailure(buildSpawnResult(1, '{"error":{"code":"TARGET","message":"m"}}', 'e')),
+			).toBe('TARGET: m')
+			expect(describeFailure(buildSpawnResult(1, '{"note":"n"}', 'e'))).toBe('n')
+			expect(describeFailure(buildSpawnResult(1, '', 'a\nb\n\nc\nd\n'))).toBe('b | c | d')
+			expect(describeFailure(buildSpawnResult(1, '{"error":{"code":"X"}}', 'e1\n'))).toBe('e1')
+			expect(readVerdict(buildSpawnResult(null))).toEqual({ exit: undefined, note: '' })
+			expect(readVerdict(buildSpawnResult(0))).toEqual({ exit: 0, note: undefined })
+		})
+
+		it('reads the pin audit exit 1 as the drift the step closes and refuses an audit with no envelope', () => {
+			const envelope = '{"releases":[{"name":"a","range":"^1.0.0","latest":"1.2.0"}]}'
+			expect(judgePin(buildSpawnResult(0, envelope))).toEqual({
+				exit: 0,
+				note: '1 release reading(s)',
 			})
-			expect(readManifest(scratch.path)).toEqual(declared)
-		} finally {
-			scratch.destroy()
-		}
+			expect(judgePin(buildSpawnResult(1, envelope))).toEqual({
+				exit: 0,
+				note: '1 release reading(s)',
+			})
+			expect(judgePin(buildSpawnResult(2, envelope, 'bad\n'))).toEqual({ exit: 2, note: 'bad' })
+			expect(judgePin(buildSpawnResult(0, ''))).toEqual({
+				exit: 2,
+				note: 'the audit printed no releases envelope',
+			})
+			expect(judgePin(buildSpawnResult(3, ''))).toEqual({
+				exit: 3,
+				note: 'the audit printed no releases envelope',
+			})
+			expect(judgePin(buildSpawnResult(null, ''))).toMatchObject({ exit: 2 })
+		})
+
+		it('reads the offline catalog refusal as a pass and every other overwrite exit by its code', () => {
+			const refusal = '{"note":"\'catalog\' does not take --offline"}'
+			for (const answer of [
+				refusal,
+				'{"note":"The catalog step did not complete: the catalog reads upstream and --offline reads none."}',
+			])
+				expect(judgeOverwrite(buildSpawnResult(1, answer), true)).toEqual({
+					exit: 0,
+					note: 'offline overwrite skipped the catalog step by design',
+				})
+			expect(
+				judgeOverwrite(
+					buildSpawnResult(1, '{"note":"The catalog step did not complete: FETCH: refused."}'),
+					true,
+				),
+			).toEqual({ exit: 1, note: 'The catalog step did not complete: FETCH: refused.' })
+			expect(judgeOverwrite(buildSpawnResult(1, '{"note":"other"}'), true)).toEqual({
+				exit: 1,
+				note: 'other',
+			})
+			expect(judgeOverwrite(buildSpawnResult(1, refusal), false)).toEqual({
+				exit: 1,
+				note: expect.any(String),
+			})
+			expect(judgeOverwrite(buildSpawnResult(0), true)).toEqual({ exit: 0, note: undefined })
+			expect(judgeOverwrite(buildSpawnResult(2, refusal), true).exit).toBe(2)
+		})
+
+		it('reads the verify audit exit 1 as expected on the scaffold checkout alone', () => {
+			const envelope = '{"releases":[]}'
+			expect(judgeVerify(buildSpawnResult(1, envelope), true)).toEqual({
+				exit: 0,
+				note: 'foreign-path findings are expected on the scaffold checkout',
+			})
+			expect(judgeVerify(buildSpawnResult(1, envelope, 'drift\n'), false)).toEqual({
+				exit: 1,
+				note: 'drift',
+			})
+			expect(judgeVerify(buildSpawnResult(0, envelope), false)).toEqual({
+				exit: 0,
+				note: undefined,
+			})
+			expect(judgeVerify(buildSpawnResult(2, envelope), true).exit).toBe(2)
+			expect(judgeVerify(buildSpawnResult(1, ''), true)).toEqual({
+				exit: 1,
+				note: 'the audit printed no releases envelope',
+			})
+			expect(judgeVerify(buildSpawnResult(0, ''), false).exit).toBe(2)
+		})
+
+		it('reads the conflict an ERESOLVE install names and nothing from another failure', () => {
+			const code = 'npm error code ERESOLVE\n'
+			expect(
+				extractConflict(
+					buildSpawnResult(
+						1,
+						'',
+						`${code}npm error Could not resolve dependency:\nnpm error Conflicting peer dependency: x@1\n`,
+					),
+				),
+			).toBe('Conflicting peer dependency: x@1')
+			expect(
+				extractConflict(buildSpawnResult(1, '', `${code}npm ERR! Could not resolve dependency:\n`)),
+			).toBe('Could not resolve dependency:')
+			expect(extractConflict(buildSpawnResult(1, '', code))).toBe(
+				'the install could not move a locked peer',
+			)
+			expect(extractConflict(buildSpawnResult(1, '', 'npm error code E404\n'))).toBeUndefined()
+			expect(extractConflict(buildSpawnResult(0, '', 'ERESOLVEX'))).toBeUndefined()
+		})
 	})
 
-	it('raises each failing peer in the manifest from the reading that names it', () => {
-		const scratch = createScratch({ prefix: 'orkestrel-wave-raise-' })
-		try {
-			scratch.write(
-				'package.json',
-				JSON.stringify({
+	describe('the manifest ranges', () => {
+		it('reads a manifest, the string ranges of its fields, and refuses an absent or unreadable one', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-wave-ranges-' })
+			try {
+				expect(readManifest(scratch.path)).toBeUndefined()
+				scratch.write('package.json', '{ this is not json')
+				expect(readManifest(scratch.path)).toBeUndefined()
+				scratch.write(
+					'package.json',
+					JSON.stringify({
+						dependencies: { a: '^1.0.0' },
+						devDependencies: { b: '~2.0.0', n: 1 },
+						peerDependencies: 'x',
+					}),
+				)
+				const manifest = readManifest(scratch.path)
+				if (manifest === undefined) throw new Error('The manifest did not read')
+				expect([...readRanges(manifest, RANGE_FIELDS)]).toEqual([
+					['dependencies a', '^1.0.0'],
+					['devDependencies b', '~2.0.0'],
+				])
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('lists each range the final set added, removed, or changed against the published set, sorted', () => {
+			expect(
+				compareRanges(
+					new Map([
+						['dependencies a', '^1.0.0'],
+						['dependencies c', '^1.0.0'],
+						['dependencies d', '^1.0.0'],
+					]),
+					new Map([
+						['dependencies a', '^1.1.0'],
+						['dependencies b', '^1.0.0'],
+						['dependencies d', '^1.0.0'],
+					]),
+				),
+			).toEqual([
+				'dependencies a ^1.0.0 -> ^1.1.0',
+				'dependencies b ^1.0.0 added',
+				'dependencies c ^1.0.0 removed',
+			])
+			expect(compareRanges(new Map(), new Map())).toEqual([])
+		})
+
+		it('moves each named dependency to the caret of its latest release, once per name', () => {
+			const releases: readonly Release[] = [
+				{ name: 'a', range: '^1.0.0', latest: '1.2.0' },
+				{ name: 'a', range: '^1.0.0', latest: '1.2.0' },
+				{ name: 'b', range: '^1.0.0', latest: undefined },
+				{ name: 'c', range: '^1.0.0', latest: '3.0.0' },
+			]
+			expect(computeRanges({ a: '^1.0.0', b: '^1.0.0', n: 1 }, releases)).toEqual({
+				ranges: { a: '^1.2.0', b: '^1.0.0', n: 1 },
+				moved: ['a ^1.0.0 -> ^1.2.0'],
+			})
+			expect(computeRanges({ a: '^1.2.0' }, releases)).toEqual({
+				ranges: { a: '^1.2.0' },
+				moved: [],
+			})
+		})
+
+		it('moves only the arm of a disjunctive range in the release major and keeps every other arm', () => {
+			expect(moveRange('^4.1.11', '4.1.12')).toBe('^4.1.12')
+			expect(moveRange('^4.1.11 || ^5.0.4', '5.0.5')).toBe('^4.1.11 || ^5.0.5')
+			expect(moveRange('^6.0.3 || ^7.0.2', '6.0.3')).toBe('^6.0.3 || ^7.0.2')
+			expect(moveRange('^6.0.2||~7.0.1', '6.0.3')).toBe('^6.0.3 || ~7.0.1')
+			expect(moveRange('^4.1.12 || ^5.0.5', '6.0.0')).toBe('^4.1.12 || ^5.0.5')
+			expect(moveRange(undefined, '1.2.0')).toBe('^1.2.0')
+			const releases: readonly Release[] = [{ name: 'vitest', range: '^4.1.11', latest: '4.1.12' }]
+			expect(computeRanges({ vitest: '^4.1.11 || ^5.0.5' }, releases)).toEqual({
+				ranges: { vitest: '^4.1.12 || ^5.0.5' },
+				moved: ['vitest ^4.1.11 || ^5.0.5 -> ^4.1.12 || ^5.0.5'],
+			})
+			expect(computeRanges({ vitest: '^4.1.12 || ^5.0.5' }, releases)).toEqual({
+				ranges: { vitest: '^4.1.12 || ^5.0.5' },
+				moved: [],
+			})
+		})
+
+		it('rewrites the manifest only when a range moved', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-wave-write-' })
+			try {
+				expect(writeRanges(scratch.path, [])).toEqual({ moved: [], kept: [] })
+				const original = `{\n  "name": "x",\n  "dependencies": { "a": "^1.2.0" }\n}\n`
+				scratch.write('package.json', original)
+				const same: readonly Release[] = [{ name: 'a', range: '^1.2.0', latest: '1.2.0' }]
+				expect(writeRanges(scratch.path, same)).toEqual({ moved: [], kept: [] })
+				expect(scratch.read('package.json')).toBe(original)
+				const peer = `{\n  "name": "x",\n  "peerDependencies": { "a": "^1.0.0" }\n}\n`
+				scratch.write('package.json', peer)
+				const moved: readonly Release[] = [{ name: 'a', range: '^1.0.0', latest: '1.2.0' }]
+				expect(writeRanges(scratch.path, moved)).toEqual({
+					moved: [],
+					kept: ['peer a ^1.0.0 kept, admits 1.2.0'],
+				})
+				expect(scratch.read('package.json')).toBe(peer)
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('moves the runtime and development ranges and keeps a peer range the release satisfies', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-wave-peer-' })
+			try {
+				scratch.write(
+					'package.json',
+					JSON.stringify({
+						name: '@fixture/capture',
+						dependencies: { '@orkestrel/contract': '^0.0.22' },
+						peerDependencies: { vite: '^8.3.7' },
+						devDependencies: { vite: '^8.3.7' },
+					}),
+				)
+				const releases: readonly Release[] = [
+					{ name: '@orkestrel/contract', range: '*', latest: '0.0.23' },
+					{ name: 'vite', range: '^8', latest: '8.3.8' },
+				]
+				expect(writeRanges(scratch.path, releases)).toEqual({
+					moved: ['@orkestrel/contract ^0.0.22 -> ^0.0.23', 'vite ^8.3.7 -> ^8.3.8'],
+					kept: ['peer vite ^8.3.7 kept, admits 8.3.8'],
+				})
+				expect(scratch.read('package.json')).toBe(
+					`${JSON.stringify(
+						{
+							name: '@fixture/capture',
+							dependencies: { '@orkestrel/contract': '^0.0.23' },
+							peerDependencies: { vite: '^8.3.7' },
+							devDependencies: { vite: '^8.3.8' },
+						},
+						null,
+						'\t',
+					)}\n`,
+				)
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it.each(WAVE_SATISFACTION_CASES)(
+			'computes whether %j admits %s',
+			(range, version, satisfied) => {
+				expect(computeSatisfaction(range, version)).toBe(satisfied)
+			},
+		)
+
+		it('parses plain versions and the exact, caret, tilde, and disjunctive range forms alone', () => {
+			expect(parseVersion('0.0.24')).toEqual([0, 0, 24])
+			expect(parseVersion('01.0.0')).toBeUndefined()
+			expect(parseVersion('1.0')).toBeUndefined()
+			expect(parseRange('^0.0.23')).toEqual([{ floor: [0, 0, 23], ceiling: [0, 0, 24] }])
+			expect(parseRange('^0.2.3')).toEqual([{ floor: [0, 2, 3], ceiling: [0, 3, 0] }])
+			expect(parseRange('^8.3.7')).toEqual([{ floor: [8, 3, 7], ceiling: [9, 0, 0] }])
+			expect(parseRange('~4.1.11')).toEqual([{ floor: [4, 1, 11], ceiling: [4, 2, 0] }])
+			expect(parseRange('1.2.3')).toEqual([{ floor: [1, 2, 3], ceiling: [1, 2, 4] }])
+			expect(parseRange(' ^4.1.11 || 5.0.5 ')).toEqual([
+				{ floor: [4, 1, 11], ceiling: [5, 0, 0] },
+				{ floor: [5, 0, 5], ceiling: [5, 0, 6] },
+			])
+			for (const range of ['*', '^8', '>=8.0.0', '^8.3.7 ||', '8.3.7 - 9.0.0', 'workspace:^1.0.0'])
+				expect(parseRange(range)).toBeUndefined()
+		})
+
+		it('raises a peer range whose floor fails the served release and keeps every other one', () => {
+			expect(
+				raisePeer('@orkestrel/database', '^0.0.23', {
+					name: '@orkestrel/database',
+					range: '*',
+					latest: '0.0.24',
+				}),
+			).toEqual({
+				range: '^0.0.24',
+				message: 'peer @orkestrel/database ^0.0.23 -> ^0.0.24',
+				raised: true,
+			})
+			expect(raisePeer('vite', '^8.3.7', { name: 'vite', range: '*', latest: '8.3.8' })).toEqual({
+				range: '^8.3.7',
+				message: 'peer vite ^8.3.7 kept, admits 8.3.8',
+				raised: false,
+			})
+			expect(
+				raisePeer('vitest', '~4.1.11 || ^5.0.5', { name: 'vitest', range: '*', latest: '4.2.0' }),
+			).toEqual({
+				range: '^4.2.0 || ^5.0.5',
+				message: 'peer vitest ~4.1.11 || ^5.0.5 -> ^4.2.0 || ^5.0.5',
+				raised: true,
+			})
+			expect(
+				raisePeer('vitest', '^4.1.11 || ^5.0.5', { name: 'vitest', range: '*', latest: '4.1.12' })
+					.message,
+			).toBe('peer vitest ^4.1.11 || ^5.0.5 kept, admits 4.1.12')
+			expect(raisePeer('pp', '1.2.3', { name: 'pp', range: '*', latest: '1.2.4' })).toEqual({
+				range: '^1.2.4',
+				message: 'peer pp 1.2.3 -> ^1.2.4',
+				raised: true,
+			})
+			expect(raisePeer('pp', '>=1.0.0', { name: 'pp', range: '*', latest: '1.2.4' }).message).toBe(
+				'peer pp >=1.0.0 kept, unreadable range',
+			)
+			expect(raisePeer('pp', '*', undefined).message).toBe('peer pp * kept, unreadable range')
+			expect(raisePeer('pp', '^1.0.0', undefined).message).toBe(
+				'peer pp ^1.0.0 kept, no release reading',
+			)
+			expect(
+				raisePeer('pp', '^1.0.0', { name: 'pp', range: '*', latest: '2.0.0-rc.1' }).message,
+			).toBe('peer pp ^1.0.0 kept, unreadable release 2.0.0-rc.1')
+			expect(
+				raisePeer('pp', '^4.1.11 || ^5.0.5', { name: 'pp', range: '*', latest: '6.0.0' }),
+			).toEqual({
+				range: '^4.1.11 || ^5.0.5',
+				message: 'peer pp ^4.1.11 || ^5.0.5 kept, no arm in the major of 6.0.0',
+				raised: false,
+			})
+			expect(raisePeer('pp', '^1.2.0', { name: 'pp', range: '*', latest: '1.1.0' }).message).toBe(
+				'peer pp ^1.2.0 kept, its floor is above 1.1.0',
+			)
+			expect(raisePeer('pp', '^0.2.0', { name: 'pp', range: '*', latest: '0.1.5' }).message).toBe(
+				'peer pp ^0.2.0 kept, its floor is above 0.1.5',
+			)
+		})
+
+		it('keeps a peer that carries a reading with no release or several arms in the release major', () => {
+			expect(raisePeer('pp', '^1.0.0', { name: 'pp', range: '^1', latest: undefined })).toEqual({
+				range: '^1.0.0',
+				message: 'peer pp ^1.0.0 kept, no eligible release',
+				raised: false,
+			})
+			expect(
+				raisePeer('pp', '>=1.0.0', { name: 'pp', range: '^1', latest: undefined }).message,
+			).toBe('peer pp >=1.0.0 kept, unreadable range')
+			expect(
+				raisePeer('pp', '1.2.3 || ^1.5.0', { name: 'pp', range: '^1', latest: '1.3.0' }),
+			).toEqual({
+				range: '1.2.3 || ^1.5.0',
+				message: 'peer pp 1.2.3 || ^1.5.0 kept, several arms in the major of 1.3.0',
+				raised: false,
+			})
+			expect(
+				raisePeer('pp', '1.2.3 || ^1.5.0', { name: 'pp', range: '^1', latest: '1.5.2' }).message,
+			).toBe('peer pp 1.2.3 || ^1.5.0 kept, admits 1.5.2')
+		})
+
+		it('keeps a peer range with several arms in the release major instead of lowering or merging them', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-wave-arms-' })
+			try {
+				const declared = {
+					name: '@fixture/arms',
+					peerDependencies: {
+						one: '1.2.3 || ^1.5.0',
+						zero: '^0.1.0 || ^0.2.0',
+						twin: '1.2.3 || 1.2.5',
+					},
+				}
+				scratch.write('package.json', JSON.stringify(declared))
+				const releases: readonly Release[] = [
+					{ name: 'one', range: '^1', latest: '1.3.0' },
+					{ name: 'zero', range: '^0', latest: '0.3.0' },
+					{ name: 'twin', range: '^1', latest: '1.2.4' },
+				]
+				expect(writeRanges(scratch.path, releases)).toEqual({
+					moved: [],
+					kept: [
+						'peer one 1.2.3 || ^1.5.0 kept, several arms in the major of 1.3.0',
+						'peer zero ^0.1.0 || ^0.2.0 kept, several arms in the major of 0.3.0',
+						'peer twin 1.2.3 || 1.2.5 kept, several arms in the major of 1.2.4',
+					],
+				})
+				expect(readManifest(scratch.path)).toEqual(declared)
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('applies a peer-only reading to the peer range alone and never to a dependency range', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-wave-leak-' })
+			try {
+				const declared = {
+					name: '@fixture/leak',
+					peerDependencies: { typescript: '^5.0.0', pp: '1.0.0' },
+					devDependencies: { typescript: '~5.8.0', pp: '~1.0.0' },
+				}
+				scratch.write('package.json', JSON.stringify(declared))
+				const peers: readonly Release[] = [
+					{ name: 'typescript', range: '^5', latest: '5.9.3' },
+					{ name: 'pp', range: '^1', latest: '1.0.1' },
+				]
+				expect(writeRanges(scratch.path, [], peers)).toEqual({
+					moved: ['peer pp 1.0.0 -> ^1.0.1'],
+					kept: ['peer typescript ^5.0.0 kept, admits 5.9.3'],
+				})
+				expect(readManifest(scratch.path)).toEqual({
+					...declared,
+					peerDependencies: { typescript: '^5.0.0', pp: '^1.0.1' },
+				})
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('keeps a peer whose lookup served no eligible release and names it', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-wave-eligible-' })
+			try {
+				const declared = { name: '@fixture/eligible', peerDependencies: { pp: '^1.0.0' } }
+				scratch.write('package.json', JSON.stringify(declared))
+				expect(
+					writeRanges(scratch.path, [], [{ name: 'pp', range: '^1', latest: undefined }]),
+				).toEqual({ moved: [], kept: ['peer pp ^1.0.0 kept, no eligible release'] })
+				expect(writeRanges(scratch.path, [], [])).toEqual({
+					moved: [],
+					kept: ['peer pp ^1.0.0 kept, no release reading'],
+				})
+				expect(readManifest(scratch.path)).toEqual(declared)
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('raises each failing peer in the manifest from the reading that names it', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-wave-raise-' })
+			try {
+				scratch.write(
+					'package.json',
+					JSON.stringify({
+						name: '@orkestrel/middleware',
+						peerDependencies: {
+							'@orkestrel/database': '^0.0.23',
+							vite: '^8.3.7',
+							vitest: '4.1.11 || ^5.0.5',
+							exact: '1.2.3',
+							wide: '>=1.0.0',
+							count: 1,
+						},
+						devDependencies: { vite: '^8.3.7', vitest: '^4.1.11' },
+					}),
+				)
+				const releases: readonly Release[] = [
+					{ name: 'vite', range: '^8', latest: '8.3.8' },
+					{ name: 'vitest', range: '^4', latest: '4.1.12' },
+					{ name: '@orkestrel/database', range: '*', latest: '0.0.24' },
+					{ name: 'exact', range: '^1', latest: '1.2.4' },
+					{ name: 'wide', range: '>=1.0.0', latest: '1.2.4' },
+				]
+				expect(writeRanges(scratch.path, releases)).toEqual({
+					moved: [
+						'peer @orkestrel/database ^0.0.23 -> ^0.0.24',
+						'peer vitest 4.1.11 || ^5.0.5 -> ^4.1.12 || ^5.0.5',
+						'peer exact 1.2.3 -> ^1.2.4',
+						'vite ^8.3.7 -> ^8.3.8',
+						'vitest ^4.1.11 -> ^4.1.12',
+					],
+					kept: ['peer vite ^8.3.7 kept, admits 8.3.8', 'peer wide >=1.0.0 kept, unreadable range'],
+				})
+				expect(readManifest(scratch.path)).toEqual({
 					name: '@orkestrel/middleware',
 					peerDependencies: {
-						'@orkestrel/database': '^0.0.23',
+						'@orkestrel/database': '^0.0.24',
 						vite: '^8.3.7',
-						vitest: '4.1.11 || ^5.0.5',
-						exact: '1.2.3',
+						vitest: '^4.1.12 || ^5.0.5',
+						exact: '^1.2.4',
 						wide: '>=1.0.0',
 						count: 1,
 					},
-					devDependencies: { vite: '^8.3.7', vitest: '^4.1.11' },
-				}),
-			)
-			const releases: readonly Release[] = [
-				{ name: 'vite', range: '^8', latest: '8.3.8' },
-				{ name: 'vitest', range: '^4', latest: '4.1.12' },
-				{ name: '@orkestrel/database', range: '*', latest: '0.0.24' },
-				{ name: 'exact', range: '^1', latest: '1.2.4' },
-				{ name: 'wide', range: '>=1.0.0', latest: '1.2.4' },
-			]
-			expect(writeRanges(scratch.path, releases)).toEqual({
-				moved: [
-					'peer @orkestrel/database ^0.0.23 -> ^0.0.24',
-					'peer vitest 4.1.11 || ^5.0.5 -> ^4.1.12 || ^5.0.5',
-					'peer exact 1.2.3 -> ^1.2.4',
-					'vite ^8.3.7 -> ^8.3.8',
-					'vitest ^4.1.11 -> ^4.1.12',
-				],
-				kept: ['peer vite ^8.3.7 kept, admits 8.3.8', 'peer wide >=1.0.0 kept, unreadable range'],
-			})
-			expect(readManifest(scratch.path)).toEqual({
-				name: '@orkestrel/middleware',
+					devDependencies: { vite: '^8.3.8', vitest: '^4.1.12' },
+				})
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('looks up each peer-only dependency the audit names in no reading, bounded as a dependency', () => {
+			const manifest = {
 				peerDependencies: {
-					'@orkestrel/database': '^0.0.24',
+					'@orkestrel/database': '^0.0.23',
 					vite: '^8.3.7',
-					vitest: '^4.1.12 || ^5.0.5',
-					exact: '^1.2.4',
+					vitest: '^4.1.11 || ^5.0.5',
+					exact: '1.2.3',
+					tilde: '~2.4.0',
 					wide: '>=1.0.0',
 					count: 1,
 				},
-				devDependencies: { vite: '^8.3.8', vitest: '^4.1.12' },
+				devDependencies: { vite: '^8.3.7' },
+			}
+			expect(
+				collectPeerLookups(manifest, [{ name: 'vite', range: '^8', latest: '8.3.8' }]),
+			).toEqual([
+				{ name: '@orkestrel/database', bound: '*' },
+				{ name: 'vitest', bound: '^4.1.11 || ^5.0.5' },
+				{ name: 'exact', bound: '^1' },
+				{ name: 'tilde', bound: '^2' },
+			])
+			expect(collectPeerLookups({ peerDependencies: 'x' }, [])).toEqual([])
+			expect(collectPeerLookups({}, [])).toEqual([])
+		})
+
+		it('reads the served release out of a peer lookup, skipping deprecated and post-latest versions', () => {
+			const one = JSON.stringify({ version: '0.0.24', 'dist-tags.latest': '0.0.24' })
+			expect(readServedVersion(one, '*')).toBe('0.0.24')
+			const many = JSON.stringify([
+				{ version: '8.3.7', 'dist-tags.latest': '8.3.8' },
+				{ version: '8.4.0', 'dist-tags.latest': '8.3.8' },
+				{ version: '8.3.9', deprecated: 'broken', 'dist-tags.latest': '8.3.8' },
+				{ version: '8.3.8', 'dist-tags.latest': '8.3.8' },
+				{ version: '8.5.0-beta.1', 'dist-tags.latest': '8.3.8' },
+			])
+			expect(readServedVersion(many, '^8')).toBe('8.3.8')
+			expect(readServedVersion(many, '^8.3.7 || ^9.0.0')).toBe('8.4.0')
+			const behind = JSON.stringify([
+				{ version: '4.1.12', 'dist-tags.latest': '5.0.6' },
+				{ version: '4.1.11', 'dist-tags.latest': '5.0.6' },
+			])
+			expect(readServedVersion(behind, '^4')).toBe('4.1.12')
+			expect(readServedVersion('', '*')).toBeUndefined()
+			expect(readServedVersion('[]', '*')).toBeUndefined()
+			expect(
+				readServedVersion(JSON.stringify({ version: '1.0.0', deprecated: 'gone' }), '*'),
+			).toBeUndefined()
+			expect(parseJsonRecords('{ not json')).toEqual([])
+			expect(parseJsonRecords('[1, {"a": 2}]')).toEqual([{ a: 2 }])
+		})
+
+		it('passes a peer lookup that exited 0, naming the served release or that none is eligible', () => {
+			expect(judgeLookup(buildSpawnResult(0, JSON.stringify({ version: '1.0.1' })), '^1')).toEqual({
+				exit: 0,
+				note: 'serves 1.0.1',
 			})
-		} finally {
-			scratch.destroy()
-		}
-	})
-
-	it('looks up each peer-only dependency the audit names in no reading, bounded as a dependency', () => {
-		const manifest = {
-			peerDependencies: {
-				'@orkestrel/database': '^0.0.23',
-				vite: '^8.3.7',
-				vitest: '^4.1.11 || ^5.0.5',
-				exact: '1.2.3',
-				tilde: '~2.4.0',
-				wide: '>=1.0.0',
-				count: 1,
-			},
-			devDependencies: { vite: '^8.3.7' },
-		}
-		expect(collectPeerLookups(manifest, [{ name: 'vite', range: '^8', latest: '8.3.8' }])).toEqual([
-			{ name: '@orkestrel/database', bound: '*' },
-			{ name: 'vitest', bound: '^4.1.11 || ^5.0.5' },
-			{ name: 'exact', bound: '^1' },
-			{ name: 'tilde', bound: '^2' },
-		])
-		expect(collectPeerLookups({ peerDependencies: 'x' }, [])).toEqual([])
-		expect(collectPeerLookups({}, [])).toEqual([])
-	})
-
-	it('reads the served release out of a peer lookup, skipping deprecated and post-latest versions', () => {
-		const one = JSON.stringify({ version: '0.0.24', 'dist-tags.latest': '0.0.24' })
-		expect(readServedVersion(one, '*')).toBe('0.0.24')
-		const many = JSON.stringify([
-			{ version: '8.3.7', 'dist-tags.latest': '8.3.8' },
-			{ version: '8.4.0', 'dist-tags.latest': '8.3.8' },
-			{ version: '8.3.9', deprecated: 'broken', 'dist-tags.latest': '8.3.8' },
-			{ version: '8.3.8', 'dist-tags.latest': '8.3.8' },
-			{ version: '8.5.0-beta.1', 'dist-tags.latest': '8.3.8' },
-		])
-		expect(readServedVersion(many, '^8')).toBe('8.3.8')
-		expect(readServedVersion(many, '^8.3.7 || ^9.0.0')).toBe('8.4.0')
-		const behind = JSON.stringify([
-			{ version: '4.1.12', 'dist-tags.latest': '5.0.6' },
-			{ version: '4.1.11', 'dist-tags.latest': '5.0.6' },
-		])
-		expect(readServedVersion(behind, '^4')).toBe('4.1.12')
-		expect(readServedVersion('', '*')).toBeUndefined()
-		expect(readServedVersion('[]', '*')).toBeUndefined()
-		expect(
-			readServedVersion(JSON.stringify({ version: '1.0.0', deprecated: 'gone' }), '*'),
-		).toBeUndefined()
-		expect(parseJsonRecords('{ not json')).toEqual([])
-		expect(parseJsonRecords('[1, {"a": 2}]')).toEqual([{ a: 2 }])
-	})
-
-	it('passes a peer lookup that exited 0, naming the served release or that none is eligible', () => {
-		expect(judgeLookup(buildSpawnResult(0, JSON.stringify({ version: '1.0.1' })), '^1')).toEqual({
-			exit: 0,
-			note: 'serves 1.0.1',
+			expect(judgeLookup(buildSpawnResult(0, ''), '^1')).toEqual({
+				exit: 0,
+				note: 'no eligible release within ^1',
+			})
+			const deprecated = JSON.stringify([
+				{ version: '1.0.0', deprecated: 'broken' },
+				{ version: '1.0.1', deprecated: 'broken' },
+			])
+			expect(judgeLookup(buildSpawnResult(0, deprecated), '^1')).toEqual({
+				exit: 0,
+				note: 'no eligible release within ^1',
+			})
 		})
-		expect(judgeLookup(buildSpawnResult(0, ''), '^1')).toEqual({
-			exit: 0,
-			note: 'no eligible release within ^1',
-		})
-		const deprecated = JSON.stringify([
-			{ version: '1.0.0', deprecated: 'broken' },
-			{ version: '1.0.1', deprecated: 'broken' },
-		])
-		expect(judgeLookup(buildSpawnResult(0, deprecated), '^1')).toEqual({
-			exit: 0,
-			note: 'no eligible release within ^1',
+
+		it('fails a peer lookup that npm refused with its exit and reason', () => {
+			expect(judgeLookup(buildSpawnResult(1, '', 'npm error 404 Not Found'), '^1')).toEqual({
+				exit: 1,
+				note: 'npm error 404 Not Found',
+			})
 		})
 	})
 
-	it('fails a peer lookup that npm refused with its exit and reason', () => {
-		expect(judgeLookup(buildSpawnResult(1, '', 'npm error 404 Not Found'), '^1')).toEqual({
-			exit: 1,
-			note: 'npm error 404 Not Found',
+	describe('the pin step', () => {
+		it('raises a failing peer-only range from its own lookup, keeps a satisfied peer, and names both', async () => {
+			const session = await createWaveSession('orkestrel-wave-peer-')
+			try {
+				session.scratch.write(
+					'consumer/package.json',
+					renderPackageManifest({
+						...readInstalledRecord(session.target),
+						peerDependencies: { pr: '^1.0.0', pp: '1.0.0' },
+						devDependencies: {
+							'@orkestrel/scaffold': '1.0.0',
+							vt: '^1.0.0',
+							bp: '^1.0.0',
+							pr: '^1.0.0',
+							pp: '~1.0.0',
+						},
+					}),
+				)
+				trackFiles(session.target)
+				commitFiles(session.target)
+				const run = await spawnSkillScript(
+					WAVE_SCRIPT,
+					['--visit', '--regenerate', '--to', 'pin', '--json'],
+					{ cwd: session.target, env: session.environment },
+				)
+				expect(run.status).toBe(0)
+				const steps = run.json?.steps
+				if (!isArray(steps)) throw new Error('The visit carries no steps')
+				const row = steps.find(
+					(step) =>
+						isRecord(step) && step.command === 'rewrite audit release ranges to the registry caret',
+				)
+				if (!isRecord(row) || !isString(row.note) || !isString(row.journal))
+					throw new Error('The visit carries no rewrite row')
+				expect(row.note).toBe(
+					'peer pp 1.0.0 -> ^1.0.1, pr ^1.0.0 -> ^1.0.1; peer pr ^1.0.0 kept, admits 1.0.1',
+				)
+				expect(readFileSync(row.journal, 'utf8')).toContain('peer pr ^1.0.0 kept, admits 1.0.1')
+				expect(steps).toContainEqual(
+					expect.objectContaining({
+						step: 'pin',
+						command: 'npm view pp@^1 version deprecated dist-tags.latest --json',
+						exit: 0,
+						note: 'serves 1.0.1',
+					}),
+				)
+				expect(
+					steps.some(
+						(step) => isRecord(step) && isString(step.command) && step.command.includes('view pr@'),
+					),
+				).toBe(false)
+				const written = readInstalledRecord(session.target)
+				expect(written.peerDependencies).toEqual({ pr: '^1.0.0', pp: '^1.0.1' })
+				expect(written.devDependencies).toEqual({
+					'@orkestrel/scaffold': '1.0.0',
+					vt: '^1.0.0',
+					bp: '^1.0.0',
+					pr: '^1.0.1',
+					pp: '~1.0.0',
+				})
+			} finally {
+				await session.destroy()
+			}
 		})
-	})
-})
 
-describe('the pin step', () => {
-	it('raises a failing peer-only range from its own lookup, keeps a satisfied peer, and names both', async () => {
-		const session = await createWaveSession('orkestrel-wave-peer-')
-		try {
-			session.scratch.write(
-				'consumer/package.json',
-				renderPackageManifest({
+		it('stops before the rewrite and the install when a peer-only lookup exits non-zero', async () => {
+			const session = await createWaveSession('orkestrel-wave-lookup-')
+			try {
+				const manifest = renderPackageManifest({
 					...readInstalledRecord(session.target),
-					peerDependencies: { pr: '^1.0.0', pp: '1.0.0' },
-					devDependencies: {
-						'@orkestrel/scaffold': '1.0.0',
-						vt: '^1.0.0',
-						bp: '^1.0.0',
-						pr: '^1.0.0',
-						pp: '~1.0.0',
-					},
-				}),
-			)
-			trackFiles(session.target)
-			commitFiles(session.target)
-			const run = await spawnSkillScript(
-				WAVE_SCRIPT,
-				['--visit', '--regenerate', '--to', 'pin', '--json'],
-				{ cwd: session.target, env: session.environment },
-			)
-			expect(run.status).toBe(0)
-			const steps = run.json?.steps
-			if (!isArray(steps)) throw new Error('The visit carries no steps')
-			const row = steps.find(
-				(step) =>
-					isRecord(step) && step.command === 'rewrite audit release ranges to the registry caret',
-			)
-			if (!isRecord(row) || !isString(row.note) || !isString(row.journal))
-				throw new Error('The visit carries no rewrite row')
-			expect(row.note).toBe(
-				'peer pp 1.0.0 -> ^1.0.1, pr ^1.0.0 -> ^1.0.1; peer pr ^1.0.0 kept, admits 1.0.1',
-			)
-			expect(readFileSync(row.journal, 'utf8')).toContain('peer pr ^1.0.0 kept, admits 1.0.1')
-			expect(steps).toContainEqual(
-				expect.objectContaining({
-					step: 'pin',
-					command: 'npm view pp@^1 version deprecated dist-tags.latest --json',
-					exit: 0,
-					note: 'serves 1.0.1',
-				}),
-			)
-			expect(
-				steps.some(
-					(step) => isRecord(step) && isString(step.command) && step.command.includes('view pr@'),
-				),
-			).toBe(false)
-			const written = readInstalledRecord(session.target)
-			expect(written.peerDependencies).toEqual({ pr: '^1.0.0', pp: '^1.0.1' })
-			expect(written.devDependencies).toEqual({
-				'@orkestrel/scaffold': '1.0.0',
-				vt: '^1.0.0',
-				bp: '^1.0.0',
-				pr: '^1.0.1',
-				pp: '~1.0.0',
-			})
-		} finally {
-			await session.destroy()
-		}
-	})
-
-	it('stops before the rewrite and the install when a peer-only lookup exits non-zero', async () => {
-		const session = await createWaveSession('orkestrel-wave-lookup-')
-		try {
-			const manifest = renderPackageManifest({
-				...readInstalledRecord(session.target),
-				peerDependencies: { absent: '1.0.0' },
-			})
-			session.scratch.write('consumer/package.json', manifest)
-			trackFiles(session.target)
-			commitFiles(session.target)
-			const lock = readFileSync(join(session.target, 'package-lock.json'), 'utf8')
-			const run = await spawnSkillScript(
-				WAVE_SCRIPT,
-				['--visit', '--regenerate', '--to', 'pin', '--json'],
-				{ cwd: session.target, env: session.environment },
-			)
-			expect(run.status).toBe(1)
-			const steps = run.json?.steps
-			if (!isArray(steps)) throw new Error('The visit carries no steps')
-			const view = steps.find(
-				(step) =>
-					isRecord(step) &&
-					step.command === 'npm view absent@^1 version deprecated dist-tags.latest --json',
-			)
-			expect(isRecord(view) && typeof view.exit === 'number' && view.exit !== 0).toBe(true)
-			expect(steps.at(-1)).toBe(view)
-			expect(
-				steps.some(
+					peerDependencies: { absent: '1.0.0' },
+				})
+				session.scratch.write('consumer/package.json', manifest)
+				trackFiles(session.target)
+				commitFiles(session.target)
+				const lock = readFileSync(join(session.target, 'package-lock.json'), 'utf8')
+				const run = await spawnSkillScript(
+					WAVE_SCRIPT,
+					['--visit', '--regenerate', '--to', 'pin', '--json'],
+					{ cwd: session.target, env: session.environment },
+				)
+				expect(run.status).toBe(1)
+				const steps = run.json?.steps
+				if (!isArray(steps)) throw new Error('The visit carries no steps')
+				const view = steps.find(
 					(step) =>
 						isRecord(step) &&
-						(step.command === 'rewrite audit release ranges to the registry caret' ||
-							step.command === 'npm install'),
-				),
-			).toBe(false)
-			expect(readFileSync(join(session.target, 'package.json'), 'utf8')).toBe(manifest)
-			expect(readFileSync(join(session.target, 'package-lock.json'), 'utf8')).toBe(lock)
-		} finally {
-			await session.destroy()
-		}
-	})
-
-	it('looks up no peer-only release offline and keeps that peer as having no release reading', async () => {
-		const session = await createWaveSession('orkestrel-wave-offline-')
-		try {
-			session.scratch.write(
-				'consumer/package.json',
-				renderPackageManifest({
-					...readInstalledRecord(session.target),
-					peerDependencies: { pr: '^1.0.0', pp: '1.0.0' },
-				}),
-			)
-			trackFiles(session.target)
-			commitFiles(session.target)
-			const run = await spawnSkillScript(
-				WAVE_SCRIPT,
-				['--visit', '--offline', '--regenerate', '--to', 'pin', '--json'],
-				{ cwd: session.target, env: session.environment },
-			)
-			expect(run.status).toBe(0)
-			const steps = run.json?.steps
-			if (!isArray(steps)) throw new Error('The visit carries no steps')
-			expect(steps).toContainEqual(
-				expect.objectContaining({
-					step: 'pin',
-					command: 'npm view',
-					exit: 0,
-					note: 'offline: no peer-only lookup for pp',
-				}),
-			)
-			expect(
-				steps.some(
-					(step) =>
-						isRecord(step) && isString(step.command) && step.command.startsWith('npm view '),
-				),
-			).toBe(false)
-			expect(steps).toContainEqual(
-				expect.objectContaining({
-					command: 'rewrite audit release ranges to the registry caret',
-					note: 'pr ^1.0.0 -> ^1.0.1; peer pr ^1.0.0 kept, admits 1.0.1; peer pp 1.0.0 kept, no release reading',
-				}),
-			)
-			expect(readInstalledRecord(session.target).peerDependencies).toEqual({
-				pr: '^1.0.0',
-				pp: '1.0.0',
-			})
-		} finally {
-			await session.destroy()
-		}
-	})
-})
-
-describe('the scaffold executable, the receipt, and the catalog', () => {
-	it('prefers the installed scaffold entry and permits an own build only for the scaffold manifest', () => {
-		const scratch = createScratch({ prefix: 'orkestrel-wave-scaffold-' })
-		try {
-			expect(resolveScaffold(scratch.path)).toEqual([])
-			const own = scratch.write('dist/bin/main.js', '')
-			expect(resolveScaffold(scratch.path)).toEqual([])
-			scratch.write('package.json', '{"name":"@fixture/tool"}')
-			expect(resolveScaffold(scratch.path)).toEqual([])
-			scratch.write('package.json', '{"name":"@orkestrel/scaffold"}')
-			expect(resolveScaffold(scratch.path).map((path) => normalizeSlashes(path))).toEqual(
-				[process.execPath, own].map((path) => normalizeSlashes(path)),
-			)
-			const installed = scratch.write('node_modules/@orkestrel/scaffold/dist/bin/main.js', '')
-			expect(resolveScaffold(scratch.path).map((path) => normalizeSlashes(path))).toEqual(
-				[process.execPath, installed].map((path) => normalizeSlashes(path)),
-			)
-		} finally {
-			scratch.destroy()
-		}
-	})
-
-	it('reads the overwrite receipt and refuses one that is absent, unreadable, or short a field', () => {
-		const scratch = createScratch({ prefix: 'orkestrel-wave-receipt-' })
-		try {
-			expect(readReceipt(scratch.path)).toBeUndefined()
-			const receipt = { head: 'abc', version: '1.0.0', offline: false, written: ['a'], removed: [] }
-			scratch.write('tmp/units/wave/overwrite.json', JSON.stringify(receipt))
-			expect(readReceipt(scratch.path)).toEqual(receipt)
-			for (const bad of [
-				'not json',
-				'[]',
-				JSON.stringify({ ...receipt, head: 1 }),
-				JSON.stringify({ ...receipt, version: undefined }),
-				JSON.stringify({ ...receipt, offline: 'no' }),
-				JSON.stringify({ ...receipt, written: 'a' }),
-				JSON.stringify({ ...receipt, written: [1] }),
-				JSON.stringify({ ...receipt, removed: [null] }),
-			]) {
-				scratch.write('tmp/units/wave/overwrite.json', bad)
-				expect([bad, readReceipt(scratch.path)]).toStrictEqual([bad, undefined])
+						step.command === 'npm view absent@^1 version deprecated dist-tags.latest --json',
+				)
+				expect(isRecord(view) && typeof view.exit === 'number' && view.exit !== 0).toBe(true)
+				expect(steps.at(-1)).toBe(view)
+				expect(
+					steps.some(
+						(step) =>
+							isRecord(step) &&
+							(step.command === 'rewrite audit release ranges to the registry caret' ||
+								step.command === 'npm install'),
+					),
+				).toBe(false)
+				expect(readFileSync(join(session.target, 'package.json'), 'utf8')).toBe(manifest)
+				expect(readFileSync(join(session.target, 'package-lock.json'), 'utf8')).toBe(lock)
+			} finally {
+				await session.destroy()
 			}
-		} finally {
-			scratch.destroy()
-		}
+		})
+
+		it('looks up no peer-only release offline and keeps that peer as having no release reading', async () => {
+			const session = await createWaveSession('orkestrel-wave-offline-')
+			try {
+				session.scratch.write(
+					'consumer/package.json',
+					renderPackageManifest({
+						...readInstalledRecord(session.target),
+						peerDependencies: { pr: '^1.0.0', pp: '1.0.0' },
+					}),
+				)
+				trackFiles(session.target)
+				commitFiles(session.target)
+				const run = await spawnSkillScript(
+					WAVE_SCRIPT,
+					['--visit', '--offline', '--regenerate', '--to', 'pin', '--json'],
+					{ cwd: session.target, env: session.environment },
+				)
+				expect(run.status).toBe(0)
+				const steps = run.json?.steps
+				if (!isArray(steps)) throw new Error('The visit carries no steps')
+				expect(steps).toContainEqual(
+					expect.objectContaining({
+						step: 'pin',
+						command: 'npm view',
+						exit: 0,
+						note: 'offline: no peer-only lookup for pp',
+					}),
+				)
+				expect(
+					steps.some(
+						(step) =>
+							isRecord(step) && isString(step.command) && step.command.startsWith('npm view '),
+					),
+				).toBe(false)
+				expect(steps).toContainEqual(
+					expect.objectContaining({
+						command: 'rewrite audit release ranges to the registry caret',
+						note: 'pr ^1.0.0 -> ^1.0.1; peer pr ^1.0.0 kept, admits 1.0.1; peer pp 1.0.0 kept, no release reading',
+					}),
+				)
+				expect(readInstalledRecord(session.target).peerDependencies).toEqual({
+					pr: '^1.0.0',
+					pp: '1.0.0',
+				})
+			} finally {
+				await session.destroy()
+			}
+		})
 	})
 
-	it('reads the catalog table by layer in numeric order and refuses a file with no table', () => {
-		const scratch = createScratch({ prefix: 'orkestrel-wave-catalog-' })
-		try {
-			expect(readLayers(join(scratch.path, 'absent.md'))).toBeUndefined()
-			const bare = scratch.write('bare.md', '| `@orkestrel/a` | `1.0.0` | L0 | |\n')
-			expect(readLayers(bare)).toBeUndefined()
-			const table = scratch.write(
-				'table.md',
-				[
-					'<!-- orkestrel:catalog -->',
-					'| `@orkestrel/b` | `1.0.0` | L10 | x |',
-					'| `@orkestrel/a` | `0.1.0` | L2 | |',
-					'| `@orkestrel/c` | `0.2.0` | L2 | |',
-					'| not a row |',
-					'<!-- /orkestrel:catalog -->',
-					'| `@orkestrel/d` | `0.3.0` | L0 | |',
-				].join('\n'),
-			)
-			const layers = readLayers(table)
-			expect([...(layers ?? [])]).toEqual([
-				['L2', ['@orkestrel/a 0.1.0', '@orkestrel/c 0.2.0']],
-				['L10', ['@orkestrel/b 1.0.0']],
+	describe('the scaffold executable, the receipt, and the catalog', () => {
+		it('prefers the installed scaffold entry and permits an own build only for the scaffold manifest', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-wave-scaffold-' })
+			try {
+				expect(resolveScaffold(scratch.path)).toEqual([])
+				const own = scratch.write('dist/bin/main.js', '')
+				expect(resolveScaffold(scratch.path)).toEqual([])
+				scratch.write('package.json', '{"name":"@fixture/tool"}')
+				expect(resolveScaffold(scratch.path)).toEqual([])
+				scratch.write('package.json', '{"name":"@orkestrel/scaffold"}')
+				expect(resolveScaffold(scratch.path).map((path) => normalizeSlashes(path))).toEqual(
+					[process.execPath, own].map((path) => normalizeSlashes(path)),
+				)
+				const installed = scratch.write('node_modules/@orkestrel/scaffold/dist/bin/main.js', '')
+				expect(resolveScaffold(scratch.path).map((path) => normalizeSlashes(path))).toEqual(
+					[process.execPath, installed].map((path) => normalizeSlashes(path)),
+				)
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('reads the overwrite receipt and refuses one that is absent, unreadable, or short a field', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-wave-receipt-' })
+			try {
+				expect(readReceipt(scratch.path)).toBeUndefined()
+				const receipt = {
+					head: 'abc',
+					version: '1.0.0',
+					offline: false,
+					written: ['a'],
+					removed: [],
+				}
+				scratch.write('tmp/units/wave/overwrite.json', JSON.stringify(receipt))
+				expect(readReceipt(scratch.path)).toEqual(receipt)
+				for (const bad of [
+					'not json',
+					'[]',
+					JSON.stringify({ ...receipt, head: 1 }),
+					JSON.stringify({ ...receipt, version: undefined }),
+					JSON.stringify({ ...receipt, offline: 'no' }),
+					JSON.stringify({ ...receipt, written: 'a' }),
+					JSON.stringify({ ...receipt, written: [1] }),
+					JSON.stringify({ ...receipt, removed: [null] }),
+				]) {
+					scratch.write('tmp/units/wave/overwrite.json', bad)
+					expect([bad, readReceipt(scratch.path)]).toStrictEqual([bad, undefined])
+				}
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('reads the catalog table by layer in numeric order and refuses a file with no table', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-wave-catalog-' })
+			try {
+				expect(readLayers(join(scratch.path, 'absent.md'))).toBeUndefined()
+				const bare = scratch.write('bare.md', '| `@orkestrel/a` | `1.0.0` | L0 | |\n')
+				expect(readLayers(bare)).toBeUndefined()
+				const table = scratch.write(
+					'table.md',
+					[
+						'<!-- orkestrel:catalog -->',
+						'| `@orkestrel/b` | `1.0.0` | L10 | x |',
+						'| `@orkestrel/a` | `0.1.0` | L2 | |',
+						'| `@orkestrel/c` | `0.2.0` | L2 | |',
+						'| not a row |',
+						'<!-- /orkestrel:catalog -->',
+						'| `@orkestrel/d` | `0.3.0` | L0 | |',
+					].join('\n'),
+				)
+				const layers = readLayers(table)
+				expect([...(layers ?? [])]).toEqual([
+					['L2', ['@orkestrel/a 0.1.0', '@orkestrel/c 0.2.0']],
+					['L10', ['@orkestrel/b 1.0.0']],
+				])
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('keeps a wave path inside the target, off links, and under directories', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-wave-path-' })
+			try {
+				expect(() => {
+					validateWavePath(scratch.path, join(scratch.path, 'tmp', 'units', 'wave', 'x.log'))
+				}).not.toThrow()
+				expect(() => {
+					validateWavePath(scratch.path, scratch.path)
+				}).not.toThrow()
+				expect(() => {
+					validateWavePath(scratch.path, join(scratch.path, '..', 'outside'))
+				}).toThrow('unsafe wave path')
+				expect(() => {
+					validateWavePath(scratch.path, join(scratch.path, '..'))
+				}).toThrow('resolves outside')
+				const file = scratch.write('file.txt', 'x')
+				expect(() => {
+					validateWavePath(scratch.path, join(file, 'child'))
+				}).toThrow('is not a directory')
+			} finally {
+				scratch.destroy()
+			}
+		})
+	})
+
+	describe('the copied helpers', () => {
+		it('reads the last JSON object line and a whole document, and typed members', () => {
+			expect(parseJsonLine('noise\n{"a":1,"b":"x"}\n\n')).toEqual({ a: 1, b: 'x' })
+			expect(parseJsonLine('{"a":1}\n[1]\n')).toBeUndefined()
+			expect(parseJsonLine('')).toBeUndefined()
+			const formatted = '{\n\t"name": "@fixture/pkg",\n\t"version": "1.0.0"\n}\n'
+			expect(parseJsonRecord(formatted)).toEqual({ name: '@fixture/pkg', version: '1.0.0' })
+			expect(parseJsonLine(formatted)).toBeUndefined()
+			expect(parseJsonRecord('[1]')).toBeUndefined()
+			expect(parseJsonRecord('not json')).toBeUndefined()
+			expect(parseJsonRecord('')).toBeUndefined()
+			expect(readString({ b: 'x' }, 'b')).toBe('x')
+			expect(readString({ b: 1 }, 'b')).toBeUndefined()
+			expect(readString(undefined, 'b')).toBeUndefined()
+			expect(normalizeSlashes('a\\b\\c.ts')).toBe('a/b/c.ts')
+			expect(normalizeSlashes('a/b')).toBe('a/b')
+			expect(isScriptRecord({})).toBe(true)
+			expect(isScriptRecord(Object.create(null))).toBe(true)
+			expect(isScriptRecord(null)).toBe(false)
+			expect(isScriptRecord([])).toBe(false)
+			expect(isScriptRecord('record')).toBe(false)
+		})
+
+		it('matches the local specs, collects nested specs, and names the local ones by path', () => {
+			for (const spec of [
+				'file:../other',
+				'link:../other',
+				'./peer',
+				'../up',
+				'/abs',
+				'C:/x',
+				'a.tgz',
+			]) {
+				expect([spec, matchesLocalSpec(spec)]).toStrictEqual([spec, true])
+			}
+			for (const spec of [
+				'^1.0.0',
+				'npm:other@^1.0.0',
+				'owner/other.tgz',
+				'github:orkestrel/other',
+				'',
+			]) {
+				expect([spec, matchesLocalSpec(spec)]).toStrictEqual([spec, false])
+			}
+			expect(collectSpecs('overrides', { a: { b: 'file:../other' }, c: '^1.0.0' })).toEqual([
+				['overrides.a.b', 'file:../other'],
+				['overrides.c', '^1.0.0'],
 			])
-		} finally {
-			scratch.destroy()
-		}
+			expect(collectSpecs('overrides', { a: null, b: ['file:../other'], c: 1 })).toEqual([])
+			expect(
+				scanLocalSpecs({
+					dependencies: { local: 'file:../dependency', remote: '^1.0.0' },
+					overrides: { a: { b: 'file:../override' } },
+				}),
+			).toEqual([
+				['dependencies.local', 'file:../dependency'],
+				['overrides.a.b', 'file:../override'],
+			])
+			expect(scanLocalSpecs({})).toEqual([])
+		})
+
+		it('removes a nested tree, preserves its sibling, and accepts a missing tree', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-wave-removal-' })
+			try {
+				scratch.write('owned/deep/file.txt', 'remove')
+				scratch.write('sibling/file.txt', 'keep')
+				const owned = scratch.ensure('owned')
+				removeTree(owned)
+				expect(scratch.has('owned')).toBe(false)
+				expect(scratch.read('sibling/file.txt')).toBe('keep')
+				removeTree(owned)
+				expect(scratch.has('owned')).toBe(false)
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('resolves an npm command that answers', () => {
+			const npm = resolveNpm()
+			expect(npm.prefix.length === 0 || existsSync(npm.prefix[0] ?? '')).toBe(true)
+			const result = runNpm(['--version'])
+			expect(result.status).toBe(0)
+			expect(/^\d+\.\d+\.\d+/u.test(result.stdout.trim())).toBe(true)
+		})
 	})
 
-	it('keeps a wave path inside the target, off links, and under directories', () => {
-		const scratch = createScratch({ prefix: 'orkestrel-wave-path-' })
-		try {
-			expect(() => {
-				validateWavePath(scratch.path, join(scratch.path, 'tmp', 'units', 'wave', 'x.log'))
-			}).not.toThrow()
-			expect(() => {
-				validateWavePath(scratch.path, scratch.path)
-			}).not.toThrow()
-			expect(() => {
-				validateWavePath(scratch.path, join(scratch.path, '..', 'outside'))
-			}).toThrow('unsafe wave path')
-			expect(() => {
-				validateWavePath(scratch.path, join(scratch.path, '..'))
-			}).toThrow('resolves outside')
-			const file = scratch.write('file.txt', 'x')
-			expect(() => {
-				validateWavePath(scratch.path, join(file, 'child'))
-			}).toThrow('is not a directory')
-		} finally {
-			scratch.destroy()
-		}
-	})
-})
-
-describe('the copied helpers', () => {
-	it('reads the last JSON object line and a whole document, and typed members', () => {
-		expect(parseJsonLine('noise\n{"a":1,"b":"x"}\n\n')).toEqual({ a: 1, b: 'x' })
-		expect(parseJsonLine('{"a":1}\n[1]\n')).toBeUndefined()
-		expect(parseJsonLine('')).toBeUndefined()
-		const formatted = '{\n\t"name": "@fixture/pkg",\n\t"version": "1.0.0"\n}\n'
-		expect(parseJsonRecord(formatted)).toEqual({ name: '@fixture/pkg', version: '1.0.0' })
-		expect(parseJsonLine(formatted)).toBeUndefined()
-		expect(parseJsonRecord('[1]')).toBeUndefined()
-		expect(parseJsonRecord('not json')).toBeUndefined()
-		expect(parseJsonRecord('')).toBeUndefined()
-		expect(readString({ b: 'x' }, 'b')).toBe('x')
-		expect(readString({ b: 1 }, 'b')).toBeUndefined()
-		expect(readString(undefined, 'b')).toBeUndefined()
-		expect(normalizeSlashes('a\\b\\c.ts')).toBe('a/b/c.ts')
-		expect(normalizeSlashes('a/b')).toBe('a/b')
-		expect(isScriptRecord({})).toBe(true)
-		expect(isScriptRecord(Object.create(null))).toBe(true)
-		expect(isScriptRecord(null)).toBe(false)
-		expect(isScriptRecord([])).toBe(false)
-		expect(isScriptRecord('record')).toBe(false)
-	})
-
-	it('matches the local specs, collects nested specs, and names the local ones by path', () => {
-		for (const spec of [
-			'file:../other',
-			'link:../other',
-			'./peer',
-			'../up',
-			'/abs',
-			'C:/x',
-			'a.tgz',
-		]) {
-			expect([spec, matchesLocalSpec(spec)]).toStrictEqual([spec, true])
-		}
-		for (const spec of [
-			'^1.0.0',
-			'npm:other@^1.0.0',
-			'owner/other.tgz',
-			'github:orkestrel/other',
-			'',
-		]) {
-			expect([spec, matchesLocalSpec(spec)]).toStrictEqual([spec, false])
-		}
-		expect(collectSpecs('overrides', { a: { b: 'file:../other' }, c: '^1.0.0' })).toEqual([
-			['overrides.a.b', 'file:../other'],
-			['overrides.c', '^1.0.0'],
-		])
-		expect(collectSpecs('overrides', { a: null, b: ['file:../other'], c: 1 })).toEqual([])
-		expect(
-			scanLocalSpecs({
-				dependencies: { local: 'file:../dependency', remote: '^1.0.0' },
-				overrides: { a: { b: 'file:../override' } },
-			}),
-		).toEqual([
-			['dependencies.local', 'file:../dependency'],
-			['overrides.a.b', 'file:../override'],
-		])
-		expect(scanLocalSpecs({})).toEqual([])
-	})
-
-	it('removes a nested tree, preserves its sibling, and accepts a missing tree', () => {
-		const scratch = createScratch({ prefix: 'orkestrel-wave-removal-' })
-		try {
-			scratch.write('owned/deep/file.txt', 'remove')
-			scratch.write('sibling/file.txt', 'keep')
-			const owned = scratch.ensure('owned')
-			removeTree(owned)
-			expect(scratch.has('owned')).toBe(false)
-			expect(scratch.read('sibling/file.txt')).toBe('keep')
-			removeTree(owned)
-			expect(scratch.has('owned')).toBe(false)
-		} finally {
-			scratch.destroy()
-		}
-	})
-
-	it('resolves an npm command that answers', () => {
-		const npm = resolveNpm()
-		expect(npm.prefix.length === 0 || existsSync(npm.prefix[0] ?? '')).toBe(true)
-		const result = runNpm(['--version'])
-		expect(result.status).toBe(0)
-		expect(/^\d+\.\d+\.\d+/u.test(result.stdout.trim())).toBe(true)
-	})
-})
-
-describe('the parseArgs refusals', () => {
-	it('names the flag parseArgs refuses through the source, a linked directory, and the built twin, and leaves the directory untouched', () => {
-		expect(runFlagRefusals(WAVE_SCRIPT, OPTIONS)).toStrictEqual([])
+	describe('the parseArgs refusals', () => {
+		it('names the flag parseArgs refuses through the source, a linked directory, and the built twin, and leaves the directory untouched', () => {
+			expect(runFlagRefusals(WAVE_SCRIPT, OPTIONS)).toStrictEqual([])
+		})
 	})
 })

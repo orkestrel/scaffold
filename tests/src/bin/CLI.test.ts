@@ -116,7 +116,7 @@ import {
 } from '../../setupServer.js'
 import { createScratch } from '@orkestrel/test/server'
 
-describe('surface command', () => {
+describe('CLI surface command', () => {
 	it('reports recorded and closed collisions from checkout and built inventories without drift', async () => {
 		const workspace = createScratch()
 		try {
@@ -1176,7 +1176,7 @@ describe('surface command', () => {
 	})
 })
 
-describe('surface creation and migration', () => {
+describe('CLI surface creation and migration', () => {
 	it('repairs every selected showcase declaration in both sections and audits secondary drift', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {

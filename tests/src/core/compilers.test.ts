@@ -143,7 +143,7 @@ import {
 	TEMPLATE_PROJECT_CONFIG,
 } from '../../setupServer.js'
 
-describe('generated defect regressions', () => {
+describe('replaceManifestOverrides generated defect regressions', () => {
 	it('leaves unselected workspaces outside the showcase override policy', () => {
 		for (const blueprint of [
 			createBlueprint('desk', { app: ['browser'] }),
@@ -588,7 +588,7 @@ describe('blueprintToProjects', () => {
 	})
 })
 
-describe('application modes', () => {
+describe('blueprintToScripts application modes', () => {
 	it('keeps publishing application and journey suites available on demand outside release gates', () => {
 		const blueprint = createBlueprint('arrival', {
 			src: ['core'],
@@ -740,7 +740,7 @@ describe('application modes', () => {
 })
 import { describe, expect, it } from 'vitest'
 
-describe('Vue face planning', () => {
+describe('blueprintToRootVite Vue face planning', () => {
 	it('projects only occupied browser axes across every compiler', () => {
 		for (const axes of [[], ['src'], ['app'], ['src', 'app']]) {
 			const blueprint = createBlueprint('desk', {
@@ -1036,7 +1036,7 @@ describe('Vue face planning', () => {
 	})
 })
 
-describe('sheet planning', () => {
+describe('blueprintToSheets sheet planning', () => {
 	it('loads the default theme through use', () => {
 		const source = blueprintToSourceArtifacts(
 			createBlueprint('sheets', { styles: true, themes: true }),
@@ -1283,7 +1283,7 @@ describe('sheet planning', () => {
 	})
 })
 
-describe('FLOOR_RANGE_PATTERN', () => {
+describe('compilers FLOOR_RANGE_PATTERN', () => {
 	it('accepts a canonical major.minor.patch floor', () => {
 		expect(FLOOR_RANGE_PATTERN.test('>=6.0.0')).toBe(true)
 	})
@@ -1301,7 +1301,7 @@ describe('FLOOR_RANGE_PATTERN', () => {
 	})
 })
 
-describe('ORKESTREL_RANGE_PATTERN', () => {
+describe('compilers ORKESTREL_RANGE_PATTERN', () => {
 	// Pre-1.0 is any `0.x`. The pattern once accepted `0.0.x` alone, which would
 	// have refused the first fleet package to publish a minor release — and
 	// because `catalog` pins to whatever the registry names, one such release
@@ -3928,7 +3928,7 @@ describe('blueprintToScripts config projects', () => {
 	})
 })
 
-describe('blueprint gate laws', () => {
+describe('blueprintToQuestions blueprint gate laws', () => {
 	it('admits a foreign peer at a floor range', () => {
 		expect(
 			blueprintToQuestions(buildBlueprint({ peers: [{ name: 'typescript', range: '>=6.0.0' }] })),
@@ -4854,7 +4854,7 @@ export function appShowcase(mode: string, override?: UserConfig): UserConfig {
 // A package registers its own Vitest browser commands in `configs/commands.ts`, which every
 // browser factory reads. The file is presence-owned, so `repair` and `overwrite` restore it when
 // it is absent and keep the bytes a package wrote.
-describe('browser commands', () => {
+describe('blueprintToRootVite browser commands', () => {
 	it('plans the presence-owned commands seed for exactly the selections that get the resolver', () => {
 		for (const blueprint of [
 			buildBlueprint({ src: ['core', 'browser'] }),
@@ -5252,7 +5252,7 @@ describe('blueprintToConfigArtifacts app check scopes', () => {
 	})
 })
 
-describe('emitted setup claims', () => {
+describe('blueprintToTestArtifacts emitted setup claims', () => {
 	it('emits every planned setup module without an export that a hosted guide claims', () => {
 		const blueprint = createBlueprint('template-claims', {
 			src: ['core', 'browser', 'server'],
@@ -5657,7 +5657,7 @@ describe('blueprintToRootTsconfig own specifiers', () => {
 	})
 })
 
-describe('the guides entry', () => {
+describe('compilers the guides entry', () => {
 	it('keeps the package-owned entry free of named local command functions', () => {
 		const functions = readStatements(readFileSync(resolve(ENTRY_PATH), 'utf8'), ENTRY_PATH).flatMap(
 			(statement) =>
@@ -6021,7 +6021,7 @@ describe('the guides entry', () => {
 // The caller-order, opaque-entry, non-string-name, structural-promise, and
 // `command`-alone cases write their own entries, because the hazard there is the
 // entry's shape rather than the plugin's identity.
-describe('the generated configuration under its own hazards', () => {
+describe('compilers the generated configuration under its own hazards', () => {
 	it('replaces a named base plugin in its position', () => {
 		const declared = outputBoundary('dist/src/server')
 		const environment = environmentBoundary('src/server')
@@ -6803,7 +6803,7 @@ describe('compilers over a list that serves one iterator read it where the loops
 // Every direct `src/bin` module other than `main` publishes `./<name>` from `dist/bin`. Each case
 // reads a blueprint with the modules beside the same selection without them, so an output a module
 // adds is named and a selection without it keeps the output it had.
-describe('src/bin modules', () => {
+describe('blueprintToQuestions src/bin modules', () => {
 	const absent = buildBlueprint({ src: ['core', 'server'] })
 	const executable = buildBlueprint({ src: ['core', 'server'], bin: ['main'] })
 	const present = buildBlueprint({ src: ['core', 'server'], bin: ['main', 'reporter'] })

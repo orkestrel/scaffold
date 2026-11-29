@@ -399,10 +399,10 @@ describe('patch.ts', () => {
 			scratch.destroy()
 		}
 	})
-})
 
-describe('the parseArgs refusals', () => {
-	it('names the flag parseArgs refuses through the source, a linked directory, and the built twin, and leaves the directory untouched', () => {
-		expect(runFlagRefusals(PATCH_SCRIPT, OPTIONS)).toStrictEqual([])
+	describe('the parseArgs refusals', () => {
+		it('names the flag parseArgs refuses through the source, a linked directory, and the built twin, and leaves the directory untouched', () => {
+			expect(runFlagRefusals(PATCH_SCRIPT, OPTIONS)).toStrictEqual([])
+		})
 	})
 })

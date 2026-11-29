@@ -554,475 +554,497 @@ describe('window.ts', () => {
 			scratch.destroy()
 		}
 	})
-})
 
-describe('the tarball confirmation', () => {
-	it('reads a listed version as served only after its tarball answers 200, one HEAD request per poll', async () => {
-		const scratch = createScratch({ prefix: 'orkestrel-window-late-' })
-		const registry = await createPublishRegistry('fixture', [], {
-			delays: new Map([['@fixture/pkg', 2]]),
-		})
-		try {
-			const env = {
-				...buildWhoamiEnvironment(scratch.path, registry),
-				npm_config_loglevel: 'silent',
-			}
-			scratch.write('pkg/package.json', '{"name":"@fixture/pkg","version":"1.0.0"}')
-			const published = await spawnSkillScript(
-				WINDOW_SCRIPT,
-				['--publish', 'pkg', '--otp', '123456', '--wait', '0'],
-				{ cwd: scratch.path, env },
-			)
-			expect(published.status).toBe(3)
-			expect(published.stdout).toContain('\taccepted\tunconfirmed\t')
-			const mark = registry.requests.length
-			const started = performance.now()
-			const run = await spawnSkillScript(
-				WINDOW_SCRIPT,
-				['--confirm', '@fixture/pkg@1.0.0', '--wait', '30'],
-				{ cwd: scratch.path, env },
-			)
-			const elapsed = performance.now() - started
-			expect(run.status).toBe(0)
-			expect(run.json).toEqual({
-				mode: 'confirm',
-				results: [
-					{
-						target: '@fixture/pkg@1.0.0',
-						listed: true,
-						served: true,
-						tarball: { url: `${registry.url}@fixture/pkg/-/@fixture/pkg-1.0.0.tgz`, served: true },
-					},
-				],
+	describe('the tarball confirmation', () => {
+		it('reads a listed version as served only after its tarball answers 200, one HEAD request per poll', async () => {
+			const scratch = createScratch({ prefix: 'orkestrel-window-late-' })
+			const registry = await createPublishRegistry('fixture', [], {
+				delays: new Map([['@fixture/pkg', 2]]),
 			})
-			expect(registry.requests.slice(mark).filter((line) => line.includes('/-/'))).toEqual([
-				'HEAD /@fixture/pkg/-/@fixture/pkg-1.0.0.tgz',
-				'HEAD /@fixture/pkg/-/@fixture/pkg-1.0.0.tgz',
-			])
-			expect(elapsed).toBeGreaterThanOrEqual(POLL_MS)
-		} finally {
-			await registry.destroy()
-			scratch.destroy()
-		}
-	})
-
-	it('reads a listed version whose tarball never answers 200 as not served, polling at the start and at the end of a wait shorter than one poll interval', async () => {
-		const scratch = createScratch({ prefix: 'orkestrel-window-never-' })
-		const registry = await createPublishRegistry('fixture')
-		try {
-			const env = {
-				...buildWhoamiEnvironment(scratch.path, registry),
-				npm_config_loglevel: 'silent',
+			try {
+				const env = {
+					...buildWhoamiEnvironment(scratch.path, registry),
+					npm_config_loglevel: 'silent',
+				}
+				scratch.write('pkg/package.json', '{"name":"@fixture/pkg","version":"1.0.0"}')
+				const published = await spawnSkillScript(
+					WINDOW_SCRIPT,
+					['--publish', 'pkg', '--otp', '123456', '--wait', '0'],
+					{ cwd: scratch.path, env },
+				)
+				expect(published.status).toBe(3)
+				expect(published.stdout).toContain('\taccepted\tunconfirmed\t')
+				const mark = registry.requests.length
+				const started = performance.now()
+				const run = await spawnSkillScript(
+					WINDOW_SCRIPT,
+					['--confirm', '@fixture/pkg@1.0.0', '--wait', '30'],
+					{ cwd: scratch.path, env },
+				)
+				const elapsed = performance.now() - started
+				expect(run.status).toBe(0)
+				expect(run.json).toEqual({
+					mode: 'confirm',
+					results: [
+						{
+							target: '@fixture/pkg@1.0.0',
+							listed: true,
+							served: true,
+							tarball: {
+								url: `${registry.url}@fixture/pkg/-/@fixture/pkg-1.0.0.tgz`,
+								served: true,
+							},
+						},
+					],
+				})
+				expect(registry.requests.slice(mark).filter((line) => line.includes('/-/'))).toEqual([
+					'HEAD /@fixture/pkg/-/@fixture/pkg-1.0.0.tgz',
+					'HEAD /@fixture/pkg/-/@fixture/pkg-1.0.0.tgz',
+				])
+				expect(elapsed).toBeGreaterThanOrEqual(POLL_MS)
+			} finally {
+				await registry.destroy()
+				scratch.destroy()
 			}
-			scratch.write('pkg/package.json', '{"name":"@fixture/pkg","version":"1.0.0"}')
-			const published = await spawnSkillScript(
-				WINDOW_SCRIPT,
-				['--publish', 'pkg', '--otp', '123456', '--wait', '0'],
-				{ cwd: scratch.path, env },
-			)
-			expect(published.status).toBe(3)
-			const result = {
-				mode: 'confirm',
-				results: [
-					{
-						target: '@fixture/pkg@1.0.0',
-						listed: true,
-						served: false,
-						tarball: { url: `${registry.url}@fixture/pkg/-/@fixture/pkg-1.0.0.tgz`, served: false },
-					},
-				],
-			}
-			const once = registry.requests.length
-			const single = await spawnSkillScript(
-				WINDOW_SCRIPT,
-				['--confirm', '@fixture/pkg@1.0.0', '--wait', '0'],
-				{ cwd: scratch.path, env },
-			)
-			expect(single.status).toBe(3)
-			expect(single.json).toEqual(result)
-			expect(registry.requests.slice(once).filter((line) => line.includes('/-/'))).toEqual([
-				'HEAD /@fixture/pkg/-/@fixture/pkg-1.0.0.tgz',
-			])
-			const mark = registry.requests.length
-			const started = performance.now()
-			const waited = await spawnSkillScript(
-				WINDOW_SCRIPT,
-				['--confirm', '@fixture/pkg@1.0.0', '--wait', '4'],
-				{ cwd: scratch.path, env },
-			)
-			const elapsed = performance.now() - started
-			expect(waited.status).toBe(3)
-			expect(waited.json).toEqual(result)
-			expect(registry.requests.slice(mark).filter((line) => line.includes('/-/'))).toEqual([
-				'HEAD /@fixture/pkg/-/@fixture/pkg-1.0.0.tgz',
-				'HEAD /@fixture/pkg/-/@fixture/pkg-1.0.0.tgz',
-			])
-			expect(elapsed).toBeGreaterThanOrEqual(4000)
-			expect(elapsed).toBeLessThanOrEqual(4000 + READ_MS + POLL_MS)
-		} finally {
-			await registry.destroy()
-			scratch.destroy()
-		}
-	})
-
-	it('ends a never-served target whose wait is shorter than one poll interval before that interval elapses', async () => {
-		const scratch = createScratch({ prefix: 'orkestrel-window-short-' })
-		const registry = await createPublishRegistry('fixture')
-		try {
-			const env = {
-				...buildWhoamiEnvironment(scratch.path, registry),
-				npm_config_loglevel: 'silent',
-			}
-			scratch.write('pkg/package.json', '{"name":"@fixture/pkg","version":"1.0.0"}')
-			const published = await spawnSkillScript(
-				WINDOW_SCRIPT,
-				['--publish', 'pkg', '--otp', '123456', '--wait', '0'],
-				{ cwd: scratch.path, env },
-			)
-			expect(published.status).toBe(3)
-			const mark = registry.requests.length
-			const started = performance.now()
-			const run = await spawnSkillScript(
-				WINDOW_SCRIPT,
-				['--confirm', '@fixture/pkg@1.0.0', '--wait', '1'],
-				{ cwd: scratch.path, env },
-			)
-			const elapsed = performance.now() - started
-			expect(run.status).toBe(3)
-			expect(run.json).toMatchObject({
-				results: [{ target: '@fixture/pkg@1.0.0', listed: true, served: false }],
-			})
-			const reads = registry.requests.slice(mark).filter((line) => line.includes('/-/'))
-			expect(reads.length).toBeGreaterThanOrEqual(1)
-			expect(elapsed).toBeGreaterThanOrEqual(1000)
-			// The run ends at the wait, or after one npm read and one HEAD round trip when the read
-			// outlasts it; a full POLL_MS sleep after the first poll ends it past POLL_MS.
-			expect(elapsed).toBeLessThan(POLL_MS)
-		} finally {
-			await registry.destroy()
-			scratch.destroy()
-		}
-	})
-
-	it('ends a target whose registry never answers within the wait plus one read bound plus one poll interval', async () => {
-		const scratch = createScratch({ prefix: 'orkestrel-window-silent-' })
-		const silent = await createLoopback(createServer(() => undefined))
-		try {
-			const env = {
-				...buildWhoamiEnvironment(scratch.path, {
-					url: `${silent.url}/`,
-					port: silent.port,
-					requests: [],
-					destroy: async () => silent.destroy(),
-				}),
-				npm_config_fetch_retries: '0',
-				npm_config_fetch_timeout: String(2 * (READ_MS + POLL_MS)),
-			}
-			const started = performance.now()
-			const run = await spawnSkillScript(
-				WINDOW_SCRIPT,
-				['--confirm', '@fixture/pkg@1.0.0', '--wait', '2'],
-				{ cwd: scratch.path, env },
-			)
-			const elapsed = performance.now() - started
-			expect(run.status).toBe(3)
-			expect(run.json).toEqual({
-				mode: 'confirm',
-				results: [
-					{
-						target: '@fixture/pkg@1.0.0',
-						listed: false,
-						served: false,
-						tarball: { served: false },
-					},
-				],
-			})
-			expect(elapsed).toBeGreaterThanOrEqual(2000)
-			expect(elapsed).toBeLessThanOrEqual(2000 + READ_MS + POLL_MS)
-		} finally {
-			await silent.destroy()
-			scratch.destroy()
-		}
-	})
-
-	it('polls the listing until the packument lists the upload, then confirms its tarball', async () => {
-		const scratch = createScratch({ prefix: 'orkestrel-window-lag-' })
-		const registry = await createPublishRegistry('fixture', [], {
-			delays: new Map([['@fixture/pkg', 0]]),
-			lags: new Map([['@fixture/pkg', 2]]),
 		})
-		try {
-			const env = {
-				...buildWhoamiEnvironment(scratch.path, registry),
-				npm_config_loglevel: 'silent',
+
+		it('reads a listed version whose tarball never answers 200 as not served, polling at the start and at the end of a wait shorter than one poll interval', async () => {
+			const scratch = createScratch({ prefix: 'orkestrel-window-never-' })
+			const registry = await createPublishRegistry('fixture')
+			try {
+				const env = {
+					...buildWhoamiEnvironment(scratch.path, registry),
+					npm_config_loglevel: 'silent',
+				}
+				scratch.write('pkg/package.json', '{"name":"@fixture/pkg","version":"1.0.0"}')
+				const published = await spawnSkillScript(
+					WINDOW_SCRIPT,
+					['--publish', 'pkg', '--otp', '123456', '--wait', '0'],
+					{ cwd: scratch.path, env },
+				)
+				expect(published.status).toBe(3)
+				const result = {
+					mode: 'confirm',
+					results: [
+						{
+							target: '@fixture/pkg@1.0.0',
+							listed: true,
+							served: false,
+							tarball: {
+								url: `${registry.url}@fixture/pkg/-/@fixture/pkg-1.0.0.tgz`,
+								served: false,
+							},
+						},
+					],
+				}
+				const once = registry.requests.length
+				const single = await spawnSkillScript(
+					WINDOW_SCRIPT,
+					['--confirm', '@fixture/pkg@1.0.0', '--wait', '0'],
+					{ cwd: scratch.path, env },
+				)
+				expect(single.status).toBe(3)
+				expect(single.json).toEqual(result)
+				expect(registry.requests.slice(once).filter((line) => line.includes('/-/'))).toEqual([
+					'HEAD /@fixture/pkg/-/@fixture/pkg-1.0.0.tgz',
+				])
+				const mark = registry.requests.length
+				const started = performance.now()
+				const waited = await spawnSkillScript(
+					WINDOW_SCRIPT,
+					['--confirm', '@fixture/pkg@1.0.0', '--wait', '4'],
+					{ cwd: scratch.path, env },
+				)
+				const elapsed = performance.now() - started
+				expect(waited.status).toBe(3)
+				expect(waited.json).toEqual(result)
+				expect(registry.requests.slice(mark).filter((line) => line.includes('/-/'))).toEqual([
+					'HEAD /@fixture/pkg/-/@fixture/pkg-1.0.0.tgz',
+					'HEAD /@fixture/pkg/-/@fixture/pkg-1.0.0.tgz',
+				])
+				expect(elapsed).toBeGreaterThanOrEqual(4000)
+				expect(elapsed).toBeLessThanOrEqual(4000 + READ_MS + POLL_MS)
+			} finally {
+				await registry.destroy()
+				scratch.destroy()
 			}
-			scratch.write('pkg/package.json', '{"name":"@fixture/pkg","version":"1.0.0"}')
-			const published = await spawnSkillScript(
-				WINDOW_SCRIPT,
-				['--publish', 'pkg', '--otp', '123456', '--wait', '0'],
-				{ cwd: scratch.path, env },
-			)
-			expect(published.status).toBe(3)
-			const mark = registry.requests.length
-			const run = await spawnSkillScript(
-				WINDOW_SCRIPT,
-				['--confirm', '@fixture/pkg@1.0.0', '--wait', '30'],
-				{ cwd: scratch.path, env },
-			)
-			expect(run.status).toBe(0)
-			expect(run.json).toEqual({
-				mode: 'confirm',
-				results: [
-					{
-						target: '@fixture/pkg@1.0.0',
-						listed: true,
-						served: true,
-						tarball: { url: `${registry.url}@fixture/pkg/-/@fixture/pkg-1.0.0.tgz`, served: true },
-					},
-				],
-			})
-			const reads = registry.requests.slice(mark)
-			expect(reads.filter((line) => line === 'GET /@fixture%2fpkg')).toEqual([
-				'GET /@fixture%2fpkg',
-				'GET /@fixture%2fpkg',
-			])
-			expect(reads.filter((line) => line.includes('/-/'))).toEqual([
-				'HEAD /@fixture/pkg/-/@fixture/pkg-1.0.0.tgz',
-			])
-		} finally {
-			await registry.destroy()
-			scratch.destroy()
-		}
-	})
-
-	it('reads a version the registry does not list as not served, requests no tarball, and exits 3 while any target is not served', async () => {
-		const scratch = createScratch({ prefix: 'orkestrel-window-absent-' })
-		const registry = await createPublishRegistry('fixture', [], {
-			delays: new Map([['@fixture/pkg', 0]]),
 		})
-		try {
-			const env = {
-				...buildWhoamiEnvironment(scratch.path, registry),
-				npm_config_loglevel: 'silent',
+
+		it('ends a never-served target whose wait is shorter than one poll interval before that interval elapses', async () => {
+			const scratch = createScratch({ prefix: 'orkestrel-window-short-' })
+			const registry = await createPublishRegistry('fixture')
+			try {
+				const env = {
+					...buildWhoamiEnvironment(scratch.path, registry),
+					npm_config_loglevel: 'silent',
+				}
+				scratch.write('pkg/package.json', '{"name":"@fixture/pkg","version":"1.0.0"}')
+				const published = await spawnSkillScript(
+					WINDOW_SCRIPT,
+					['--publish', 'pkg', '--otp', '123456', '--wait', '0'],
+					{ cwd: scratch.path, env },
+				)
+				expect(published.status).toBe(3)
+				const mark = registry.requests.length
+				const started = performance.now()
+				const run = await spawnSkillScript(
+					WINDOW_SCRIPT,
+					['--confirm', '@fixture/pkg@1.0.0', '--wait', '1'],
+					{ cwd: scratch.path, env },
+				)
+				const elapsed = performance.now() - started
+				expect(run.status).toBe(3)
+				expect(run.json).toMatchObject({
+					results: [{ target: '@fixture/pkg@1.0.0', listed: true, served: false }],
+				})
+				const reads = registry.requests.slice(mark).filter((line) => line.includes('/-/'))
+				expect(reads.length).toBeGreaterThanOrEqual(1)
+				expect(elapsed).toBeGreaterThanOrEqual(1000)
+				// The run ends at the wait, or after one npm read and one HEAD round trip when the read
+				// outlasts it; a full POLL_MS sleep after the first poll ends it past POLL_MS.
+				expect(elapsed).toBeLessThan(POLL_MS)
+			} finally {
+				await registry.destroy()
+				scratch.destroy()
 			}
-			scratch.write('pkg/package.json', '{"name":"@fixture/pkg","version":"1.0.0"}')
-			const published = await spawnSkillScript(
-				WINDOW_SCRIPT,
-				['--publish', 'pkg', '--otp', '123456', '--wait', '0'],
-				{ cwd: scratch.path, env },
-			)
-			expect(published.status).toBe(0)
-			expect(published.stdout).toContain('\taccepted\tconfirmed\t')
-			const mark = registry.requests.length
-			const run = await spawnSkillScript(
-				WINDOW_SCRIPT,
-				[
-					'--confirm',
-					'@fixture/pkg@1.0.0',
-					'@fixture/pkg@2.0.0',
-					'@fixture/absent@1.0.0',
-					'--wait',
-					'0',
-				],
-				{ cwd: scratch.path, env },
-			)
-			expect(run.status).toBe(3)
-			expect(run.json).toEqual({
-				mode: 'confirm',
-				results: [
-					{
-						target: '@fixture/pkg@1.0.0',
-						listed: true,
-						served: true,
-						tarball: { url: `${registry.url}@fixture/pkg/-/@fixture/pkg-1.0.0.tgz`, served: true },
-					},
-					{
-						target: '@fixture/pkg@2.0.0',
-						listed: false,
-						served: false,
-						tarball: { served: false },
-					},
-					{
-						target: '@fixture/absent@1.0.0',
-						listed: false,
-						served: false,
-						tarball: { served: false },
-					},
-				],
+		})
+
+		it('ends a target whose registry never answers within the wait plus one read bound plus one poll interval', async () => {
+			const scratch = createScratch({ prefix: 'orkestrel-window-silent-' })
+			const silent = await createLoopback(createServer(() => undefined))
+			try {
+				const env = {
+					...buildWhoamiEnvironment(scratch.path, {
+						url: `${silent.url}/`,
+						port: silent.port,
+						requests: [],
+						destroy: async () => silent.destroy(),
+					}),
+					npm_config_fetch_retries: '0',
+					npm_config_fetch_timeout: String(2 * (READ_MS + POLL_MS)),
+				}
+				const started = performance.now()
+				const run = await spawnSkillScript(
+					WINDOW_SCRIPT,
+					['--confirm', '@fixture/pkg@1.0.0', '--wait', '2'],
+					{ cwd: scratch.path, env },
+				)
+				const elapsed = performance.now() - started
+				expect(run.status).toBe(3)
+				expect(run.json).toEqual({
+					mode: 'confirm',
+					results: [
+						{
+							target: '@fixture/pkg@1.0.0',
+							listed: false,
+							served: false,
+							tarball: { served: false },
+						},
+					],
+				})
+				expect(elapsed).toBeGreaterThanOrEqual(2000)
+				expect(elapsed).toBeLessThanOrEqual(2000 + READ_MS + POLL_MS)
+			} finally {
+				await silent.destroy()
+				scratch.destroy()
+			}
+		})
+
+		it('polls the listing until the packument lists the upload, then confirms its tarball', async () => {
+			const scratch = createScratch({ prefix: 'orkestrel-window-lag-' })
+			const registry = await createPublishRegistry('fixture', [], {
+				delays: new Map([['@fixture/pkg', 0]]),
+				lags: new Map([['@fixture/pkg', 2]]),
 			})
-			expect(registry.requests.slice(mark).filter((line) => line.includes('/-/'))).toEqual([
-				'HEAD /@fixture/pkg/-/@fixture/pkg-1.0.0.tgz',
-			])
-		} finally {
-			await registry.destroy()
-			scratch.destroy()
-		}
-	})
-
-	it('confirms an accepted upload only after its tarball answers 200', async () => {
-		const scratch = createScratch({ prefix: 'orkestrel-window-fresh-' })
-		const registry = await createPublishRegistry('fixture', [], {
-			delays: new Map([['@fixture/pkg', 1]]),
+			try {
+				const env = {
+					...buildWhoamiEnvironment(scratch.path, registry),
+					npm_config_loglevel: 'silent',
+				}
+				scratch.write('pkg/package.json', '{"name":"@fixture/pkg","version":"1.0.0"}')
+				const published = await spawnSkillScript(
+					WINDOW_SCRIPT,
+					['--publish', 'pkg', '--otp', '123456', '--wait', '0'],
+					{ cwd: scratch.path, env },
+				)
+				expect(published.status).toBe(3)
+				const mark = registry.requests.length
+				const run = await spawnSkillScript(
+					WINDOW_SCRIPT,
+					['--confirm', '@fixture/pkg@1.0.0', '--wait', '30'],
+					{ cwd: scratch.path, env },
+				)
+				expect(run.status).toBe(0)
+				expect(run.json).toEqual({
+					mode: 'confirm',
+					results: [
+						{
+							target: '@fixture/pkg@1.0.0',
+							listed: true,
+							served: true,
+							tarball: {
+								url: `${registry.url}@fixture/pkg/-/@fixture/pkg-1.0.0.tgz`,
+								served: true,
+							},
+						},
+					],
+				})
+				const reads = registry.requests.slice(mark)
+				expect(reads.filter((line) => line === 'GET /@fixture%2fpkg')).toEqual([
+					'GET /@fixture%2fpkg',
+					'GET /@fixture%2fpkg',
+				])
+				expect(reads.filter((line) => line.includes('/-/'))).toEqual([
+					'HEAD /@fixture/pkg/-/@fixture/pkg-1.0.0.tgz',
+				])
+			} finally {
+				await registry.destroy()
+				scratch.destroy()
+			}
 		})
-		try {
-			scratch.write('pkg/package.json', '{"name":"@fixture/pkg","version":"1.0.0"}')
-			const run = await spawnSkillScript(
-				WINDOW_SCRIPT,
-				['--publish', 'pkg', '--otp', '123456', '--json', '--wait', '30'],
-				{
-					cwd: scratch.path,
-					env: { ...buildWhoamiEnvironment(scratch.path, registry), npm_config_loglevel: 'silent' },
-				},
-			)
-			expect(run.status).toBe(0)
-			const uploads = run.json?.uploads
-			if (!isArray(uploads) || uploads.length !== 1)
-				throw new Error('The publish reported no upload')
-			expect(uploads[0]).toMatchObject({
-				name: '@fixture/pkg',
-				version: '1.0.0',
-				accepted: true,
-				confirmed: true,
+
+		it('reads a version the registry does not list as not served, requests no tarball, and exits 3 while any target is not served', async () => {
+			const scratch = createScratch({ prefix: 'orkestrel-window-absent-' })
+			const registry = await createPublishRegistry('fixture', [], {
+				delays: new Map([['@fixture/pkg', 0]]),
 			})
-			expect(registry.requests.filter((line) => line.includes('/-/@fixture/'))).toEqual([
-				'HEAD /@fixture/pkg/-/@fixture/pkg-1.0.0.tgz',
-				'HEAD /@fixture/pkg/-/@fixture/pkg-1.0.0.tgz',
-			])
-		} finally {
-			await registry.destroy()
-			scratch.destroy()
-		}
-	})
-
-	it('reads a tarball as served on a 200 alone, and a refused, stalled, or malformed request as not served', async () => {
-		const scratch = createScratch({ prefix: 'orkestrel-window-reader-' })
-		const registry = await createPublishRegistry('fixture', [], {
-			delays: new Map([['@fixture/pkg', 0]]),
-			stalled: new Set(['@fixture/stalled']),
+			try {
+				const env = {
+					...buildWhoamiEnvironment(scratch.path, registry),
+					npm_config_loglevel: 'silent',
+				}
+				scratch.write('pkg/package.json', '{"name":"@fixture/pkg","version":"1.0.0"}')
+				const published = await spawnSkillScript(
+					WINDOW_SCRIPT,
+					['--publish', 'pkg', '--otp', '123456', '--wait', '0'],
+					{ cwd: scratch.path, env },
+				)
+				expect(published.status).toBe(0)
+				expect(published.stdout).toContain('\taccepted\tconfirmed\t')
+				const mark = registry.requests.length
+				const run = await spawnSkillScript(
+					WINDOW_SCRIPT,
+					[
+						'--confirm',
+						'@fixture/pkg@1.0.0',
+						'@fixture/pkg@2.0.0',
+						'@fixture/absent@1.0.0',
+						'--wait',
+						'0',
+					],
+					{ cwd: scratch.path, env },
+				)
+				expect(run.status).toBe(3)
+				expect(run.json).toEqual({
+					mode: 'confirm',
+					results: [
+						{
+							target: '@fixture/pkg@1.0.0',
+							listed: true,
+							served: true,
+							tarball: {
+								url: `${registry.url}@fixture/pkg/-/@fixture/pkg-1.0.0.tgz`,
+								served: true,
+							},
+						},
+						{
+							target: '@fixture/pkg@2.0.0',
+							listed: false,
+							served: false,
+							tarball: { served: false },
+						},
+						{
+							target: '@fixture/absent@1.0.0',
+							listed: false,
+							served: false,
+							tarball: { served: false },
+						},
+					],
+				})
+				expect(registry.requests.slice(mark).filter((line) => line.includes('/-/'))).toEqual([
+					'HEAD /@fixture/pkg/-/@fixture/pkg-1.0.0.tgz',
+				])
+			} finally {
+				await registry.destroy()
+				scratch.destroy()
+			}
 		})
-		try {
-			scratch.write('pkg/package.json', '{"name":"@fixture/pkg","version":"1.0.0"}')
-			scratch.write('stalled/package.json', '{"name":"@fixture/stalled","version":"1.0.0"}')
-			const published = await spawnSkillScript(
-				WINDOW_SCRIPT,
-				['--publish', 'pkg', 'stalled', '--otp', '123456', '--wait', '0'],
-				{
-					cwd: scratch.path,
-					env: { ...buildWhoamiEnvironment(scratch.path, registry), npm_config_loglevel: 'silent' },
-				},
-			)
-			expect(published.status).toBe(3)
-			expect(registry.uploads).toEqual(['@fixture/pkg', '@fixture/stalled'])
-			const base = registry.url
-			expect(await readTarball(`${base}@fixture/pkg/-/@fixture/pkg-1.0.0.tgz`)).toBe(true)
-			expect(await readTarball(`${base}@fixture/pkg/-/@fixture/pkg-2.0.0.tgz`)).toBe(false)
-			expect(await readTarball('not a url')).toBe(false)
-			expect(await readTarball('ftp://127.0.0.1/pkg-1.0.0.tgz')).toBe(false)
-			const started = performance.now()
-			expect(await readTarball(`${base}@fixture/stalled/-/@fixture/stalled-1.0.0.tgz`)).toBe(false)
-			expect(performance.now() - started).toBeGreaterThanOrEqual(POLL_MS)
-			const mark = registry.requests.length
-			expect(await pollTarball(`${base}@fixture/pkg/-/@fixture/pkg-2.0.0.tgz`, 0)).toBe(false)
-			expect(registry.requests.slice(mark)).toEqual(['HEAD /@fixture/pkg/-/@fixture/pkg-2.0.0.tgz'])
-		} finally {
-			await registry.destroy()
-			scratch.destroy()
-		}
-	})
 
-	it('parses the listing npm prints and counts the wait down', () => {
-		expect(
-			parseListing(
-				'{\n  "version": "1.0.0",\n  "dist.tarball": "http://registry/a.tgz"\n}\n',
-				'1.0.0',
-			),
-		).toEqual({ listed: true, url: 'http://registry/a.tgz' })
-		expect(parseListing('{"version":"1.0.0"}', '1.0.0')).toEqual({ listed: true, url: undefined })
-		expect(parseListing('"1.0.0"\n', '1.0.0')).toEqual({ listed: true, url: undefined })
-		expect(
-			parseListing('{"version":"2.0.0","dist.tarball":"http://registry/a.tgz"}', '1.0.0'),
-		).toEqual({ listed: false, url: undefined })
-		expect(parseListing('', '1.0.0')).toEqual({ listed: false, url: undefined })
-		expect(parseListing('{"version":1,"dist.tarball":2}', '1.0.0')).toEqual({
-			listed: false,
-			url: undefined,
+		it('confirms an accepted upload only after its tarball answers 200', async () => {
+			const scratch = createScratch({ prefix: 'orkestrel-window-fresh-' })
+			const registry = await createPublishRegistry('fixture', [], {
+				delays: new Map([['@fixture/pkg', 1]]),
+			})
+			try {
+				scratch.write('pkg/package.json', '{"name":"@fixture/pkg","version":"1.0.0"}')
+				const run = await spawnSkillScript(
+					WINDOW_SCRIPT,
+					['--publish', 'pkg', '--otp', '123456', '--json', '--wait', '30'],
+					{
+						cwd: scratch.path,
+						env: {
+							...buildWhoamiEnvironment(scratch.path, registry),
+							npm_config_loglevel: 'silent',
+						},
+					},
+				)
+				expect(run.status).toBe(0)
+				const uploads = run.json?.uploads
+				if (!isArray(uploads) || uploads.length !== 1)
+					throw new Error('The publish reported no upload')
+				expect(uploads[0]).toMatchObject({
+					name: '@fixture/pkg',
+					version: '1.0.0',
+					accepted: true,
+					confirmed: true,
+				})
+				expect(registry.requests.filter((line) => line.includes('/-/@fixture/'))).toEqual([
+					'HEAD /@fixture/pkg/-/@fixture/pkg-1.0.0.tgz',
+					'HEAD /@fixture/pkg/-/@fixture/pkg-1.0.0.tgz',
+				])
+			} finally {
+				await registry.destroy()
+				scratch.destroy()
+			}
 		})
-		const now = performance.now()
-		expect(computeRemaining(2, now)).toBeGreaterThan(0)
-		expect(computeRemaining(2, now)).toBeLessThanOrEqual(2000)
-		expect(computeRemaining(0, now)).toBeLessThanOrEqual(0)
-	})
-})
 
-describe('the error code and the manifest reader', () => {
-	it('reads the first npm error code in a text and answers undefined when none appears', () => {
-		expect(readErrorCode('npm error code EOTP\nnpm error This operation requires a one-time')).toBe(
-			'EOTP',
-		)
-		expect(readErrorCode('npm error code E401\nnpm error 401 Unauthorized')).toBe('E401')
-		expect(readErrorCode('npm error code E403')).toBe('E403')
-		expect(readErrorCode('npm error code E404')).toBe('E404')
-		expect(readErrorCode('npm error code ENOTFOUND')).toBe('ENOTFOUND')
-		expect(readErrorCode('first E401 then E403')).toBe('E401')
-		expect(readErrorCode('npm error code e401')).toBeUndefined()
-		expect(readErrorCode('an E4 or EA is too short')).toBeUndefined()
-		expect(readErrorCode('NOTE401 is not a code')).toBeUndefined()
-		expect(readErrorCode('')).toBeUndefined()
+		it('reads a tarball as served on a 200 alone, and a refused, stalled, or malformed request as not served', async () => {
+			const scratch = createScratch({ prefix: 'orkestrel-window-reader-' })
+			const registry = await createPublishRegistry('fixture', [], {
+				delays: new Map([['@fixture/pkg', 0]]),
+				stalled: new Set(['@fixture/stalled']),
+			})
+			try {
+				scratch.write('pkg/package.json', '{"name":"@fixture/pkg","version":"1.0.0"}')
+				scratch.write('stalled/package.json', '{"name":"@fixture/stalled","version":"1.0.0"}')
+				const published = await spawnSkillScript(
+					WINDOW_SCRIPT,
+					['--publish', 'pkg', 'stalled', '--otp', '123456', '--wait', '0'],
+					{
+						cwd: scratch.path,
+						env: {
+							...buildWhoamiEnvironment(scratch.path, registry),
+							npm_config_loglevel: 'silent',
+						},
+					},
+				)
+				expect(published.status).toBe(3)
+				expect(registry.uploads).toEqual(['@fixture/pkg', '@fixture/stalled'])
+				const base = registry.url
+				expect(await readTarball(`${base}@fixture/pkg/-/@fixture/pkg-1.0.0.tgz`)).toBe(true)
+				expect(await readTarball(`${base}@fixture/pkg/-/@fixture/pkg-2.0.0.tgz`)).toBe(false)
+				expect(await readTarball('not a url')).toBe(false)
+				expect(await readTarball('ftp://127.0.0.1/pkg-1.0.0.tgz')).toBe(false)
+				const started = performance.now()
+				expect(await readTarball(`${base}@fixture/stalled/-/@fixture/stalled-1.0.0.tgz`)).toBe(
+					false,
+				)
+				expect(performance.now() - started).toBeGreaterThanOrEqual(POLL_MS)
+				const mark = registry.requests.length
+				expect(await pollTarball(`${base}@fixture/pkg/-/@fixture/pkg-2.0.0.tgz`, 0)).toBe(false)
+				expect(registry.requests.slice(mark)).toEqual([
+					'HEAD /@fixture/pkg/-/@fixture/pkg-2.0.0.tgz',
+				])
+			} finally {
+				await registry.destroy()
+				scratch.destroy()
+			}
+		})
+
+		it('parses the listing npm prints and counts the wait down', () => {
+			expect(
+				parseListing(
+					'{\n  "version": "1.0.0",\n  "dist.tarball": "http://registry/a.tgz"\n}\n',
+					'1.0.0',
+				),
+			).toEqual({ listed: true, url: 'http://registry/a.tgz' })
+			expect(parseListing('{"version":"1.0.0"}', '1.0.0')).toEqual({ listed: true, url: undefined })
+			expect(parseListing('"1.0.0"\n', '1.0.0')).toEqual({ listed: true, url: undefined })
+			expect(
+				parseListing('{"version":"2.0.0","dist.tarball":"http://registry/a.tgz"}', '1.0.0'),
+			).toEqual({ listed: false, url: undefined })
+			expect(parseListing('', '1.0.0')).toEqual({ listed: false, url: undefined })
+			expect(parseListing('{"version":1,"dist.tarball":2}', '1.0.0')).toEqual({
+				listed: false,
+				url: undefined,
+			})
+			const now = performance.now()
+			expect(computeRemaining(2, now)).toBeGreaterThan(0)
+			expect(computeRemaining(2, now)).toBeLessThanOrEqual(2000)
+			expect(computeRemaining(0, now)).toBeLessThanOrEqual(0)
+		})
 	})
 
-	it('reads the name and version a manifest declares and answers undefined for an absent or unreadable one', () => {
-		const scratch = createScratch({ prefix: 'orkestrel-window-manifest-' })
-		try {
-			expect(readManifestName(scratch.path)).toEqual({ name: undefined, version: undefined })
-			scratch.write('package.json', '{"name":"@fixture/pkg","version":"1.0.0"}')
-			expect(readManifestName(scratch.path)).toEqual({ name: '@fixture/pkg', version: '1.0.0' })
-			scratch.write('package.json', '{"version":"1.0.0"}')
-			expect(readManifestName(scratch.path)).toEqual({ name: undefined, version: '1.0.0' })
-			scratch.write('package.json', '{ this is not json')
-			expect(readManifestName(scratch.path)).toEqual({ name: undefined, version: undefined })
-		} finally {
-			scratch.destroy()
-		}
+	describe('the error code and the manifest reader', () => {
+		it('reads the first npm error code in a text and answers undefined when none appears', () => {
+			expect(
+				readErrorCode('npm error code EOTP\nnpm error This operation requires a one-time'),
+			).toBe('EOTP')
+			expect(readErrorCode('npm error code E401\nnpm error 401 Unauthorized')).toBe('E401')
+			expect(readErrorCode('npm error code E403')).toBe('E403')
+			expect(readErrorCode('npm error code E404')).toBe('E404')
+			expect(readErrorCode('npm error code ENOTFOUND')).toBe('ENOTFOUND')
+			expect(readErrorCode('first E401 then E403')).toBe('E401')
+			expect(readErrorCode('npm error code e401')).toBeUndefined()
+			expect(readErrorCode('an E4 or EA is too short')).toBeUndefined()
+			expect(readErrorCode('NOTE401 is not a code')).toBeUndefined()
+			expect(readErrorCode('')).toBeUndefined()
+		})
+
+		it('reads the name and version a manifest declares and answers undefined for an absent or unreadable one', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-window-manifest-' })
+			try {
+				expect(readManifestName(scratch.path)).toEqual({ name: undefined, version: undefined })
+				scratch.write('package.json', '{"name":"@fixture/pkg","version":"1.0.0"}')
+				expect(readManifestName(scratch.path)).toEqual({ name: '@fixture/pkg', version: '1.0.0' })
+				scratch.write('package.json', '{"version":"1.0.0"}')
+				expect(readManifestName(scratch.path)).toEqual({ name: undefined, version: '1.0.0' })
+				scratch.write('package.json', '{ this is not json')
+				expect(readManifestName(scratch.path)).toEqual({ name: undefined, version: undefined })
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('finds the nearest directory that holds a .git entry', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-window-root-' })
+			try {
+				scratch.ensure('.git')
+				scratch.ensure('outer/deep')
+				scratch.ensure('nested/.git')
+				scratch.ensure('nested/deep')
+				expect(findGitRoot(scratch.path)).toBe(scratch.path)
+				expect(findGitRoot(join(scratch.path, 'outer', 'deep'))).toBe(scratch.path)
+				expect(findGitRoot(join(scratch.path, 'nested', 'deep'))).toBe(join(scratch.path, 'nested'))
+			} finally {
+				scratch.destroy()
+			}
+		})
 	})
 
-	it('finds the nearest directory that holds a .git entry', () => {
-		const scratch = createScratch({ prefix: 'orkestrel-window-root-' })
-		try {
-			scratch.ensure('.git')
-			scratch.ensure('outer/deep')
-			scratch.ensure('nested/.git')
-			scratch.ensure('nested/deep')
-			expect(findGitRoot(scratch.path)).toBe(scratch.path)
-			expect(findGitRoot(join(scratch.path, 'outer', 'deep'))).toBe(scratch.path)
-			expect(findGitRoot(join(scratch.path, 'nested', 'deep'))).toBe(join(scratch.path, 'nested'))
-		} finally {
-			scratch.destroy()
-		}
-	})
-})
+	describe('the copied helpers', () => {
+		it('parses a whole document as one record and reads its string members', () => {
+			expect(parseJsonRecord('{\n\t"name": "@fixture/pkg"\n}\n')).toEqual({ name: '@fixture/pkg' })
+			expect(parseJsonRecord('[1]')).toBeUndefined()
+			expect(parseJsonRecord('not json')).toBeUndefined()
+			expect(parseJsonRecord('')).toBeUndefined()
+			expect(readString({ b: 'x' }, 'b')).toBe('x')
+			expect(readString({ b: 1 }, 'b')).toBeUndefined()
+			expect(readString(undefined, 'b')).toBeUndefined()
+		})
 
-describe('the copied helpers', () => {
-	it('parses a whole document as one record and reads its string members', () => {
-		expect(parseJsonRecord('{\n\t"name": "@fixture/pkg"\n}\n')).toEqual({ name: '@fixture/pkg' })
-		expect(parseJsonRecord('[1]')).toBeUndefined()
-		expect(parseJsonRecord('not json')).toBeUndefined()
-		expect(parseJsonRecord('')).toBeUndefined()
-		expect(readString({ b: 'x' }, 'b')).toBe('x')
-		expect(readString({ b: 1 }, 'b')).toBeUndefined()
-		expect(readString(undefined, 'b')).toBeUndefined()
+		it('resolves an npm command that answers', () => {
+			const npm = resolveNpm()
+			expect(npm.prefix.length === 0 || existsSync(npm.prefix[0] ?? '')).toBe(true)
+			const result = runNpm(['--version'])
+			expect(result.status).toBe(0)
+			expect(/^\d+\.\d+\.\d+/u.test(result.stdout.trim())).toBe(true)
+		})
 	})
 
-	it('resolves an npm command that answers', () => {
-		const npm = resolveNpm()
-		expect(npm.prefix.length === 0 || existsSync(npm.prefix[0] ?? '')).toBe(true)
-		const result = runNpm(['--version'])
-		expect(result.status).toBe(0)
-		expect(/^\d+\.\d+\.\d+/u.test(result.stdout.trim())).toBe(true)
-	})
-})
-
-describe('the parseArgs refusals', () => {
-	it('names the flag parseArgs refuses through the source, a linked directory, and the built twin, and leaves the directory untouched', () => {
-		expect(runFlagRefusals(WINDOW_SCRIPT, OPTIONS)).toStrictEqual([])
+	describe('the parseArgs refusals', () => {
+		it('names the flag parseArgs refuses through the source, a linked directory, and the built twin, and leaves the directory untouched', () => {
+			expect(runFlagRefusals(WINDOW_SCRIPT, OPTIONS)).toStrictEqual([])
+		})
 	})
 })

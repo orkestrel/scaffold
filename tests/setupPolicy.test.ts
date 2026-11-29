@@ -113,7 +113,7 @@ import {
 	TEXT_POLICY_MESSAGE,
 } from './setupPolicy.js'
 
-describe('configuration infrastructure', () => {
+describe('createPolicyScratch configuration infrastructure', () => {
 	it.each(SHEET_POLICY_SELECTIONS)(
 		'executes the vendored alias and sheet proofs for src=$src styles=$styles themes=$themes',
 		async (selection) => {
@@ -1865,7 +1865,7 @@ describe('collectPolicySpecifiers', () => {
 	})
 })
 
-describe('the policy wiring guard over a rule setting', () => {
+describe('inspectPolicyConfiguration the policy wiring guard over a rule setting', () => {
 	const enabled = { ...POLICY_WIRING_SETTINGS }
 	const accessibility = 'typescript/explicit-member-accessibility'
 	const declared = JSON.stringify(POLICY_WIRING_SETTINGS[accessibility])
@@ -1959,7 +1959,7 @@ describe('isPolicyIgnoreReaching', () => {
 	})
 })
 
-describe('the policy readers', () => {
+describe('matchesSkillToken the policy readers', () => {
 	it('parses JSON text and answers undefined for text that is not JSON', () => {
 		expect(parsePolicyJSON('{"scripts":{"test":"vitest"}}')).toStrictEqual({
 			scripts: { test: 'vitest' },
@@ -2055,7 +2055,7 @@ describe('the policy readers', () => {
 	})
 })
 
-describe('the text sweep readers', () => {
+describe('parsePolicyText the text sweep readers', () => {
 	// Each range edge has a refused code point beside an admitted one, so an edge that drifts by one
 	// fails on whichever side it moved toward.
 	it.each([
@@ -2159,7 +2159,7 @@ describe('the text sweep readers', () => {
 	})
 })
 
-describe('the inspectors over caller-supplied lists with holes', () => {
+describe('createPolicySparse the inspectors over caller-supplied lists with holes', () => {
 	const enabled = { ...POLICY_WIRING_SETTINGS }
 	const malformed = ['override entries must be records']
 
@@ -2260,7 +2260,7 @@ describe('the inspectors over caller-supplied lists with holes', () => {
 	})
 })
 
-describe('the inspectors consume a caller-supplied list one entry at a time', () => {
+describe('settlePolicyOutcome the inspectors consume a caller-supplied list one entry at a time', () => {
 	it.each(POLICY_LAZY_CASES)('reads the entries of $label in order', (lazy) => {
 		const reads = createRecorder<[number]>()
 		expect(lazy.observe(reads.handler)).toBe(lazy.outcome)
@@ -2552,7 +2552,7 @@ describe('readPolicyPackage', () => {
 	})
 })
 
-describe('the workspace readings', () => {
+describe('isPolicyDirectory the workspace readings', () => {
 	it('anchors the root at the checkout the tests run in', () => {
 		expect(POLICY_ROOT).toBe(resolve('.'))
 		expect(existsSync(join(POLICY_ROOT, 'tests', 'setupPolicy.ts'))).toBe(true)
