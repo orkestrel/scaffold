@@ -67,9 +67,7 @@ Claims 1 to 5 each have a mirrored proof, under `tests/agents/skills/` for a scr
 
 One writer at a time, in this order; each brief names its role:
 
-1. **R200, ROADMAP item 200.** Each live service gets `tests/services/<service>/`, an optional `tests/setup<Service>.ts` beside the shared `tests/setupServices.ts`, a `service:<service>` project, and a `test:service:<service>` script, with no aggregate `test:service`; one review, then the fold.
-2. **U9, gates.** `verifier` runs the tree-wide gates once and regenerates `host.json` through `build`.
-3. **Release.** The next scaffold release carries this campaign beside ROADMAP 200, under `orkestrel-publish`.
+1. **Release.** The next scaffold release carries this campaign and ROADMAP 200, under `orkestrel-publish`. Its `prepublishOnly` chain, run through `steps.ts`, is U9's tree-wide gate run.
 
 ## Debrief landing
 
@@ -160,4 +158,8 @@ Order: DB0 beside U2; then U3, DB1 to DB6, U4 to U7, DB7, U8, DB8, the audit, U9
 
 - 2026-11-29: the campaign's falsify round closed. Its objective lane (`reviewer` on Claude Sonnet 5.5; the Codex bench read dark) and its subjective lane (`reviewer` on Claude Opus 5.5) confirmed claims 1 to 3 after settling runs. Claim 4 was overstated; the script already states its write window. Claims 5 to 7 broke on the stated `keep.ts` limit, eight `tests.md` sentences, and the permission file's prefix reach. `0bc6c48e2` repaired them with the 15 wording edits of the Claude Fable 5.2 wording pass, and `cb2a64ed5` and `ddffc9816` repaired the re-audit's one sentence and its closure check's one line. `0693a3845` killed the sweep's one survivor in `src/core/helpers.ts`.
 
-Next action: review and fold R200 (branch `tq-r200`, from `ece12b160`); then dispatch the release preparation, whose `prepublishOnly` chain is U9's gate run.
+- 2026-11-29: R200 folded in `5dcc4bc92`: ROADMAP 200's per-service layout. One review confirmed claims 1 to 6 and 8 and broke claim 7 on stale single-project sentences; the fold repairs those, proves the registration read's `.git` exclusion with a mutation probe, and asserts each service project's `hookTimeout` and sequence group. A fleet package moves its live suites in the visit that bumps it to this release.
+
+- 2026-11-29: R200's re-audit confirmed its three repairs, so R200 closed.
+
+Next action: accept the release preparation; then run `window.ts --publish` with the user's one-time code, confirm the version is served, push the release commit, and tell learn.

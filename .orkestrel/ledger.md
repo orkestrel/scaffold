@@ -69,4 +69,5 @@
 | 2026-11-29 | Audit fix round | `opus`, Claude Opus 5.5 | `0bc6c48e2` |
 | 2026-11-29 | Re-audit of the audit repairs | `reviewer`, Claude Sonnet 5.5 | `cb2a64ed5` |
 | 2026-11-29 | Closure checks of the audit repairs | `checker`, Claude Haiku 5.5 | `ddffc9816` |
-| 2026-11-29 | R200: the per-service test layout | `opus`, Claude Opus 5.5 | pending |
+| 2026-11-29 | R200: the per-service test layout | `opus`, Claude Opus 5.5 | `5dcc4bc92` |
+| 2026-11-29 | R200 review | `reviewer`, Claude Sonnet 5.5 | `5dcc4bc92` |
