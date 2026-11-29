@@ -67,11 +67,9 @@ Claims 1 to 5 each have a mirrored proof, under `tests/agents/skills/` for a scr
 
 One writer at a time, in this order; each brief names its role:
 
-1. **Re-audit.** One fresh `reviewer` re-audits the repaired claims of the U5, U6a, U7b, U7c, and U6b fix rounds, then one closure check per `.agents/orchestration.md` § Size gate.
-2. **DB7**, then **U8, rule text and records.** `.claude/rules/tests.md` gains § Titles (the ruling's grammar; no `should`, condition opener, id, method name alone, or `handles`, `does`, or `works`; literal or `.each` titles; registration names the static list reads; `policy/no-malformed-title` enforces it), § Value tiers (rank by the cheapest signal; delete an orphan, a duplicate whose twin kills every mutant it kills, or a stale probe; replace a survivor's, an unasserted, or a fixed-delay test's assertions; demote a costly never-failed test; treat a `mixed` case as a defect; never decide on coverage alone), § Bench, study, and capture measures (a study seals its conditions before any answer and commits its generator with its fixture, sizes an agreement read by a floor of decisive positions per stratum, holds a speed bar only on repeated solo runs with the host load recorded, and records host and engine beside a digest; learn D84, D89, D92), and the absence proof (wait on the event that ends the writer, such as a child's exit, then assert the absence; where no such event exists, wait the shortest bounded window and state why); § Discovery and adequacy audit points at them. The harden and falsify `SKILL.md` rows, `references/hardening.md` § Audit the tests themselves, `.agents/platforms/windows.md`, and `ROADMAP.md` follow what shipped.
-3. **Audit.** One `orkestrel-falsify` round on the integrated result.
-4. **U9, gates.** `verifier` runs the tree-wide gates once and regenerates `host.json` through `build`.
-5. **Release.** The next scaffold release carries this campaign beside ROADMAP 200, under `orkestrel-publish`.
+1. **Audit.** One `orkestrel-falsify` round on the integrated result: the objective and subjective lanes on one claims file, beside a wording pass on U8's text by `planner` on Claude Fable 5.2.
+2. **U9, gates.** `verifier` runs the tree-wide gates once and regenerates `host.json` through `build`.
+3. **Release.** The next scaffold release carries this campaign beside ROADMAP 200, under `orkestrel-publish`.
 
 ## Debrief landing
 
@@ -107,6 +105,7 @@ Order: DB0 beside U2; then U3, DB1 to DB6, U4 to U7, DB7, U8, DB8, the audit, U9
 - The configuration case over a face-only workspace's real config loads: it needs `@vitejs/plugin-vue`, `@orkestrel/capture`, and `vite-plugin-singlefile`, which scaffold does not install, so U3c proved its declaration on compiled face-only and base workspaces. Trigger: the first face-only package's bump to the release this campaign ships. Owner: that package, reporting to scaffold.
 - `mutate.ts --sweep`'s POSIX tree kill (`ps`, then `SIGKILL` to each member): unit cases over a fixture listing only; the outcomes case's detached grandchild proves the kill on Windows. Trigger: a Linux host. Owner: scaffold.
 - `--report` and `--history` under `--projects`: a report names no project, so a file that an unlisted project also collects reads unambiguous, and a run under that project credits the listed project's rows. Trigger: a package that joins reports under `--projects`. Owner: scaffold.
+- The re-audit's advisories: a mutated write the host refuses part way leaves the file neither original nor mutated, and the restore names it; a link failure in one `keep.ts` can remove a concurrent keep's identical tree; `keep.ts` needs a filesystem that supports hard links. Trigger: a reported loss on any of them. Owner: scaffold.
 - A fleet driver that writes one register per checkout. Trigger: a visit that spans packages. Owner: scaffold.
 - `--cases` over runtime collection. Trigger: a package whose runtime titles dominate its flags. Owner: scaffold.
 - Moving the lexers in `discovery.ts` and `titles.ts` onto the plugin reader. Trigger: the next defect in either lexer. Owner: scaffold.
@@ -149,4 +148,12 @@ Order: DB0 beside U2; then U3, DB1 to DB6, U4 to U7, DB7, U8, DB8, the audit, U9
 
 - 2026-11-29: U7c closed in `13a14ece2`: `mutate.ts --sweep … -- COMMAND` runs a green baseline, then empties each body under a budget that ends the process tree, and refuses a sweep in which no mutant ran to an exit; one review, one fix round. Its real reading killed all 5 bodies of `src/core/parsers.ts`.
 
-Next action: rule on the re-audit of the five fix rounds; accept DB7 (branch `tq-u7`, from `709a5befc`) and fold it by cherry-pick; then dispatch U8 in the main checkout.
+- 2026-11-29: the re-audit of the U5, U6a, U7b, U7c, and U6b fix rounds confirmed all 16 repaired claims with no change required, so those rounds close without a closure check. Its advisories are deferred.
+
+- 2026-11-29: DB7 closed in `31d9da9b1`: learn's falsify-skill rows D9, D13, D21, D22, D58, D68, D70, and D87; one row check.
+
+- 2026-11-29: `0693a3845` tests `srcToRoot` directly, the one survivor of `mutate.ts --sweep src/core/helpers.ts` (44 of 45 bodies killed).
+
+- 2026-11-29: U8 closed in `ae3f21be9`: `.claude/rules/tests.md` § Titles, § Value tiers, § Absence proofs, and § Bench, study, and capture measures, with the records that follow what shipped. The design round's "records host and engine beside a digest" clause is dropped, because no row or instrument backs it.
+
+Next action: rule on the audit round's two lanes and the wording pass; then dispatch U9's gates to `verifier`.

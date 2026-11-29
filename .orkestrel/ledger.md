@@ -59,3 +59,7 @@
 | 2026-11-29 | U6b review | `reviewer`, Claude Sonnet 5.5 | `cb06f063e` |
 | 2026-11-29 | U7c: the sweep run mode, two rounds | `opus`, Claude Opus 5.5 | `13a14ece2` |
 | 2026-11-29 | U7c review | `reviewer`, Claude Sonnet 5.5 | `13a14ece2` |
+| 2026-11-29 | Re-audit of five fix rounds | `reviewer`, Claude Sonnet 5.5 | `plan.md` § State |
+| 2026-11-29 | DB7: the falsify-skill debrief rows | `opus`, Claude Opus 5.5 | `31d9da9b1` |
+| 2026-11-29 | DB7 row check | `checker`, Claude Haiku 5.5 | `31d9da9b1` |
+| 2026-11-29 | U8: the test-quality rules | `opus`, Claude Opus 5.5 | `ae3f21be9` |
