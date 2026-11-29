@@ -443,11 +443,10 @@ describe.skipIf(process.platform !== 'win32' && resolveOllamaShell() === undefin
 		// `EAFNOSUPPORT`, so the request never arrives and the assertion measures the host, which
 		// is what supportsMappedLoopback reports on.
 		it('refuses redirected version readiness without starting a local daemon', async (context) => {
-			if (!(await supportsMappedLoopback())) {
-				context.skip(
-					'the host refuses an AF_INET6 connect with EAFNOSUPPORT, so the rewritten address reaches nothing',
-				)
-			}
+			context.skip(
+				!(await supportsMappedLoopback()),
+				'the host refuses an AF_INET6 connect with EAFNOSUPPORT, so the rewritten address reaches nothing',
+			)
 			const server = await createOllamaServer({ status: { version: 302 } })
 			try {
 				const host = server.url.replace('127.0.0.1', '[::ffff:127.0.0.1]')
@@ -553,8 +552,7 @@ describe('path classification', () => {
 	)
 
 	it('protects and refuses to vendor every path repository metadata owns', () => {
-		for (const matchCase of GIT_PATH_CASES) {
-			if (!matchCase.matched) continue
+		for (const matchCase of GIT_PATH_CASES.filter((entry) => entry.matched)) {
 			expect(matchesProtectedPath(matchCase.path)).toBe(true)
 			expect(matchesSensitivePath(matchCase.path)).toBe(true)
 		}
@@ -1177,8 +1175,9 @@ describe('resolveContainedPath', () => {
 			try {
 				workspace.link('hop', outside.ensure('deep'))
 				workspace.link('link', 'hop/../secret')
+				// The refusal returns no path, so no caller can write through it; the existence fields read
+				// that resolving the link created nothing on either side.
 				const admitted = resolveContainedPath(workspace.path, 'link')
-				if (admitted !== undefined) writeFileSync(admitted, 'escaped\n')
 				expect({
 					admitted,
 					inside: existsSync(join(workspace.path, 'secret')),
@@ -3861,7 +3860,7 @@ describe('write anchors', () => {
 			const target = workspace.ensure('project')
 			const anchor = readAnchor(target)
 			expect(anchor).toBeDefined()
-			if (anchor === undefined) return
+			if (anchor === undefined) throw new Error('readAnchor read no anchor')
 			const replacement = workspace.ensure('replacement')
 			const originalNative = lstatSync(target, { bigint: true })
 			const replacementNative = lstatSync(replacement, { bigint: true })
@@ -3919,7 +3918,7 @@ describe('write anchors', () => {
 			const target = workspace.ensure('project')
 			const anchor = readAnchor(target)
 			expect(anchor).toBeDefined()
-			if (anchor === undefined) return
+			if (anchor === undefined) throw new Error('readAnchor read no anchor')
 			const replacement = workspace.ensure('replacement')
 			rmSync(target, { recursive: true })
 			workspace.link('project', replacement)
@@ -3936,7 +3935,7 @@ describe('write anchors', () => {
 			const target = workspace.ensure('project')
 			const anchor = readAnchor(target)
 			expect(anchor).toBeDefined()
-			if (anchor === undefined) return
+			if (anchor === undefined) throw new Error('readAnchor read no anchor')
 			rmSync(target, { recursive: true })
 			expect(matchesAnchor(anchor)).toBe(false)
 		} finally {
@@ -3991,7 +3990,7 @@ describe('write expectations', () => {
 			const path = workspace.write('AGENTS.md', 'hi\n')
 			const expectation = readExpectation(path)
 			expect(expectation).toBeDefined()
-			if (expectation === undefined) return
+			if (expectation === undefined) throw new Error('readExpectation read no expectation')
 			workspace.write('AGENTS.md', 'bye\n')
 			expect(matchesExpectation(expectation)).toBe(false)
 			rmSync(path)
@@ -4059,7 +4058,7 @@ describe('write preconditions', () => {
 			const path = workspace.write('AGENTS.md', 'hi\n')
 			const expectation = readExpectation(path)
 			expect(expectation).toBeDefined()
-			if (expectation === undefined) return
+			if (expectation === undefined) throw new Error('readExpectation read no expectation')
 			rmSync(path)
 			workspace.write('AGENTS.md', 'hi\n')
 			expect(matchesPrecondition({ path, shape: 'file', digest: computeDigest('hi\n') })).toBe(true)

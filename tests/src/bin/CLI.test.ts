@@ -3168,75 +3168,73 @@ describe('CLI audit', () => {
 		}
 	})
 
-	it.each([false, true])(
-		'reports a stale foreign floor with the Vue hold selected %s',
-		async (vue) => {
-			const workspace = createScratch({ prefix: SCRATCH_PREFIX })
-			const server = await createUpstreamServer({
-				...FLEET_RELEASE_REPLIES,
-				'/typescript': {
-					status: 200,
-					body: JSON.stringify({
-						'dist-tags': { latest: '7.0.0' },
-						versions: { '6.0.3': {}, '6.0.4': {}, '7.0.0': {} },
-					}),
-				},
+	// Each row states the face directories its target holds.
+	it.for([
+		{ vue: false, faces: [] },
+		{ vue: true, faces: ['target/src/browser', 'target/src/vue'] },
+	])('reports a stale foreign floor with the Vue hold selected $vue', async ({ vue, faces }) => {
+		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
+		const server = await createUpstreamServer({
+			...FLEET_RELEASE_REPLIES,
+			'/typescript': {
+				status: 200,
+				body: JSON.stringify({
+					'dist-tags': { latest: '7.0.0' },
+					versions: { '6.0.3': {}, '6.0.4': {}, '7.0.0': {} },
+				}),
+			},
+		})
+		try {
+			const fleet = createFleet(workspace)
+			const blueprint = createBlueprint('sample', {
+				src: vue ? ['core', 'browser'] : ['core'],
+				extensions: vue ? [{ surface: 'browser', name: 'vue', axes: ['src'] }] : [],
 			})
-			try {
-				const fleet = createFleet(workspace)
-				const blueprint = createBlueprint('sample', {
-					src: vue ? ['core', 'browser'] : ['core'],
-					extensions: vue ? [{ surface: 'browser', name: 'vue', axes: ['src'] }] : [],
-				})
-				if (vue) {
-					workspace.ensure('target/src/browser')
-					workspace.ensure('target/src/vue')
-				}
-				const manifest = buildAlignedManifest(blueprint, undefined, {
-					...TARGET_DEV_DEPENDENCIES,
-					typescript: '^6.0.3',
-				})
-				workspace.write('target/package.json', manifest)
-				const sink = createSink()
-				const code = await new CLI(buildCLIOptions(sink, server.base)).execute([
-					'audit',
-					'--from',
-					fleet.host,
-					'--target',
-					fleet.target,
-					'--json',
-				])
-				expect(code).toBe(EXIT_DRIFT)
-				const result: AuditResult = JSON.parse(sink.output[0] ?? '')
-				expect(result.provenance).toStrictEqual({ versions: 'live' })
-				expect(result.questions).toContainEqual({
-					field: 'dependencies',
-					message:
-						'typescript declares the floor ^6.0.3, while the registry serves 6.0.4 within major 6.',
-					blocking: false,
-				})
-				expect(result.questions).toContainEqual({
-					field: 'dependencies',
-					message: vue
-						? `typescript is held at major 6, while the registry serves major 7: ${TOOLCHAIN_HOLDS.typescript?.reason ?? ''}.`
-						: 'typescript declares major 6, while the registry serves major 7.',
-					blocking: false,
-				})
-				expect(result.releases).toContainEqual({
-					name: 'typescript',
-					range: '^6.0.3',
-					lookup: 'found',
-					latest: '6.0.4',
-					major: 7,
-				})
-				expect(server.paths.filter((path) => path === '/typescript')).toHaveLength(1)
-				expect(workspace.read('target/package.json')).toBe(manifest)
-			} finally {
-				await server.destroy()
-				workspace.destroy()
-			}
-		},
-	)
+			for (const face of faces) workspace.ensure(face)
+			const manifest = buildAlignedManifest(blueprint, undefined, {
+				...TARGET_DEV_DEPENDENCIES,
+				typescript: '^6.0.3',
+			})
+			workspace.write('target/package.json', manifest)
+			const sink = createSink()
+			const code = await new CLI(buildCLIOptions(sink, server.base)).execute([
+				'audit',
+				'--from',
+				fleet.host,
+				'--target',
+				fleet.target,
+				'--json',
+			])
+			expect(code).toBe(EXIT_DRIFT)
+			const result: AuditResult = JSON.parse(sink.output[0] ?? '')
+			expect(result.provenance).toStrictEqual({ versions: 'live' })
+			expect(result.questions).toContainEqual({
+				field: 'dependencies',
+				message:
+					'typescript declares the floor ^6.0.3, while the registry serves 6.0.4 within major 6.',
+				blocking: false,
+			})
+			expect(result.questions).toContainEqual({
+				field: 'dependencies',
+				message: vue
+					? `typescript is held at major 6, while the registry serves major 7: ${TOOLCHAIN_HOLDS.typescript?.reason ?? ''}.`
+					: 'typescript declares major 6, while the registry serves major 7.',
+				blocking: false,
+			})
+			expect(result.releases).toContainEqual({
+				name: 'typescript',
+				range: '^6.0.3',
+				lookup: 'found',
+				latest: '6.0.4',
+				major: 7,
+			})
+			expect(server.paths.filter((path) => path === '/typescript')).toHaveLength(1)
+			expect(workspace.read('target/package.json')).toBe(manifest)
+		} finally {
+			await server.destroy()
+			workspace.destroy()
+		}
+	})
 
 	it('reports a major-zero floor below the newest stable release in that major', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
@@ -3564,30 +3562,38 @@ describe('CLI audit', () => {
 		try {
 			const fleet = createFleet(workspace)
 			workspace.write('target/app/browser/main.ts', 'export {}\n')
-			const preserved: string[] = []
-			for (const state of ['absent', 'wrong', 'node', 'browser', 'styles', 'present']) {
+			// Each state names the structural paths it writes.
+			for (const { state, writes } of [
+				{ state: 'absent', writes: [] },
+				{
+					state: 'wrong',
+					writes: [
+						['target/configs/app/vite.Journey.config.ts', 'export {}\n'],
+						['target/configs/agents/tsconfig.Skills.json', '{}\n'],
+						['target/tests/SetupBrowser.test.ts', 'export {}\n'],
+						['target/tests/nested/setup.test.ts', 'export {}\n'],
+					],
+				},
+				{ state: 'node', writes: [['target/tests/setupServer.test.ts', 'export {}\n']] },
+				{ state: 'browser', writes: [['target/tests/setupBrowser.test.ts', 'export {}\n']] },
+				{ state: 'styles', writes: [['target/tests/setupStyles.test.ts', 'export {}\n']] },
+				{
+					state: 'present',
+					writes: [
+						['target/tests/setupServer.test.ts', 'export {}\n'],
+						['target/tests/setupBrowser.test.ts', 'export {}\n'],
+						['target/configs/app/vite.journey.config.ts', '// adopter variants\n'],
+						['target/configs/agents/tsconfig.skills.json', '{}\n'],
+					],
+				},
+			] satisfies ReadonlyArray<{
+				readonly state: string
+				readonly writes: ReadonlyArray<readonly [string, string]>
+			}>) {
 				workspace.remove('target/tests')
 				workspace.remove('target/configs/app')
 				workspace.remove('target/configs/agents')
-				if (state === 'wrong') {
-					workspace.write('target/configs/app/vite.Journey.config.ts', 'export {}\n')
-					workspace.write('target/configs/agents/tsconfig.Skills.json', '{}\n')
-					workspace.write('target/tests/SetupBrowser.test.ts', 'export {}\n')
-					workspace.write('target/tests/nested/setup.test.ts', 'export {}\n')
-				}
-				if (state === 'node' || state === 'present') {
-					workspace.write('target/tests/setupServer.test.ts', 'export {}\n')
-				}
-				if (state === 'browser' || state === 'present') {
-					workspace.write('target/tests/setupBrowser.test.ts', 'export {}\n')
-				}
-				if (state === 'styles') {
-					workspace.write('target/tests/setupStyles.test.ts', 'export {}\n')
-				}
-				if (state === 'present') {
-					workspace.write('target/configs/app/vite.journey.config.ts', '// adopter variants\n')
-					workspace.write('target/configs/agents/tsconfig.skills.json', '{}\n')
-				}
+				for (const [path, text] of writes) workspace.write(path, text)
 				const blueprint = createBlueprint('sample', {
 					src: ['core'],
 					app: ['browser'],
@@ -3621,11 +3627,11 @@ describe('CLI audit', () => {
 				expect(root.includes("label: 'setup:browser'")).toBe(
 					state === 'browser' || state === 'styles' || state === 'present',
 				)
-				if (state === 'present') {
-					preserved.push(requireValue(workspace.read('target/configs/app/vite.journey.config.ts')))
-				}
 			}
-			expect(preserved).toStrictEqual(['// adopter variants\n'])
+			// The present state runs last, so the tree holds its repair: the adopter's wrapper survives it.
+			expect(workspace.read('target/configs/app/vite.journey.config.ts')).toBe(
+				'// adopter variants\n',
+			)
 		} finally {
 			workspace.destroy()
 		}
@@ -3635,13 +3641,17 @@ describe('CLI audit', () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
 			const fleet = createFleet(workspace)
-			for (const state of ['present', 'absent', 'folded']) {
+			// Each state names the base entry it writes: exact-case, none, or a case-folded name.
+			for (const { state, entries } of [
+				{ state: 'present', entries: ['target/app/browser/main.ts'] },
+				{ state: 'absent', entries: [] },
+				{ state: 'folded', entries: ['target/app/browser/Main.ts'] },
+			]) {
 				workspace.remove('target/app')
 				workspace.remove('target/configs/app')
 				workspace.ensure('target/app/browser')
 				workspace.ensure('target/app/vue')
-				if (state === 'present') workspace.write('target/app/browser/main.ts', 'export {}\n')
-				if (state === 'folded') workspace.write('target/app/browser/Main.ts', 'export {}\n')
+				for (const entry of entries) workspace.write(entry, 'export {}\n')
 				workspace.write('target/configs/app/vite.journey.config.ts', '// adopter variants\n')
 				const blueprint = createBlueprint('sample', {
 					src: ['core'],
@@ -4331,17 +4341,15 @@ describe('CLI audit', () => {
 				'target/package.json',
 				buildAlignedManifest(createBlueprint('sample', { src: ['core'], app: ['browser'] })),
 			)
-			for (const { file, isolated } of [
-				{ file: 'SetupIsolation.ts', isolated: false },
-				{ file: 'setupIsolation.ts', isolated: true },
-				{ file: undefined, isolated: false },
+			for (const { files, isolated } of [
+				{ files: ['SetupIsolation.ts'], isolated: false },
+				{ files: ['setupIsolation.ts'], isolated: true },
+				{ files: [], isolated: false },
 			]) {
 				for (const stale of ['SetupIsolation.ts', 'setupIsolation.ts']) {
-					if (workspace.read(`target/tests/${stale}`) !== undefined) {
-						workspace.remove(`target/tests/${stale}`)
-					}
+					workspace.remove(`target/tests/${stale}`)
 				}
-				if (file !== undefined) {
+				for (const file of files) {
 					workspace.write(`target/tests/${file}`, ARTIFACT_TEMPLATES.tests.isolation)
 				}
 				expect(

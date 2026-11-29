@@ -27,8 +27,10 @@ import { build, createServer, loadConfigFromFile, parseSync, resolveConfig } fro
 import { RuleTester } from 'oxlint/plugins-dev'
 import * as configHelpers from '../configs/helpers.js'
 import policyPlugin, {
+	BRANCH_RULE,
 	CENTRAL_SOURCE_FILES,
 	CLASS_RULE,
+	COLLECTION_RULE,
 	CONSTANT_RULE,
 	DATA_RULE,
 	DATA_SOURCE_FILES,
@@ -132,9 +134,10 @@ import { defaultExclude } from 'vitest/config'
 
 describe('selected faces', () => {
 	it('collects each selected sheet proof from the effective project root and rejects a wrong root', async () => {
-		for (const face of collectSheets(POLICY_ROOT)) {
+		for (const face of collectSheets(POLICY_ROOT).filter((sheet) =>
+			existsSync(resolve(POLICY_ROOT, 'tests/src', sheet)),
+		)) {
 			const proofs = resolve(POLICY_ROOT, 'tests/src', face)
-			if (!existsSync(proofs)) continue
 			const wrapper = resolve(POLICY_ROOT, `configs/src/vite.${face}.config.ts`)
 			const loaded = await loadConfigFromFile(
 				{ command: 'serve', mode: 'test' },
@@ -330,7 +333,21 @@ describe('selected faces', () => {
 			expect(text).toContain('rewriteCoreSpecifier')
 			expect(text).toContain('rewriteBrowserSpecifier')
 		}
-		if (!existsSync(resolve(POLICY_ROOT, 'src/styles/themes/index.scss'))) return
+	})
+
+	it('builds the themes target into its own output and orders its barrel and tokens', async ({
+		skip,
+	}) => {
+		const themes = resolve(POLICY_ROOT, 'src/styles/themes/index.scss')
+		skip(
+			!existsSync(themes),
+			'the workspace has no src/styles/themes/index.scss, so it plans no themes target',
+		)
+		const manifest = readConfigRecord(
+			JSON.parse(readFileSync(resolve(POLICY_ROOT, 'package.json'), 'utf8')),
+		)
+		const scripts = readConfigRecord(manifest.scripts)
+		const sheets = collectSheets(POLICY_ROOT)
 		const loaded = await loadConfigFromFile(
 			{ command: 'build', mode: 'test' },
 			resolve(POLICY_ROOT, 'configs/src/vite.themes.config.ts'),
@@ -339,8 +356,7 @@ describe('selected faces', () => {
 		)
 		if (loaded === null) throw new Error('Unloaded themes wrapper')
 		expect(loaded.config.build?.outDir).toBe('dist/src/styles/themes')
-		const barrel = readFileSync(resolve(POLICY_ROOT, 'src/styles/themes/index.scss'), 'utf8')
-		expect(readSheetPrelude(barrel)).toMatch(SHEET_POLICY_BARREL_PATTERN)
+		expect(readSheetPrelude(readFileSync(themes, 'utf8'))).toMatch(SHEET_POLICY_BARREL_PATTERN)
 		expect(
 			readSheetPrelude(readFileSync(resolve(POLICY_ROOT, 'src/styles/_tokens.scss'), 'utf8')),
 		).toMatch(SHEET_POLICY_ORDER_PATTERN)
@@ -384,7 +400,7 @@ describe('selected faces', () => {
 		}
 	})
 
-	it('resolves showcase and journey modes for every occupied application', async () => {
+	it('resolves showcase modes for every occupied application', async () => {
 		const faces = collectFrameworks(POLICY_ROOT)
 			.filter((face) => face.startsWith('app/'))
 			.map((face) => face.slice(4))
@@ -399,7 +415,6 @@ describe('selected faces', () => {
 			JSON.parse(readFileSync(resolve(POLICY_ROOT, 'package.json'), 'utf8')),
 		)
 		const scripts = readConfigRecord(manifest.scripts)
-		const factories = readConfigRecord(rootConfiguration)
 		const showcases = ['configs/app/vite.showcase.config.ts'].filter(
 			(path) =>
 				existsSync(resolve(POLICY_ROOT, path)) || existsSync(resolve(POLICY_ROOT, 'showcase')),
@@ -440,11 +455,29 @@ describe('selected faces', () => {
 			}
 			expect(scripts.show).toBeUndefined()
 		}
-		if (!existsSync(resolve(POLICY_ROOT, 'configs/app/vite.journey.config.ts'))) return
+	})
+
+	it('resolves journey modes for every occupied application', async ({ skip }) => {
+		const journey = resolve(POLICY_ROOT, 'configs/app/vite.journey.config.ts')
+		skip(
+			!existsSync(journey),
+			'the workspace has no configs/app/vite.journey.config.ts, so it plans no journey axis',
+		)
+		const faces = collectFrameworks(POLICY_ROOT)
+			.filter((face) => face.startsWith('app/'))
+			.map((face) => face.slice(4))
+		// The base application is declared by its exact-case entry alone.
+		const candidates = ['browser', ...faces]
+		const applications = candidates.filter(
+			(application) =>
+				existsSync(resolve(POLICY_ROOT, 'app', application)) &&
+				readdirSync(resolve(POLICY_ROOT, 'app', application)).includes('main.ts'),
+		)
+		const factories = readConfigRecord(rootConfiguration)
 		for (const application of applications) {
 			const loaded = await loadConfigFromFile(
 				{ command: 'serve', mode: application },
-				resolve(POLICY_ROOT, 'configs/app/vite.journey.config.ts'),
+				journey,
 				POLICY_ROOT,
 				'silent',
 			)
@@ -564,7 +597,7 @@ describe('selected faces', () => {
 		}
 	})
 
-	it('collects both browser setup proofs and optimizes every selected browser factory', async () => {
+	it('refuses a commands module import the bundle cannot resolve and collects both browser setup proofs', () => {
 		const factories = readConfigRecord(rootConfiguration)
 		const manifest = readConfigRecord(
 			JSON.parse(readFileSync(resolve(POLICY_ROOT, 'package.json'), 'utf8')),
@@ -573,13 +606,6 @@ describe('selected faces', () => {
 			...readConfigRecord(manifest.dependencies ?? {}),
 			...readConfigRecord(manifest.devDependencies ?? {}),
 		}
-		// The runner loads the module this file's root configuration imports, so each factory's
-		// record and the module's export are one object graph.
-		const registered = (
-			await Promise.all(
-				Object.values(import.meta.glob<unknown>('../configs/commands.ts')).map((load) => load()),
-			)
-		).map((module) => readConfigRecord(readConfigRecord(module).commands))
 		// The configuration bundle carries `configs/commands.ts` into every load, builds included,
 		// and leaves an alias it cannot resolve as a bare package import. The module therefore
 		// imports only a `node:` module or a declared package, and loads workspace source inside a
@@ -614,45 +640,6 @@ describe('selected faces', () => {
 				),
 			}).toStrictEqual({ path, refused })
 		}
-		for (const name of [
-			'srcBrowser',
-			'appBrowser',
-			'srcVue',
-			'appVue',
-			'setupBrowser',
-			'benchBrowser',
-			'sheetProject',
-			'integration',
-		]) {
-			const factory = factories[name]
-			if (typeof factory !== 'function') continue
-			const project = readConfigRecord(
-				Reflect.apply(factory, undefined, name === 'sheetProject' ? ['src:styles'] : []),
-			)
-			const test = readConfigRecord(project.test)
-			if (readConfigRecord(test.browser ?? {}).enabled !== true) continue
-			const label = typeof test.name === 'string' ? test.name : readConfigRecord(test.name).label
-			expect(readConfigRecord(test.browser).screenshotDirectory).toBe(
-				resolve(POLICY_ROOT, 'tmp/captures/screenshots'),
-			)
-			expect(readConfigRecord(test.browser).instances).toEqual(
-				expect.arrayContaining([
-					expect.objectContaining({ browser: 'chromium', name: `${label} (chromium)` }),
-				]),
-			)
-			const include = readConfigRecord(project.optimizeDeps).include
-			expect(include).toEqual(
-				expect.arrayContaining([
-					'@orkestrel/test',
-					'@orkestrel/test/browser',
-					...(dependencies['@orkestrel/contract'] === undefined ? [] : ['@orkestrel/contract']),
-				]),
-			)
-			for (const commands of registered) {
-				const held = readConfigRecord(readConfigRecord(test.browser).commands)
-				for (const [key, command] of Object.entries(commands)) expect(held[key]).toBe(command)
-			}
-		}
 		for (const proof of ['tests/setupBrowser.test.ts', 'tests/setupStyles.test.ts'].filter((path) =>
 			existsSync(resolve(POLICY_ROOT, path)),
 		)) {
@@ -665,16 +652,84 @@ describe('selected faces', () => {
 				readConfigRecord(readConfigRecord(Reflect.apply(factory, undefined, [])).test).include,
 			).toEqual(expect.arrayContaining(['tests/setupBrowser.test.ts', 'tests/setupStyles.test.ts']))
 		}
-		if (typeof factories.setup !== 'function') return
+	})
+
+	it('excludes both browser setup proofs from the Node setup project', ({ skip }) => {
+		const factory = readConfigRecord(rootConfiguration).setup
+		skip(
+			typeof factory !== 'function',
+			'the root configuration exports no setup factory, so the workspace registers no Node setup project',
+		)
+		if (typeof factory !== 'function') throw new Error('The root configuration exports no setup')
 		expect(
-			readConfigRecord(readConfigRecord(Reflect.apply(factories.setup, undefined, [])).test)
-				.exclude,
+			readConfigRecord(readConfigRecord(Reflect.apply(factory, undefined, [])).test).exclude,
 		).toEqual(expect.arrayContaining(['tests/setupBrowser.test.ts', 'tests/setupStyles.test.ts']))
 	})
+
+	// Each row names a root factory and its arguments. A row whose factory the workspace omits, or
+	// whose project runs without the browser, has no browser project to check.
+	it.for([
+		{ name: 'srcBrowser', args: [] },
+		{ name: 'appBrowser', args: [] },
+		{ name: 'srcVue', args: [] },
+		{ name: 'appVue', args: [] },
+		{ name: 'setupBrowser', args: [] },
+		{ name: 'benchBrowser', args: [] },
+		{ name: 'sheetProject', args: ['src:styles'] },
+		{ name: 'integration', args: [] },
+	])(
+		'gives the $name browser project the screenshot directory, its chromium instance, and the shared packages',
+		async ({ name, args }, { skip }) => {
+			const factory = readConfigRecord(rootConfiguration)[name]
+			skip(typeof factory !== 'function', `the root configuration exports no ${name} factory`)
+			if (typeof factory !== 'function')
+				throw new Error(`The root configuration exports no ${name}`)
+			const project = readConfigRecord(Reflect.apply(factory, undefined, args))
+			const test = readConfigRecord(project.test)
+			skip(
+				readConfigRecord(test.browser ?? {}).enabled !== true,
+				`the ${name} project runs in Node, with the browser disabled`,
+			)
+			const manifest = readConfigRecord(
+				JSON.parse(readFileSync(resolve(POLICY_ROOT, 'package.json'), 'utf8')),
+			)
+			const dependencies = {
+				...readConfigRecord(manifest.dependencies ?? {}),
+				...readConfigRecord(manifest.devDependencies ?? {}),
+			}
+			// The runner loads the module this file's root configuration imports, so each factory's
+			// record and the module's export are one object graph.
+			const registered = (
+				await Promise.all(
+					Object.values(import.meta.glob<unknown>('../configs/commands.ts')).map((load) => load()),
+				)
+			).map((module) => readConfigRecord(readConfigRecord(module).commands))
+			const label = typeof test.name === 'string' ? test.name : readConfigRecord(test.name).label
+			expect(readConfigRecord(test.browser).screenshotDirectory).toBe(
+				resolve(POLICY_ROOT, 'tmp/captures/screenshots'),
+			)
+			expect(readConfigRecord(test.browser).instances).toEqual(
+				expect.arrayContaining([
+					expect.objectContaining({ browser: 'chromium', name: `${label} (chromium)` }),
+				]),
+			)
+			expect(readConfigRecord(project.optimizeDeps).include).toEqual(
+				expect.arrayContaining([
+					'@orkestrel/test',
+					'@orkestrel/test/browser',
+					...(dependencies['@orkestrel/contract'] === undefined ? [] : ['@orkestrel/contract']),
+				]),
+			)
+			for (const commands of registered) {
+				const held = readConfigRecord(readConfigRecord(test.browser).commands)
+				for (const [key, command] of Object.entries(commands)) expect(held[key]).toBe(command)
+			}
+		},
+	)
 })
 
 describe('root configuration', () => {
-	it('resolves every declared alias to its real entry', () => {
+	it('resolves every declared alias to its real entry', ({ skip }) => {
 		const aliases = configuration.resolve?.alias
 		if (typeof aliases !== 'object' || aliases === null || Array.isArray(aliases)) {
 			throw new Error('The root configuration carries no alias record')
@@ -699,11 +754,12 @@ describe('root configuration', () => {
 		expect(
 			required.size > 0 || existsSync(resolve(POLICY_ROOT, 'src/styles/themes/sheet.ts')),
 		).toBe(true)
-		if (required.size === 0) {
-			if (declared.size !== 0 || Object.keys(aliases).length !== 0)
-				throw new Error('The themes-only workspace declares an unexpected alias')
-			return
-		}
+		if (required.size === 0 && (declared.size !== 0 || Object.keys(aliases).length !== 0))
+			throw new Error('The themes-only workspace declares an unexpected alias')
+		skip(
+			required.size === 0,
+			'a themes-only workspace requires no alias, and the guard above reads that it declares none',
+		)
 		const absent = new Map<string, readonly string[]>()
 		expect(() => {
 			for (const key of required.keys()) {
@@ -769,9 +825,30 @@ describe('root configuration', () => {
 				(name ?? '').replace(/^"(.*)"$/u, '$1'),
 			),
 		).toStrictEqual(['probe (bench)', ...(browser ? ['bench:browser'] : [])])
+	})
 
-		const factory = factories.benchBrowser
-		if (typeof factory !== 'function') return
+	it('composes the Chromium bench project over every browser-hosted face', ({ skip }) => {
+		const factory = readConfigRecord(rootConfiguration).benchBrowser
+		skip(
+			typeof factory !== 'function',
+			'the workspace has no browser-hosted face, so the root configuration exports no benchBrowser factory',
+		)
+		if (typeof factory !== 'function')
+			throw new Error('The root configuration exports no benchBrowser')
+		// Every face that runs in Chromium: each sheet, the themes target without a base sheet, each
+		// browser environment, and each framework face.
+		const sheets = collectSheets(POLICY_ROOT)
+		const browserBenches = [
+			...sheets.map((face) => `src/${face}`),
+			...(!sheets.includes('styles') &&
+			existsSync(resolve(POLICY_ROOT, 'src/styles/themes/index.scss'))
+				? ['src/styles/themes']
+				: []),
+			...['src/browser', 'app/browser'].filter((path) => existsSync(resolve(POLICY_ROOT, path))),
+			...collectFrameworks(POLICY_ROOT),
+		]
+			.map((path) => `tests/${path}/**/*.bench.ts`)
+			.sort()
 		const test = readConfigRecord(readConfigRecord(Reflect.apply(factory, undefined, [])).test)
 		expect(test.name).toStrictEqual({ label: 'bench:browser', color: 'black' })
 		expect(test.include).toStrictEqual([])
@@ -1055,7 +1132,8 @@ describe('root configuration', () => {
 			expect(projects.some((entry) => typeof entry === 'function' && entry.name === name)).toBe(
 				expected.has(label),
 			)
-			if (!expected.has(label)) continue
+		}
+		for (const label of ['setup', 'setup:browser', 'tree'].filter((name) => expected.has(name))) {
 			const missingSetup = new Map(configured)
 			missingSetup.delete(label)
 			expect(() => expect(missingSetup.get(label)).toStrictEqual(expected.get(label))).toThrow(
@@ -1173,8 +1251,7 @@ describe('root configuration', () => {
 
 		// A record that carries no string `mode` is refused rather than forwarded as a project
 		// with no mode, which would run in `test` again.
-		for (const entry of projects) {
-			if (typeof entry !== 'function') continue
+		for (const entry of projects.filter((project) => typeof project === 'function')) {
 			expect(() => Reflect.apply(entry, undefined, [{ ...invocation, mode: undefined }])).toThrow(
 				'The project invocation carries no string mode',
 			)
@@ -1266,90 +1343,93 @@ describe('root configuration', () => {
 		expect(controlled).toContain(extra)
 		expect(required).not.toContain(extra)
 		try {
-			for (const { wrapper, directory } of targets) {
-				expect(controlled).toContain(wrapper)
-				const viteMatch =
-					/^configs\/(src|app)\/vite\.(core|browser|server|bin|showcase|journey)\.config\.ts$/u.exec(
-						wrapper,
+			// Each required wrapper is a Vite wrapper, the journey wrapper among them, or a TypeScript scope.
+			const readings = targets.map(({ wrapper, directory }) => ({
+				wrapper,
+				directory,
+				vite: /^configs\/(src|app)\/vite\.(core|browser|server|bin|showcase|journey)\.config\.ts$/u.exec(
+					wrapper,
+				),
+				scope: /^configs\/(src|app)\/tsconfig\.(core|browser|server|bin|vue)\.json$/u.exec(wrapper),
+			}))
+			for (const { wrapper } of readings) expect(controlled).toContain(wrapper)
+			const stray = readings.find(({ vite, scope }) => vite === null && scope === null)
+			if (stray !== undefined) throw new Error(`${stray.wrapper} is not a required target wrapper`)
+			for (const { wrapper, directory } of readings.filter(
+				(reading) => reading.vite?.[2] === 'journey',
+			)) {
+				const applications = directory === planted.path ? ['browser'] : occupied
+				if (applications.length === 0)
+					throw new Error(`${wrapper} has no declared application to load`)
+				for (const application of applications) {
+					const mode = application === 'browser' ? 'test' : application
+					const loaded = await loadConfigFromFile(
+						{ command: 'build', mode, isSsrBuild: false, isPreview: false },
+						resolve(directory, wrapper),
+						directory,
+						'silent',
 					)
-				if (viteMatch !== null) {
-					const [, axis, environment] = viteMatch
-					if (axis === undefined || environment === undefined) {
-						throw new Error(`${wrapper} carries no target`)
+					if (loaded === null) throw new Error(`${wrapper} did not load`)
+					const projects = loaded.config.test?.projects
+					if (!Array.isArray(projects) || projects.length === 0) {
+						throw new Error(`${wrapper} carries no journey projects`)
 					}
-					if (environment === 'journey') {
-						const applications = directory === planted.path ? ['browser'] : occupied
-						if (applications.length === 0)
-							throw new Error(`${wrapper} has no declared application to load`)
-						for (const application of applications) {
-							const mode = application === 'browser' ? 'test' : application
-							const loaded = await loadConfigFromFile(
-								{ command: 'build', mode, isSsrBuild: false, isPreview: false },
-								resolve(directory, wrapper),
-								directory,
-								'silent',
-							)
-							if (loaded === null) throw new Error(`${wrapper} did not load`)
-							const projects = loaded.config.test?.projects
-							if (!Array.isArray(projects) || projects.length === 0) {
-								throw new Error(`${wrapper} carries no journey projects`)
-							}
-							const tests: object[] = []
-							for (const entry of projects) {
-								const project: unknown =
-									typeof entry === 'function'
-										? await Reflect.apply(entry, undefined, [{ command: 'serve', mode }])
-										: entry
-								if (typeof project !== 'object' || project === null)
-									throw new Error('A journey project is not a configuration')
-								const test: unknown = Object.getOwnPropertyDescriptor(project, 'test')?.value
-								if (typeof test !== 'object' || test === null)
-									throw new Error('A journey project carries no test block')
-								tests.push(test)
-							}
-							journeys.push({
-								application,
-								tests,
-								isolated: existsSync(resolve(directory, 'tests/setupIsolation.ts')),
-							})
-						}
-						continue
+					const tests: object[] = []
+					for (const entry of projects) {
+						const project: unknown =
+							typeof entry === 'function'
+								? await Reflect.apply(entry, undefined, [{ command: 'serve', mode }])
+								: entry
+						if (typeof project !== 'object' || project === null)
+							throw new Error('A journey project is not a configuration')
+						const test: unknown = Object.getOwnPropertyDescriptor(project, 'test')?.value
+						if (typeof test !== 'object' || test === null)
+							throw new Error('A journey project carries no test block')
+						tests.push(test)
 					}
-					// The showcase selects its application by Vite mode as the journey does.
-					const modes =
-						environment === 'showcase'
-							? occupied.map((application) => (application === 'browser' ? 'test' : application))
-							: ['test']
-					if (modes.length === 0) throw new Error(`${wrapper} has no declared application to load`)
-					for (const mode of modes) {
-						const loaded = await loadConfigFromFile(
-							{ command: 'build', mode, isSsrBuild: false, isPreview: false },
-							resolve(directory, wrapper),
-							directory,
-							'silent',
-						)
-						if (loaded === null) throw new Error(`${wrapper} did not load`)
-						const output = loaded.config.build?.outDir
-						if (output === undefined) throw new Error(`${wrapper} carries no output`)
-						const expected =
-							environment === 'bin'
-								? `dist/${environment}`
-								: environment === 'showcase'
-									? 'showcase'
-									: `dist/${axis}/${environment}`
-						if (resolve(POLICY_ROOT, output) !== resolve(POLICY_ROOT, expected)) {
-							throw new Error(`${wrapper} resolves to the wrong output`)
-						}
-					}
-					continue
+					journeys.push({
+						application,
+						tests,
+						isolated: existsSync(resolve(directory, 'tests/setupIsolation.ts')),
+					})
 				}
-
-				const tsconfigMatch =
-					/^configs\/(src|app)\/tsconfig\.(core|browser|server|bin|vue)\.json$/u.exec(wrapper)
-				if (tsconfigMatch === null) {
-					throw new Error(`${wrapper} is not a required target wrapper`)
+			}
+			for (const { wrapper, directory, vite } of readings.filter(
+				(reading) => reading.vite !== null && reading.vite[2] !== 'journey',
+			)) {
+				const [, axis, environment] = vite ?? []
+				if (axis === undefined || environment === undefined) {
+					throw new Error(`${wrapper} carries no target`)
 				}
-				const [, axis, environment] = tsconfigMatch
+				// The showcase selects its application by Vite mode as the journey does.
+				const modes =
+					environment === 'showcase'
+						? occupied.map((application) => (application === 'browser' ? 'test' : application))
+						: ['test']
+				if (modes.length === 0) throw new Error(`${wrapper} has no declared application to load`)
+				for (const mode of modes) {
+					const loaded = await loadConfigFromFile(
+						{ command: 'build', mode, isSsrBuild: false, isPreview: false },
+						resolve(directory, wrapper),
+						directory,
+						'silent',
+					)
+					if (loaded === null) throw new Error(`${wrapper} did not load`)
+					const output = loaded.config.build?.outDir
+					if (output === undefined) throw new Error(`${wrapper} carries no output`)
+					const expected =
+						environment === 'bin'
+							? `dist/${environment}`
+							: environment === 'showcase'
+								? 'showcase'
+								: `dist/${axis}/${environment}`
+					if (resolve(POLICY_ROOT, output) !== resolve(POLICY_ROOT, expected)) {
+						throw new Error(`${wrapper} resolves to the wrong output`)
+					}
+				}
+			}
+			for (const { wrapper, scope } of readings.filter((reading) => reading.scope !== null)) {
+				const [, axis, environment] = scope ?? []
 				if (axis === undefined || environment === undefined) {
 					throw new Error(`${wrapper} carries no TypeScript scope`)
 				}
@@ -1456,11 +1536,16 @@ describe('root configuration', () => {
 	// reports nothing about the server application of a target that has one: the
 	// assertion below only classifies the absence, and each target with a server
 	// application establishes this proof when its own configuration test runs.
-	it('builds the application server wrapper to one entry and splits it under the control', async () => {
+	it('builds the application server wrapper to one entry and splits it under the control', async ({
+		skip,
+	}) => {
 		const wrapper = resolve(POLICY_ROOT, 'configs/app/vite.server.config.ts')
 		const present = existsSync(wrapper)
 		expect(present || !existsSync(resolve(POLICY_ROOT, 'app/server'))).toBe(true)
-		if (!present) return
+		skip(
+			!present,
+			'the workspace declares no configs/app/vite.server.config.ts, so no server application wrapper builds',
+		)
 		const scratch = createPolicyScratch({
 			parent: resolve(POLICY_ROOT, 'app/server'),
 			prefix: 'config-server-entry-',
@@ -1533,12 +1618,15 @@ describe('root configuration', () => {
 	// show the declared options carry the result: the inlined build drops the bare import
 	// and the emptying build deletes `main.cjs`. A workspace without the conditions has no
 	// wrapper, and the assertion classifies the absence.
-	it('builds the application server barrel to bare externals beside main.cjs', async () => {
+	it('builds the application server barrel to bare externals beside main.cjs', async ({ skip }) => {
 		const wrapper = resolve(POLICY_ROOT, 'configs/app/vite.barrel.config.ts')
 		const planned =
 			collectStudies(POLICY_ROOT).length > 0 && existsSync(resolve(POLICY_ROOT, 'app/server'))
 		expect(existsSync(wrapper)).toBe(planned)
-		if (!planned) return
+		skip(
+			!planned,
+			'the workspace plans no studies beside an app/server, so no barrel wrapper builds',
+		)
 		const scratch = createPolicyScratch({
 			parent: resolve(POLICY_ROOT, 'app/server'),
 			prefix: 'config-barrel-entry-',
@@ -1626,7 +1714,9 @@ describe('root configuration', () => {
 	// each module ships. A child Node process loads each built module, as a host tool does, and
 	// its default must be a value an environment it imports exports. A workspace with no such
 	// module builds nothing here.
-	it('builds each src/bin module to one ES module whose default an environment exports', async () => {
+	it('builds each src/bin module to one ES module whose default an environment exports', async ({
+		skip,
+	}) => {
 		const wrapper = 'configs/src/vite.bin.config.ts'
 		const directory = resolve(POLICY_ROOT, 'src/bin')
 		const modules = existsSync(directory)
@@ -1638,7 +1728,10 @@ describe('root configuration', () => {
 			: []
 		expect(existsSync(resolve(POLICY_ROOT, wrapper))).toBe(modules.length > 0)
 		const published = modules.filter((name) => name !== 'main')
-		if (published.length === 0) return
+		skip(
+			published.length === 0,
+			'src/bin holds no module besides main.ts, so the bin build publishes no subpath module',
+		)
 		mkdirSync(resolve(POLICY_ROOT, 'tmp'), { recursive: true })
 		const scratch = createPolicyScratch({
 			parent: resolve(POLICY_ROOT, 'tmp'),
@@ -1851,13 +1944,18 @@ describe('root configuration', () => {
 				? 'vitest run --config vite.config.ts --no-cache --reporter=dot --project studies'
 				: undefined,
 		)
-		for (const [name, command] of Object.entries(scripts)) {
-			if (name === 'test:studies') continue
-			expect(
-				typeof command === 'string' &&
-					(command.includes('npm run test:studies') || command.includes('--project studies')),
-			).toBe(false)
-		}
+		// The violations are the scripts other than test:studies that run the studies project; one
+		// assertion reads every script.
+		expect(
+			Object.entries(scripts)
+				.filter(
+					([name, command]) =>
+						name !== 'test:studies' &&
+						typeof command === 'string' &&
+						(command.includes('npm run test:studies') || command.includes('--project studies')),
+				)
+				.map(([name]) => name),
+		).toEqual([])
 	})
 
 	it('rebuilds publishing workspaces before packing', () => {
@@ -1880,7 +1978,9 @@ describe('root configuration', () => {
 		}).toThrow(/expected/u)
 	})
 
-	it('keeps the committed host inventory aligned with the vendored checkout bytes', async () => {
+	it('keeps the committed host inventory aligned with the vendored checkout bytes', async ({
+		skip,
+	}) => {
 		// Run this gate against a quiescent checkout. It compares two reads and cannot
 		// distinguish stale committed data from a source edit made while it runs.
 		const packageValue: unknown = JSON.parse(
@@ -1895,12 +1995,12 @@ describe('root configuration', () => {
 		}
 		const generator: unknown = Object.getOwnPropertyDescriptor(scripts, 'build:inventory')?.value
 		expect(generator === undefined || typeof generator === 'string').toBe(true)
-		if (generator === undefined) {
-			if (existsSync(resolve(POLICY_ROOT, 'host.json'))) {
-				throw new Error('A committed host inventory exists without a generator')
-			}
-			return
-		}
+		if (generator === undefined && existsSync(resolve(POLICY_ROOT, 'host.json')))
+			throw new Error('A committed host inventory exists without a generator')
+		skip(
+			generator === undefined,
+			'the manifest declares no build:inventory script, so the workspace commits no host inventory',
+		)
 		if (typeof generator !== 'string') {
 			throw new Error('The host inventory generator is not a script')
 		}
@@ -1963,17 +2063,16 @@ describe('root configuration', () => {
 				if (generatedIndex === undefined || committedIndex === undefined) {
 					throw new Error('The host inventories were not indexed')
 				}
-				if (generatedText !== committedText) {
-					const stale = [
-						...[...generatedIndex].flatMap(([destination, digest]) =>
-							committedIndex.get(destination) === digest ? [] : [destination],
-						),
-						...[...committedIndex.keys()].filter((destination) => !generatedIndex.has(destination)),
-					]
+				const stale = [
+					...[...generatedIndex].flatMap(([destination, digest]) =>
+						committedIndex.get(destination) === digest ? [] : [destination],
+					),
+					...[...committedIndex.keys()].filter((destination) => !generatedIndex.has(destination)),
+				]
+				if (generatedText !== committedText)
 					throw new Error(
 						`The committed host inventory is stale at ${stale.length > 0 ? stale.toSorted().join(', ') : 'host.json'}`,
 					)
-				}
 				console.info(`host-inventory: entries=${generatedIndex.size}`)
 			} finally {
 				scratch.destroy()
@@ -3853,6 +3952,186 @@ createSomething({
 		],
 	})
 
+	tester.run('no-branched-case', BRANCH_RULE, {
+		valid: [
+			{
+				name: 'accepts a guard whose one statement is a throw, bare and in a block',
+				code: "it('reads', () => {\n\tif (value === undefined) throw new Error('absent')\n\tif (value === null) {\n\t\tthrow new Error('null')\n\t}\n\texpect(value).toBe(1)\n})",
+			},
+			{
+				name: 'accepts a ternary argument and a logical value',
+				code: "it('reads', () => {\n\texpect(String(flag ? 1 : 2)).toBe('1')\n\tconst read = flag && value\n\texpect(read).toBe(1)\n})",
+			},
+			{
+				name: 'accepts a branch inside a callback the case passes',
+				code: "it('reads', () => {\n\tconst names = rows.map((row) => {\n\t\tif (row.skip) return 'none'\n\t\treturn row.name\n\t})\n\texpect(names).toEqual([])\n})",
+			},
+			{
+				name: 'accepts a context skip with its condition',
+				code: "it('reads', ({ skip }) => {\n\tskip(process.platform !== 'win32', 'the case reads a Windows path')\n\texpect(1).toBe(1)\n})",
+			},
+			{
+				name: 'accepts a branch in a suite body, a hook, and a helper',
+				code: "describe('Subject', () => {\n\tif (flag) throw new Error('unexpected')\n\tbeforeAll(() => {\n\t\tif (flag) setUp()\n\t})\n\tflag && it('reads', () => {})\n})\nfunction readValue() {\n\tif (flag) return 1\n\treturn 2\n}",
+			},
+			{
+				name: 'accepts a logical expression inside a table case only as a callback value',
+				code: "it.each([[1]])('reads %s', (value) => {\n\texpect([value].filter((entry) => entry > 0 || entry < 0)).toEqual([value])\n})",
+			},
+		],
+		invalid: [
+			{
+				name: 'rejects an early return [membership: if statements of a case body]',
+				code: "it('reads', () => {\n\tif (value === undefined) return\n\texpect(value).toBe(1)\n})",
+				errors: [{ messageId: 'branch', data: { form: 'an if statement' } }],
+			},
+			{
+				name: 'rejects an if and else with no expect [membership: if statements of a case body]',
+				code: "it('writes', () => {\n\tif (flag) write('a')\n\telse write('b')\n})",
+				errors: [{ messageId: 'branch', data: { form: 'an if statement' } }],
+			},
+			{
+				name: 'rejects a guard with an else branch [membership: if statements of a case body]',
+				code: "it('reads', () => {\n\tif (flag) throw new Error('flag')\n\telse write('b')\n})",
+				errors: [{ messageId: 'branch', data: { form: 'an if statement' } }],
+			},
+			{
+				name: 'rejects a guard whose block holds a statement beside its throw [membership: if statements of a case body]',
+				code: "it('reads', () => {\n\tif (flag) {\n\t\tconst message = 'flag'\n\t\tthrow new Error(message)\n\t}\n})",
+				errors: [{ messageId: 'branch', data: { form: 'an if statement' } }],
+			},
+			{
+				name: 'rejects an if inside a loop of the case body [membership: if statements of a case body]',
+				code: "test('reads', async () => {\n\tfor (const row of rows) {\n\t\tif (row.skip) continue\n\t\texpect(row).toBeDefined()\n\t}\n})",
+				errors: [{ messageId: 'branch', data: { form: 'an if statement' } }],
+			},
+			{
+				name: 'rejects a switch statement [membership: switch statements of a case body]',
+				code: "it('reads', () => {\n\tswitch (mode) {\n\t\tcase 'a':\n\t\t\texpect(mode).toBe('a')\n\t}\n})",
+				errors: [{ messageId: 'branch', data: { form: 'a switch statement' } }],
+			},
+			{
+				name: 'rejects a conditional and a logical expression statement [membership: expression statements of a case body]',
+				code: "it('reads', () => {\n\tflag ? write('a') : write('b')\n\tflag && write('a')\n\tvalue ?? write('b')\n})",
+				errors: [
+					{ messageId: 'branch', data: { form: 'a conditional expression' } },
+					{ messageId: 'branch', data: { form: 'a logical expression' } },
+					{ messageId: 'branch', data: { form: 'a logical expression' } },
+				],
+			},
+			{
+				name: 'rejects a logical arrow body [membership: expression statements of a case body]',
+				code: "it('reads', () => flag && expect(flag).toBe(true))",
+				errors: [{ messageId: 'branch', data: { form: 'a logical expression' } }],
+			},
+			...[
+				{
+					label: 'a table case',
+					code: "it.each([[1]])('reads %s', (value) => {\n\tif (value) return\n})",
+				},
+				{
+					label: 'a for case',
+					code: "test.for([[1]])('reads %s', ([value]) => {\n\tif (value) return\n})",
+				},
+				{
+					label: 'a condition chain',
+					code: "it.skipIf(flag)('reads', () => {\n\tif (value) return\n})",
+				},
+				{
+					label: 'an options argument',
+					code: "it('reads', { timeout: 10 }, () => {\n\tif (value) return\n})",
+				},
+				{
+					label: 'an extend binding',
+					code: "testRoot('reads', ({ root }) => {\n\tif (root) return\n})",
+				},
+			].map(({ label, code }) => ({
+				name: `rejects an if in ${label} [membership: case callbacks of every registration form]`,
+				code,
+				errors: [{ messageId: 'branch', data: { form: 'an if statement' } }],
+			})),
+		],
+	})
+
+	tester.run('no-collection-await', COLLECTION_RULE, {
+		valid: [
+			{
+				name: 'accepts the module-scope guide command run',
+				code: 'await new GuideCommand({ root }).execute(async ({ report }) => {\n\tawait report()\n})',
+			},
+			{
+				name: 'accepts an await inside a hook and inside a case',
+				code: "describe('Subject', () => {\n\tbeforeAll(async () => {\n\t\tawait start()\n\t})\n\tit('reads', async () => {\n\t\tfor await (const chunk of stream()) expect(chunk).toBeDefined()\n\t})\n})",
+			},
+			{
+				name: 'accepts a synchronous describe callback and an async helper',
+				code: "describe.each([[1]])('Subject %s', () => {})\nasync function readValue() {\n\treturn await load()\n}",
+			},
+		],
+		invalid: [
+			{
+				name: 'rejects a module-scope await [membership: awaits outside every function]',
+				code: 'const loaded = await load()',
+				errors: [{ messageId: 'await', data: { form: 'await expression' } }],
+			},
+			{
+				name: 'rejects a module-scope for await loop [membership: awaits outside every function]',
+				code: 'for await (const chunk of stream()) {\n\tread(chunk)\n}',
+				// A test file is a module; the unambiguous default refuses a module-scope for await loop.
+				languageOptions: { sourceType: 'module', parserOptions: { lang: 'ts' } },
+				errors: [{ messageId: 'await', data: { form: 'for await loop' } }],
+			},
+			{
+				name: 'rejects an await in a top-level block [membership: awaits outside every function]',
+				code: '{\n\tawait load()\n}',
+				errors: [{ messageId: 'await', data: { form: 'await expression' } }],
+			},
+			...[
+				{ label: 'another class', code: 'await new OtherCommand({}).execute(() => {})' },
+				{ label: 'another method', code: 'await new GuideCommand({}).run(() => {})' },
+				{
+					label: 'a computed method',
+					code: "await new GuideCommand({})['execute'](() => {})",
+				},
+				{
+					label: 'a bound result',
+					code: 'const ran = await new GuideCommand({}).execute(() => {})',
+				},
+				{ label: 'a command value', code: 'await command.execute(() => {})' },
+				{
+					label: 'a run inside a top-level block',
+					code: '{\n\tawait new GuideCommand({}).execute(() => {})\n}',
+				},
+				{
+					label: 'a run under a module-scope if',
+					code: 'if (ready) await new GuideCommand({}).execute(() => {})',
+				},
+			].map(({ label, code }) => ({
+				name: `rejects a module-scope await of ${label} [membership: awaits that miss the guide command shape]`,
+				code,
+				errors: [{ messageId: 'await', data: { form: 'await expression' } }],
+			})),
+			...[
+				{ label: 'describe', code: "describe('Subject', async () => {})", name: '"describe"' },
+				{
+					label: 'a describe chain',
+					code: "describe.each([[1]])('Subject %s', async () => {})",
+					name: '"describe"',
+				},
+				{
+					label: 'a describe modifier',
+					code: "describe.skip('Subject', async function () {})",
+					name: '"describe"',
+				},
+				{ label: 'suite', code: "suite('Subject', async () => {})", name: '"suite"' },
+			].map(({ label, code, name }) => ({
+				name: `rejects an async callback of ${label} [membership: async suite callbacks]`,
+				code,
+				errors: [{ messageId: 'suite', data: { name } }],
+			})),
+		],
+	})
+
 	tester.run('no-banned-term', TERM_RULE, {
 		valid: [
 			{ name: 'accepts a term inside a code span', code: '// A `should` token names one row.' },
@@ -5194,21 +5473,28 @@ createSomething({
 
 	it('binds each population rule to the override whose files list equals its population', () => {
 		const parsed: unknown = JSON.parse(readFileSync(resolve(POLICY_ROOT, '.oxlintrc.json'), 'utf8'))
-		const bindings: ReadonlyArray<readonly [string, readonly string[]]> = [
-			['policy/no-malformed-title', POLICY_TITLE_GLOBS],
-			['vitest/prefer-lowercase-title', POLICY_TITLE_GLOBS],
-			['vitest/consistent-test-it', POLICY_TITLE_GLOBS],
-			['vitest/expect-expect', POLICY_TITLE_GLOBS],
-			['vitest/max-nested-describe', POLICY_TITLE_GLOBS],
-			['vitest/require-top-level-describe', POLICY_TITLE_GLOBS],
-			['vitest/valid-describe-callback', POLICY_TITLE_GLOBS],
-			['vitest/require-hook', POLICY_TITLE_GLOBS],
-			['policy/no-test-helper', POLICY_TEST_GLOBS],
-			['policy/no-malformed-script', POLICY_SCRIPT_GLOBS],
-			['policy/no-nested-functions', POLICY_NESTED_GLOBS],
-			['policy/no-host-line-endings', POLICY_ENDING_GLOBS],
-			['policy/no-misplaced-type', POLICY_PLACEMENT_GLOBS],
-			['policy/no-mutable-property', POLICY_PLACEMENT_GLOBS],
+		const bindings: ReadonlyArray<readonly [string, readonly string[], readonly unknown[]]> = [
+			['policy/no-malformed-title', POLICY_TITLE_GLOBS, []],
+			['vitest/prefer-lowercase-title', POLICY_TITLE_GLOBS, [{ ignoreTopLevelDescribe: true }]],
+			['vitest/consistent-test-it', POLICY_TITLE_GLOBS, [{ fn: 'it', withinDescribe: 'it' }]],
+			[
+				'vitest/expect-expect',
+				POLICY_TITLE_GLOBS,
+				[{ assertFunctionNames: ['expect', 'expectTypeOf', 'assert'] }],
+			],
+			['vitest/max-nested-describe', POLICY_TITLE_GLOBS, [{ max: 2 }]],
+			['vitest/require-top-level-describe', POLICY_TITLE_GLOBS, []],
+			['vitest/valid-describe-callback', POLICY_TITLE_GLOBS, []],
+			['vitest/require-hook', POLICY_TITLE_GLOBS, [{ allowedFunctionCalls: ['tester.run'] }]],
+			['vitest/no-conditional-expect', POLICY_TITLE_GLOBS, []],
+			['policy/no-branched-case', POLICY_TITLE_GLOBS, []],
+			['policy/no-collection-await', POLICY_TITLE_GLOBS, []],
+			['policy/no-test-helper', POLICY_TEST_GLOBS, []],
+			['policy/no-malformed-script', POLICY_SCRIPT_GLOBS, []],
+			['policy/no-nested-functions', POLICY_NESTED_GLOBS, []],
+			['policy/no-host-line-endings', POLICY_ENDING_GLOBS, []],
+			['policy/no-misplaced-type', POLICY_PLACEMENT_GLOBS, []],
+			['policy/no-mutable-property', POLICY_PLACEMENT_GLOBS, []],
 		]
 		expect(inspectPolicyBindings(parsed, bindings)).toEqual([])
 		// The control: the title override keeps its files and loses every rule, and the title rule moves
@@ -5243,11 +5529,38 @@ createSomething({
 				'vitest/require-top-level-describe',
 				'vitest/valid-describe-callback',
 				'vitest/require-hook',
+				'vitest/no-conditional-expect',
+				'policy/no-branched-case',
+				'policy/no-collection-await',
 			].map(
 				(rule) =>
 					`${rule} is enabled at error by no override whose files list is exactly: ${POLICY_TITLE_GLOBS.join(' ')}`,
 			),
 		)
+		// The control: the title override admits one more bare call through require-hook, which the
+		// binding refuses while every other rule and the population stay bound.
+		const widened = {
+			...readConfigRecord(parsed),
+			overrides: overrides.map((override: unknown) => {
+				const record = readConfigRecord(override)
+				const files = Array.isArray(record.files) ? record.files.join(' ') : ''
+				return files === POLICY_TITLE_GLOBS.join(' ')
+					? {
+							...record,
+							rules: {
+								...readConfigRecord(record.rules ?? {}),
+								'vitest/require-hook': [
+									'error',
+									{ allowedFunctionCalls: ['tester.run', 'loadModel'] },
+								],
+							},
+						}
+					: record
+			}),
+		}
+		expect(inspectPolicyBindings(widened, bindings)).toEqual([
+			`vitest/require-hook is enabled at error over ${POLICY_TITLE_GLOBS.join(' ')} with the options [{"allowedFunctionCalls":["tester.run","loadModel"]}]; its binding names exactly [{"allowedFunctionCalls":["tester.run"]}]`,
+		])
 	})
 
 	it('enables every plugin rule over the population its law names', () => {
@@ -5264,6 +5577,8 @@ createSomething({
 		expect(declared).toContain('no-mutable-property')
 		expect(declared).toContain('no-test-helper')
 		expect(declared).toContain('no-malformed-title')
+		expect(declared).toContain('no-branched-case')
+		expect(declared).toContain('no-collection-await')
 		expect(
 			inspectPolicyWiring(
 				parsed,
@@ -6841,10 +7156,11 @@ describe('configuration helpers', () => {
 				expect(control).toContain('@src/browser')
 				expect(control).not.toContain(`from '${name}'`)
 			} finally {
-				for (const [name, value] of inherited) {
-					if (value === undefined) Reflect.deleteProperty(process.env, name)
-					else process.env[name] = value
-				}
+				for (const name of variables) Reflect.deleteProperty(process.env, name)
+				Object.assign(
+					process.env,
+					Object.fromEntries(inherited.filter(([, value]) => value !== undefined)),
+				)
 				scratch.destroy()
 			}
 		},

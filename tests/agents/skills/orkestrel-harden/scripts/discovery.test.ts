@@ -1,5 +1,5 @@
 import type { Option } from '../../../../../.agents/skills/orkestrel-harden/scripts/discovery.ts'
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { isArray, isRecord } from '@orkestrel/contract'
 import { createScratch } from '@orkestrel/test/server'
 import { join } from 'node:path'
@@ -15,6 +15,7 @@ import {
 	WORKSPACE_ROOT,
 	runFlagRefusals,
 } from '../../../../setupServer.js'
+import { TestHolder } from '../../../../setup.js'
 import {
 	OPTIONS,
 	CodeScanner,
@@ -35,15 +36,27 @@ import {
 } from '../../../../../.agents/skills/orkestrel-harden/scripts/discovery.ts'
 
 // A full listing of a browser project runs its file in Chromium, and `chromium.launch` refuses with "Executable doesn't exist" where the build the installed Playwright pins is absent.
-const launchable = await chromium.launch({ headless: true }).then(
-	(browser) => browser.close().then(() => true),
-	(error: unknown) => {
-		if (error instanceof Error && error.message.includes("Executable doesn't exist")) return false
-		throw error
-	},
-)
+const LAUNCHABLE = new TestHolder<boolean>()
+const LAUNCH_NOTE =
+	"chromium.launch refuses with Executable doesn't exist: the Chromium build the installed Playwright pins is absent, so no browser project lists"
 
 describe('discovery.ts', () => {
+	beforeAll(async () => {
+		LAUNCHABLE.hold(
+			await chromium.launch({ headless: true }).then(
+				(browser) => browser.close().then(() => true),
+				(error: unknown) => {
+					if (error instanceof Error && error.message.includes("Executable doesn't exist"))
+						return false
+					throw error
+				},
+			),
+		)
+	})
+	afterAll(() => {
+		LAUNCHABLE.clear()
+	})
+
 	it('collects runtime case titles before comparing gate identities', () => {
 		const scratch = createScratch({ prefix: 'discovery-runtime-titles-' })
 		try {
@@ -282,39 +295,34 @@ export default ({ mode }) => {
 		}
 	})
 
-	it.runIf(launchable)(
-		'adds no empty browser base name when another mode collects its instance',
-		() => {
-			const scratch = createScratch({ prefix: 'discovery-empty-browser-' })
-			try {
-				scratch.link('node_modules', join(WORKSPACE_ROOT, 'node_modules'))
-				scratch.write(
-					'package.json',
-					JSON.stringify({
-						type: 'module',
-						scripts: {
-							test: 'npm run test:web',
-							'test:web': 'vitest run --mode empty --project web --passWithNoTests',
-						},
-					}),
-				)
-				scratch.write(
-					'vite.config.ts',
-					"import { playwright } from '@vitest/browser-playwright'\nexport default ({ mode }) => ({ test: { name: 'web', include: mode === 'empty' ? [] : ['tests/web.test.ts'], browser: { enabled: true, headless: true, provider: playwright(), instances: [{ browser: 'chromium' }] } } })\n",
-				)
-				scratch.write(
-					'tests/web.test.ts',
-					"import { it } from 'vitest'\nit('collects', () => {})\n",
-				)
-				const run = runSkillScript(DISCOVERY_SCRIPT, ['--json'], { cwd: scratch.path })
-				expect(run).toMatchObject({ status: 3 })
-				expect(run.json?.projects).toEqual([{ name: 'web (chromium)', files: 1, tests: 1 }])
-				expect(run.json?.empty).toEqual([])
-			} finally {
-				scratch.destroy()
-			}
-		},
-	)
+	it('adds no empty browser base name when another mode collects its instance', ({ skip }) => {
+		skip(!LAUNCHABLE.value, LAUNCH_NOTE)
+		const scratch = createScratch({ prefix: 'discovery-empty-browser-' })
+		try {
+			scratch.link('node_modules', join(WORKSPACE_ROOT, 'node_modules'))
+			scratch.write(
+				'package.json',
+				JSON.stringify({
+					type: 'module',
+					scripts: {
+						test: 'npm run test:web',
+						'test:web': 'vitest run --mode empty --project web --passWithNoTests',
+					},
+				}),
+			)
+			scratch.write(
+				'vite.config.ts',
+				"import { playwright } from '@vitest/browser-playwright'\nexport default ({ mode }) => ({ test: { name: 'web', include: mode === 'empty' ? [] : ['tests/web.test.ts'], browser: { enabled: true, headless: true, provider: playwright(), instances: [{ browser: 'chromium' }] } } })\n",
+			)
+			scratch.write('tests/web.test.ts', "import { it } from 'vitest'\nit('collects', () => {})\n")
+			const run = runSkillScript(DISCOVERY_SCRIPT, ['--json'], { cwd: scratch.path })
+			expect(run).toMatchObject({ status: 3 })
+			expect(run.json?.projects).toEqual([{ name: 'web (chromium)', files: 1, tests: 1 }])
+			expect(run.json?.empty).toEqual([])
+		} finally {
+			scratch.destroy()
+		}
+	})
 	it('keeps duplicate names distinct when a line filter selects one test in one file', () => {
 		const scratch = createScratch({ prefix: 'discovery-lines-' })
 		try {
@@ -530,30 +538,28 @@ export default ({ mode }) => {
 		}
 	})
 
-	it.runIf(launchable)(
-		'leaves a real browser project ungated when its base name is negated',
-		() => {
-			const scratch = createScratch({ prefix: 'discovery-f1-' })
-			try {
-				scratch.link('node_modules', join(WORKSPACE_ROOT, 'node_modules'))
-				scratch.write(
-					'package.json',
-					JSON.stringify({ type: 'module', scripts: { test: 'vitest run --project !web' } }),
-				)
-				scratch.write(
-					'vite.config.ts',
-					"import { playwright } from '@vitest/browser-playwright'\nexport default { test: { projects: [{ test: { name: 'web', include: ['tests/web.test.ts'], browser: { enabled: true, headless: true, provider: playwright(), instances: [{ browser: 'chromium' }] } } }] } }\n",
-				)
-				scratch.write('tests/web.test.ts', "import { it } from 'vitest'\nit('browser', () => {})\n")
-				const run = runSkillScript(DISCOVERY_SCRIPT, ['--json'], { cwd: scratch.path })
-				expect(run.status).toBe(3)
-				expect(run.json?.projects).toEqual([{ name: 'web (chromium)', files: 1, tests: 1 }])
-				expect(run.json?.ungated).toEqual(['web (chromium)'])
-			} finally {
-				scratch.destroy()
-			}
-		},
-	)
+	it('leaves a real browser project ungated when its base name is negated', ({ skip }) => {
+		skip(!LAUNCHABLE.value, LAUNCH_NOTE)
+		const scratch = createScratch({ prefix: 'discovery-f1-' })
+		try {
+			scratch.link('node_modules', join(WORKSPACE_ROOT, 'node_modules'))
+			scratch.write(
+				'package.json',
+				JSON.stringify({ type: 'module', scripts: { test: 'vitest run --project !web' } }),
+			)
+			scratch.write(
+				'vite.config.ts',
+				"import { playwright } from '@vitest/browser-playwright'\nexport default { test: { projects: [{ test: { name: 'web', include: ['tests/web.test.ts'], browser: { enabled: true, headless: true, provider: playwright(), instances: [{ browser: 'chromium' }] } } }] } }\n",
+			)
+			scratch.write('tests/web.test.ts', "import { it } from 'vitest'\nit('browser', () => {})\n")
+			const run = runSkillScript(DISCOVERY_SCRIPT, ['--json'], { cwd: scratch.path })
+			expect(run.status).toBe(3)
+			expect(run.json?.projects).toEqual([{ name: 'web (chromium)', files: 1, tests: 1 }])
+			expect(run.json?.ungated).toEqual(['web (chromium)'])
+		} finally {
+			scratch.destroy()
+		}
+	})
 
 	it('leaves the file outside a positional filter ungated', () => {
 		const scratch = createScratch({ prefix: 'discovery-f2-' })
@@ -602,7 +608,8 @@ export default ({ mode }) => {
 		}
 	})
 
-	it.runIf(launchable)('merges real browser identities across modes without folding', () => {
+	it('merges real browser identities across modes without folding', ({ skip }) => {
+		skip(!LAUNCHABLE.value, LAUNCH_NOTE)
 		const scratch = createScratch({ prefix: 'discovery-f4-' })
 		try {
 			scratch.link('node_modules', join(WORKSPACE_ROOT, 'node_modules'))
@@ -1042,41 +1049,41 @@ export default ({ mode }) => {
 		}
 	})
 
-	it.runIf(launchable)(
-		'counts repeated browser identities once across listings and retains duplicate names',
-		() => {
-			const scratch = createScratch({ prefix: 'orkestrel-discovery-dedupe-' })
-			try {
-				scratch.link('node_modules', join(WORKSPACE_ROOT, 'node_modules'))
+	it('counts repeated browser identities once across listings and retains duplicate names', ({
+		skip,
+	}) => {
+		skip(!LAUNCHABLE.value, LAUNCH_NOTE)
+		const scratch = createScratch({ prefix: 'orkestrel-discovery-dedupe-' })
+		try {
+			scratch.link('node_modules', join(WORKSPACE_ROOT, 'node_modules'))
+			scratch.write(
+				'package.json',
+				'{"type":"module","scripts":{"test":"vitest run --project core && vitest run --config second.config.ts --project core"}}',
+			)
+			for (const config of ['vite.config.ts', 'second.config.ts'])
 				scratch.write(
-					'package.json',
-					'{"type":"module","scripts":{"test":"vitest run --project core && vitest run --config second.config.ts --project core"}}',
+					config,
+					"import { playwright } from '@vitest/browser-playwright'\nexport default { test: { name: 'core', include: ['tests/shared.test.ts'], browser: { enabled: true, headless: true, provider: playwright(), instances: [{ browser: 'chromium' }] } } }\n",
 				)
-				for (const config of ['vite.config.ts', 'second.config.ts'])
-					scratch.write(
-						config,
-						"import { playwright } from '@vitest/browser-playwright'\nexport default { test: { name: 'core', include: ['tests/shared.test.ts'], browser: { enabled: true, headless: true, provider: playwright(), instances: [{ browser: 'chromium' }] } } }\n",
-					)
-				scratch.write(
-					'tests/shared.test.ts',
-					"import { it } from 'vitest'\nit('same', () => {})\nit('same', () => {})\n",
-				)
-				const run = runSkillScript(DISCOVERY_SCRIPT, ['--json'], { cwd: scratch.path })
-				expect(run.status).toBe(0)
-				expect(run.json?.projects).toEqual([
-					{
-						name: 'core (chromium)',
-						gate: 'test',
-						files: 1,
-						tests: 2,
-						units: [{ config: 'vite.config.ts' }, { config: 'second.config.ts' }],
-					},
-				])
-			} finally {
-				scratch.destroy()
-			}
-		},
-	)
+			scratch.write(
+				'tests/shared.test.ts',
+				"import { it } from 'vitest'\nit('same', () => {})\nit('same', () => {})\n",
+			)
+			const run = runSkillScript(DISCOVERY_SCRIPT, ['--json'], { cwd: scratch.path })
+			expect(run.status).toBe(0)
+			expect(run.json?.projects).toEqual([
+				{
+					name: 'core (chromium)',
+					gate: 'test',
+					files: 1,
+					tests: 2,
+					units: [{ config: 'vite.config.ts' }, { config: 'second.config.ts' }],
+				},
+			])
+		} finally {
+			scratch.destroy()
+		}
+	})
 
 	it('recognizes a Vitest entry path as the command token', () => {
 		const scratch = createScratch({ prefix: 'orkestrel-discovery-entry-' })
@@ -1524,7 +1531,8 @@ export default ({ mode }) => {
 		}
 	})
 
-	it.runIf(launchable)('retains a real browser instance name under its base project gate', () => {
+	it('retains a real browser instance name under its base project gate', ({ skip }) => {
+		skip(!LAUNCHABLE.value, LAUNCH_NOTE)
 		const scratch = createScratch({ prefix: 'orkestrel-discovery-instance-' })
 		try {
 			scratch.link('node_modules', join(WORKSPACE_ROOT, 'node_modules'))
@@ -1630,8 +1638,24 @@ export default ({ mode }) => {
 	})
 
 	// Budgeted for the whole skills project running beside this checkout-wide census.
-	it('reads this checkout: every gated project, its root chain, the workbench, and the skip markers', () => {
-		const run = runSkillScript(DISCOVERY_SCRIPT, ['--json'], { cwd: WORKSPACE_ROOT })
+	// The probe workbench collects the git-ignored tmp/probes/ tree, so the census names every tracked
+	// project and leaves the probe project out: no file under tmp/ reaches it.
+	it('reads this checkout: every gated project, its root chain, and the skip markers', () => {
+		const tracked = [
+			'src:core',
+			'src:server',
+			'src:bin',
+			'policy',
+			'config',
+			'setup',
+			'guides',
+			'skills',
+			'templates',
+			'distribution',
+		].join(',')
+		const run = runSkillScript(DISCOVERY_SCRIPT, ['--json', '--projects', tracked], {
+			cwd: WORKSPACE_ROOT,
+		})
 		expect(run).toMatchObject({ status: 0 })
 		const projects = run.json?.projects
 		if (!isArray(projects)) throw new Error('The census carries no projects')
@@ -1643,10 +1667,9 @@ export default ({ mode }) => {
 		expect(gates.get('policy')).toBe('test > test:policy')
 		expect(gates.get('skills')).toBe('test > test:skills')
 		expect(gates.get('distribution')).toBe('prepublishOnly > test:distribution')
-		expect(gates.get('probe')).toBe('test:probe')
+		expect(gates.has('probe')).toBe(false)
 		expect(run.json?.ungated).toEqual([])
 		expect(run.json?.empty).toEqual([])
-		expect(run.json?.undiscovered).toEqual([])
 		const census = run.json?.census
 		if (!isArray(census)) throw new Error('The census carries no file rows')
 		const helpers = census.find(
@@ -1654,11 +1677,12 @@ export default ({ mode }) => {
 		)
 		const skipIf = isRecord(helpers) && isRecord(helpers.markers) ? helpers.markers['.skipIf'] : 0
 		expect(skipIf).toBeGreaterThan(0)
-		const text = runSkillScript(DISCOVERY_SCRIPT, [], { cwd: WORKSPACE_ROOT })
+		const text = runSkillScript(DISCOVERY_SCRIPT, ['--projects', tracked], { cwd: WORKSPACE_ROOT })
 		expect(text.status).toBe(0)
 		expect(text.stdout).toMatch(
-			/^discovery: probe\s+\d+ file\(s\)\s+\d+ test\(s\) gate=test:probe$/mu,
+			/^discovery: policy\s+\d+ file\(s\)\s+\d+ test\(s\) gate=test > test:policy$/mu,
 		)
+		expect(text.stdout).not.toMatch(/^discovery: probe\s/mu)
 	}, 180_000)
 
 	it.each(DISCOVERY_MARKER_CASES)(

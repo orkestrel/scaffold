@@ -1,3 +1,4 @@
+import type { ContentArtifact } from '@src/core'
 import { spawnSync } from 'node:child_process'
 import { existsSync, globSync, readdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -651,8 +652,9 @@ describe('installed package consumer', () => {
 				const claims = scans.flatMap((scan) => scan.claims)
 				// Each awaited transform appends the block the driver compiles on its own.
 				const blocks: Array<{ readonly source: string; readonly claims: readonly number[] }> = []
-				for (const [position, scan] of scans.entries()) {
-					if (scan.claims.length === 0) continue
+				for (const [position, scan] of [...scans.entries()].filter(
+					([, entry]) => entry.claims.length > 0,
+				)) {
 					const before = scans
 						.slice(0, position)
 						.reduce((total, own) => total + own.claims.length, 0)
@@ -920,14 +922,16 @@ describe('installed package consumer', () => {
 			for (const artifact of [
 				...blueprintToConfigArtifacts(blueprint),
 				...blueprintToTestArtifacts(blueprint),
-			]) {
-				if (
-					artifact.origin === 'template' &&
-					(artifact.path === 'tests/distribution.test.ts' ||
-						artifact.path === 'tests/setupDistribution.ts' ||
-						artifact.path === 'configs/browsers.ts')
-				)
-					workspace.write(artifact.path, artifact.content)
+			].filter(
+				(candidate): candidate is ContentArtifact =>
+					candidate.origin === 'template' &&
+					[
+						'tests/distribution.test.ts',
+						'tests/setupDistribution.ts',
+						'configs/browsers.ts',
+					].includes(candidate.path),
+			)) {
+				workspace.write(artifact.path, artifact.content)
 			}
 			workspace.link('node_modules', resolve('node_modules'))
 			workspace.write(
@@ -1013,8 +1017,9 @@ describe('installed package consumer', () => {
 			materializer.materialize(plan, generated)
 			materializer.destroy()
 			workspace.ensure('generated/node_modules')
-			for (const name of readdirSync(resolve(WORKSPACE_ROOT, 'node_modules'))) {
-				if (name.startsWith('.') && name !== '.bin') continue
+			for (const name of readdirSync(resolve(WORKSPACE_ROOT, 'node_modules')).filter(
+				(entry) => !entry.startsWith('.') || entry === '.bin',
+			)) {
 				workspace.link(
 					`generated/node_modules/${name}`,
 					resolve(WORKSPACE_ROOT, 'node_modules', name),

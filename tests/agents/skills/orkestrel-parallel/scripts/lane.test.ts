@@ -248,11 +248,10 @@ describe('lane.ts', () => {
 			onTestFinished(() => bench.destroy())
 			const record = bench.scratch.write(join('root', renderName(1, RUN_SUFFIX)), '')
 			chmodSync(record, 0o444)
-			if (captureError(() => writeFileSync(record, '')) === undefined) {
-				context.skip(
-					'the host let this process write a file whose mode is 0o444: POSIX exempts uid 0 from the access check those bits describe',
-				)
-			}
+			context.skip(
+				captureError(() => writeFileSync(record, '')) === undefined,
+				'the host let this process write a file whose mode is 0o444: POSIX exempts uid 0 from the access check those bits describe',
+			)
 			expect(() => writeRun(bench.root, 1, { started: 1, launcher: 1, command: 1 })).toThrow(
 				/EPERM|EACCES/u,
 			)
@@ -1074,53 +1073,64 @@ describe('lane.ts', () => {
 			await bench.meter.reach('leave', 'orphan')
 		})
 
-		it('refuses the next arrival while a forced-out holder leaves a live descendant', async () => {
-			const bench = await startLaneBench()
-			onTestFinished(() => bench.destroy())
-			const holder = bench.lane('holder', { grandchild: 'survivor' })
-			await Promise.all([
-				bench.meter.reach('enter', 'holder'),
-				bench.meter.reach('enter', 'survivor'),
-			])
-			await waitForCondition(
-				'the run record names the command',
-				() => {
-					const run = readRun(bench.root, 1)
-					return typeof run === 'object' && run.command !== undefined
-				},
-				{ budget: 45_000, interval: 10 },
-			)
-			await holder.kill()
-			// The Windows job Node assigns each child ends the launcher and the command with the lane.
-			if (process.platform === 'win32') await bench.meter.reach('drop', 'holder')
-			expect(bench.meter.present).toContain('survivor')
-			const refused = bench.lane('refused')
-			expect(await refused.exit()).toBe(75)
-			expect(refused.output).toContain('"holder"')
-			expect(refused.output).toContain('present')
-			expect(bench.meter.marks.some((mark) => mark.label === 'refused')).toBe(false)
-			// The control: the same arrival on another root enters beside the survivor.
-			const elsewhere = bench.lane('elsewhere', { root: bench.scratch.ensure('roots/other') })
-			await bench.meter.reach('enter', 'elsewhere')
-			expect(bench.meter.present).toEqual(expect.arrayContaining(['survivor', 'elsewhere']))
-			bench.meter.release('elsewhere')
-			expect(await elsewhere.exit()).toBe(0)
-			bench.meter.releaseAll()
-			await bench.meter.closure('survivor')
-			// The launcher outlives the killed lane until its command ends, so the next arrival waits
-			// until the forced-out run's tree reads as gone.
-			const forced = readRun(bench.root, 1)
-			await waitForCondition(
-				'the forced-out run tree reads as gone',
-				() => typeof forced !== 'object' || readTree(forced, Date.now())?.length === 0,
-				{ budget: 45_000, interval: 10 },
-			)
-			const next = bench.lane('next')
-			await bench.meter.reach('enter', 'next')
-			bench.meter.release('next')
-			expect(await next.exit()).toBe(0)
-			expect(bench.scratch.names('root')).toStrictEqual([])
-		})
+		// The Windows job Node assigns each child ends the launcher and the command with the lane, so the
+		// holder's drop mark arrives on Windows alone; elsewhere the holder's command outlives the lane.
+		it.for([
+			{ host: 'win32', dropped: ['holder'] },
+			{ host: 'posix', dropped: [] },
+		])(
+			'refuses the next arrival while a forced-out holder leaves a live descendant on $host',
+			async ({ host, dropped }, { skip }) => {
+				skip(
+					(process.platform === 'win32') !== (host === 'win32'),
+					`the row reads the ${host} process model, and a Windows job object ends a child tree only on win32`,
+				)
+				const bench = await startLaneBench()
+				onTestFinished(() => bench.destroy())
+				const holder = bench.lane('holder', { grandchild: 'survivor' })
+				await Promise.all([
+					bench.meter.reach('enter', 'holder'),
+					bench.meter.reach('enter', 'survivor'),
+				])
+				await waitForCondition(
+					'the run record names the command',
+					() => {
+						const run = readRun(bench.root, 1)
+						return typeof run === 'object' && run.command !== undefined
+					},
+					{ budget: 45_000, interval: 10 },
+				)
+				await holder.kill()
+				await Promise.all(dropped.map((label) => bench.meter.reach('drop', label)))
+				expect(bench.meter.present).toContain('survivor')
+				const refused = bench.lane('refused')
+				expect(await refused.exit()).toBe(75)
+				expect(refused.output).toContain('"holder"')
+				expect(refused.output).toContain('present')
+				expect(bench.meter.marks.some((mark) => mark.label === 'refused')).toBe(false)
+				// The control: the same arrival on another root enters beside the survivor.
+				const elsewhere = bench.lane('elsewhere', { root: bench.scratch.ensure('roots/other') })
+				await bench.meter.reach('enter', 'elsewhere')
+				expect(bench.meter.present).toEqual(expect.arrayContaining(['survivor', 'elsewhere']))
+				bench.meter.release('elsewhere')
+				expect(await elsewhere.exit()).toBe(0)
+				bench.meter.releaseAll()
+				await bench.meter.closure('survivor')
+				// The launcher outlives the killed lane until its command ends, so the next arrival waits
+				// until the forced-out run's tree reads as gone.
+				const forced = readRun(bench.root, 1)
+				await waitForCondition(
+					'the forced-out run tree reads as gone',
+					() => typeof forced !== 'object' || readTree(forced, Date.now())?.length === 0,
+					{ budget: 45_000, interval: 10 },
+				)
+				const next = bench.lane('next')
+				await bench.meter.reach('enter', 'next')
+				bench.meter.release('next')
+				expect(await next.exit()).toBe(0)
+				expect(bench.scratch.names('root')).toStrictEqual([])
+			},
+		)
 	})
 
 	describe('one queue per host', () => {
@@ -1769,14 +1779,6 @@ describe('lane.ts', () => {
 				3,
 			],
 			[
-				'a heavy mutation behind an unreadable ticket',
-				{ lane: 'heavy', edits: true },
-				[{ lane: 'light', edits: false, directory: 'unread' }],
-				[],
-				'behind',
-				1,
-			],
-			[
 				'a light arrival beside a light mutation of another directory',
 				{ lane: 'light', edits: false },
 				[{ lane: 'light', edits: true, directory: 'other' }],
@@ -1859,26 +1861,22 @@ describe('lane.ts', () => {
 			onTestFinished(() => bench.destroy())
 			for (const [index, item] of earlier.entries()) {
 				const token = `${String(index + 1).repeat(8)}-1111-4111-8111-111111111111`
-				if (item.directory === 'unread') {
-					bench.scratch.write(join('root', renderName(index + 1, TICKET_SUFFIX)), '{')
-				} else {
-					const ticket = buildTicket(
-						token,
-						`earlier-${String(index + 1)}`,
-						item.lane === 'light' ? USAGE : undefined,
-						false,
-						item.edits,
-					)
-					const directories = new Map([
-						['other', realpathSync(tmpdir())],
-						['child', join(ticket.cwd, 'tests')],
-						['parent', dirname(ticket.cwd)],
-						['sibling', `${ticket.cwd}-sibling`],
-					])
-					writeStage(bench.root, { ...ticket, cwd: directories.get(item.directory) ?? ticket.cwd })
-					linkStage(bench.root, token)
-					bench.scratch.remove(join('root', `${token}.stage`))
-				}
+				const ticket = buildTicket(
+					token,
+					`earlier-${String(index + 1)}`,
+					item.lane === 'light' ? USAGE : undefined,
+					false,
+					item.edits,
+				)
+				const directories = new Map([
+					['other', realpathSync(tmpdir())],
+					['child', join(ticket.cwd, 'tests')],
+					['parent', dirname(ticket.cwd)],
+					['sibling', `${ticket.cwd}-sibling`],
+				])
+				writeStage(bench.root, { ...ticket, cwd: directories.get(item.directory) ?? ticket.cwd })
+				linkStage(bench.root, token)
+				bench.scratch.remove(join('root', `${token}.stage`))
 			}
 			const ticket = buildTicket(
 				SECOND_TOKEN,
@@ -1896,6 +1894,20 @@ describe('lane.ts', () => {
 			const turn = decideTurn(bench.root, earlier.length + 1, SECOND_TOKEN, LIMITS)
 			expect(turn.state).toBe(expected)
 			expect(turn.state === 'behind' ? turn.entry.sequence : undefined).toBe(entry)
+		})
+
+		it('decides by directory: a heavy mutation behind an unreadable ticket', async () => {
+			const bench = await startLaneBench()
+			onTestFinished(() => bench.destroy())
+			// The earlier ticket is a record that does not parse.
+			bench.scratch.write(join('root', renderName(1, TICKET_SUFFIX)), '{')
+			writeStage(bench.root, buildTicket(SECOND_TOKEN, 'own', undefined, false, true))
+			linkStage(bench.root, SECOND_TOKEN)
+			bench.scratch.remove(join('root', `${SECOND_TOKEN}.stage`))
+			const turn = decideTurn(bench.root, 2, SECOND_TOKEN, LIMITS)
+			expect(turn.state).toBe('behind')
+			if (turn.state !== 'behind') throw new Error('The arrival holds beside an unreadable ticket')
+			expect(turn.entry.sequence).toBe(1)
 		})
 
 		it('counts a light ticket the directory rule blocks in the budget, which queues a later light ticket when the threshold is over the budget', async () => {
@@ -2656,70 +2668,102 @@ describe('lane.ts', () => {
 				expect(await Promise.all([one.exit(), alpha.exit()])).toStrictEqual([0, 0])
 			})
 
-			it.each([
-				['a heavy holder of this build', false],
-				['a holder of the 0.0.138 build', true],
-			])(
-				'ends a light run past its threshold and leaves %s and a sibling light run alive',
-				async (_name, released) => {
-					const bench = await startLaneBench()
-					onTestFinished(() => bench.destroy())
-					bench.limit({ ...LIMITS, threshold: { ...LIMITS.threshold, processes: 2 } })
-					const narrow = { ...CLEAN, processes: 2 }
-					bench.record(bench.command('one'), [narrow, narrow, narrow])
-					bench.record(bench.command('wide', 'branch'), [narrow, narrow, narrow])
-					const holder = released ? 'released' : 'alpha'
-					// The 0.0.138 holder's tree leads a group of its own, as a launcher does, and its run
-					// record names it.
-					const holding = released
-						? bench.spawn([bench.command('released')[2] ?? ''], undefined, '-e', true)
-						: bench.lane('alpha')
-					await bench.meter.reach('enter', holder)
-					if (released) {
-						const token = new Token()
-						onTestFinished(() => token.destroy())
-						await token.listen(renderEndpoint(bench.root, FIRST_TOKEN))
-						writeStage(bench.root, buildTicket(FIRST_TOKEN, 'released'))
-						linkStage(bench.root, FIRST_TOKEN)
-						bench.scratch.remove(join('root', `${FIRST_TOKEN}.stage`))
-						writeRun(bench.root, 1, {
-							started: Date.now(),
-							launcher: holding.pid,
-							command: undefined,
-						})
-						token.publish()
-						token.hold()
-					}
-					// A failure leaves the holder's tree outside every bench kill, stopped if a breach stopped it.
-					const run = readRun(bench.root, 1)
-					const tree = typeof run === 'object' ? run.launcher : undefined
-					expect(tree).toBeGreaterThan(0)
-					onTestFinished(() => {
-						try {
-							if (tree !== undefined) process.kill(-tree, 'SIGKILL')
-						} catch {}
-					})
-					const one = bench.lane('one')
-					await bench.meter.reach('enter', 'one')
-					const breached = bench.lane('wide', { grandchild: 'branch' })
-					expect(await breached.exit()).toBe(BREACH_CODE)
-					await waitForCondition(
-						'the ended tree leaves the meter',
-						() => !bench.meter.present.some((label) => label === 'wide' || label === 'branch'),
-						{ budget: 45_000, interval: 10 },
-					)
-					expect(bench.meter.present.toSorted()).toStrictEqual([holder, 'one'].toSorted())
-					expect(
-						bench.meter.marks.filter((mark) => mark.event === 'drop').map((mark) => mark.label),
-					).not.toContain('one')
-					bench.meter.release('one')
-					expect(await one.exit()).toBe(0)
-					expect(bench.meter.present).toStrictEqual([holder])
-					// A holder the breach stopped keeps its meter socket, so only its release reads it running.
-					bench.meter.release(holder)
-					expect(await holding.exit()).toBe(0)
-				},
-			)
+			it('ends a light run past its threshold and leaves a heavy holder of this build and a sibling light run alive', async () => {
+				const bench = await startLaneBench()
+				onTestFinished(() => bench.destroy())
+				bench.limit({ ...LIMITS, threshold: { ...LIMITS.threshold, processes: 2 } })
+				const narrow = { ...CLEAN, processes: 2 }
+				bench.record(bench.command('one'), [narrow, narrow, narrow])
+				bench.record(bench.command('wide', 'branch'), [narrow, narrow, narrow])
+				const holding = bench.lane('alpha')
+				await bench.meter.reach('enter', 'alpha')
+				// A failure leaves the holder's tree outside every bench kill, stopped if a breach stopped it.
+				const run = readRun(bench.root, 1)
+				const tree = typeof run === 'object' ? run.launcher : undefined
+				expect(tree).toBeGreaterThan(0)
+				if (tree === undefined) throw new Error('The run record names no launcher')
+				onTestFinished(() => {
+					try {
+						process.kill(-tree, 'SIGKILL')
+					} catch {}
+				})
+				const one = bench.lane('one')
+				await bench.meter.reach('enter', 'one')
+				const breached = bench.lane('wide', { grandchild: 'branch' })
+				expect(await breached.exit()).toBe(BREACH_CODE)
+				await waitForCondition(
+					'the ended tree leaves the meter',
+					() => !bench.meter.present.some((label) => label === 'wide' || label === 'branch'),
+					{ budget: 45_000, interval: 10 },
+				)
+				expect(bench.meter.present.toSorted()).toStrictEqual(['alpha', 'one'].toSorted())
+				expect(
+					bench.meter.marks.filter((mark) => mark.event === 'drop').map((mark) => mark.label),
+				).not.toContain('one')
+				bench.meter.release('one')
+				expect(await one.exit()).toBe(0)
+				expect(bench.meter.present).toStrictEqual(['alpha'])
+				// A holder the breach stopped keeps its meter socket, so only its release reads it running.
+				bench.meter.release('alpha')
+				expect(await holding.exit()).toBe(0)
+			})
+
+			it('ends a light run past its threshold and leaves a holder of the 0.0.138 build and a sibling light run alive', async () => {
+				const bench = await startLaneBench()
+				onTestFinished(() => bench.destroy())
+				bench.limit({ ...LIMITS, threshold: { ...LIMITS.threshold, processes: 2 } })
+				const narrow = { ...CLEAN, processes: 2 }
+				bench.record(bench.command('one'), [narrow, narrow, narrow])
+				bench.record(bench.command('wide', 'branch'), [narrow, narrow, narrow])
+				const holder = 'released'
+				// The 0.0.138 holder's tree leads a group of its own, as a launcher does, and its run
+				// record names it.
+				const holding = bench.spawn([bench.command('released')[2] ?? ''], undefined, '-e', true)
+				await bench.meter.reach('enter', holder)
+				// The 0.0.138 holder answers on a token endpoint its own ticket names.
+				const token = new Token()
+				onTestFinished(() => token.destroy())
+				await token.listen(renderEndpoint(bench.root, FIRST_TOKEN))
+				writeStage(bench.root, buildTicket(FIRST_TOKEN, 'released'))
+				linkStage(bench.root, FIRST_TOKEN)
+				bench.scratch.remove(join('root', `${FIRST_TOKEN}.stage`))
+				writeRun(bench.root, 1, {
+					started: Date.now(),
+					launcher: holding.pid,
+					command: undefined,
+				})
+				token.publish()
+				token.hold()
+				// A failure leaves the holder's tree outside every bench kill, stopped if a breach stopped it.
+				const run = readRun(bench.root, 1)
+				const tree = typeof run === 'object' ? run.launcher : undefined
+				expect(tree).toBeGreaterThan(0)
+				if (tree === undefined) throw new Error('The run record names no launcher')
+				onTestFinished(() => {
+					try {
+						process.kill(-tree, 'SIGKILL')
+					} catch {}
+				})
+				const one = bench.lane('one')
+				await bench.meter.reach('enter', 'one')
+				const breached = bench.lane('wide', { grandchild: 'branch' })
+				expect(await breached.exit()).toBe(BREACH_CODE)
+				await waitForCondition(
+					'the ended tree leaves the meter',
+					() => !bench.meter.present.some((label) => label === 'wide' || label === 'branch'),
+					{ budget: 45_000, interval: 10 },
+				)
+				expect(bench.meter.present.toSorted()).toStrictEqual([holder, 'one'].toSorted())
+				expect(
+					bench.meter.marks.filter((mark) => mark.event === 'drop').map((mark) => mark.label),
+				).not.toContain('one')
+				bench.meter.release('one')
+				expect(await one.exit()).toBe(0)
+				expect(bench.meter.present).toStrictEqual([holder])
+				// A holder the breach stopped keeps its meter socket, so only its release reads it running.
+				bench.meter.release(holder)
+				expect(await holding.exit()).toBe(0)
+			})
 
 			it('counts a descendant in a group of its own and ends it with the run past its threshold', async () => {
 				const bench = await startLaneBench()
@@ -3634,10 +3678,12 @@ describe('lane.ts', () => {
 			expect(readSnapshot()?.some((row) => row.pid === pid)).toBe(false)
 		}, 30_000)
 
-		it.each([
-			['dies, or exits 70 and its tree ends', false],
-			['exits 69 and releases', true],
-		])('resumes a waiter behind a mutation holder that %s', async (_name, released) => {
+		// Each row states the records its holder leaves behind: a holder that exits 69 releases its run
+		// record and its ticket.
+		it.for([
+			{ outcome: 'dies, or exits 70 and its tree ends', released: [] },
+			{ outcome: 'exits 69 and releases', released: [RUN_SUFFIX, TICKET_SUFFIX] },
+		])('resumes a waiter behind a mutation holder that $outcome', async ({ released }) => {
 			const bench = await startLaneBench()
 			onTestFinished(() => bench.destroy())
 			bench.limit(LIMITS)
@@ -3655,10 +3701,7 @@ describe('lane.ts', () => {
 			mutation.hold()
 			const one = bench.lane('one')
 			await one.reach('lane: waiting behind "mutation"')
-			if (released) {
-				bench.scratch.remove(join('root', renderName(1, RUN_SUFFIX)))
-				bench.scratch.remove(join('root', renderName(1, TICKET_SUFFIX)))
-			}
+			for (const suffix of released) bench.scratch.remove(join('root', renderName(1, suffix)))
 			await mutation.destroy()
 			await bench.meter.reach('enter', 'one')
 			bench.meter.release('one')

@@ -228,7 +228,8 @@ describe('the bindings census controls', () => {
 		const fixture = registry?.fixtures.find(({ kind }) => kind === 'hit')
 		expect(spanning).toBeDefined()
 		expect(fixture).toBeDefined()
-		if (spanning === undefined || fixture === undefined) return
+		if (spanning === undefined || fixture === undefined)
+			throw new Error('The registry item carries no spanning signature or hit fixture')
 		expect(matchesBindingsFixture(fixture.code, [spanning])).toBe(true)
 		expect(matchesBindingsFixture(fixture.code, [{ ...spanning, multiline: false }])).toBe(false)
 		const folded = ITEMS.find((item) => item.keys.includes('derivation.text'))

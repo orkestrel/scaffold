@@ -916,7 +916,7 @@
 			"storage": "configs/policy.ts",
 			"destination": "configs/policy.ts",
 			"executable": false,
-			"digest": "601a017c3d8a5159116a85e7383643be7b88de0a066b55050031b30e00abbd97"
+			"digest": "8610b0a0ba2d7f0104cbefd5e4608ee85274aaacc6b27b9061110a9b1e3e2a23"
 		},
 		{
 			"storage": "cursor/mcp.json",
@@ -970,7 +970,7 @@
 			"storage": "dotfiles/oxlintrc.json",
 			"destination": ".oxlintrc.json",
 			"executable": false,
-			"digest": "7d09d4019656d49e23dee14b8cac75615ed398cea4b091abcd6128653b7ad816"
+			"digest": "c5b65c687276660946bb61b74c50894556ec1ef943fac24dd8d32e7b61772a45"
 		},
 		{
 			"storage": "dotfiles/prettierignore",
@@ -1336,7 +1336,7 @@
 			"storage": "tests/config.test.ts",
 			"destination": "tests/config.test.ts",
 			"executable": false,
-			"digest": "97ca972019c9e54c80052231cb97fe17156382b151d8313f4f0fd67e2e93e872"
+			"digest": "74ecda684912a9337ef4541bc78272cab41d75350a244ce3f46db9cbcd6f436a"
 		},
 		{
 			"storage": "tests/policy.test.ts",
@@ -1348,7 +1348,7 @@
 			"storage": "tests/setupPolicy.ts",
 			"destination": "tests/setupPolicy.ts",
 			"executable": false,
-			"digest": "58a6e6dbcf4d6c50f733a9092c7048a5a2ae2d407cb343d2f978780aa377bdc6"
+			"digest": "504a3ead98cd8cbfba9c13b34fe9f78fa3babe20f9e1e977ba6c0aeca715c74f"
 		}
 	],
 	"roots": [
@@ -1417,5 +1417,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "f3846ea976fe23cad59fb9af0d5c9290e57dba6911aa6b8e4106a96ea1c9d063"
+	"digest": "b82e4ad029ba1aeacb931fac63ca888ea8e32326d5f102fe1033870e54adafc6"
 }

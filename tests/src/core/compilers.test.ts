@@ -1,4 +1,4 @@
-import type { Axis, Environment, Question } from '@src/core'
+import type { Axis, ContentArtifact, Environment, Question } from '@src/core'
 import type { PluginOption, UserConfig } from 'vite'
 import { isRecord } from '@orkestrel/contract'
 import { createGuide } from '@orkestrel/guide'
@@ -226,8 +226,20 @@ describe('generated defect regressions', () => {
 				app: ['browser'],
 				extensions: [{ surface: 'browser', name: 'vue', axes: ['src', 'app'] }],
 			})
-			for (const artifact of blueprintToConfigArtifacts(blueprint)) {
-				if (artifact.origin === 'template') scratch.write(artifact.path, artifact.content)
+			// The fixture is the blueprint's template artifacts, and the scopes the case checks are among them.
+			const templates = blueprintToConfigArtifacts(blueprint).filter(
+				(candidate): candidate is ContentArtifact => candidate.origin === 'template',
+			)
+			expect(templates.map(({ path }) => path)).toEqual(
+				expect.arrayContaining([
+					'configs/src/tsconfig.browser.json',
+					'configs/src/tsconfig.vue.json',
+					'configs/app/tsconfig.browser.json',
+					'configs/app/tsconfig.vue.json',
+				]),
+			)
+			for (const artifact of templates) {
+				scratch.write(artifact.path, artifact.content)
 			}
 			scratch.write('package.json', '{"type":"module"}')
 			scratch.write(
@@ -270,12 +282,20 @@ describe('generated defect regressions', () => {
 		try {
 			scratch.link('node_modules', resolve('node_modules'))
 			const blueprint = createBlueprint('proof', { src: ['core'] })
-			for (const artifact of [
+			// The fixture is the blueprint's template artifacts, and the distribution project's files are
+			// among them.
+			const templates = [
 				...blueprintToConfigArtifacts(blueprint),
 				...blueprintToTestArtifacts(blueprint),
-			]) {
-				if (artifact.origin === 'template') scratch.write(artifact.path, artifact.content)
-			}
+			].filter((candidate): candidate is ContentArtifact => candidate.origin === 'template')
+			expect(templates.map(({ path }) => path)).toEqual(
+				expect.arrayContaining([
+					'vite.config.ts',
+					'tests/distribution.test.ts',
+					'tests/setupDistribution.ts',
+				]),
+			)
+			for (const artifact of templates) scratch.write(artifact.path, artifact.content)
 			scratch.write('package.json', blueprintToManifest(blueprint))
 			scratch.write('configs/helpers.ts', readFileSync('configs/helpers.ts', 'utf8'))
 			const temporary = scratch.ensure('temporary')

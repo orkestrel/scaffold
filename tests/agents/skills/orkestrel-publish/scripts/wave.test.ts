@@ -7,14 +7,16 @@ import {
 	mkdirSync,
 	readFileSync,
 	renameSync,
+	rmSync,
 	symlinkSync,
 	unlinkSync,
 	writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { isArray, isRecord, isString } from '@orkestrel/contract'
-import { waitForEvent } from '@orkestrel/test'
+import { requireValue, waitForEvent } from '@orkestrel/test'
 import { createScratch, readInventory, supportsDirectoryLinks } from '@orkestrel/test/server'
 import { CLI } from '../../../../../src/bin/CLI.js'
 import {
@@ -108,9 +110,80 @@ describe('wave.ts', () => {
 	beforeAll(() => {
 		mkdirSync(join(WORKSPACE_ROOT, 'tmp', 'units'), { recursive: true })
 	})
-	it.each(['same run', 'resume', 'unrelated', 'missing version', 'format failure', 'format only'])(
-		'attributes formatter rewrites from the visit evidence: %s',
-		(condition) => {
+	// Each row states the working-tree state it leaves after the record, the formatter's trailing
+	// statement, and what the visit returns; `{version}` stands for the installed formatter's version.
+	it.for([
+		{
+			condition: 'same run',
+			writes: [['overwritten.txt', 'after\n']],
+			removes: [],
+			trailer: [],
+			status: 0,
+			commits: [
+				'Overwrite with scaffold 1.2.3',
+				'overwritten.txt',
+				'Format with oxfmt {version}',
+				'owned.ts',
+			],
+			clean: true,
+			named: 'Format with oxfmt {version}',
+		},
+		{
+			condition: 'unrelated',
+			writes: [
+				['overwritten.txt', 'after\n'],
+				['stray.txt', 'unrelated\n'],
+			],
+			removes: [],
+			trailer: [],
+			status: 1,
+			commits: [],
+			clean: false,
+			named: 'stray.txt',
+		},
+		{
+			condition: 'missing version',
+			writes: [['overwritten.txt', 'after\n']],
+			removes: ['node_modules/oxfmt/package.json'],
+			trailer: [],
+			status: 1,
+			commits: [],
+			clean: false,
+			named: 'oxfmt/package.json',
+		},
+		{
+			condition: 'format failure',
+			writes: [['overwritten.txt', 'after\n']],
+			removes: [],
+			trailer: ['process.exitCode = 1'],
+			status: 1,
+			commits: [],
+			clean: false,
+			named: '"step":"format"',
+		},
+		{
+			condition: 'format only',
+			writes: [],
+			removes: [],
+			trailer: [],
+			status: 0,
+			commits: ['Format with oxfmt {version}', 'owned.ts'],
+			clean: true,
+			named: 'Format with oxfmt {version}',
+		},
+	] satisfies ReadonlyArray<{
+		readonly condition: string
+		readonly writes: ReadonlyArray<readonly [string, string]>
+		readonly removes: readonly string[]
+		readonly trailer: readonly string[]
+		readonly status: number
+		readonly commits: readonly string[]
+		readonly clean: boolean
+		readonly named: string
+	}>)(
+		'attributes formatter rewrites from the visit evidence: $condition',
+		{ timeout: 30_000 },
+		({ writes, removes, trailer, status, commits, clean, named }) => {
 			const scratch = createScratch({
 				parent: join(WORKSPACE_ROOT, 'tmp', 'units'),
 				prefix: 'wave-format-',
@@ -139,7 +212,7 @@ describe('wave.ts', () => {
 						`const formatted = spawnSync(process.execPath, ${JSON.stringify([join(WORKSPACE_ROOT, 'node_modules', 'oxfmt', 'bin', 'oxfmt'), '--stdin-filepath', 'owned.ts'])}, { encoding: 'utf8', input: readFileSync('owned.ts', 'utf8') })`,
 						'if (formatted.status !== 0) throw new Error(formatted.stderr)',
 						"writeFileSync('owned.ts', formatted.stdout)",
-						...(condition === 'format failure' ? ['process.exitCode = 1'] : []),
+						...trailer,
 					].join('\n'),
 				)
 				createRepository(scratch.path)
@@ -159,74 +232,116 @@ describe('wave.ts', () => {
 						removed: [],
 					}),
 				)
-				if (condition !== 'format only') scratch.write('overwritten.txt', 'after\n')
-				if (condition === 'unrelated') scratch.write('stray.txt', 'unrelated\n')
-				if (condition === 'missing version') {
-					scratch.remove('node_modules/oxfmt/package.json')
-				}
+				for (const [file, content] of writes) scratch.write(file, content)
+				for (const path of removes) scratch.remove(path)
 				const options = { cwd: scratch.path, env: WAVE_IDENTITY }
-				const format =
-					condition === 'resume'
-						? runSkillScript(
-								WAVE_SCRIPT,
-								['--visit', '--from', 'format', '--to', 'format', '--json'],
-								options,
-							)
-						: undefined
-				expect(format?.status).toBe(condition === 'resume' ? 0 : undefined)
 				const run = runSkillScript(
 					WAVE_SCRIPT,
-					[
-						'--visit',
-						'--from',
-						condition === 'resume' ? 'record' : 'format',
-						'--to',
-						'record',
-						'--json',
-					],
+					['--visit', '--from', 'format', '--to', 'record', '--json'],
 					options,
 				)
-				const success = condition === 'same run' || condition === 'format only'
-				expect(run.status).toBe(success ? 0 : 1)
-				const commits = spawnSync(
+				expect(run.status).toBe(status)
+				const version = String(formatter.version)
+				expect(
+					spawnSync(
+						'git',
+						['log', '--reverse', '--format=%s', '--name-only', `${head}..HEAD`],
+						options,
+					)
+						.stdout.toString()
+						.split(/\r\n|\n/u)
+						.filter(Boolean),
+				).toEqual(commits.map((subject) => subject.replace('{version}', version)))
+				expect(spawnSync('git', ['status', '--porcelain'], options).stdout.toString() === '').toBe(
+					clean,
+				)
+				expect(run.stdout).toContain(named.replace('{version}', version))
+			} finally {
+				scratch.destroy()
+			}
+		},
+	)
+
+	it('attributes formatter rewrites from the visit evidence: resume', () => {
+		const scratch = createScratch({
+			parent: join(WORKSPACE_ROOT, 'tmp', 'units'),
+			prefix: 'wave-format-',
+		})
+		try {
+			scratch.write('.gitignore', 'tmp/\nnode_modules/\n')
+			scratch.write(
+				'package.json',
+				renderPackageManifest({
+					name: '@fixture/format',
+					version: '1.0.0',
+					type: 'module',
+					scripts: { format: 'node format.ts' },
+				}),
+			)
+			scratch.write('node_modules/@orkestrel/scaffold/dist/bin/main.js', '')
+			const formatter = readInstalledRecord(join(WORKSPACE_ROOT, 'node_modules', 'oxfmt'))
+			scratch.write('node_modules/oxfmt/package.json', JSON.stringify(formatter))
+			scratch.write('owned.ts', 'export const value={answer:42};\n')
+			scratch.write('overwritten.txt', 'before\n')
+			scratch.write(
+				'format.ts',
+				[
+					"import { spawnSync } from 'node:child_process'",
+					"import { readFileSync, writeFileSync } from 'node:fs'",
+					`const formatted = spawnSync(process.execPath, ${JSON.stringify([join(WORKSPACE_ROOT, 'node_modules', 'oxfmt', 'bin', 'oxfmt'), '--stdin-filepath', 'owned.ts'])}, { encoding: 'utf8', input: readFileSync('owned.ts', 'utf8') })`,
+					'if (formatted.status !== 0) throw new Error(formatted.stderr)',
+					"writeFileSync('owned.ts', formatted.stdout)",
+				].join('\n'),
+			)
+			createRepository(scratch.path)
+			trackFiles(scratch.path)
+			commitFiles(scratch.path)
+			const head = spawnSync('git', ['rev-parse', 'HEAD'], {
+				cwd: scratch.path,
+				encoding: 'utf8',
+			}).stdout.trim()
+			scratch.write(
+				'tmp/units/wave/overwrite.json',
+				JSON.stringify({
+					head,
+					version: '1.2.3',
+					offline: false,
+					written: ['overwritten.txt'],
+					removed: [],
+				}),
+			)
+			scratch.write('overwritten.txt', 'after\n')
+			const options = { cwd: scratch.path, env: WAVE_IDENTITY }
+			// The format step runs in a visit of its own, so the record run that follows reads none of
+			// its evidence.
+			const format = runSkillScript(
+				WAVE_SCRIPT,
+				['--visit', '--from', 'format', '--to', 'format', '--json'],
+				options,
+			)
+			expect(format.status).toBe(0)
+			const run = runSkillScript(
+				WAVE_SCRIPT,
+				['--visit', '--from', 'record', '--to', 'record', '--json'],
+				options,
+			)
+			expect(run.status).toBe(1)
+			expect(
+				spawnSync(
 					'git',
 					['log', '--reverse', '--format=%s', '--name-only', `${head}..HEAD`],
 					options,
 				)
 					.stdout.toString()
 					.split(/\r\n|\n/u)
-					.filter(Boolean)
-				expect(commits).toEqual(
-					success
-						? [
-								...(condition === 'same run'
-									? ['Overwrite with scaffold 1.2.3', 'overwritten.txt']
-									: []),
-								`Format with oxfmt ${String(formatter.version)}`,
-								'owned.ts',
-							]
-						: [],
-				)
-				expect(spawnSync('git', ['status', '--porcelain'], options).stdout.toString() === '').toBe(
-					success,
-				)
-				expect(run.stdout).toContain(
-					condition === 'resume'
-						? 'format evidence is absent in this run'
-						: condition === 'unrelated'
-							? 'stray.txt'
-							: condition === 'missing version'
-								? 'oxfmt/package.json'
-								: condition === 'format failure'
-									? '"step":"format"'
-									: `Format with oxfmt ${String(formatter.version)}`,
-				)
-			} finally {
-				scratch.destroy()
-			}
-		},
-		30_000,
-	)
+					.filter(Boolean),
+			).toEqual([])
+			expect(spawnSync('git', ['status', '--porcelain'], options).stdout.toString()).not.toBe('')
+			expect(run.stdout).toContain('format evidence is absent in this run')
+		} finally {
+			scratch.destroy()
+		}
+	}, 30_000)
 
 	it('refuses another bin package without an installed scaffold and never executes its own bin', () => {
 		const scratch = createScratch({
@@ -407,11 +522,10 @@ describe('wave.ts', () => {
 				expect(run.status).toBe(1)
 				expect(JSON.stringify(run.json)).toContain('journal failed')
 				expect(run.stdout).toContain(restored ? 'tree and lock restored' : 'installed ')
-				expect(restored ? readFileSync(join(session.target, 'package-lock.json')) : lock).toEqual(
-					lock,
-				)
-				expect(restored ? readInventory(session.target, ['node_modules']) : inventory).toEqual(
-					inventory,
+				// A restored run leaves the lock and the tree it found; an installed one leaves the new ones.
+				expect(readFileSync(join(session.target, 'package-lock.json')).equals(lock)).toBe(restored)
+				expect(isDeepStrictEqual(readInventory(session.target, ['node_modules']), inventory)).toBe(
+					restored,
 				)
 				for (const name of ['vt', 'bp', 'br', 'pr'])
 					expect(readInstalledRecord(join(session.target, 'node_modules', name)).version).toBe(
@@ -455,7 +569,8 @@ describe('wave.ts', () => {
 				expect(readFileSync(join(session.target, 'package-lock.json'))).toEqual(lock)
 				expect(readInventory(session.target, ['node_modules'])).toEqual(inventory)
 			} finally {
-				if (lstatSync(link, { throwIfNoEntry: false })?.isSymbolicLink()) unlinkSync(link)
+				// A non-recursive removal unlinks the junction itself and never walks into its target.
+				rmSync(link, { force: true })
 				await session.destroy()
 			}
 		},
@@ -489,7 +604,8 @@ describe('wave.ts', () => {
 				symlinkSync(scratch.ensure('outside-target'), link, 'junction')
 				expect(readRegenerationRefusal(runner)).toContain('unsafe wave path')
 			} finally {
-				if (lstatSync(link, { throwIfNoEntry: false })?.isSymbolicLink()) unlinkSync(link)
+				// A non-recursive removal unlinks the junction itself and never walks into its target.
+				rmSync(link, { force: true })
 				scratch.destroy()
 			}
 		},
@@ -515,7 +631,8 @@ describe('wave.ts', () => {
 				expect(`${run.stdout}${run.stderr}`).toContain('unsafe wave path')
 				expect(readFileSync(join(session.target, 'package.json'))).toEqual(manifest)
 			} finally {
-				if (lstatSync(link, { throwIfNoEntry: false })?.isSymbolicLink()) unlinkSync(link)
+				// A non-recursive removal unlinks the junction itself and never walks into its target.
+				rmSync(link, { force: true })
 				await session.destroy()
 			}
 		},
@@ -604,7 +721,8 @@ describe('wave.ts', () => {
 					).code,
 				).toBe(0)
 			} finally {
-				if (lstatSync(link, { throwIfNoEntry: false })?.isSymbolicLink()) unlinkSync(link)
+				// A non-recursive removal unlinks the junction itself and never walks into its target.
+				rmSync(link, { force: true })
 				await session.destroy()
 			}
 		},
@@ -631,6 +749,16 @@ describe('wave.ts', () => {
 					`process.dlopen({ exports: {} }, ${JSON.stringify(copy)}); process.stdout.write('loaded\\n'); setInterval(() => {}, 1000)`,
 				],
 				{ stdio: ['ignore', 'pipe', 'inherit'], windowsHide: true },
+			)
+			// The wait subscribes before the holder can exit, so the kill in the finally block always
+			// meets a pending exit, and the budget outlasts the case's own timeout.
+			const exited = waitForEvent<readonly [unknown]>(
+				(listener) => {
+					holder.once('exit', listener)
+					return () => holder.off('exit', listener)
+				},
+				'the holder exits',
+				{ budget: 150_000 },
 			)
 			try {
 				await waitForEvent<readonly [unknown]>(
@@ -666,18 +794,8 @@ describe('wave.ts', () => {
 					'1.0.1',
 				)
 			} finally {
-				if (holder.exitCode === null) {
-					const closed = waitForEvent<readonly [unknown]>(
-						(listener) => {
-							holder.once('exit', listener)
-							return () => holder.off('exit', listener)
-						},
-						'the holder exits',
-						{ budget: 30_000 },
-					)
-					holder.kill()
-					await closed
-				}
+				holder.kill()
+				await exited
 				await session.destroy()
 			}
 		},
@@ -1044,45 +1162,94 @@ describe('wave.ts', () => {
 		}
 	}, 60_000)
 
-	it.each(WAVE_REFUSALS)(
-		'refuses regeneration before moving anything: %s',
-		async (condition, reason) => {
+	// Each refusal condition arranges its own target state, and every case reads its reason from the
+	// table the fixture reports against.
+	it('refuses regeneration before moving anything: link', async () => {
+		const reason = requireValue(new Map(WAVE_REFUSALS).get('link'))
+		const session = await createWaveSession('orkestrel-wave-guard-')
+		try {
+			const target = session.target
+			const moved = join(session.scratch.path, 'linked-modules')
+			renameSync(join(target, 'node_modules'), moved)
+			symlinkSync(moved, join(target, 'node_modules'), 'junction')
+			session.scratch.write('linked-modules/sentinel.txt', 'keep\n')
+			const lock = readFileSync(join(target, 'package-lock.json'))
+			const run = await spawnSkillScript(
+				WAVE_SCRIPT,
+				['--visit', '--regenerate', '--to', 'pin', '--json'],
+				{ cwd: target, env: session.environment },
+			)
+			expect(run.status).toBe(1)
+			expect(JSON.stringify(run.json)).toContain(`ERESOLVE; regeneration refused: ${reason}`)
+			expect(readFileSync(join(target, 'package-lock.json'))).toEqual(lock)
+			expect(globSync('tmp/units/wave/**/node_modules.before', { cwd: target })).toEqual([])
+			expect(session.scratch.read('linked-modules/sentinel.txt')).toBe('keep\n')
+		} finally {
+			await session.destroy()
+		}
+	}, 60_000)
+
+	it('refuses regeneration before moving anything: untracked', async () => {
+		const reason = requireValue(new Map(WAVE_REFUSALS).get('untracked'))
+		const session = await createWaveSession('orkestrel-wave-guard-')
+		try {
+			const target = session.target
+			spawnSync('git', ['rm', '--cached', 'package-lock.json'], { cwd: target })
+			const lock = readFileSync(join(target, 'package-lock.json'))
+			const run = await spawnSkillScript(
+				WAVE_SCRIPT,
+				['--visit', '--regenerate', '--to', 'pin', '--json'],
+				{ cwd: target, env: session.environment },
+			)
+			expect(run.status).toBe(1)
+			expect(JSON.stringify(run.json)).toContain(`ERESOLVE; regeneration refused: ${reason}`)
+			expect(readFileSync(join(target, 'package-lock.json'))).toEqual(lock)
+			expect(globSync('tmp/units/wave/**/node_modules.before', { cwd: target })).toEqual([])
+		} finally {
+			await session.destroy()
+		}
+	}, 60_000)
+
+	it('refuses regeneration before moving anything: dirty', async () => {
+		const reason = requireValue(new Map(WAVE_REFUSALS).get('dirty'))
+		const session = await createWaveSession('orkestrel-wave-guard-')
+		try {
+			const target = session.target
+			writeFileSync(
+				join(target, 'package-lock.json'),
+				`${readFileSync(join(target, 'package-lock.json'), 'utf8')}\n`,
+			)
+			const lock = readFileSync(join(target, 'package-lock.json'))
+			const run = await spawnSkillScript(
+				WAVE_SCRIPT,
+				['--visit', '--regenerate', '--to', 'pin', '--json'],
+				{ cwd: target, env: session.environment },
+			)
+			expect(run.status).toBe(1)
+			expect(JSON.stringify(run.json)).toContain(`ERESOLVE; regeneration refused: ${reason}`)
+			expect(readFileSync(join(target, 'package-lock.json'))).toEqual(lock)
+			expect(globSync('tmp/units/wave/**/node_modules.before', { cwd: target })).toEqual([])
+		} finally {
+			await session.destroy()
+		}
+	}, 60_000)
+
+	// Each row states the manifest fields its target adds.
+	it.for([
+		{ condition: 'local', fields: { overrides: { unused: 'file:../vt-1.0.0' } } },
+		{ condition: 'workspaces', fields: { workspaces: [] } },
+	])(
+		'refuses regeneration before moving anything: $condition',
+		{ timeout: 60_000 },
+		async ({ condition, fields }) => {
+			const reason = requireValue(new Map(WAVE_REFUSALS).get(condition))
 			const session = await createWaveSession('orkestrel-wave-guard-')
 			try {
-				const target =
-					condition === 'nested' ? session.scratch.ensure('consumer/nested') : session.target
-				if (condition === 'link') {
-					const moved = join(session.scratch.path, 'linked-modules')
-					renameSync(join(target, 'node_modules'), moved)
-					symlinkSync(moved, join(target, 'node_modules'), 'junction')
-					session.scratch.write('linked-modules/sentinel.txt', 'keep\n')
-				}
-				if (condition === 'untracked')
-					spawnSync('git', ['rm', '--cached', 'package-lock.json'], { cwd: target })
-				if (condition === 'dirty')
-					writeFileSync(
-						join(target, 'package-lock.json'),
-						`${readFileSync(join(target, 'package-lock.json'), 'utf8')}\n`,
-					)
-				if (condition === 'local' || condition === 'workspaces')
-					writeFileSync(
-						join(target, 'package.json'),
-						renderPackageManifest({
-							...readInstalledRecord(target),
-							...(condition === 'local'
-								? { overrides: { unused: 'file:../vt-1.0.0' } }
-								: { workspaces: [] }),
-						}),
-					)
-				if (condition === 'ignored') writeFileSync(join(target, '.gitignore'), 'node_modules/\n')
-				if (condition === 'nested') {
-					for (const entry of session.scratch
-						.names('consumer')
-						.filter((name) => name !== '.git' && name !== 'nested'))
-						renameSync(join(session.target, entry), join(target, entry))
-					trackFiles(session.target)
-					commitFiles(session.target)
-				}
+				const target = session.target
+				writeFileSync(
+					join(target, 'package.json'),
+					renderPackageManifest({ ...readInstalledRecord(target), ...fields }),
+				)
 				const lock = readFileSync(join(target, 'package-lock.json'))
 				const run = await spawnSkillScript(
 					WAVE_SCRIPT,
@@ -1093,15 +1260,58 @@ describe('wave.ts', () => {
 				expect(JSON.stringify(run.json)).toContain(`ERESOLVE; regeneration refused: ${reason}`)
 				expect(readFileSync(join(target, 'package-lock.json'))).toEqual(lock)
 				expect(globSync('tmp/units/wave/**/node_modules.before', { cwd: target })).toEqual([])
-				expect(
-					condition === 'link' ? session.scratch.read('linked-modules/sentinel.txt') : 'keep\n',
-				).toBe('keep\n')
 			} finally {
 				await session.destroy()
 			}
 		},
-		60_000,
 	)
+
+	it('refuses regeneration before moving anything: ignored', async () => {
+		const reason = requireValue(new Map(WAVE_REFUSALS).get('ignored'))
+		const session = await createWaveSession('orkestrel-wave-guard-')
+		try {
+			const target = session.target
+			writeFileSync(join(target, '.gitignore'), 'node_modules/\n')
+			const lock = readFileSync(join(target, 'package-lock.json'))
+			const run = await spawnSkillScript(
+				WAVE_SCRIPT,
+				['--visit', '--regenerate', '--to', 'pin', '--json'],
+				{ cwd: target, env: session.environment },
+			)
+			expect(run.status).toBe(1)
+			expect(JSON.stringify(run.json)).toContain(`ERESOLVE; regeneration refused: ${reason}`)
+			expect(readFileSync(join(target, 'package-lock.json'))).toEqual(lock)
+			expect(globSync('tmp/units/wave/**/node_modules.before', { cwd: target })).toEqual([])
+		} finally {
+			await session.destroy()
+		}
+	}, 60_000)
+
+	it('refuses regeneration before moving anything: nested', async () => {
+		const reason = requireValue(new Map(WAVE_REFUSALS).get('nested'))
+		const session = await createWaveSession('orkestrel-wave-guard-')
+		try {
+			const target = session.scratch.ensure('consumer/nested')
+			for (const entry of session.scratch
+				.names('consumer')
+				.filter((name) => name !== '.git' && name !== 'nested'))
+				renameSync(join(session.target, entry), join(target, entry))
+			trackFiles(session.target)
+			commitFiles(session.target)
+			const lock = readFileSync(join(target, 'package-lock.json'))
+			const run = await spawnSkillScript(
+				WAVE_SCRIPT,
+				['--visit', '--regenerate', '--to', 'pin', '--json'],
+				{ cwd: target, env: session.environment },
+			)
+			expect(run.status).toBe(1)
+			expect(JSON.stringify(run.json)).toContain(`ERESOLVE; regeneration refused: ${reason}`)
+			expect(readFileSync(join(target, 'package-lock.json'))).toEqual(lock)
+			expect(globSync('tmp/units/wave/**/node_modules.before', { cwd: target })).toEqual([])
+		} finally {
+			await session.destroy()
+		}
+	}, 60_000)
 
 	it('records exactly the reported overwrite paths in a clean commit', async () => {
 		const fixture = await createWaveRecorder('orkestrel-wave-record-')

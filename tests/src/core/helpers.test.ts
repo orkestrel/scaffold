@@ -513,8 +513,9 @@ describe('isCanonPath', () => {
 	it('shares no member with the vendored set, in either direction', () => {
 		expect(REFERENCE_PATHS).toStrictEqual(['guides'])
 		for (const paths of [HOST_PATHS, CANON_PATHS, REFERENCE_PATHS]) {
-			for (const others of [HOST_PATHS, CANON_PATHS, REFERENCE_PATHS]) {
-				if (paths === others) continue
+			for (const others of [HOST_PATHS, CANON_PATHS, REFERENCE_PATHS].filter(
+				(list) => list !== paths,
+			)) {
 				expect(
 					paths.filter((path) =>
 						others.some((other) => path === other || path.startsWith(`${other}/`)),

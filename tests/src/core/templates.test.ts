@@ -571,9 +571,10 @@ describe('emitted workspaces under their own gates', () => {
 		try {
 			const blueprint = createBlueprint('sample', { src: ['browser'] })
 			stageRootConfig(blueprint, workspace, 'selected')
-			for (const artifact of blueprintToConfigArtifacts(blueprint)) {
-				if (artifact.origin !== 'host')
-					workspace.write(`selected/${artifact.path}`, artifact.content)
+			for (const artifact of blueprintToConfigArtifacts(blueprint).filter(
+				(candidate) => candidate.origin !== 'host',
+			)) {
+				workspace.write(`selected/${artifact.path}`, artifact.content)
 			}
 			workspace.link('selected/node_modules', resolve('node_modules'))
 			workspace.write(
@@ -732,7 +733,10 @@ describe('emitted workspaces under their own gates', () => {
 	it('runs the vendored registration and gate proofs with and without tree', async () => {
 		const workspace = createScratch({ parent: ensureTmpRoot(), prefix: 'scaffold-tree-config-' })
 		try {
-			for (const tree of [false, true]) {
+			for (const { tree, proofs } of [
+				{ tree: false, proofs: [] },
+				{ tree: true, proofs: ['tests/tree.test.ts'] },
+			]) {
 				const blueprint = createBlueprint('sample', { src: ['core'], tree })
 				const prefix = tree ? 'present' : 'absent'
 				stageRootConfig(blueprint, workspace, prefix)
@@ -741,14 +745,13 @@ describe('emitted workspaces under their own gates', () => {
 					...blueprintToConfigArtifacts(blueprint),
 					...blueprintToSourceArtifacts(blueprint),
 					...blueprintToTestArtifacts(blueprint),
-				]) {
-					if (artifact.origin !== 'host')
-						workspace.write(`${prefix}/${artifact.path}`, artifact.content)
+				].filter((candidate) => candidate.origin !== 'host')) {
+					workspace.write(`${prefix}/${artifact.path}`, artifact.content)
 				}
 				for (const path of ['tests/config.test.ts', 'tests/setupPolicy.ts', 'configs/policy.ts']) {
 					workspace.write(`${prefix}/${path}`, readFileSync(resolve(path), 'utf8'))
 				}
-				if (tree) workspace.write(`${prefix}/tests/tree.test.ts`, 'export {}\n')
+				for (const proof of proofs) workspace.write(`${prefix}/${proof}`, 'export {}\n')
 				const result = await execute(
 					{
 						file: process.execPath,
@@ -793,9 +796,10 @@ describe('emitted workspaces under their own gates', () => {
 				service: true,
 			})
 			stageRootConfig(blueprint, workspace, 'selected')
-			for (const artifact of blueprintToConfigArtifacts(blueprint)) {
-				if (artifact.origin !== 'host')
-					workspace.write(`selected/${artifact.path}`, artifact.content)
+			for (const artifact of blueprintToConfigArtifacts(blueprint).filter(
+				(candidate) => candidate.origin !== 'host',
+			)) {
+				workspace.write(`selected/${artifact.path}`, artifact.content)
 			}
 			workspace.ensure('selected/app/browser')
 			for (const name of ['setup', 'setupBrowser', 'setupStyles', 'setupServer', 'setupService']) {
@@ -1750,9 +1754,8 @@ export default appServer(override)
 					...blueprintToConfigArtifacts(blueprint),
 					...blueprintToSourceArtifacts(blueprint),
 					...blueprintToTestArtifacts(blueprint),
-				]) {
-					if (artifact.origin !== 'host')
-						workspace.write(`${prefix}/${artifact.path}`, artifact.content)
+				].filter((candidate) => candidate.origin !== 'host')) {
+					workspace.write(`${prefix}/${artifact.path}`, artifact.content)
 				}
 				for (const path of ['tests/config.test.ts', 'tests/setupPolicy.ts', 'configs/policy.ts']) {
 					workspace.write(`${prefix}/${path}`, readFileSync(resolve(path), 'utf8'))
@@ -1844,9 +1847,8 @@ export default appServer(override)
 					...blueprintToConfigArtifacts(blueprint),
 					...blueprintToSourceArtifacts(blueprint),
 					...blueprintToTestArtifacts(blueprint),
-				]) {
-					if (artifact.origin !== 'host')
-						workspace.write(`${prefix}/${artifact.path}`, artifact.content)
+				].filter((candidate) => candidate.origin !== 'host')) {
+					workspace.write(`${prefix}/${artifact.path}`, artifact.content)
 				}
 				workspace.write(`${prefix}/tests/studies/adapter.test.ts`, '')
 				for (const path of ['tests/config.test.ts', 'tests/setupPolicy.ts', 'configs/policy.ts']) {
@@ -1952,9 +1954,8 @@ export default appServer(override)
 					...blueprintToConfigArtifacts(blueprint),
 					...blueprintToSourceArtifacts(blueprint),
 					...blueprintToTestArtifacts(blueprint),
-				]) {
-					if (artifact.origin !== 'host')
-						workspace.write(`${prefix}/${artifact.path}`, artifact.content)
+				].filter((candidate) => candidate.origin !== 'host')) {
+					workspace.write(`${prefix}/${artifact.path}`, artifact.content)
 				}
 				workspace.write(
 					`${prefix}/src/server/index.ts`,
@@ -2292,9 +2293,10 @@ export default appServer(override)
 				extensions: [{ surface: 'browser', name: 'vue', axes: ['src', 'app'] }],
 			})
 			stageRootConfig(blueprint, workspace, 'faces')
-			for (const artifact of blueprintToConfigArtifacts(blueprint)) {
-				if (artifact.origin !== 'host' && artifact.path.includes('vite.vue.'))
-					workspace.write(`faces/${artifact.path}`, artifact.content)
+			for (const artifact of blueprintToConfigArtifacts(blueprint).flatMap((candidate) =>
+				candidate.origin !== 'host' && candidate.path.includes('vite.vue.') ? [candidate] : [],
+			)) {
+				workspace.write(`faces/${artifact.path}`, artifact.content)
 			}
 			expect(checkTypes(workspace.ensure('faces'))).toBe('')
 			const root = requireValue(workspace.read('faces/vite.config.ts'))
@@ -3587,13 +3589,16 @@ describe('emitted distribution classifier', () => {
 				`(() => { process.env.NPM_ROUTE = 'name'; const run = harness.runDistributionNpm(['pkg', 'get', '%NPM_ROUTE%'], ${JSON.stringify(join(workspace.path, 'route'))}, ${scratch}); return { status: run.status, stdout: run.stdout.trim() } })()`,
 			])
 			const cli = join(dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js')
-			const entry = { file: process.execPath, prefix: [cli], shell: false }
-			const verbatim = { status: 0, stdout: '"kept"' }
-
-			// The entry sits beside the binary in the Windows Node layout; elsewhere the shim route stands.
-			expect(existsSync(cli) ? command : entry).toStrictEqual(entry)
+			const windows = process.platform === 'win32'
+			// The entry sits beside the binary in the Windows Node layout; elsewhere the shim route stands,
+			// through a shell on Windows alone.
+			const route = existsSync(cli)
+				? { file: process.execPath, prefix: [cli], shell: false }
+				: { file: windows ? 'npm.cmd' : 'npm', prefix: [], shell: windows }
+			expect(command).toStrictEqual(route)
 			expect(cache).toStrictEqual({ status: 0, stdout: join(workspace.path, 'scratch', 'cache') })
-			expect(isRecord(command) && command.shell === false ? key : verbatim).toStrictEqual(verbatim)
+			// A Windows shell expands %NPM_ROUTE% to name, so only the shell route reads the package name.
+			expect(key).toStrictEqual({ status: 0, stdout: route.shell ? '"route"' : '"kept"' })
 		} finally {
 			workspace.destroy()
 		}

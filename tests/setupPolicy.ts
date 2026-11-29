@@ -1710,38 +1710,52 @@ export function inspectPolicyWiring(
 }
 
 /**
- * Inspects that each named rule is enabled at error by an override whose files list equals its
- * population, so a rule moved into another override reads as unbound.
+ * Inspects that each named rule is enabled at error, with exactly its bound options, by an override
+ * whose files list equals its population, so a rule moved into another override reads as unbound and
+ * a widened option reads as a mismatch.
+ *
+ * @remarks
+ * The options are the rule arguments after the severity, compared as JSON text, so an option the
+ * binding does not name, a changed value, and a reordered key each read as a mismatch.
  *
  * @param configuration - The parsed Oxlint configuration to inspect.
- * @param bindings - Each rule id beside the glob population its override must declare exactly.
- * @returns One violation line per rule no such override enables, in binding order.
+ * @param bindings - Each rule id beside the glob population its override must declare exactly and
+ *   the options that override must set, empty for a rule set by its severity alone.
+ * @returns One violation line per rule no such override enables, or enables with other options, in
+ *   binding order.
  */
 export function inspectPolicyBindings(
 	configuration: unknown,
-	bindings: ReadonlyArray<readonly [string, readonly string[]]>,
+	bindings: ReadonlyArray<readonly [string, readonly string[], readonly unknown[]]>,
 ): readonly string[] {
 	const overrides: unknown = isRecord(configuration)
 		? Object.getOwnPropertyDescriptor(configuration, 'overrides')?.value
 		: undefined
 	const entries = Array.isArray(overrides) ? overrides.filter((entry) => isRecord(entry)) : []
-	return bindings.flatMap(([rule, population]) => {
+	return bindings.flatMap(([rule, population, options]) => {
 		const joined = population.join(' ')
-		const bound = entries.some((entry) => {
+		const settings = entries.flatMap((entry): ReadonlyArray<readonly unknown[]> => {
 			const files: unknown = Object.getOwnPropertyDescriptor(entry, 'files')?.value
 			const rules: unknown = Object.getOwnPropertyDescriptor(entry, 'rules')?.value
 			const setting: unknown = isRecord(rules)
 				? Object.getOwnPropertyDescriptor(rules, rule)?.value
 				: undefined
-			return (
+			const bound =
 				Array.isArray(files) &&
 				files.join(' ') === joined &&
 				(Array.isArray(setting) ? setting[0] : setting) === 'error'
-			)
+			return bound ? [Array.isArray(setting) ? setting.slice(1) : []] : []
 		})
-		return bound
+		const expected = JSON.stringify(options)
+		const found = settings.find((setting) => JSON.stringify(setting) !== expected)
+		if (settings.length === 0) {
+			return [`${rule} is enabled at error by no override whose files list is exactly: ${joined}`]
+		}
+		return found === undefined
 			? []
-			: [`${rule} is enabled at error by no override whose files list is exactly: ${joined}`]
+			: [
+					`${rule} is enabled at error over ${joined} with the options ${JSON.stringify(found)}; its binding names exactly ${expected}`,
+				]
 	})
 }
 

@@ -1527,7 +1527,10 @@
 				"vitest/max-nested-describe": ["error", { "max": 2 }],
 				"vitest/require-top-level-describe": "error",
 				"vitest/valid-describe-callback": "error",
-				"vitest/require-hook": ["error", { "allowedFunctionCalls": ["tester.run"] }]
+				"vitest/require-hook": ["error", { "allowedFunctionCalls": ["tester.run"] }],
+				"vitest/no-conditional-expect": "error",
+				"policy/no-branched-case": "error",
+				"policy/no-collection-await": "error"
 			}
 		}
 	]

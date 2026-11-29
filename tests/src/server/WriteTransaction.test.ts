@@ -339,34 +339,37 @@ for (;;) {
 			)
 			try {
 				Atomics.wait(state, 0, 0, 10_000)
-				for (const attempt of Array.from({ length: 4_096 }).keys()) {
-					const transaction = new WriteTransaction(target, ['a'])
-					Atomics.store(state, 0, 2)
-					Atomics.notify(state, 0)
-					const refusal = captureError(() => transaction.establish('a'))
-					if (Atomics.wait(state, 0, 2, 10_000) === 'timed-out') {
+				// The refusal is the claim, so the first attempt that observes it ends the search; a worker
+				// that never swaps the segment fails the case, and the finally block stops it.
+				const observed = Array.from({ length: 4_096 })
+					.keys()
+					.some((attempt) => {
+						const transaction = new WriteTransaction(target, ['a'])
+						Atomics.store(state, 0, 2)
+						Atomics.notify(state, 0)
+						const refusal = captureError(() => transaction.establish('a'))
+						if (Atomics.wait(state, 0, 2, 10_000) === 'timed-out')
+							throw new Error(
+								'no attempt observed the anchor read refusing the replaced segment: the worker swapped no segment within its wait',
+							)
+						expect(lstatSync(segment).isFile()).toBe(true)
+						expect(lstatSync(directory).isDirectory()).toBe(true)
+						rmSync(segment)
+						renameSync(directory, segment)
+						transaction.discard()
+						expect(existsSync(segment)).toBe(false)
+						const refused = refusal !== undefined
+						expect(
+							isScaffoldError(refusal) ? refusal.code : undefined,
+							`attempt ${String(attempt)}`,
+						).toBe(refused ? 'WRITE' : undefined)
 						Atomics.store(state, 0, 1)
 						Atomics.notify(state, 0)
-						transaction.discard()
-						break
-					}
-					expect(lstatSync(segment).isFile()).toBe(true)
-					expect(lstatSync(directory).isDirectory()).toBe(true)
-					rmSync(segment)
-					renameSync(directory, segment)
-					transaction.discard()
-					expect(existsSync(segment)).toBe(false)
-					const observed = refusal !== undefined
-					expect(
-						isScaffoldError(refusal) ? refusal.code : undefined,
-						`attempt ${String(attempt)}`,
-					).toBe(observed ? 'WRITE' : undefined)
-					Atomics.store(state, 0, 1)
-					Atomics.notify(state, 0)
-					// The refusal is the claim, so the first attempt that observes it ends the test.
-					if (observed) return
-				}
-				expect.unreachable('no attempt observed the anchor read refusing the replaced segment')
+						return refused
+					})
+				expect(observed, 'no attempt observed the anchor read refusing the replaced segment').toBe(
+					true,
+				)
 			} finally {
 				Atomics.store(state, 0, 4)
 				Atomics.notify(state, 0)
@@ -501,7 +504,7 @@ for (;;) {
 						}
 				expect(actual).toEqual(expected)
 			} finally {
-				if (transaction.open) transaction.discard()
+				transaction.discard()
 			}
 		} finally {
 			workspace.destroy()

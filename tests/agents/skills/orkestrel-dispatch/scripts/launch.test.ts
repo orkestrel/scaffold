@@ -229,7 +229,7 @@ describe('launch.ts', () => {
 			const spawned = parseJSON(stdout.split(/\r\n|\n/)[0] ?? '')
 			const pid = isRecord(spawned) ? spawned.pid : undefined
 			expect(typeof pid).toBe('number')
-			if (typeof pid !== 'number') return
+			if (typeof pid !== 'number') throw new Error('launch.ts printed no pid')
 			expect(spawned).toEqual({
 				pid,
 				journal: 'tmp/units/live.jsonl',
@@ -580,7 +580,7 @@ describe('the cap decision', () => {
 		)
 		const pid = child.pid
 		expect(typeof pid).toBe('number')
-		if (pid === undefined) return
+		if (pid === undefined) throw new Error('The child carries no pid')
 		forceKillTree(pid)
 		await closed
 		expect(() => {
@@ -659,11 +659,10 @@ describe('the detach', () => {
 	})
 
 	it('round-trips quoted arguments with spaces, quotes, and backslashes through a real node child', (context) => {
-		if (process.platform !== 'win32') {
-			context.skip(
-				'windowsVerbatimArguments is a Windows spawn option: any other host passes an argument array and parses no command line',
-			)
-		}
+		context.skip(
+			process.platform !== 'win32',
+			'windowsVerbatimArguments is a Windows spawn option: any other host passes an argument array and parses no command line',
+		)
 		const args = [
 			'with space',
 			'a"quote',
@@ -791,11 +790,10 @@ describe('the detach', () => {
 	})
 
 	it('exits 75 while the launcher pid file names a live process, and touches no file', (context) => {
-		if (process.platform !== 'win32') {
-			context.skip(
-				'--detach exits 69 before it reads the launcher pid file on a host whose platform page records no detach procedure',
-			)
-		}
+		context.skip(
+			process.platform !== 'win32',
+			'--detach exits 69 before it reads the launcher pid file on a host whose platform page records no detach procedure',
+		)
 		const scratch = createScratch({ prefix: 'orkestrel-launch-detach-held-' })
 		try {
 			scratch.write('tmp/units/held.jsonl.launcher.pid', `${process.pid}\n`)
@@ -1074,11 +1072,10 @@ describe('the detach', () => {
 	})
 
 	it('exits 64 on one file under two cases with --detach and without it', async (context) => {
-		if (process.platform !== 'win32') {
-			context.skip(
-				'only a Windows file system folds names by case, so tmp/J.jsonl and tmp/j.jsonl name two files elsewhere',
-			)
-		}
+		context.skip(
+			process.platform !== 'win32',
+			'only a Windows file system folds names by case, so tmp/J.jsonl and tmp/j.jsonl name two files elsewhere',
+		)
 		const scratch = createScratch({ prefix: 'orkestrel-launch-case-' })
 		try {
 			for (const detach of [[], ['--detach']]) {
@@ -1101,9 +1098,10 @@ describe('the detach', () => {
 	})
 
 	it('ends a PowerShell call at its bound and reports that the bound ended it', (context) => {
-		if (process.platform !== 'win32') {
-			context.skip('powershell.exe is the Windows detach path, and no other host has it')
-		}
+		context.skip(
+			process.platform !== 'win32',
+			'powershell.exe is the Windows detach path, and no other host has it',
+		)
 		const result = runPowerShell('Start-Sleep -Seconds 5', {}, 200)
 		expect(result.timedOut).toBe(true)
 		expect(result.status).toBeNull()
@@ -1124,9 +1122,10 @@ describe('the detach', () => {
 	})
 
 	it('kills a launcher only when its command line names the run record', async (context) => {
-		if (process.platform !== 'win32') {
-			context.skip('the check reads a command line through WMI, which Windows alone has')
-		}
+		context.skip(
+			process.platform !== 'win32',
+			'the check reads a command line through WMI, which Windows alone has',
+		)
 		const other = join(WORKSPACE_ROOT, 'tmp', 'units', `other.jsonl${HANDOFF_SUFFIX}`)
 		const mine = join(WORKSPACE_ROOT, 'tmp', 'units', `mine.jsonl${HANDOFF_SUFFIX}`)
 		const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)', other], {
@@ -1160,9 +1159,10 @@ describe('the detach', () => {
 	}, 60_000)
 
 	it('exits 75 with the next step when Win32_Process Create refuses a working directory that does not exist', (context) => {
-		if (process.platform !== 'win32') {
-			context.skip('runDetach exits 69 before it reaches WMI on a host other than Windows')
-		}
+		context.skip(
+			process.platform !== 'win32',
+			'runDetach exits 69 before it reaches WMI on a host other than Windows',
+		)
 		const scratch = createScratch({ prefix: 'orkestrel-launch-create-' })
 		try {
 			const entry = scratch.write(
@@ -1196,9 +1196,10 @@ describe('the detach', () => {
 	})
 
 	it('exits 75 with the next step when the confirmation wait ends, and kills the launcher it created', async (context) => {
-		if (process.platform !== 'win32') {
-			context.skip('runDetach exits 69 before it reaches WMI on a host other than Windows')
-		}
+		context.skip(
+			process.platform !== 'win32',
+			'runDetach exits 69 before it reaches WMI on a host other than Windows',
+		)
 		const scratch = createScratch({ prefix: 'orkestrel-launch-late-' })
 		const units = join(scratch.path, 'tmp', 'units')
 		try {
@@ -1230,18 +1231,20 @@ describe('the detach', () => {
 			})
 			expect(existsSync(join(units, `late.jsonl${HANDOFF_SUFFIX}`))).toBe(false)
 		} finally {
-			for (const name of ['late.jsonl.pid', 'late.jsonl.launcher.pid']) {
-				const pid = readPid(join(units, name))
-				if (pid !== undefined && readRunning(pid)) forceKillTree(pid)
+			for (const pid of ['late.jsonl.pid', 'late.jsonl.launcher.pid']
+				.map((name) => readPid(join(units, name)))
+				.filter((entry): entry is number => entry !== undefined && readRunning(entry))) {
+				forceKillTree(pid)
 			}
 			await destroyScratch(scratch)
 		}
 	}, 60_000)
 
 	it('reports the launcher refusal of a malformed record at once and removes the refusal file', async (context) => {
-		if (process.platform !== 'win32') {
-			context.skip('runDetach exits 69 before it reaches WMI on a host other than Windows')
-		}
+		context.skip(
+			process.platform !== 'win32',
+			'runDetach exits 69 before it reaches WMI on a host other than Windows',
+		)
 		const scratch = createScratch({ prefix: 'orkestrel-launch-refused-' })
 		const units = join(scratch.path, 'tmp', 'units')
 		try {
@@ -1273,9 +1276,10 @@ describe('the detach', () => {
 	}, 60_000)
 
 	it('exits 75 and writes its refusal when the record cannot be deleted, and creates no journal', (context) => {
-		if (process.platform !== 'win32') {
-			context.skip('the deny-delete entries this case sets are Windows access-control entries')
-		}
+		context.skip(
+			process.platform !== 'win32',
+			'the deny-delete entries this case sets are Windows access-control entries',
+		)
 		const scratch = createScratch({ prefix: 'orkestrel-launch-undeletable-' })
 		const held = scratch.ensure('held')
 		const record = join(held, `x.jsonl${HANDOFF_SUFFIX}`)
@@ -1314,11 +1318,10 @@ describe('the detach', () => {
 	})
 
 	it('detaches a run that outlives the caller tree with its cwd, PATH lead, and named variable, and records exit= when stopped through its pid file', async (context) => {
-		if (process.platform !== 'win32') {
-			context.skip(
-				'--detach exits 69 off Windows: WMI Win32_Process Create is the one detach procedure a platform page records',
-			)
-		}
+		context.skip(
+			process.platform !== 'win32',
+			'--detach exits 69 off Windows: WMI Win32_Process Create is the one detach procedure a platform page records',
+		)
 		const scratch = createScratch({ prefix: 'orkestrel-launch-detach-' })
 		const teardown = createTeardown()
 		teardown.add(() => destroyScratch(scratch))
@@ -1414,7 +1417,7 @@ describe('the detach', () => {
 			expect(typeof caller).toBe('number')
 			expect(typeof launcher).toBe('number')
 			expect(typeof command).toBe('number')
-			if (typeof launcher !== 'number') return
+			if (typeof launcher !== 'number') throw new Error('launch.ts printed no launcher pid')
 			expect(spawned).toEqual({
 				launcher,
 				pid: command,
@@ -1475,7 +1478,7 @@ describe('the detach', () => {
 			expect(second.status).toBe(0)
 			const stopped = readPid(join(units, 'second.jsonl.pid'))
 			expect(typeof stopped).toBe('number')
-			if (stopped === undefined) return
+			if (stopped === undefined) throw new Error('The second run wrote no pid file')
 			expect(second.json?.pid).toBe(stopped)
 			forceKillTree(stopped)
 			await waitForCondition(

@@ -1,12 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process'
-import {
-	chmodSync,
-	copyFileSync,
-	existsSync,
-	mkdirSync,
-	readFileSync,
-	writeFileSync,
-} from 'node:fs'
+import { chmodSync, copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, delimiter, dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { attempt } from '@orkestrel/contract'
@@ -638,27 +631,19 @@ describe('steps.ts', () => {
 		}
 	})
 
-	it('exits 2 and names the reason when the record cannot be written', (context) => {
+	it('exits 2 and names the reason when an icacls deny entry blocks the record write', ({
+		skip,
+	}) => {
+		skip(
+			process.platform !== 'win32',
+			'a read-only directory blocks no write on Windows, so the step denies the write to Everyone with icacls, which Windows alone has',
+		)
 		const scratch = createScratch({ prefix: 'orkestrel-steps-deny-' })
 		const journal = join(scratch.path, 'j')
 		try {
-			if (process.platform !== 'win32') {
-				// A process that ignores directory mode bits, such as root, writes through chmod 0o500, so probe it first.
-				const probe = join(scratch.path, 'probe')
-				mkdirSync(probe)
-				chmodSync(probe, 0o500)
-				const written = attempt(() => writeFileSync(join(probe, 'write.txt'), 'x')).success
-				chmodSync(probe, 0o700)
-				if (written) {
-					context.skip(
-						'chmod 0o500 did not block a write in a probe directory, so this host cannot deny the record write',
-					)
-				}
-			}
-			// A read-only directory blocks no write on Windows, so a step denies the write to Everyone with icacls there.
 			scratch.write(
 				'deny.js',
-				"const { execFileSync } = require('node:child_process'); const { chmodSync } = require('node:fs'); const dir = process.argv[2]; if (process.platform === 'win32') execFileSync('icacls', [dir, '/deny', '*S-1-1-0:(WD)'], { stdio: 'ignore', windowsHide: true }); else chmodSync(dir, 0o500)",
+				"const { execFileSync } = require('node:child_process'); execFileSync('icacls', [process.argv[2], '/deny', '*S-1-1-0:(WD)'], { stdio: 'ignore', windowsHide: true })",
 			)
 			scratch.write(
 				'package.json',
@@ -678,12 +663,54 @@ describe('steps.ts', () => {
 			expect(run.stderr).toContain('cannot write result.json in "j"')
 			expect(scratch.has('j/result.json')).toBe(false)
 		} finally {
-			if (process.platform === 'win32') {
-				spawnSync('icacls', [journal, '/remove:d', '*S-1-1-0'], { windowsHide: true })
-			} else if (existsSync(journal)) {
-				chmodSync(journal, 0o700)
-			}
+			spawnSync('icacls', [journal, '/remove:d', '*S-1-1-0'], { windowsHide: true })
 			scratch.destroy()
+		}
+	})
+
+	it('exits 2 and names the reason when a read-only mode blocks the record write', (context) => {
+		context.skip(
+			process.platform === 'win32',
+			'Windows ignores a directory mode on write, so the icacls case denies the write there',
+		)
+		const scratch = createScratch({ prefix: 'orkestrel-steps-deny-' })
+		context.onTestFinished(() => scratch.destroy())
+		const journal = join(scratch.path, 'j')
+		// A process that ignores directory mode bits, such as root, writes through chmod 0o500, so
+		// probe it first.
+		const probe = join(scratch.path, 'probe')
+		mkdirSync(probe)
+		chmodSync(probe, 0o500)
+		const written = attempt(() => writeFileSync(join(probe, 'write.txt'), 'x')).success
+		chmodSync(probe, 0o700)
+		context.skip(
+			written,
+			'chmod 0o500 did not block a write in a probe directory, so this host cannot deny the record write',
+		)
+		try {
+			scratch.write('deny.js', "require('node:fs').chmodSync(process.argv[2], 0o500)")
+			scratch.write(
+				'package.json',
+				JSON.stringify({
+					scripts: {
+						prepublishOnly: 'npm run deny',
+						clean: 'node -e 0',
+						deny: 'node deny.js j',
+					},
+				}),
+			)
+			const run = runSkillScript(script, ['--journal', 'j', '--no-ci'], {
+				cwd: scratch.path,
+				env,
+			})
+			expect(run.status).toBe(2)
+			expect(run.stderr).toContain('cannot write result.json in "j"')
+			expect(scratch.has('j/result.json')).toBe(false)
+		} finally {
+			// The journal exists after the deny step and is absent before it; either way the destroy
+			// needs its write bit back.
+			mkdirSync(journal, { recursive: true })
+			chmodSync(journal, 0o700)
 		}
 	})
 
@@ -882,7 +909,7 @@ describe('steps.ts', () => {
 				basename(path).startsWith('lightningcss'),
 			)
 			expect(source).toBeDefined()
-			if (source === undefined) return
+			if (source === undefined) throw new Error('node_modules holds no lightningcss native copy')
 			const scratch = createScratch({ prefix: 'orkestrel-steps-held-' })
 			scratch.write('package.json', JSON.stringify({ scripts: { prepublishOnly: 'npm test' } }))
 			scratch.write('node_modules/held/seed.txt', 'x')

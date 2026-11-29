@@ -123,8 +123,8 @@ describe('configuration infrastructure', () => {
 					...blueprintToConfigArtifacts(blueprint),
 					...blueprintToSourceArtifacts(blueprint),
 					...blueprintToTestArtifacts(blueprint),
-				]) {
-					if (artifact.origin !== 'host') scratch.write(artifact.path, artifact.content)
+				].filter((candidate) => candidate.origin !== 'host')) {
+					scratch.write(artifact.path, artifact.content)
 				}
 				scratch.write('package.json', blueprintToManifest(blueprint))
 				for (const file of files ?? []) scratch.write(file.path, file.content)
@@ -135,17 +135,17 @@ describe('configuration infrastructure', () => {
 					'tests/setupPolicy.ts',
 				])
 					scratch.write(path, readFileSync(resolve(path), 'utf8'))
-				for (const entry of readdirSync(resolve('node_modules'), { withFileTypes: true })) {
-					if (!entry.isDirectory() || entry.name === '.bin') continue
-					if (entry.name === '@orkestrel') {
-						for (const name of readdirSync(resolve('node_modules/@orkestrel'))) {
-							if (name !== 'scaffold')
-								scratch.link(
-									`node_modules/@orkestrel/${name}`,
-									resolve('node_modules/@orkestrel', name),
-								)
-						}
-					} else scratch.link(`node_modules/${entry.name}`, resolve('node_modules', entry.name))
+				// Every package directory links in place, and the fleet scope links each package but scaffold.
+				for (const path of readdirSync(resolve('node_modules'), { withFileTypes: true })
+					.filter((entry) => entry.isDirectory() && entry.name !== '.bin')
+					.flatMap((entry) =>
+						entry.name === '@orkestrel'
+							? readdirSync(resolve('node_modules/@orkestrel'))
+									.filter((name) => name !== 'scaffold')
+									.map((name) => `@orkestrel/${name}`)
+							: [entry.name],
+					)) {
+					scratch.link(`node_modules/${path}`, resolve('node_modules', path))
 				}
 				scratch.link('node_modules/@orkestrel/scaffold', resolve('.'))
 				const result = await execute(
@@ -160,14 +160,18 @@ describe('configuration infrastructure', () => {
 							'config',
 							'tests/config.test.ts',
 							'-t',
-							'resolves every declared alias|loads each selected sheet and framework|registers every workspace project',
+							'resolves every declared alias|loads each selected sheet and framework|registers every workspace project|builds the themes target',
 						],
 					},
 					{ workspace: scratch.path, timeout: 90_000, strict: false },
 				)
 				if (result.failed) throw new Error(result.stdout + result.stderr)
 				expect(result.code).toBe(0)
-				expect(result.stdout).toMatch(/3 passed/u)
+				// The sheet and registration proofs pass in every selection. The alias proof skips where the
+				// selection requires no alias, and the themes proof skips where it plans no themes target.
+				const aliased = options.src.length > 0 || options.styles === true
+				const passed = 2 + (aliased ? 1 : 0) + (options.themes === true ? 1 : 0)
+				expect(result.stdout).toMatch(new RegExp(`Tests\\s+${String(passed)} passed \\|`, 'u'))
 				for (const mutation of control === undefined ? [] : [control]) {
 					const path = resolve(scratch.path, 'vite.config.ts')
 					const original = readFileSync(path)

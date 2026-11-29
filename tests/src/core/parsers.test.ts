@@ -64,12 +64,14 @@ describe('parser soundness', () => {
 				...parserCase.refused,
 				...buildHostileCases().map((hostile) => hostile.value),
 			]
-			for (const value of pool) {
-				const parsed = parserCase.parse(value)
-				if (parsed === undefined) continue
-				expect(parserCase.guard(parsed)).toBe(true)
-				expect(parsed).toBe(value)
-			}
+			// The violations are the values whose parse is defined and either fails the guard or is not
+			// the value itself; one assertion reads every value in the pool.
+			expect(
+				pool.filter((value) => {
+					const parsed = parserCase.parse(value)
+					return parsed !== undefined && (!parserCase.guard(parsed) || !Object.is(parsed, value))
+				}),
+			).toEqual([])
 		})
 	})
 })

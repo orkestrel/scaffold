@@ -386,7 +386,7 @@ describe('the status reader and the poll', () => {
 		)
 		const pid = child.pid
 		expect(typeof pid).toBe('number')
-		if (pid === undefined) return
+		if (pid === undefined) throw new Error('The child carries no pid')
 		terminateTree(pid)
 		await closed
 		expect(() => {

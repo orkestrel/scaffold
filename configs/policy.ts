@@ -25,7 +25,10 @@ export interface PolicyExpression extends PolicyNode {
 		| 'var'
 	readonly expression?: boolean
 	readonly readonly?: boolean
+	readonly async?: boolean
+	readonly await?: boolean
 	readonly test?: PolicyExpression
+	readonly consequent?: PolicyExpression
 	readonly alternate?: PolicyExpression | null
 	readonly object?: PolicyExpression
 	readonly property?: PolicyExpression
@@ -1441,6 +1444,110 @@ export function reportAliasImport(context: PolicyContext, node: PolicyExpression
 	}
 }
 
+/** Returns the function nearest above a node, or `undefined` where no function encloses it. */
+export function nodeToPolicyFunction(node: PolicyExpression): PolicyExpression | undefined {
+	const parent = node.parent
+	if (parent === undefined || parent === null) return undefined
+	return isPolicyFunction(parent) ? parent : nodeToPolicyFunction(parent)
+}
+
+/** Reports whether a function is a callback a Vitest case registration passes after its title. */
+export function isPolicyCase(node: PolicyExpression): boolean {
+	const parent = node.parent
+	if (parent === undefined || parent === null || parent.type !== 'CallExpression') return false
+	const registration = callToPolicyRegistration(parent)
+	return (
+		registration !== undefined && !registration.suite && (parent.arguments ?? []).indexOf(node) > 0
+	)
+}
+
+/** Reports whether an if statement has no else branch and one throw statement as its consequent. */
+export function isPolicyThrowGuard(node: PolicyExpression): boolean {
+	if (node.alternate !== undefined && node.alternate !== null) return false
+	const consequent = node.consequent
+	if (consequent?.type === 'ThrowStatement') return true
+	const statements =
+		consequent?.type === 'BlockStatement' ? programToPolicyStatements(consequent) : []
+	return statements.length === 1 && statements[0]?.type === 'ThrowStatement'
+}
+
+/**
+ * Names the branch form a node takes in a case body.
+ *
+ * @remarks
+ * A conditional or logical expression branches only as a statement of its own or as an arrow's
+ * whole body; as an operand or an argument it computes a value.
+ *
+ * @param node - An if, switch, conditional, or logical node.
+ * @returns The form's name, or `undefined` where the node is a throwing guard or a value.
+ */
+export function nodeToPolicyBranch(node: PolicyExpression): string | undefined {
+	if (node.type === 'IfStatement') return isPolicyThrowGuard(node) ? undefined : 'an if statement'
+	if (node.type === 'SwitchStatement') return 'a switch statement'
+	const parent = node.parent
+	const statement =
+		parent?.type === 'ExpressionStatement' ||
+		(parent?.type === 'ArrowFunctionExpression' && parent.body === node)
+	if (!statement) return undefined
+	if (node.type === 'ConditionalExpression') return 'a conditional expression'
+	return node.type === 'LogicalExpression' ? 'a logical expression' : undefined
+}
+
+/** Reports control flow in the own body of a case callback, other than a guard that throws. */
+export function reportBranch(context: PolicyContext, node: PolicyExpression): void {
+	const form = nodeToPolicyBranch(node)
+	const owner = nodeToPolicyFunction(node)
+	if (form === undefined || owner === undefined || !isPolicyCase(owner)) return
+	context.report({ node, messageId: 'branch', data: { form } })
+}
+
+/**
+ * Reports whether an await expression is the module-scope `await new GuideCommand(…).execute(…)`
+ * statement that guide parity prescribes, read by name and shape.
+ */
+export function isPolicyGuideRun(node: PolicyExpression): boolean {
+	const parent = node.parent
+	const callee = node.argument?.callee
+	const command = callee?.object
+	return (
+		parent !== undefined &&
+		parent !== null &&
+		parent.type === 'ExpressionStatement' &&
+		isPolicyTop(parent) &&
+		node.argument?.type === 'CallExpression' &&
+		callee?.type === 'MemberExpression' &&
+		callee.computed !== true &&
+		identifierToPolicyName(callee.property) === 'execute' &&
+		command?.type === 'NewExpression' &&
+		identifierToPolicyName(command.callee) === 'GuideCommand'
+	)
+}
+
+/** Reports an await expression or a `for await` loop that no function encloses. */
+export function reportCollection(context: PolicyContext, node: PolicyExpression): void {
+	if (node.type === 'ForOfStatement' && node.await !== true) return
+	if (isPolicyInFunction(node) || (node.type === 'AwaitExpression' && isPolicyGuideRun(node))) {
+		return
+	}
+	const form = node.type === 'ForOfStatement' ? 'for await loop' : 'await expression'
+	context.report({ node, messageId: 'await', data: { form } })
+}
+
+/** Reports an async function passed as the callback of a suite registration. */
+export function reportSuite(context: PolicyContext, node: PolicyExpression): void {
+	const registration = callToPolicyRegistration(node)
+	const chain = callToPolicyChain(node)
+	if (registration === undefined || !registration.suite || chain === undefined) return
+	for (const argument of (node.arguments ?? []).slice(1)) {
+		if (!isPolicyFunction(argument) || argument.async !== true) continue
+		context.report({
+			node: argument,
+			messageId: 'suite',
+			data: { name: JSON.stringify(chain.root.slice(0, POLICY_TITLE_CAP)) },
+		})
+	}
+}
+
 /** Reports function syntax nested inside another function body. */
 export function reportNested(context: PolicyContext, node: PolicyExpression): void {
 	if (!hasPolicyFunctionAncestor(node) || isPolicyCallback(node) || isPolicyResult(node)) {
@@ -2455,6 +2562,53 @@ export const TITLE_RULE: PolicyRuleInterface = {
 	},
 }
 
+/** Bans control flow in the own body of a case callback, other than a guard that throws. */
+export const BRANCH_RULE: PolicyRuleInterface = {
+	meta: {
+		type: 'problem',
+		docs: {
+			description:
+				'Disallow an if statement other than a guard whose one statement is a throw, a switch statement, and a conditional or logical expression statement in the own body of an it or test callback.',
+		},
+		messages: {
+			branch:
+				'Take {{form}} out of this case body, so the case runs one path: throw from a guard (an if with no else whose one statement is a throw), call skip(condition, note) from the test context to skip the case with its reason, or register each path as its own .each or .for row.',
+		},
+	},
+	create(context) {
+		return {
+			IfStatement: (node) => reportBranch(context, node),
+			SwitchStatement: (node) => reportBranch(context, node),
+			ConditionalExpression: (node) => reportBranch(context, node),
+			LogicalExpression: (node) => reportBranch(context, node),
+		}
+	},
+}
+
+/** Bans work a test file awaits while Vitest collects it. */
+export const COLLECTION_RULE: PolicyRuleInterface = {
+	meta: {
+		type: 'problem',
+		docs: {
+			description:
+				'Disallow an await expression or a for await loop outside every function, other than the module-scope await new GuideCommand(…).execute(…) statement, and an async describe or suite callback.',
+		},
+		messages: {
+			await:
+				'Move this {{form}} into a beforeAll hook or a case callback: Vitest runs module scope while it collects the file, so collection waits on the work. The one module-scope await admitted is the statement await new GuideCommand(…).execute(…) that guide parity prescribes.',
+			suite:
+				'Make this {{name}} callback synchronous and move its awaited work into a beforeAll hook or a case callback: Vitest runs a suite callback while it collects the file, so an async callback holds collection on that work.',
+		},
+	},
+	create(context) {
+		return {
+			AwaitExpression: (node) => reportCollection(context, node),
+			ForOfStatement: (node) => reportCollection(context, node),
+			CallExpression: (node) => reportSuite(context, node),
+		}
+	},
+}
+
 /** Declares the workspace Oxlint plugin. */
 export default {
 	meta: { name: 'policy' },
@@ -2481,5 +2635,7 @@ export default {
 		'no-malformed-script': SCRIPT_RULE,
 		'no-mutable-property': MUTABLE_RULE,
 		'no-test-helper': HELPER_RULE,
+		'no-branched-case': BRANCH_RULE,
+		'no-collection-await': COLLECTION_RULE,
 	},
 }
