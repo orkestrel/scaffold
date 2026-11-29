@@ -3,6 +3,7 @@ paths:
   - 'src/**/*'
   - 'app/**/*'
   - 'tests/**/*'
+  - 'studies/**/*'
   - 'guides/**/*'
 ---
 
@@ -50,6 +51,10 @@ These rules govern how a claim is established: the evidence read before a change
 - When a verdict reads rows or numbers, refuse the verdict on an empty result or on a missing or non-finite number; never read either as zero or as a pass.
 - Baseline a published-artifact claim against the published artifact (the tarball, the deployed asset). Prove a module cycle by loading the built entry points.
 - When a reading grades answers against sealed labels, commit its pass, fail, and control conditions before its brief. Size it for its rarest class by enriching recorded strata, and seal each stratum's sampling rate with the labels. Commit the answers by digest before unsealing, and amend the seal only before a result exists.
+- Before sealing a stratified set, pilot each stratum outside the set to read how many of the units its floor counts one item yields, and size the stratum from that yield.
+- When a stratum stays short of its floor after its reserve, draw one sealed top-up by the stratum's construction rule before the subject reads it. Then report the stratum as it reads.
+- When a fault on the reference side surfaces after a result exists, amend the instrument only by a change decided from the reference side's data alone. Rerun every planted control under the amended instrument, and record the change as a post-result amendment.
+- Before accepting a reading, commit its inputs and every script that drew, recorded, or rendered them.
 - Promote an instrument that settled a claim into a test, with its control, before accepting the work it settled.
 
 ## Performance

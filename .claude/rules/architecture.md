@@ -4,6 +4,7 @@ paths:
   - 'app/**/*.{ts,vue}'
   - 'tests/**/*.ts'
   - 'configs/**/*.ts'
+  - 'studies/**/*.ts'
 ---
 
 # Architecture and placement rules

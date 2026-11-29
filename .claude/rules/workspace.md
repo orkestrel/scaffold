@@ -3,6 +3,7 @@ paths:
   - 'src/**/*'
   - 'app/**/*'
   - 'tests/**/*'
+  - 'studies/**/*'
   - 'configs/**/*'
   - 'showcase/**/*'
   - 'package.json'
@@ -303,14 +304,14 @@ then runs the configured scoped checks that prove environment isolation.
 - Lint is a separate complementary gate; neither lint nor root checking replaces
   environment-isolation checks.
 
-| Scope                                 | `lib`                             | `types`                 | Permitted host globals                                                                                                                         |
-| ------------------------------------- | --------------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src:core`, `app:core`                | `["ESNext","WebWorker"]`          | `[]`                    | Web interop: fetch family, streams, URL, Abort, encoders, crypto, timers, console, DOMException, structuredClone, WebAssembly; no DOM, no Node |
-| `src:browser`, `app:browser`          | `["ESNext","DOM","DOM.Iterable"]` | `["vite/client"]`       | DOM; no Node                                                                                                                                   |
-| `src:server`, `app:server`, `src:bin` | `["ESNext","WebWorker"]`          | `["node"]`              | Node, plus the core globals; no DOM                                                                                                            |
-| `src:styles`, `src:<name>`            | `["ESNext"]`                      | `["vite/client"]`       | Vite SCSS module declaration only                                                                                                              |
-| `src:vue`                             | `["ESNext","DOM","DOM.Iterable"]` | `["vite/client"]`       | DOM; no Node                                                                                                                                   |
-| `app:vue`                             | `["ESNext","DOM","DOM.Iterable"]` | `["vite/client","vue"]` | DOM and Vue; no Node                                                                                                                           |
+| Scope                                 | `lib`                             | `types`                 | Permitted host globals                                                                                                                                                      |
+| ------------------------------------- | --------------------------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src:core`, `app:core`                | `["ESNext","WebWorker"]`          | `[]`                    | Web interop: fetch family, streams, URL, Abort, encoders, crypto, timers, MessageChannel, performance, console, DOMException, structuredClone, WebAssembly; no DOM, no Node |
+| `src:browser`, `app:browser`          | `["ESNext","DOM","DOM.Iterable"]` | `["vite/client"]`       | DOM; no Node                                                                                                                                                                |
+| `src:server`, `app:server`, `src:bin` | `["ESNext","WebWorker"]`          | `["node"]`              | Node, plus the core globals; no DOM                                                                                                                                         |
+| `src:styles`, `src:<name>`            | `["ESNext"]`                      | `["vite/client"]`       | Vite SCSS module declaration only                                                                                                                                           |
+| `src:vue`                             | `["ESNext","DOM","DOM.Iterable"]` | `["vite/client"]`       | DOM; no Node                                                                                                                                                                |
+| `app:vue`                             | `["ESNext","DOM","DOM.Iterable"]` | `["vite/client","vue"]` | DOM and Vue; no Node                                                                                                                                                        |
 
 Strict core is load-bearing:
 
@@ -401,7 +402,8 @@ Build/check config alignment:
 ## Text integrity
 
 - Store text as UTF-8.
-- The policy sweep refuses, over the authored Markdown, the files the suppression sweep reads, and the files `POLICY_TEXT_GLOB` names, a file that does not decode as UTF-8, a replacement character, a byte-order mark, and a C0 or C1 control character other than tab, line feed, and carriage return. Write such a character as a `\u` escape when a literal needs it. Where the tool that writes the file decodes a `\u` escape into the character, write `String.fromCodePoint(0xCODE_POINT)` instead, with `CODE_POINT` the character's hexadecimal code point.
+- The policy sweep refuses, over the authored Markdown, the files the suppression sweep reads, and the files `POLICY_TEXT_GLOB` names, a file that does not decode as UTF-8, a replacement character, a byte-order mark, and a C0 or C1 control character other than tab, line feed, and carriage return. Write such a character as a `\u` escape when a literal needs it.
+- When a file must hold a `\u` escape and the tool that writes the file decodes each escape you type into its character, type the escape's backslash as the `\u` escape of code point 5C.
 - Before accepting broad generated or migrated edits, read the changed text for mojibake and accidental trailing debris, which the sweep leaves to a reader.
 - Preserve intentional Unicode punctuation and symbols; do not “clean” valid text merely because it is non-ASCII.
 - Never renormalize Unicode while rewriting a file. Retyping a line can silently fold a decomposed sequence into its precomposed form — `e` + U+0301 becoming U+00E9 — and the two render identically, so the diff reads as a no-op and review sees nothing. Where the exact code points are the subject, as in an encoding or transport proof, that fold deletes the case the test exists for while leaving it green and named. Move such a line rather than retyping it, and compare bytes with `od -c` or a code-point dump rather than by eye.

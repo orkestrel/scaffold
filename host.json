@@ -670,7 +670,7 @@
 			"storage": "claude/rules/architecture.md",
 			"destination": ".claude/rules/architecture.md",
 			"executable": false,
-			"digest": "b6c5bf9d53de8ea58873ae40d5ff391db26934bfb80fe6d00d1dbe8ce4ac6ea8"
+			"digest": "fa7becae2e66a322ca02c34c435f1c3ec34f26c3f87658d3d543a4238cdbf78f"
 		},
 		{
 			"storage": "claude/rules/browser.md",
@@ -688,7 +688,7 @@
 			"storage": "claude/rules/documentation.md",
 			"destination": ".claude/rules/documentation.md",
 			"executable": false,
-			"digest": "b9917176bf2c368f5b25125400ba3090db932dd348826a544f3ae1b7119c56c2"
+			"digest": "5700af5b7fb3e61787be2ad177f1c45df61b19731ed6de80c467a39c702e80bd"
 		},
 		{
 			"storage": "claude/rules/names.md",
@@ -700,19 +700,19 @@
 			"storage": "claude/rules/patterns.md",
 			"destination": ".claude/rules/patterns.md",
 			"executable": false,
-			"digest": "1291cc9a7856fd1934cbf8d8e31a2dc0e45d8b76799351ccd1ff994a21e4e71a"
+			"digest": "837c96ac4df18d9634b361a69706776e04b148e6b5bd464baf6ee78a875bb11c"
 		},
 		{
 			"storage": "claude/rules/portability.md",
 			"destination": ".claude/rules/portability.md",
 			"executable": false,
-			"digest": "850f1949f3fcd39a3c1b50b19e547acbcbc84e2f761ed5b54d7f69b1b1edb277"
+			"digest": "2e164c5ab8ab4d8c99084b95157f8aa890d656598a3f2fd7a3ed6489c6610d6e"
 		},
 		{
 			"storage": "claude/rules/quality.md",
 			"destination": ".claude/rules/quality.md",
 			"executable": false,
-			"digest": "3a32fa84a0d98ce25905cf67da51a103d0f21d6160a4da3e1d4732fd15e9c838"
+			"digest": "edf887cdf7434d29ec2a27fd25ed4044bf9b973e0310aab3353149f1d83a81d1"
 		},
 		{
 			"storage": "claude/rules/styles.md",
@@ -736,7 +736,7 @@
 			"storage": "claude/rules/workspace.md",
 			"destination": ".claude/rules/workspace.md",
 			"executable": false,
-			"digest": "42c956fbf6577c2d4d3c98039b6f0fa4b677b7ae153b7cdd9053e8d1b5648f32"
+			"digest": "4474ead524a158906b36654e85ec98d8bb81525be27f83ea97ba147329ea3869"
 		},
 		{
 			"storage": "claude/rules/writing.md",
@@ -1198,7 +1198,7 @@
 			"storage": "guides/scaffold.md",
 			"destination": "guides/scaffold.md",
 			"executable": false,
-			"digest": "576fe5b775e782eaed213c26fece04a2bd9d4b8e6a88a0c6fae32545a66e461a"
+			"digest": "fc704dfec2b62f6fdc7419b952da61fc51dd082d8d3124a374752495aa282cd3"
 		},
 		{
 			"storage": "guides/sea.md",
@@ -1417,5 +1417,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "feecc82c0870ce4fc25d7c5cbab9020210b4d268ff04438295a35d65cc525690"
+	"digest": "efec2d828913aa3714ea56404363dadaf1ddf79fb36ca489add5d0df07e08d7c"
 }

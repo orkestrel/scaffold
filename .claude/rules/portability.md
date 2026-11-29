@@ -4,6 +4,7 @@ paths:
   - 'app/**/*'
   - 'configs/**/*'
   - 'tests/**/*'
+  - 'studies/**/*'
   - 'scripts/**/*'
   - '.agents/skills/*/scripts/*.ts'
   - 'guides/**/*'

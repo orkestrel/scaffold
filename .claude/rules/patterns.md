@@ -3,6 +3,7 @@ paths:
   - 'src/**/*.ts'
   - 'app/**/*.{ts,vue}'
   - 'tests/**/*.ts'
+  - 'studies/**/*.ts'
 ---
 
 # API pattern rules

@@ -778,7 +778,7 @@ describe('emitted workspaces under their own gates', () => {
 		}
 	}, 120_000)
 
-	it('lists and runs browser, sheet, guides, and integration projects unscoped', async () => {
+	it('lists and runs browser, sheet, guides, integration, and study projects unscoped', async () => {
 		const workspace = createScratch({ parent: ensureTmpRoot(), prefix: 'scaffold-unscoped-' })
 		try {
 			const blueprint = createBlueprint('sample', {
@@ -794,6 +794,7 @@ describe('emitted workspaces under their own gates', () => {
 				skills: true,
 				tree: true,
 				service: true,
+				studies: true,
 			})
 			stageRootConfig(blueprint, workspace, 'selected')
 			for (const artifact of blueprintToConfigArtifacts(blueprint).filter(
@@ -826,6 +827,7 @@ describe('emitted workspaces under their own gates', () => {
 				'agents/sample',
 				'distribution',
 				'service/sample',
+				'studies/sample',
 			]
 			for (const file of files) {
 				workspace.write(
@@ -874,6 +876,7 @@ describe('emitted workspaces under their own gates', () => {
 				'src:print (chromium)',
 				'guides',
 				'integration (chromium)',
+				'studies',
 			]) {
 				expect(collected.some((entry) => isRecord(entry) && entry.projectName === name)).toBe(true)
 			}
