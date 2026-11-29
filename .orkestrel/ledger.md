@@ -8,3 +8,4 @@
 | 2026-11-28 | Ruling: no fleet gate; each package conforms at the user's visit | user | `plan.md` § Rulings |
 | 2026-11-28 | Design round, subjective lane | `planner`, Claude Opus 5.5 | `plan.md` § Sequence |
 | 2026-11-28 | Design round, objective lane in place of `analyst` | `planner`, Claude Opus 5.5 | `plan.md` § Design |
+| 2026-11-28 | Ruling: enforce in scaffold as if fleet-wide; each package adopts by its scaffold bump | user | `plan.md` § Rulings |
