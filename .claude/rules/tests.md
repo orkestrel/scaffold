@@ -60,7 +60,7 @@ These rules govern what a test asserts and where it lives, its title, its value 
 - When a repair narrows a claim, give the claim's case an input on which the false wording and the true wording differ. A case whose inputs both wordings answer alike passes under either.
 - Use `it.todo()` only for explicitly out-of-scope roadmap work, never to complete the current request. Every conditional skip has a narrow verifiable applicability reason. Never commit `.only` or `.skip`; `vitest/no-focused-tests` and `vitest/no-disabled-tests` refuse both.
 - Do not create test files solely for `constants.ts`, barrels, error definitions, or `types.ts`.
-- The `tests/**/*.test.ts` override in `.oxlintrc.json` is the instrument for `policy/no-malformed-title`, `policy/no-branched-case`, `policy/no-collection-await`, and the `vitest/*` rules it sets, each at `error`. Read each diagnostic's message and help line for its fix.
+- The `tests/**/*.test.ts` override in `.oxlintrc.json` is the instrument for `policy/no-malformed-title`, `policy/no-branched-case`, `policy/no-collection-await`, and the `vitest/*` rules it sets, each at `error`. Read each diagnostic's message, and its help line where it prints one, for its fix.
 
 ## Titles
 

@@ -730,7 +730,7 @@
 			"storage": "claude/rules/tests.md",
 			"destination": ".claude/rules/tests.md",
 			"executable": false,
-			"digest": "c21632e8e9a8d6f56895b3124f6e09bb1603e75ddd992eeae6035b4c314661be"
+			"digest": "2edab87b2942da877d984817710e4dbf5a1c9c6b07ec05ca308f49f0c925b7de"
 		},
 		{
 			"storage": "claude/rules/typescript.md",
@@ -1423,5 +1423,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "0937635519e85b6bdbc11b33a876f4cc89ba8ac3a16b0f0a1f323db093d78efc"
+	"digest": "47a8d5e029a37aa01a36164cab3b88c375ef46f91c44ce49bcfc337433cf975d"
 }
