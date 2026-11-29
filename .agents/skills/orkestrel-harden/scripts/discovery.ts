@@ -1,6 +1,6 @@
 // Let Vitest select each gate's tests, then compare its identities with each config/mode universe.
 // Run from the checkout root:
-//   node .agents/skills/orkestrel-harden/scripts/discovery.ts [--config vite.config.ts] [--projects a,b] [--cases] [--json] [--out FILE.json]
+//   node .agents/skills/orkestrel-harden/scripts/discovery.ts [--config vite.config.ts] [--projects a,b] [--cases [--report FILE.json [--bound MS]]] [--json] [--out FILE.json]
 // The script reads its flags with `parseArgs` in strict mode, so a flag it does not read exits 64.
 // Sections combine: `--cases` adds the case register to the census, `--json` prints the report as
 // one JSON line, and `--out FILE.json` writes it with one case per line, so `rg` can search it; an
@@ -60,9 +60,33 @@
 // static list misplaces a case after an astral character or a U+2028 or U+2029. The register refuses a linter that exits other than 0 or 1, an exit 1 with no
 // row, a diagnostic of another rule, a file the reader did not read, a title diagnostic outside
 // every case, suite, and alias, and a file whose static-list rows the reader read none of.
+// `--report FILE.json`, with `--cases`, joins a `vitest run --reporter=json` report onto the
+// register. The report names no project, so every row of a file the report holds in more than one
+// entry, or holds once while the register lists it under more than one project, reads
+// `join: "ambiguous"` and joins nothing, as do the rows of one project that share a full name or an
+// anchor. Elsewhere a report case joins the table, template, or
+// runtime row whose `anchor` its location falls on, and otherwise each literal case row whose file,
+// describe path, and title equal its own; a list-only row joins nothing. An `anchor` is the place a
+// run with `--includeTaskLocation` locates the call at: the start of a bare callee, the property of
+// a member callee (`skip` in `it.skip(…)`), and the end of a call or tagged-template callee (after
+// `it.each(table)` or its closing backtick). The report locates a call whose arguments open a later
+// line on a later line of the call, and a tagged-template table on the line after it, both at the
+// anchor's column, so an anchor carries `last`: the call's last line, or the line after for a
+// tagged-template table. A location falls on the anchor it equals, and otherwise on the latest
+// anchor of its column whose lines after it, through `last`, hold the location's line. A joined
+// row reads `join: "joined"` with `status` (failed
+// when one case failed, passed when every case passed, and skipped otherwise), `duration` (the sum;
+// a case with no duration adds 0), and `runs` (the cases it joined). Any other row reads
+// `unreported`, and a table or runtime row carries a `note` naming `--includeTaskLocation` when the
+// report holds no location. Each report case no row joins lists under
+// `extras`, with reason `skip` when its status is `skipped` or `todo`. `--bound MS`, with
+// `--report`, adds a case flag:
+//   long        the file's report cases' summed duration passes MS milliseconds, with both.
 // Exit 0 with no flag, 3 with a census or case flag, 2 for missing Vitest, an option table without
 // a required option, unsupported related commands, CLI/help/argument/listing/lint/output failures,
-// repeated test-file changes, or filesystem/JSON errors; exit 64 on usage.
+// repeated test-file changes, an absent report or one outside Vitest's JSON shape, or
+// filesystem/JSON errors; exit 64 on usage, `--report` without `--cases`, and `--bound` without
+// `--report` or with a value that is no number.
 import type { ParseArgsOptionsConfig } from 'node:util'
 import { Buffer } from 'node:buffer'
 import { spawnSync } from 'node:child_process'
@@ -106,13 +130,15 @@ export const REQUIRED_OPTIONS: readonly string[] = [
 
 /** Holds the usage line printed on a usage refusal. */
 export const USAGE =
-	'usage: discovery.ts [--config vite.config.ts] [--projects a,b] [--cases] [--json] [--out FILE.json]'
+	'usage: discovery.ts [--config vite.config.ts] [--projects a,b] [--cases [--report FILE.json [--bound MS]]] [--json] [--out FILE.json]'
 
 /** Declares every flag the script reads, for `parseArgs`. */
 export const OPTIONS: ParseArgsOptionsConfig = Object.freeze({
 	config: Object.freeze({ type: 'string' }),
 	projects: Object.freeze({ type: 'string' }),
 	cases: Object.freeze({ type: 'boolean' }),
+	report: Object.freeze({ type: 'string' }),
+	bound: Object.freeze({ type: 'string' }),
 	json: Object.freeze({ type: 'boolean' }),
 	out: Object.freeze({ type: 'string' }),
 })
@@ -1829,7 +1855,18 @@ export const FLAG_ORDER: readonly string[] = [
 	'unasserted',
 	'delay',
 	'drift',
+	'long',
 ]
+
+/** Lists the join readings in report order. */
+export const JOIN_ORDER: readonly CaseJoin[] = ['joined', 'unreported', 'ambiguous']
+
+/** Matches a `--bound` value: a number of milliseconds. */
+export const BOUND_PATTERN = /^\d+(?:\.\d+)?$/u
+
+/** Holds the note on a row a report without locations cannot join by place. */
+export const LOCATION_NOTE =
+	'the report carries no location; rerun Vitest with --includeTaskLocation to join this row by place'
 
 /** Names how a title is spelled: a literal, a template with substitutions, or another expression. */
 export type TitleForm = 'literal' | 'template' | 'runtime'
@@ -1848,6 +1885,12 @@ export type CaseCallback = 'inline' | 'reference' | 'none'
 
 /** Names the part a recorded call plays: a case, a suite, or a helper call the static list counts. */
 export type CallRole = 'case' | 'suite' | 'helper'
+
+/** Names how a row reads against a test report: joined, absent from it, or in a file it cannot place. */
+export type CaseJoin = 'joined' | 'unreported' | 'ambiguous'
+
+/** Names a joined row's status: the worst of its report rows, failed before skipped before passed. */
+export type CaseStatus = 'failed' | 'skipped' | 'passed'
 
 /** Describes the syntax-node fields the reader rule inspects. */
 export interface ReaderNode {
@@ -1921,6 +1964,8 @@ export interface ReaderCandidate extends ReaderTitle, ReaderCallback {
 	readonly record: 'call'
 	readonly start: number
 	readonly end: number
+	readonly anchor?: number
+	readonly tagged?: boolean
 	readonly root: string
 	readonly properties: readonly string[]
 	readonly chained: boolean
@@ -2013,6 +2058,7 @@ export type CaseFlag =
 	| { readonly flag: 'unasserted'; readonly lines: readonly [number, number] }
 	| { readonly flag: 'delay'; readonly call: string; readonly line: number }
 	| { readonly flag: 'drift'; readonly reader: number; readonly list: number }
+	| { readonly flag: 'long'; readonly duration: number; readonly bound: number }
 
 /** Describes one row of the case register. */
 export interface CaseRow {
@@ -2027,7 +2073,67 @@ export interface CaseRow {
 	readonly listed: boolean
 	readonly reason?: CaseReason
 	readonly call?: string
+	readonly anchor?: Anchor
+	readonly join?: CaseJoin
+	readonly status?: CaseStatus
+	readonly duration?: number
+	readonly runs?: number
+	readonly note?: string
 	readonly flags: readonly CaseFlag[]
+}
+
+/**
+ * Describes where a report locates a table, template, or runtime row: its place, and the last line a
+ * location of it falls on, which is its call's last line, or the line after for a tagged-template
+ * table.
+ */
+export interface Anchor extends Place {
+	readonly last: number
+}
+
+/** Describes one case a Vitest JSON report holds, with its file relative to the working directory. */
+export interface ReportCase {
+	readonly file: string
+	readonly path: readonly string[]
+	readonly title: string
+	readonly status: string
+	readonly duration: number | undefined
+	readonly location: Place | undefined
+}
+
+/** Describes one `testResults` entry of a Vitest JSON report: its file and its assertion results. */
+export interface ReportSuite {
+	readonly name: string
+	readonly assertionResults: readonly unknown[]
+}
+
+/** Describes a Vitest JSON report: its cases, and how many `testResults` entries hold each file. */
+export interface TestReport {
+	readonly cases: readonly ReportCase[]
+	readonly files: ReadonlyMap<string, number>
+}
+
+/** Describes how a report value read: the report, or the refusal naming its first malformed entry. */
+export type ReportResult =
+	| { readonly success: true; readonly value: TestReport }
+	| { readonly success: false; readonly error: string }
+
+/** Describes a report case that no register row joins, with `skip` when it did not run. */
+export interface ExtraRow {
+	readonly file: string
+	readonly path: readonly string[]
+	readonly title: string
+	readonly status: string
+	readonly duration?: number
+	readonly line?: number
+	readonly column?: number
+	readonly reason?: 'skip'
+}
+
+/** Describes the register's rows after a report join, and each report case no row joined. */
+export interface JoinResult {
+	readonly rows: readonly CaseRow[]
+	readonly extras: readonly ExtraRow[]
 }
 
 /** Describes one row of a file before the register assigns its projects. */
@@ -2438,6 +2544,27 @@ export function readCallback(args: readonly ReaderNode[]): ReaderCallback {
 }
 
 /**
+ * Reads the offset at which a Vitest report run with `--includeTaskLocation` locates a call.
+ *
+ * @remarks
+ * Vitest takes the location from the call's stack frame: the start of a bare callee, the property of
+ * a member callee (`skip` in `it.skip(…)`), and the end of a call or tagged-template callee (after
+ * `it.each(table)` or its closing backtick).
+ *
+ * @param node - The call expression.
+ * @returns The UTF-16 offset, or undefined for another callee.
+ */
+export function readAnchor(node: ReaderNode): number | undefined {
+	const callee = node.callee === undefined ? undefined : unwrapNode(node.callee)
+	if (callee?.type === 'Identifier') return callee.range[0]
+	if (callee?.type === 'CallExpression' || callee?.type === 'TaggedTemplateExpression')
+		return callee.range[1]
+	return callee?.type === 'MemberExpression' && callee.computed !== true
+		? callee.property?.range[0]
+		: undefined
+}
+
+/**
  * Reads the record of a call shaped as a registration, before its binding is resolved.
  *
  * @remarks
@@ -2457,10 +2584,13 @@ export function readCandidate(text: string, node: ReaderNode): ReaderCandidate |
 	const property = callee.type === 'MemberExpression' ? readCallName(callee) : undefined
 	if (first.type === 'SpreadElement' || FACTORIES.has(property ?? '')) return undefined
 	const properties = readProperties(callee)
+	const anchor = readAnchor(node)
 	return {
 		record: 'call',
 		start: node.range[0],
 		end: node.range[1],
+		...(anchor === undefined ? {} : { anchor }),
+		...(callee.type === 'TaggedTemplateExpression' ? { tagged: true } : {}),
 		root,
 		properties,
 		chained:
@@ -3016,6 +3146,13 @@ export function readFileRows(input: FileInput): FileRows {
 					)),
 		]
 		const place = readPlace(lines, call.start)
+		const anchor =
+			role === 'case' && form !== 'literal' && call.anchor !== undefined
+				? {
+						...readPlace(lines, call.anchor),
+						last: readPlace(lines, call.end).line + (call.tagged === true ? 1 : 0),
+					}
+				: undefined
 		return {
 			file,
 			line: place.line,
@@ -3030,6 +3167,7 @@ export function readFileRows(input: FileInput): FileRows {
 			listed,
 			...(reason === undefined ? {} : { reason }),
 			...(role === 'helper' ? { call: [call.root, ...call.properties].join('.') } : {}),
+			...(anchor === undefined ? {} : { anchor }),
 			flags: sortFlags(flags),
 		}
 	})
@@ -3099,6 +3237,308 @@ export function flagDrift(
 			: { ...row, flags: sortFlags([...row.flags, { flag: 'drift', reader, list }]) }
 	})
 	return { rows: flagged, missing }
+}
+
+/**
+ * Checks whether a value is a report location.
+ *
+ * @param value - The value to inspect.
+ * @returns True if it is an object whose `line` and `column` are numbers; false otherwise.
+ */
+export function isLocation(value: unknown): value is Place {
+	return isRecord(value) && typeof value.line === 'number' && typeof value.column === 'number'
+}
+
+/**
+ * Checks whether a value is one `testResults` entry of a Vitest JSON report.
+ *
+ * @param value - The value to inspect.
+ * @returns True if it holds a `name` string and an `assertionResults` array; false otherwise.
+ */
+export function isReportSuite(value: unknown): value is ReportSuite {
+	return isRecord(value) && typeof value.name === 'string' && Array.isArray(value.assertionResults)
+}
+
+/**
+ * Reads one assertion result of a Vitest JSON report.
+ *
+ * @param file - The result's test file, relative to the working directory with forward slashes.
+ * @param value - The parsed assertion result.
+ * @returns The case, or undefined when the result lacks a `title` or `status` string or an
+ * `ancestorTitles` string array, or holds a `duration` or `location` of another shape.
+ */
+export function readReportCase(file: string, value: unknown): ReportCase | undefined {
+	if (
+		!isRecord(value) ||
+		typeof value.title !== 'string' ||
+		typeof value.status !== 'string' ||
+		!isStringArray(value.ancestorTitles)
+	)
+		return undefined
+	const { duration, location } = value
+	if (duration !== undefined && duration !== null && typeof duration !== 'number') return undefined
+	if (location !== undefined && location !== null && !isLocation(location)) return undefined
+	return {
+		file,
+		path: value.ancestorTitles,
+		title: value.title,
+		status: value.status,
+		duration: typeof duration === 'number' ? duration : undefined,
+		location: isLocation(location) ? { line: location.line, column: location.column } : undefined,
+	}
+}
+
+/**
+ * Reads a parsed Vitest JSON report.
+ *
+ * @param value - The parsed report.
+ * @returns The cases with each file relative to the working directory and the count of entries that
+ * hold each file, or the refusal naming the first entry outside the report's shape.
+ */
+export function readReport(value: unknown): ReportResult {
+	if (!isRecord(value) || !Array.isArray(value.testResults)) {
+		return {
+			success: false,
+			error: 'it holds no "testResults" array; write it with vitest run --reporter=json',
+		}
+	}
+	const entries: readonly unknown[] = value.testResults
+	const stray = entries.findIndex((entry) => !isReportSuite(entry))
+	if (stray >= 0) {
+		return {
+			success: false,
+			error: `testResults[${String(stray)}] needs a "name" string and an "assertionResults" array`,
+		}
+	}
+	const suites = entries.filter(isReportSuite).map((suite, index) => ({
+		index,
+		file: normalizePath(suite.name),
+		cases: suite.assertionResults.map((result) =>
+			readReportCase(normalizePath(suite.name), result),
+		),
+	}))
+	const broken = suites.find((suite) => suite.cases.includes(undefined))
+	if (broken !== undefined) {
+		return {
+			success: false,
+			error: `testResults[${String(broken.index)}].assertionResults[${String(broken.cases.indexOf(undefined))}] needs a "title" string, a "status" string, an "ancestorTitles" string array, a number or null "duration", and a null "location" or one of numbers`,
+		}
+	}
+	return {
+		success: true,
+		value: {
+			cases: suites.flatMap((suite) =>
+				suite.cases.filter((entry): entry is ReportCase => entry !== undefined),
+			),
+			files: new Map(
+				[...Map.groupBy(suites, (suite) => suite.file)].map(([file, group]) => [
+					file,
+					group.length,
+				]),
+			),
+		},
+	}
+}
+
+/**
+ * Computes the status of a joined row from the statuses of its report cases.
+ *
+ * @param statuses - The report cases' statuses, such as `passed`, `failed`, `skipped`, or `todo`.
+ * @returns `failed` when one failed, `passed` when every one passed, and `skipped` otherwise.
+ */
+export function computeStatus(statuses: readonly string[]): CaseStatus {
+	if (statuses.includes('failed')) return 'failed'
+	return statuses.every((status) => status === 'passed') ? 'passed' : 'skipped'
+}
+
+/**
+ * Names the key a register row joins report cases by.
+ *
+ * @param row - The row.
+ * @returns A literal case's file and full name, a non-literal case's file and anchor, or undefined
+ * for a list-only call and a case with no anchor.
+ */
+export function readJoinKey(row: CaseRow): string | undefined {
+	if (row.call !== undefined) return undefined
+	if (row.form === 'literal') return JSON.stringify(['name', row.file, row.path, row.title])
+	return row.anchor === undefined
+		? undefined
+		: JSON.stringify(['place', row.file, row.anchor.line, row.anchor.column])
+}
+
+/**
+ * Finds the table, template, or runtime row a report location stands for.
+ *
+ * @remarks
+ * A report locates a call whose arguments open a later line, and a tagged-template table, at its
+ * anchor's column on a later line, up to the anchor's `last` line.
+ *
+ * @param rows - The file's table, template, and runtime rows.
+ * @param location - The report case's location.
+ * @returns The row whose anchor equals the location; otherwise the row with the latest anchor line
+ * whose anchor column equals the location's and whose lines after the anchor, through `last`, hold
+ * it; undefined when no row does.
+ */
+export function findAnchored(rows: readonly CaseRow[], location: Place): CaseRow | undefined {
+	const exact = rows.find(
+		(row) => row.anchor?.line === location.line && row.anchor.column === location.column,
+	)
+	if (exact !== undefined) return exact
+	return rows.reduce<CaseRow | undefined>((best, row) => {
+		const anchor = row.anchor
+		const holds =
+			anchor !== undefined &&
+			anchor.column === location.column &&
+			anchor.line < location.line &&
+			location.line <= anchor.last
+		return holds && (best?.anchor === undefined || best.anchor.line < anchor.line) ? row : best
+	}, undefined)
+}
+
+/**
+ * Joins a Vitest JSON report onto the register's rows.
+ *
+ * @remarks
+ * A report case joins the row `findAnchored` finds for its location, and otherwise the literal row
+ * whose file, describe path, and title equal its own. A file the report holds in more than one entry, or
+ * holds once while the register lists it under more than one project, reads `ambiguous` and joins
+ * nothing, because the report names no project. Rows of one project that share a join key read
+ * `ambiguous` too, because the report cannot tell their cases apart.
+ *
+ * @param rows - The register's rows.
+ * @param report - The report.
+ * @returns Each row with its `join`, a joined row with its status, summed duration, and run count,
+ * and each report case that no row's key and no ambiguous file holds.
+ */
+export function joinReport(rows: readonly CaseRow[], report: TestReport): JoinResult {
+	const located = report.cases.some((entry) => entry.location !== undefined)
+	const projects = new Map(
+		[...Map.groupBy(rows, (row) => row.file)].map(([file, group]) => [
+			file,
+			new Set(group.map((row) => row.project)).size,
+		]),
+	)
+	const ambiguous = new Set(
+		[...report.files]
+			.filter(([file, held]) => projects.has(file) && (held > 1 || (projects.get(file) ?? 0) > 1))
+			.map(([file]) => file),
+	)
+	const keys = new Set(rows.flatMap((row) => readJoinKey(row) ?? []))
+	const held = rows.flatMap((row) => {
+		const key = readJoinKey(row)
+		return key === undefined ? [] : [JSON.stringify([row.project, key])]
+	})
+	const twins = new Set(
+		[...Map.groupBy(held, (entry) => entry)]
+			.filter(([, group]) => group.length > 1)
+			.map(([entry]) => entry),
+	)
+	const anchored = Map.groupBy(
+		rows.filter((row) => row.call === undefined && row.form !== 'literal'),
+		(row) => row.file,
+	)
+	const entries = report.cases
+		.filter((entry) => !ambiguous.has(entry.file))
+		.map((entry) => {
+			const row =
+				entry.location === undefined
+					? undefined
+					: findAnchored(anchored.get(entry.file) ?? [], entry.location)
+			const key =
+				(row === undefined ? undefined : readJoinKey(row)) ??
+				JSON.stringify(['name', entry.file, entry.path, entry.title])
+			return { entry, key }
+		})
+	const joined = Map.groupBy(
+		entries.filter(({ key }) => keys.has(key)),
+		({ key }) => key,
+	)
+	const joinedRows = rows.map((row): CaseRow => {
+		const key = readJoinKey(row)
+		const twin = key !== undefined && twins.has(JSON.stringify([row.project, key]))
+		if (ambiguous.has(row.file) || twin) return { ...row, join: 'ambiguous' }
+		const group = (key === undefined ? undefined : joined.get(key)) ?? []
+		if (group.length > 0) {
+			return {
+				...row,
+				join: 'joined',
+				status: computeStatus(group.map(({ entry }) => entry.status)),
+				duration: group.reduce((sum, { entry }) => sum + (entry.duration ?? 0), 0),
+				runs: group.length,
+			}
+		}
+		return {
+			...row,
+			join: 'unreported',
+			...(row.call === undefined && row.form !== 'literal' && !located
+				? { note: LOCATION_NOTE }
+				: {}),
+		}
+	})
+	const extras = entries
+		.filter(({ key }) => !keys.has(key))
+		.map(({ entry }): ExtraRow => {
+			const { file, path, title, status, duration, location } = entry
+			return {
+				file,
+				path,
+				title,
+				status,
+				...(duration === undefined ? {} : { duration }),
+				...(location === undefined ? {} : { line: location.line, column: location.column }),
+				...(status === 'skipped' || status === 'todo' ? { reason: 'skip' } : {}),
+			}
+		})
+	return { rows: joinedRows, extras }
+}
+
+/**
+ * Flags each row of a file whose report cases' summed duration passes a bound.
+ *
+ * @param rows - The register's rows.
+ * @param report - The report; a case with no duration adds 0.
+ * @param bound - The bound in milliseconds; a file whose sum equals it is not flagged.
+ * @returns The rows, each of a long file carrying its summed duration and the bound.
+ */
+export function flagLong(
+	rows: readonly CaseRow[],
+	report: TestReport,
+	bound: number,
+): readonly CaseRow[] {
+	const durations = new Map(
+		[...Map.groupBy(report.cases, (entry) => entry.file)].map(([file, group]) => [
+			file,
+			group.reduce((sum, entry) => sum + (entry.duration ?? 0), 0),
+		]),
+	)
+	return rows.map((row) => {
+		const duration = durations.get(row.file)
+		return duration !== undefined && duration > bound
+			? { ...row, flags: sortFlags([...row.flags, { flag: 'long', duration, bound }]) }
+			: row
+	})
+}
+
+/**
+ * Reads the Vitest JSON report `--report` names.
+ *
+ * @param path - The report's path.
+ * @returns The report, or undefined, with the refusal printed, when the file is absent or is no
+ * Vitest JSON report.
+ */
+export function readReportFile(path: string): TestReport | undefined {
+	if (!existsSync(path)) {
+		console.error(`discovery: --report ${describeName(path)} does not exist`)
+		return undefined
+	}
+	const result = readReport(parseJson(readFileSync(path, 'utf8')))
+	if (!result.success) {
+		console.error(
+			`discovery: --report ${describeName(path)} is no Vitest JSON report: ${result.error}`,
+		)
+		return undefined
+	}
+	return result.value
 }
 
 /**
@@ -3234,6 +3674,8 @@ export function isReaderCall(value: unknown): value is ReaderCall {
 		value.record === 'call' &&
 		typeof value.start === 'number' &&
 		typeof value.end === 'number' &&
+		(value.anchor === undefined || typeof value.anchor === 'number') &&
+		(value.tagged === undefined || typeof value.tagged === 'boolean') &&
 		typeof value.root === 'string' &&
 		isStringArray(value.properties) &&
 		typeof value.chained === 'boolean' &&
@@ -3467,6 +3909,21 @@ export function renderCase(row: CaseRow): string {
 }
 
 /**
+ * Renders the counts of a report join as one report line.
+ *
+ * @param rows - The register's rows after the join.
+ * @param extras - The report cases no row joined.
+ * @returns The line, counting rows by `join`, the extra cases, and the files flagged `long`.
+ */
+export function renderJoin(rows: readonly CaseRow[], extras: readonly ExtraRow[]): string {
+	const joins = Map.groupBy(rows, (row) => row.join)
+	const long = new Set(
+		rows.filter((row) => row.flags.some((flag) => flag.flag === 'long')).map((row) => row.file),
+	)
+	return `discovery: report ${JOIN_ORDER.map((reading) => `${reading}=${String(joins.get(reading)?.length ?? 0)}`).join(' ')} extra=${String(extras.length)} long=${String(long.size)}`
+}
+
+/**
  * Renders the report as the JSON text `--out` writes, with one case per line.
  *
  * @param report - The report's other sections.
@@ -3501,11 +3958,29 @@ export function main(argv: readonly string[]): number {
 		console.error(`discovery: --out takes FILE.json, not ${describeName(out)}; ${USAGE}`)
 		return 64
 	}
+	const source = typeof values.report === 'string' ? values.report : undefined
+	if (source !== undefined && values.cases !== true) {
+		console.error(`discovery: --report joins the case register, so it needs --cases; ${USAGE}`)
+		return 64
+	}
+	const limit = typeof values.bound === 'string' ? values.bound : undefined
+	if (limit !== undefined && source === undefined) {
+		console.error(`discovery: --bound reads the report's durations, so it needs --report; ${USAGE}`)
+		return 64
+	}
+	if (limit !== undefined && !BOUND_PATTERN.test(limit)) {
+		console.error(
+			`discovery: --bound takes MS, a number of milliseconds, not ${describeName(limit)}; ${USAGE}`,
+		)
+		return 64
+	}
 	const config = typeof values.config === 'string' ? values.config : 'vite.config.ts'
 	if (!existsSync(config) || !existsSync('package.json')) {
 		console.error(USAGE)
 		return 64
 	}
+	const results = source === undefined ? undefined : readReportFile(source)
+	if (source !== undefined && results === undefined) return 2
 	if (!existsSync(VITEST)) {
 		console.error(`discovery: ${VITEST} is missing; run npm ci first`)
 		return 2
@@ -3613,11 +4088,22 @@ export function main(argv: readonly string[]): number {
 		],
 		markers: countMarkers(resolve(file)),
 	}))
-	const register = values.cases === true ? collectCases(listings, named) : undefined
-	if (values.cases === true && register === undefined) {
+	const registered = values.cases === true ? collectCases(listings, named) : undefined
+	if (values.cases === true && registered === undefined) {
 		console.error('discovery: the case register failed')
 		return 2
 	}
+	const joined =
+		registered === undefined || results === undefined
+			? undefined
+			: joinReport(registered.rows, results)
+	const register =
+		registered === undefined || joined === undefined || results === undefined
+			? registered
+			: {
+					...registered,
+					rows: limit === undefined ? joined.rows : flagLong(joined.rows, results, Number(limit)),
+				}
 	const caseFlagged =
 		register !== undefined &&
 		(register.titles.length > 0 || register.rows.some((row) => row.flags.length > 0))
@@ -3631,6 +4117,7 @@ export function main(argv: readonly string[]): number {
 		undiscovered,
 		census,
 		...(register === undefined ? {} : { titles: register.titles }),
+		...(joined === undefined ? {} : { extras: joined.extras }),
 	}
 	if (out !== undefined) {
 		mkdirSync(dirname(resolve(out)), { recursive: true })
@@ -3665,6 +4152,7 @@ export function main(argv: readonly string[]): number {
 			console.log(
 				`discovery: cases rows=${String(rows.length)} listed=${String(rows.filter((row) => row.listed).length)} unlisted=${String(rows.filter((row) => !row.listed).length)} helpers=${String(rows.filter((row) => row.call !== undefined).length)} flagged=${String(rows.filter((row) => row.flags.length > 0).length)}`,
 			)
+			if (joined !== undefined) console.log(renderJoin(rows, joined.extras))
 			for (const row of rows.filter((entry) => entry.flags.length > 0)) console.log(renderCase(row))
 			for (const stray of register.titles)
 				console.log(

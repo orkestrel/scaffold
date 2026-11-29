@@ -5955,6 +5955,88 @@ export function buildDiscoveryCaseFiles(): Readonly<Record<string, string>> {
 	}
 }
 
+/** Holds the report join's fixture: a case per join outcome, its tables, and its runtime titles. */
+export const DISCOVERY_JOIN_CASES: string = [
+	"import { describe, expect, it, test } from 'vitest'",
+	"const label = 'runtime label'",
+	"const twin = 'returns one'",
+	"const tested = ['alpha']",
+	"describe('Join', () => {",
+	"\tit('returns one', () => expect(1).toBe(1))",
+	'\tit(twin, () => expect(1).toBe(1))',
+	"\tit('fails on purpose', () => expect(1).toBe(2))",
+	"\tit.skip('skips a literal case', () => expect(1).toBe(1))",
+	"\tit.todo('lists a todo case')",
+	"\tit.each([[1], [2]])('reads %i as one', (input) => expect(input).toBe(1))",
+	"\ttest.for([[1], [1]])('pairs %i through test.for', ([input]) => expect(input).toBe(1))",
+	'\tit(label, () => expect(1).toBe(1))',
+	'\tit(`returns a template title with ${label}`, () => expect(1).toBe(1))',
+	"\tit.concurrent(label + ' concurrently', () => expect(1).toBe(1))",
+	'\tit.each`',
+	'\t\tinput',
+	'\t\t${1}',
+	"\t`('reads a tagged row $input', ({ input }) => expect(input).toBe(1))",
+	"\tit('reads a list-only call', () => expect(tested.includes('alpha')).toBe(true))",
+	"\t;(0, it)('runs through a comma callee', () => expect(1).toBe(1))",
+	"\t;(0, it.skip)('skips through a comma callee', () => expect(1).toBe(1))",
+	'\tit.each([[1], [1]])(',
+	"\t\t'reads %i across wrapped arguments',",
+	'\t\t(input) => expect(input).toBe(1),',
+	'\t)',
+	'})',
+	"describe.each([['alpha'], ['beta']])('Each suite %s', (name) => {",
+	"\tit('reads the suite parameter', () => expect(name.length).toBeGreaterThan(0))",
+	'})',
+	'',
+].join('\n')
+
+/**
+ * Builds the report join's scratch workspace: the join fixture, a file two projects collect, a file
+ * whose one case waits a real interval, and a file whose cases never run.
+ *
+ * @remarks
+ * Project `alpha` collects every test file and project `beta` collects `tests/shared/`, so the
+ * shared file's report holds it twice. The slow case waits 200 ms, so its file passes a bound of
+ * 100 ms that the other files stay under.
+ *
+ * @returns Each file's path relative to the workspace root, with its text.
+ */
+export function buildDiscoveryReportFiles(): Readonly<Record<string, string>> {
+	const policy = join(WORKSPACE_ROOT, 'configs/policy.ts').replaceAll('\\', '/')
+	return {
+		'package.json': JSON.stringify({ type: 'module', scripts: { test: 'vitest run' } }),
+		'vite.config.ts':
+			"export default { test: { projects: [{ test: { name: 'alpha', include: ['tests/**/*.test.ts'] } }, { test: { name: 'beta', include: ['tests/shared/**/*.test.ts'] } }] } }\n",
+		'.oxlintrc.json': JSON.stringify({ jsPlugins: [{ name: 'policy', specifier: policy }] }),
+		'tests/join.test.ts': DISCOVERY_JOIN_CASES,
+		'tests/shared/twice.test.ts': [
+			"import { describe, expect, it } from 'vitest'",
+			"describe('Twice', () => {",
+			"\tit('returns one in each project', () => expect(1).toBe(1))",
+			'})',
+			'',
+		].join('\n'),
+		'tests/slow.test.ts': [
+			"import { describe, expect, it } from 'vitest'",
+			"describe('Slow', () => {",
+			"\tit('waits a real interval', async () => {",
+			'\t\tawait new Promise((done) => setTimeout(done, 200))',
+			'\t\texpect(1).toBe(1)',
+			'\t})',
+			'})',
+			'',
+		].join('\n'),
+		'tests/idle.test.ts': [
+			"import { describe, expect, it } from 'vitest'",
+			"describe('Idle', () => {",
+			"\tit.todo('lists a todo case')",
+			"\tit.skip('skips a case', () => expect(1).toBe(1))",
+			'})',
+			'',
+		].join('\n'),
+	}
+}
+
 /** Supplies each titles argument list `parseArgs` refuses: an unread flag, a value given to a switch, a flag with no value, and a positional. */
 export const TITLES_REFUSED_ARGUMENTS: ReadonlyArray<readonly string[]> = Object.freeze([
 	['--base', 'HEAD', '--jsno'],

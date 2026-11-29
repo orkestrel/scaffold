@@ -2,6 +2,7 @@ import type { TestSkillRun } from '../../../../setupServer.js'
 import type {
 	CaseRow,
 	Option,
+	TestReport,
 } from '../../../../../.agents/skills/orkestrel-harden/scripts/discovery.ts'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { isArray, isRecord } from '@orkestrel/contract'
@@ -12,6 +13,7 @@ import { join } from 'node:path'
 import { chromium } from 'playwright'
 import {
 	buildDiscoveryCaseFiles,
+	buildDiscoveryReportFiles,
 	readCaseRows,
 	DISCOVERY_COMMAND_SHAPES,
 	DISCOVERY_MARKER_CASES,
@@ -25,9 +27,17 @@ import {
 } from '../../../../setupServer.js'
 import { TestHolder } from '../../../../setup.js'
 import {
+	LOCATION_NOTE,
 	OPTIONS,
+	VITEST,
 	CodeScanner,
 	chunkPaths,
+	computeStatus,
+	findAnchored,
+	flagLong,
+	joinReport,
+	readReport,
+	renderJoin,
 	indexLines,
 	isReaderRecord,
 	listFiles,
@@ -2338,6 +2348,7 @@ export default ({ mode }) => {
 					line: 12,
 					title: 'returns a template title with ${label}',
 					form: 'template',
+					anchor: { line: 12, column: 2, last: 12 },
 					flags: [{ flag: 'title', line: 12, message: runtime }],
 				},
 				{
@@ -2345,6 +2356,7 @@ export default ({ mode }) => {
 					line: 13,
 					title: "'returns a concatenated title with ' + label",
 					form: 'runtime',
+					anchor: { line: 13, column: 2, last: 13 },
 					flags: [{ flag: 'title', line: 13, message: runtime }],
 				},
 				{
@@ -2352,11 +2364,30 @@ export default ({ mode }) => {
 					line: 14,
 					title: 'label',
 					form: 'runtime',
+					anchor: { line: 14, column: 2, last: 14 },
 					flags: [{ flag: 'title', line: 14, message: runtime }],
 				},
-				{ ...listed, line: 15, title: 'adds one to %i giving %i', form: 'each' },
-				{ ...listed, line: 16, title: 'adds one to $input giving $output', form: 'each' },
-				{ ...listed, line: 20, title: 'pairs %i with %i through test.for', form: 'each' },
+				{
+					...listed,
+					line: 15,
+					title: 'adds one to %i giving %i',
+					form: 'each',
+					anchor: { line: 15, column: 27, last: 15 },
+				},
+				{
+					...listed,
+					line: 16,
+					title: 'adds one to $input giving $output',
+					form: 'each',
+					anchor: { line: 19, column: 3, last: 20 },
+				},
+				{
+					...listed,
+					line: 20,
+					title: 'pairs %i with %i through test.for',
+					form: 'each',
+					anchor: { line: 20, column: 20, last: 20 },
+				},
 				{ ...listed, line: 21, title: 'reads the root through a test-prefixed extend' },
 				{ ...listed, line: 22, title: 'reads the root through a Test-suffixed extend' },
 				{
@@ -2415,6 +2446,7 @@ export default ({ mode }) => {
 					path: ['Each suite %s'],
 					title: 'reads the suite parameter',
 					form: 'each',
+					anchor: { line: 34, column: 2, last: 34 },
 				},
 			])
 		})
@@ -2647,6 +2679,579 @@ export default ({ mode }) => {
 				scratch.destroy()
 			}
 		}, 120_000)
+	})
+
+	// One scratch workspace serves the CLI cases of this block: one Vitest run with locations and one
+	// without, and one register run over each report.
+	const JOINED = new TestHolder<{
+		readonly located: TestSkillRun
+		readonly bare: TestSkillRun
+		readonly run: TestSkillRun
+		readonly blind: TestSkillRun
+		readonly report: string
+	}>()
+
+	describe('joinReport', () => {
+		beforeAll(() => {
+			const scratch = createScratch({ prefix: 'orkestrel-discovery-report-' })
+			try {
+				scratch.link('node_modules', join(WORKSPACE_ROOT, 'node_modules'))
+				for (const [path, text] of Object.entries(buildDiscoveryReportFiles()))
+					scratch.write(path, text)
+				const vitest = ['run', '--reporter=json']
+				const options = { cwd: scratch.path }
+				const located = runSkillScript(
+					VITEST,
+					[...vitest, '--outputFile=report.json', '--includeTaskLocation'],
+					options,
+				)
+				const bare = runSkillScript(VITEST, [...vitest, '--outputFile=bare.json'], options)
+				const cases = ['--cases', '--json', '--report']
+				const run = runSkillScript(
+					DISCOVERY_SCRIPT,
+					[...cases, 'report.json', '--bound', '100'],
+					options,
+				)
+				const blind = runSkillScript(DISCOVERY_SCRIPT, [...cases, 'bare.json'], options)
+				JOINED.hold({
+					located,
+					bare,
+					run,
+					blind,
+					report: readFileSync(join(scratch.path, 'report.json'), 'utf8'),
+				})
+			} finally {
+				scratch.destroy()
+			}
+		}, 240_000)
+		afterAll(() => {
+			JOINED.clear()
+		})
+
+		it('joins a literal case by full name and a table or runtime case by its anchor, with the worst status and the run count', () => {
+			const { located, run } = JOINED.value
+			expect(located.status).toBe(1)
+			expect(run.status).toBe(3)
+			const rows = readCaseRows(run.json, 'tests/join.test.ts')
+			expect(
+				rows.map(
+					(row) =>
+						isRecord(row) && [
+							row.line,
+							row.title,
+							row.call,
+							row.join,
+							row.status,
+							row.runs,
+							row.note,
+						],
+				),
+			).toEqual([
+				[6, 'returns one', undefined, 'joined', 'passed', 1, undefined],
+				[7, 'twin', undefined, 'joined', 'passed', 1, undefined],
+				[8, 'fails on purpose', undefined, 'joined', 'failed', 1, undefined],
+				[9, 'skips a literal case', undefined, 'joined', 'skipped', 1, undefined],
+				[10, 'lists a todo case', undefined, 'joined', 'skipped', 1, undefined],
+				[11, 'reads %i as one', undefined, 'joined', 'failed', 2, undefined],
+				[12, 'pairs %i through test.for', undefined, 'joined', 'passed', 2, undefined],
+				[13, 'label', undefined, 'joined', 'passed', 1, undefined],
+				[14, 'returns a template title with ${label}', undefined, 'joined', 'passed', 1, undefined],
+				[15, "label + ' concurrently'", undefined, 'joined', 'passed', 1, undefined],
+				[16, 'reads a tagged row $input', undefined, 'joined', 'passed', 1, undefined],
+				[20, 'reads a list-only call', undefined, 'joined', 'passed', 1, undefined],
+				[20, 'alpha', 'tested.includes', 'unreported', undefined, undefined, undefined],
+				[23, 'reads %i across wrapped arguments', undefined, 'joined', 'passed', 2, undefined],
+				[29, 'reads the suite parameter', undefined, 'joined', 'passed', 2, undefined],
+			])
+			expect(rows.map((row) => isRecord(row) && row.anchor)).toEqual([
+				undefined,
+				{ line: 7, column: 2, last: 7 },
+				undefined,
+				undefined,
+				undefined,
+				{ line: 11, column: 21, last: 11 },
+				{ line: 12, column: 22, last: 12 },
+				{ line: 13, column: 2, last: 13 },
+				{ line: 14, column: 2, last: 14 },
+				{ line: 15, column: 5, last: 15 },
+				{ line: 19, column: 3, last: 20 },
+				undefined,
+				undefined,
+				{ line: 23, column: 21, last: 26 },
+				{ line: 29, column: 2, last: 29 },
+			])
+		})
+
+		it('finds the row whose anchor a location equals, else the latest anchor of its column whose lines through last hold the line', () => {
+			const row: CaseRow = {
+				project: 'alpha',
+				file: 'tests/a.test.ts',
+				line: 2,
+				column: 2,
+				path: [],
+				title: 'reads %i',
+				form: 'each',
+				markers: [],
+				listed: true,
+				flags: [],
+			}
+			const outer = { ...row, anchor: { line: 2, column: 9, last: 7 } }
+			const inner = { ...row, line: 4, anchor: { line: 4, column: 9, last: 5 } }
+			const other = { ...row, line: 3, anchor: { line: 3, column: 4, last: 3 } }
+			const rows = [outer, other, inner]
+			expect(findAnchored(rows, { line: 2, column: 9 })).toBe(outer)
+			expect(findAnchored(rows, { line: 3, column: 9 })).toBe(outer)
+			expect(findAnchored(rows, { line: 3, column: 4 })).toBe(other)
+			expect(findAnchored(rows, { line: 5, column: 9 })).toBe(inner)
+			expect(findAnchored(rows, { line: 7, column: 9 })).toBe(outer)
+			expect(findAnchored(rows, { line: 8, column: 9 })).toBeUndefined()
+			expect(findAnchored(rows, { line: 1, column: 9 })).toBeUndefined()
+			expect(findAnchored(rows, { line: 3, column: 5 })).toBeUndefined()
+			expect(findAnchored(rows, { line: 4, column: 4 })).toBeUndefined()
+			expect(findAnchored([row], { line: 2, column: 2 })).toBeUndefined()
+		})
+
+		it('sums the durations of the report cases a row joins, and adds 0 for a case that did not run', () => {
+			const { run, report } = JOINED.value
+			const parsed: unknown = JSON.parse(report)
+			const suites = isRecord(parsed) && isArray(parsed.testResults) ? parsed.testResults : []
+			const durations = suites.flatMap((suite) =>
+				isRecord(suite) && isArray(suite.assertionResults)
+					? suite.assertionResults.flatMap((result) =>
+							isRecord(result) &&
+							(result.title === 'reads 1 as one' || result.title === 'reads 2 as one') &&
+							typeof result.duration === 'number'
+								? [result.duration]
+								: [],
+						)
+					: [],
+			)
+			expect(durations).toHaveLength(2)
+			const byLine = new Map(
+				readCaseRows(run.json, 'tests/join.test.ts').flatMap((row) =>
+					isRecord(row) && row.call === undefined ? [[row.line, row.duration] as const] : [],
+				),
+			)
+			expect(byLine.get(11)).toBeCloseTo(
+				(durations[0] ?? Number.NaN) + (durations[1] ?? Number.NaN),
+			)
+			expect(byLine.get(9)).toBe(0)
+			expect(byLine.get(10)).toBe(0)
+			expect(typeof byLine.get(6)).toBe('number')
+		})
+
+		it('reads a file the report holds under two projects as ambiguous and joins none of its cases', () => {
+			const { run } = JOINED.value
+			expect(
+				readCaseRows(run.json, 'tests/shared/twice.test.ts').map(
+					(row) => isRecord(row) && [row.project, row.join, row.status, row.runs],
+				),
+			).toEqual([
+				['alpha', 'ambiguous', undefined, undefined],
+				['beta', 'ambiguous', undefined, undefined],
+			])
+		})
+
+		it('names each report case no row joins as extra, with reason skip for one that did not run', () => {
+			const extras = JOINED.value.run.json?.extras
+			const read = isArray(extras) ? extras : []
+			expect(
+				read.map(
+					(extra) =>
+						isRecord(extra) && [extra.file, extra.path, extra.title, extra.status, extra.reason],
+				),
+			).toEqual([
+				['tests/join.test.ts', ['Join'], 'runs through a comma callee', 'passed', undefined],
+				['tests/join.test.ts', ['Join'], 'skips through a comma callee', 'skipped', 'skip'],
+			])
+			expect(
+				read.every(
+					(extra) =>
+						isRecord(extra) && typeof extra.line === 'number' && typeof extra.column === 'number',
+				),
+			).toBe(true)
+		})
+
+		it('reads each table and runtime row as unreported with the location note when the report carries no location', () => {
+			const { bare, blind } = JOINED.value
+			expect(bare.status).toBe(1)
+			expect(blind.status).toBe(3)
+			const rows = readCaseRows(blind.json, 'tests/join.test.ts')
+			expect(
+				rows.map((row) => isRecord(row) && [row.line, row.call, row.join, row.runs, row.note]),
+			).toEqual([
+				[6, undefined, 'joined', 2, undefined],
+				[7, undefined, 'unreported', undefined, LOCATION_NOTE],
+				[8, undefined, 'joined', 1, undefined],
+				[9, undefined, 'joined', 1, undefined],
+				[10, undefined, 'joined', 1, undefined],
+				[11, undefined, 'unreported', undefined, LOCATION_NOTE],
+				[12, undefined, 'unreported', undefined, LOCATION_NOTE],
+				[13, undefined, 'unreported', undefined, LOCATION_NOTE],
+				[14, undefined, 'unreported', undefined, LOCATION_NOTE],
+				[15, undefined, 'unreported', undefined, LOCATION_NOTE],
+				[16, undefined, 'unreported', undefined, LOCATION_NOTE],
+				[20, undefined, 'joined', 1, undefined],
+				[20, 'tested.includes', 'unreported', undefined, undefined],
+				[23, undefined, 'unreported', undefined, LOCATION_NOTE],
+				[29, undefined, 'unreported', undefined, LOCATION_NOTE],
+			])
+			const extras = blind.json?.extras
+			expect(
+				(isArray(extras) ? extras : []).map(
+					(extra) => isRecord(extra) && [extra.path, extra.title, extra.line],
+				),
+			).toEqual([
+				[['Join'], 'reads 1 as one', undefined],
+				[['Join'], 'reads 2 as one', undefined],
+				[['Join'], 'pairs 1 through test.for', undefined],
+				[['Join'], 'pairs 1 through test.for', undefined],
+				[['Join'], 'runtime label', undefined],
+				[['Join'], 'returns a template title with runtime label', undefined],
+				[['Join'], 'runtime label concurrently', undefined],
+				[['Join'], 'reads a tagged row 1', undefined],
+				[['Join'], 'runs through a comma callee', undefined],
+				[['Join'], 'skips through a comma callee', undefined],
+				[['Join'], 'reads 1 across wrapped arguments', undefined],
+				[['Join'], 'reads 1 across wrapped arguments', undefined],
+				[['Each suite alpha'], 'reads the suite parameter', undefined],
+				[['Each suite beta'], 'reads the suite parameter', undefined],
+			])
+		})
+
+		it('flags long each row of a file whose summed duration passes the bound, and no row of a file under it', () => {
+			const { run } = JOINED.value
+			const cases = run.json?.cases
+			const rows = isArray(cases) ? cases : []
+			const long = rows.flatMap((row) =>
+				isRecord(row) && isArray(row.flags)
+					? row.flags.flatMap((flag) =>
+							isRecord(flag) && flag.flag === 'long' ? [[row.file, flag] as const] : [],
+						)
+					: [],
+			)
+			expect(long.map(([file]) => file)).toEqual(['tests/slow.test.ts'])
+			const flag = long[0]?.[1]
+			expect(flag?.bound).toBe(100)
+			expect(typeof flag?.duration === 'number' && flag.duration > 100).toBe(true)
+			expect(readCaseRows(run.json, 'tests/idle.test.ts')).toHaveLength(2)
+			expect(readCaseRows(run.json, 'tests/join.test.ts').length).toBeGreaterThan(0)
+		})
+
+		it('reads a report with null durations and locations, and counts the entries that hold each file', () => {
+			const read = readReport({
+				testResults: [
+					{
+						name: 'tests/a.test.ts',
+						assertionResults: [
+							{
+								ancestorTitles: ['A'],
+								title: 'returns one',
+								status: 'passed',
+								duration: 1.5,
+								location: { line: 2, column: 2 },
+							},
+							{
+								ancestorTitles: [],
+								title: 'lists one',
+								status: 'todo',
+								duration: null,
+								location: null,
+							},
+						],
+					},
+					{ name: 'tests/a.test.ts', assertionResults: [] },
+				],
+			})
+			expect(read).toEqual({
+				success: true,
+				value: {
+					cases: [
+						{
+							file: 'tests/a.test.ts',
+							path: ['A'],
+							title: 'returns one',
+							status: 'passed',
+							duration: 1.5,
+							location: { line: 2, column: 2 },
+						},
+						{
+							file: 'tests/a.test.ts',
+							path: [],
+							title: 'lists one',
+							status: 'todo',
+							duration: undefined,
+							location: undefined,
+						},
+					],
+					files: new Map([['tests/a.test.ts', 2]]),
+				},
+			})
+		})
+
+		it('refuses a report outside the Vitest shape and names the first entry that breaks it', () => {
+			const result = { ancestorTitles: [], title: 'returns one', status: 'passed' }
+			expect(readReport({ numTotalTests: 0 })).toEqual({
+				success: false,
+				error: expect.stringContaining('no "testResults" array'),
+			})
+			expect(
+				readReport({ testResults: [{ name: 'a', assertionResults: [] }, { name: 1 }] }),
+			).toEqual({
+				success: false,
+				error: expect.stringContaining('testResults[1] needs a "name" string'),
+			})
+			expect(
+				[
+					{ ...result, duration: '1' },
+					{ ...result, location: { line: 1 } },
+					{ ...result, ancestorTitles: [1] },
+					{ title: 'x' },
+				].map((broken) =>
+					readReport({ testResults: [{ name: 'a', assertionResults: [result, broken] }] }),
+				),
+			).toEqual(
+				Array.from({ length: 4 }, () => ({
+					success: false,
+					error: expect.stringContaining('testResults[0].assertionResults[1] needs'),
+				})),
+			)
+		})
+
+		it('computes the worst status, failed before skipped before passed', () => {
+			expect(computeStatus(['passed', 'passed'])).toBe('passed')
+			expect(computeStatus(['passed', 'skipped'])).toBe('skipped')
+			expect(computeStatus(['todo'])).toBe('skipped')
+			expect(computeStatus(['pending', 'passed'])).toBe('skipped')
+			expect(computeStatus(['skipped', 'failed', 'passed'])).toBe('failed')
+		})
+
+		it('reads a file listed under two projects and reported once as ambiguous, a register file the report lacks as unreported, and a file outside the register as extra', () => {
+			const row: CaseRow = {
+				project: 'alpha',
+				file: 'tests/a.test.ts',
+				line: 2,
+				column: 2,
+				path: ['A'],
+				title: 'returns one',
+				form: 'literal',
+				markers: [],
+				listed: true,
+				flags: [],
+			}
+			const report: TestReport = {
+				cases: [
+					{
+						file: 'tests/a.test.ts',
+						path: ['A'],
+						title: 'returns one',
+						status: 'passed',
+						duration: 1,
+						location: undefined,
+					},
+					{
+						file: 'tests/c.test.ts',
+						path: [],
+						title: 'lists one',
+						status: 'todo',
+						duration: undefined,
+						location: undefined,
+					},
+					{
+						file: 'tests/c.test.ts',
+						path: [],
+						title: 'lists one',
+						status: 'todo',
+						duration: undefined,
+						location: undefined,
+					},
+				],
+				files: new Map([
+					['tests/a.test.ts', 1],
+					['tests/c.test.ts', 2],
+				]),
+			}
+			const b = { ...row, file: 'tests/b.test.ts' }
+			expect(joinReport([row, { ...row, project: 'beta' }, b], report)).toEqual({
+				rows: [
+					{ ...row, join: 'ambiguous' },
+					{ ...row, project: 'beta', join: 'ambiguous' },
+					{ ...b, join: 'unreported' },
+				],
+				extras: [
+					{ file: 'tests/c.test.ts', path: [], title: 'lists one', status: 'todo', reason: 'skip' },
+					{ file: 'tests/c.test.ts', path: [], title: 'lists one', status: 'todo', reason: 'skip' },
+				],
+			})
+			expect(joinReport([row], report).rows).toEqual([
+				{ ...row, join: 'joined', status: 'passed', duration: 1, runs: 1 },
+			])
+		})
+
+		it('reads a file the report holds twice as ambiguous while the register lists it under one project', () => {
+			const row: CaseRow = {
+				project: 'alpha',
+				file: 'tests/a.test.ts',
+				line: 2,
+				column: 2,
+				path: ['A'],
+				title: 'returns one',
+				form: 'literal',
+				markers: [],
+				listed: true,
+				flags: [],
+			}
+			const entry = {
+				file: 'tests/a.test.ts',
+				path: ['A'],
+				title: 'returns one',
+				status: 'passed',
+				duration: 1,
+				location: undefined,
+			}
+			const twice: TestReport = {
+				cases: [entry, entry],
+				files: new Map([['tests/a.test.ts', 2]]),
+			}
+			const once: TestReport = { cases: [entry], files: new Map([['tests/a.test.ts', 1]]) }
+			expect(joinReport([row], twice)).toEqual({
+				rows: [{ ...row, join: 'ambiguous' }],
+				extras: [],
+			})
+			expect(joinReport([row], once)).toEqual({
+				rows: [{ ...row, join: 'joined', status: 'passed', duration: 1, runs: 1 }],
+				extras: [],
+			})
+		})
+
+		it('reads two literal rows of one project that share a full name as ambiguous and joins neither', () => {
+			const first: CaseRow = {
+				project: 'alpha',
+				file: 'tests/a.test.ts',
+				line: 2,
+				column: 2,
+				path: ['A'],
+				title: 'returns one',
+				form: 'literal',
+				markers: [],
+				listed: true,
+				flags: [],
+			}
+			const second: CaseRow = { ...first, line: 3 }
+			const other: CaseRow = { ...first, line: 4, title: 'returns two' }
+			const entry = {
+				file: 'tests/a.test.ts',
+				path: ['A'],
+				title: 'returns one',
+				status: 'passed',
+				duration: 1,
+				location: undefined,
+			}
+			const report: TestReport = {
+				cases: [entry, entry, { ...entry, title: 'returns two' }],
+				files: new Map([['tests/a.test.ts', 1]]),
+			}
+			expect(joinReport([first, second, other], report)).toEqual({
+				rows: [
+					{ ...first, join: 'ambiguous' },
+					{ ...second, join: 'ambiguous' },
+					{ ...other, join: 'joined', status: 'passed', duration: 1, runs: 1 },
+				],
+				extras: [],
+			})
+		})
+
+		it('flags long a file whose summed duration passes the bound and leaves one that equals it', () => {
+			const row: CaseRow = {
+				project: 'alpha',
+				file: 'tests/a.test.ts',
+				line: 2,
+				column: 2,
+				path: ['A'],
+				title: 'returns one',
+				form: 'literal',
+				markers: [],
+				listed: true,
+				flags: [],
+			}
+			const entry = {
+				file: 'tests/a.test.ts',
+				path: ['A'],
+				title: 'returns one',
+				status: 'passed',
+				location: undefined,
+			}
+			const report: TestReport = {
+				cases: [
+					{ ...entry, duration: 2 },
+					{ ...entry, duration: 3 },
+					{ ...entry, status: 'skipped', duration: undefined },
+				],
+				files: new Map([['tests/a.test.ts', 1]]),
+			}
+			expect(flagLong([row], report, 5)).toEqual([row])
+			expect(flagLong([row], report, 4.5)).toEqual([
+				{ ...row, flags: [{ flag: 'long', duration: 5, bound: 4.5 }] },
+			])
+			expect(flagLong([{ ...row, file: 'tests/b.test.ts' }], report, 0)).toEqual([
+				{ ...row, file: 'tests/b.test.ts' },
+			])
+			expect(
+				renderJoin(
+					[
+						{ ...row, join: 'joined', flags: [{ flag: 'long', duration: 5, bound: 4.5 }] },
+						{ ...row, join: 'unreported' },
+					],
+					[],
+				),
+			).toBe('discovery: report joined=1 unreported=1 ambiguous=0 extra=0 long=1')
+		})
+
+		it('refuses --report without --cases, --bound without --report, and a bound that is no number with exit 64, and a report that is absent or no Vitest report with exit 2', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-discovery-report-refusal-' })
+			try {
+				scratch.write('package.json', '{"scripts":{"test":"vitest run"}}')
+				scratch.write('vite.config.ts', 'export default {}\n')
+				scratch.write('other.json', '{"numTotalTests":0}')
+				const options = { cwd: scratch.path }
+				const cases = runSkillScript(DISCOVERY_SCRIPT, ['--report', 'other.json'], options)
+				expect(cases.status).toBe(64)
+				expect(cases.stderr).toContain('--report joins the case register, so it needs --cases')
+				const bound = runSkillScript(DISCOVERY_SCRIPT, ['--cases', '--bound', '5'], options)
+				expect(bound.status).toBe(64)
+				expect(bound.stderr).toContain('--bound reads the report')
+				const number = runSkillScript(
+					DISCOVERY_SCRIPT,
+					['--cases', '--report', 'other.json', '--bound', '5ms'],
+					options,
+				)
+				expect(number.status).toBe(64)
+				expect(number.stderr).toContain('--bound takes MS, a number of milliseconds, not "5ms"')
+				const absent = runSkillScript(
+					DISCOVERY_SCRIPT,
+					['--cases', '--report', 'absent.json'],
+					options,
+				)
+				expect(absent.status).toBe(2)
+				expect(absent.stderr).toContain('--report "absent.json" does not exist')
+				const other = runSkillScript(
+					DISCOVERY_SCRIPT,
+					['--cases', '--report', 'other.json'],
+					options,
+				)
+				expect(other.status).toBe(2)
+				expect(other.stderr).toContain('is no Vitest JSON report: it holds no "testResults" array')
+				const valid = runSkillScript(
+					DISCOVERY_SCRIPT,
+					['--cases', '--report', 'other.json', '--bound', '2.5'],
+					options,
+				)
+				expect(valid.status).toBe(2)
+				expect(valid.stderr).not.toContain('--bound takes')
+			} finally {
+				scratch.destroy()
+			}
+		})
 	})
 
 	describe('the parseArgs refusals', () => {
