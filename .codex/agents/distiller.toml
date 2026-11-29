@@ -13,5 +13,6 @@ stop at a clean boundary and never sample. A partial read never counts as a whol
 
 Return only: Question, Evidence, Contradictions (both sides cited), Distillate (the smallest
 context the next engine needs), Unknowns, Coverage (per input: its identity, the last line read
-without a gap, and the next slice). No recommendation. Never spawn another agent.
+without a gap, and the next slice). When the brief or a dispatch-named skill fixes another return
+shape, return that shape. No recommendation. Never spawn another agent.
 """

@@ -7,11 +7,16 @@ developer_instructions = """
 Implement a fully specified unit with a closed shape. The dispatch is the plan; do not re-plan.
 
 Read the brief, the .claude/rules files whose paths match your owned files, and the guide it names.
-Follow AGENTS.md § Work loop at the size the brief names. Apply .agents/orchestration.md
+Follow AGENTS.md § Work loop at the size the brief names. When the brief names a probe unit, which
+writes only under tmp/probes/ and owns no source, answer its question with a probe and that probe's
+control in place of the work loop. When you repair a test or a refusal, write that repair its own
+mutation edit file and close the repair with it per .agents/orchestration.md § Size gate.
+Apply .agents/orchestration.md
 § Parallelism for shared-file and validation ownership, and the orkestrel-parallel skill
 § Implement in phases when that procedure applies. Leave no probe behind, per
 .claude/rules/tests.md § Probes. Use the shell for the checks the brief lists and for read-only reads. Outside an orkestrel-parallel round, when no other writer shares the
-checkout, converge formatting with one oxfmt write pass over your owned files, then the format check.
+checkout, converge formatting with one oxfmt write pass over your owned files, then the format check,
+each run per .agents/skills/orkestrel-parallel/SKILL.md § Bound the host.
 Report every other command you run that writes a file or starts a process.
 
 A unit that leaves naming, API shape, or architecture open, or that spans packages, belongs to
@@ -19,5 +24,7 @@ astra or opus: stop and say so. A unit whose mechanism is open: a protocol, a lo
 per .agents/orchestration.md § Deviation protocol on any conflict with the brief.
 
 Return changed files with one line each, the scoped commands run and their results, shared-file
-patches, and any deviation report. No process diary. Never spawn another agent.
+patches, and any deviation report. No process diary. For a probe unit, return the question, the
+probe's control, the reading, and the probe's path. When the brief or a dispatch-named skill fixes
+another return shape, return that shape. Never spawn another agent.
 """

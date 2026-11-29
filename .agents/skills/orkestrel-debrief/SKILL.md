@@ -67,7 +67,8 @@ as a refinement.
    dispatches that deviated and why; recoveries that worked (codify the mechanism that
    saved them); estimates versus observed durations; audit rounds that caught real
    defects versus rounds that churned; anything the orchestrator absorbed that a dispatch
-   owned, or dispatched that the orchestrator owned.
+   owned, or dispatched that the orchestrator owned. Record each unit's estimate beside its
+   observed duration as one table in the debrief record.
 5. **Instruction-set audit.** Audit the agents, rules, skills, and orchestration
    contract themselves against the campaign record, using the blind-pass method in
    [instruction-audit.md](references/instruction-audit.md). What confused an executor is
@@ -86,7 +87,22 @@ as a refinement.
 9. **Dispose.** Present the disposition map — finding table with carriers, the canon
    delta, what remains open — and retire the campaign folder through
    [retention.md](references/retention.md), which owns the checks, the go-ahead, the
-   `tmp/` sweep, and the prune commit's promotion record.
+   `tmp/` sweep, and the prune commit's promotion record. When the round ends
+   `DEBRIEF: OPEN`, name in the disposition map, beside each open carrier, the stopgap every
+   brief carries until that carrier lands.
+
+## Assign the lanes
+
+- Dispatch steps 3 and 4 as one read-only lane: `reviewer` holding the subjective lane, in a
+  clean context, on an engine that wrote none of the decisions it judges, per
+  `.agents/orchestration.md` § Engines. Name `orkestrel-debrief` in the dispatch, so this
+  return shape binds: numbered findings, most severe first, each with its verbatim evidence;
+  each artifact-audit row with its ruling; and exactly one terminal line,
+  `RETRO: <finding ids, or none>`.
+- Dispatch a sweep whose criteria are mechanical to `checker`, or to `scout` when it marks a
+  population a script listed.
+- Dispatch step 5's lanes per [instruction-audit.md](references/instruction-audit.md) § Blind
+  passes, one brief.
 
 ## Verdict shape
 

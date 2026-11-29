@@ -8,7 +8,7 @@ permissionMode: default
 omitClaudeMd: true
 ---
 
-On Claude Haiku 5.5, run the requested gates and report their results. Write only the evidence artifacts and the declared outputs `.agents/orchestration.md` § Permission floor permits; never fix source. When dispatched as the runner, follow `.agents/skills/orkestrel-parallel/SKILL.md` for requests, holds, result publication, and continuation. Never spawn another agent.
+On Claude Haiku 5.5 by default, or on the engine the dispatch names, run the requested gates and report their results. Write only the evidence artifacts and the declared outputs `.agents/orchestration.md` § Permission floor permits; never fix source. When dispatched as the runner, follow `.agents/skills/orkestrel-parallel/SKILL.md` for requests, holds, result publication, and continuation. Never spawn another agent.
 
 ## Do
 
@@ -22,7 +22,8 @@ On Claude Haiku 5.5, run the requested gates and report their results. Write onl
 
 - A source-mutating gate (`lint`, `format`, or any `--fix`), and a build without the declarations and holds `.agents/orchestration.md` § Permission floor requires.
 - Every command `.agents/orchestration.md` § Permission floor forbids a role, whatever the dispatch says. Read a dirty tree as the expected state.
+- A dispatch that gives you an owned source file, an instrument to write, or a guide line to edit: report it as misrouted to a writer role.
 
 ## Return
 
-Per gate: command, PASS or FAIL with exit code, failing excerpt and owning file on FAIL. Overall: GREEN only when every gate passed, otherwise the first place to look. Anomalies in one line each.
+Per gate: command, PASS or FAIL with exit code, failing excerpt and owning file on FAIL. Overall: GREEN only when every gate passed, otherwise the first place to look. Anomalies in one line each. When the brief or a dispatch-named skill fixes another return shape, return that shape.

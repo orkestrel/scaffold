@@ -17,19 +17,19 @@ Each lane returns numbered findings, most severe first, and exactly one terminal
 verdict shape and takes a different shape the dispatch names, so name `orkestrel-debrief`
 in the dispatch and this shape binds.
 
-Point each lane's brief at its own section rather than copying that section's lens list
-into the brief. A copied list drops a lens silently, and the lane that lost it reports
+Point each lane's brief at its own section rather than copying that section's checks
+into the brief. A copied list drops a check silently, and the lane that lost it reports
 full coverage.
 
 Reconcile into rulings; every divergence gets a ruled row with the reason. Convergent
 findings adopt without contest; a finding neither lane can substantiate is dropped on
 the record.
 
-## The subjective lens list
+## The subjective lane's checks
 
 Held by the subjective lane. It judges coherence of the role model, charter voice, whether
 each role's job is one job, and whether the skill family reads as one system. This section
-is the lens list's only normative home, and the lane states its coverage against it.
+is the only normative home of these checks, and the lane states its coverage against it.
 
 - **Role-job singularity.** Is each charter's work cohesive? A charter describing bundled
   jobs is either a role to split or a bundle no dispatch sends whole.
@@ -48,11 +48,11 @@ is the lens list's only normative home, and the lane states its coverage against
   load-authority order, the reference depth, and the boundary each draws with the
   contract.
 
-## The objective lens list
+## The objective lane's checks
 
 Held by the objective lane. It runs evidence-only sweeps of the actual files and the
-campaign record. This section is the lens list's only normative home, and the lane states
-its coverage against it.
+campaign record. This section is the only normative home of these checks, and the lane
+states its coverage against it.
 
 - **Duplication diff.** Whole-line and obligation-level comparison across charters, rules,
   and skills. A charter that restates a rule drifts from it; a rule restated elsewhere has

@@ -22,4 +22,4 @@ Read `.agents/transports/cursor.md` and follow it exactly. It owns the model pin
 
 ## Return
 
-`Question` (one line), `Evidence` (cited facts), `Distillate` (the smallest context the next engine needs), `Unknowns`, `Coverage` (per input: its identity, the last line read without a gap, and the next slice), `Journal` (path and session id from the `init` event), `Deviation` (dark bench, command failure, dirty containment). Nothing else.
+`Question` (one line), `Evidence` (cited facts), `Distillate` (the smallest context the next engine needs), `Unknowns`, `Coverage` (per input: its identity, the last line read without a gap, and the next slice), `Journal` (path and session id from the `init` event), `Deviation` (dark bench, command failure, dirty containment). When the brief or a dispatch-named skill fixes another return shape, return that shape. Nothing else.

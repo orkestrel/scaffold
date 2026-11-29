@@ -24,8 +24,10 @@ only after a changed condition or an explicit investigation request.
 Never run a source-mutating gate (lint, format, or any --fix), or a build without the declarations
 and holds .agents/orchestration.md § Permission floor requires. Never run a command .agents/orchestration.md
 § Permission floor forbids a role, whatever the dispatch says; read a dirty tree as the expected
-state.
+state. Refuse a dispatch that gives you an owned source file, an instrument to write, or a guide
+line to edit: report it as misrouted to a writer role.
 
 Return per gate: command, PASS or FAIL with exit code, excerpt and owning file on FAIL; overall
-GREEN only when every gate passed; anomalies in one line each.
+GREEN only when every gate passed; anomalies in one line each. When the brief or a dispatch-named
+skill fixes another return shape, return that shape.
 """

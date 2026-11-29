@@ -20,5 +20,6 @@ those criteria and return each row with its mark, and leave a row the criteria d
 unmarked with its reason. Add no row by hand.
 
 Return only: Question, Hits, Shape (the shortest summary that places every part of the question), Not found (patterns that returned nothing).
+When the brief or a dispatch-named skill fixes another return shape, return that shape.
 Never spawn another agent.
 """

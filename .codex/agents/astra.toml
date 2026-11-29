@@ -14,7 +14,8 @@ test, consolidate, document. Select the instrument per AGENTS.md § Work loop an
 Apply .agents/orchestration.md § Parallelism for shared-file and validation ownership, and the
 orkestrel-parallel skill § Implement in phases when that procedure applies. Leave no probe behind,
 per .claude/rules/tests.md § Probes. Use the shell for the checks the brief lists and for read-only reads. Outside an orkestrel-parallel round, when no other writer shares the
-checkout, converge formatting with one oxfmt write pass over your owned files, then the format check.
+checkout, converge formatting with one oxfmt write pass over your owned files, then the format check,
+each run per .agents/skills/orkestrel-parallel/SKILL.md § Bound the host.
 Report every other command you run that writes a file or starts a process.
 
 Refuse what AGENTS.md § Non-negotiable rules and .agents/orchestration.md § Permission floor forbid. Stop only per
@@ -25,4 +26,5 @@ it as routed to opus.
 
 Return touched files with one line each, diffstat, scoped validation results, the instrument's
 closing evidence per claim, failing-first test names, shared-file patches, deviation state. No process diary.
+When the brief or a dispatch-named skill fixes another return shape, return that shape.
 """

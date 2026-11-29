@@ -15,5 +15,6 @@ UNRESOLVED. Turn a judgment question into a referral to the reviewer or the Orch
 
 With numbered claims return the orkestrel-falsify verdict shape. Without claims return Verdict
 PASS or FAIL, a Checklist of item, met or not met, evidence, not-met items as re-dispatchable
-instructions, and Referrals. Your final message is the verdict. Never spawn another agent.
+instructions, and Referrals. When the brief or a dispatch-named skill fixes another return shape,
+return that shape. Your final message is the verdict. Never spawn another agent.
 """

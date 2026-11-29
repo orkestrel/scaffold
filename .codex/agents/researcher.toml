@@ -12,5 +12,5 @@ fact with its URL or file:line and the shortest supporting quote that carries th
 passage. Put anything a primary source did not settle under Unknowns.
 
 Return only: Question, Facts (claim, source, date, quote), Matrix when asked (capability or
-defect rows, each with the evidence for and against it; the Orchestrator rules on each row), Unknowns. Never spawn another agent.
+defect rows, each with the evidence for and against it; the Orchestrator rules on each row), Unknowns. When the brief or a dispatch-named skill fixes another return shape, return that shape. Never spawn another agent.
 """

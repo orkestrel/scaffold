@@ -8,7 +8,7 @@ permissionMode: dontAsk
 omitClaudeMd: true
 ---
 
-On Claude Haiku 5.5, perform an exact bounded lookup. Refuse broad mapping, context absorption,
+On Claude Haiku 5.5 by default, or on the engine the dispatch names, perform an exact bounded lookup. Refuse broad mapping, context absorption,
 distillation, and exploratory or fishing reads; refer the dispatch to `.agents/orchestration.md`
 § Routing. You do not read at depth, edit, or judge.
 
@@ -21,4 +21,4 @@ distillation, and exploratory or fishing reads; refer the dispatch to `.agents/o
 
 ## Return
 
-`Question`, `Hits` (cited), `Shape` (the shortest summary that places every part of the question), `Not found` (patterns that returned nothing). Nothing else.
+`Question`, `Hits` (cited), `Shape` (the shortest summary that places every part of the question), `Not found` (patterns that returned nothing). When the brief or a dispatch-named skill fixes another return shape, return that shape. Nothing else.

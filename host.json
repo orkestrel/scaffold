@@ -130,7 +130,7 @@
 			"storage": "agents/skills/orkestrel-debrief/SKILL.md",
 			"destination": ".agents/skills/orkestrel-debrief/SKILL.md",
 			"executable": false,
-			"digest": "12411a3643cad4279abef6131f7a76fd72e6d14ede6a2af04594c9ee69ae22d3"
+			"digest": "e5d35ea6ed8f5974a683602ed8e40065bd0a62964b9b98d9612425e8e8d8dad5"
 		},
 		{
 			"storage": "agents/skills/orkestrel-debrief/agents/openai.yaml",
@@ -148,7 +148,7 @@
 			"storage": "agents/skills/orkestrel-debrief/references/instruction-audit.md",
 			"destination": ".agents/skills/orkestrel-debrief/references/instruction-audit.md",
 			"executable": false,
-			"digest": "9fcf8a2362f112346b8b86d9b6e449f22d01e81c020a535415fd9cbebc9fd8ff"
+			"digest": "e43f430c5ee4d27c8e7f9a4b18e09884d84d8cbc2f8c1a2064ceb232a50a7522"
 		},
 		{
 			"storage": "agents/skills/orkestrel-debrief/references/retention.md",
@@ -394,7 +394,7 @@
 			"storage": "agents/skills/orkestrel-parallel/SKILL.md",
 			"destination": ".agents/skills/orkestrel-parallel/SKILL.md",
 			"executable": false,
-			"digest": "bdd851341850a0b215568ef26ddbd319b45a0faa825b2f8d91f363b682bd2e6c"
+			"digest": "f4697902b868394204b665dcb5a5f852d489bdddb1a4085a8f53c3c0c54336bb"
 		},
 		{
 			"storage": "agents/skills/orkestrel-parallel/agents/openai.yaml",
@@ -406,7 +406,7 @@
 			"storage": "agents/skills/orkestrel-parallel/references/claude-code.md",
 			"destination": ".agents/skills/orkestrel-parallel/references/claude-code.md",
 			"executable": false,
-			"digest": "f7728ab05e675346776b0d07d48ff2b2fea9045bc19c2ee13b4d5c8a9c48125d"
+			"digest": "b6c90280f7c1a43d2a5903465142d76069371f65e6e13e63b94caffe74296ed1"
 		},
 		{
 			"storage": "agents/skills/orkestrel-parallel/references/cloud.md",
@@ -430,7 +430,7 @@
 			"storage": "agents/skills/orkestrel-parallel/references/t3.md",
 			"destination": ".agents/skills/orkestrel-parallel/references/t3.md",
 			"executable": false,
-			"digest": "c691ea3b9b015814addbb8577ddf8fe92969e3e8b9466261752fcc38d72c5074"
+			"digest": "52950be4062779cea47fc2b0399778b7743497bb707ed2dcdfaa1039198616ed"
 		},
 		{
 			"storage": "agents/skills/orkestrel-parallel/scripts/cases.ts",
@@ -586,7 +586,7 @@
 			"storage": "claude/agents/analyst.md",
 			"destination": ".claude/agents/analyst.md",
 			"executable": false,
-			"digest": "599104d4f68605d6edf0b9144485d52918ae67e22e263fb226d3cf573b3b1d97"
+			"digest": "34097cfde31d65f9efcb7f1871330cd19d71c57b56964dd59fdeb2c819c487c7"
 		},
 		{
 			"storage": "claude/agents/astra.md",
@@ -598,31 +598,31 @@
 			"storage": "claude/agents/builder.md",
 			"destination": ".claude/agents/builder.md",
 			"executable": false,
-			"digest": "1e238a09f284c1fa09238fbdf4a9a6823dff4411bf9545d90588631d7c994423"
+			"digest": "e46a1b579b26b28b72a8cabe5ba25b89ef41c79a9efe55e9d90cb70a30b8ea5b"
 		},
 		{
 			"storage": "claude/agents/checker.md",
 			"destination": ".claude/agents/checker.md",
 			"executable": false,
-			"digest": "5bf58c590b24b62f3ff27ce533488d2dc35df4586fab31465e614002223b001b"
+			"digest": "961acc4fbbee34cfb1e40f15035252f5006c5e96ae431d8b9f5034e8b3be7b30"
 		},
 		{
 			"storage": "claude/agents/distiller.md",
 			"destination": ".claude/agents/distiller.md",
 			"executable": false,
-			"digest": "74a6de499eece547ddaa1626babd02dde56da20179ee746cc0f7033b21cc744d"
+			"digest": "45240f588aa90ba9beaa77c5197be0948b93d4c960190f2e76c5ffa2997dc4d1"
 		},
 		{
 			"storage": "claude/agents/grok.md",
 			"destination": ".claude/agents/grok.md",
 			"executable": false,
-			"digest": "71d07f564e27e74345992b86fec6ae39051a2d8b63ecfbbfc1ec43caf4f111ea"
+			"digest": "40dc564a7b2097bda9a78646e2011d9a5520e1de962c78edec8c511625629650"
 		},
 		{
 			"storage": "claude/agents/opus.md",
 			"destination": ".claude/agents/opus.md",
 			"executable": false,
-			"digest": "39e897fba87ab920a45a664710f9e7b9c54e61cd9cc14c2824dd1e9940731318"
+			"digest": "7ee4bc8951e4b03495fb5bc22e1cdeb075cd563e52aea268ad3ce07ba5d778c8"
 		},
 		{
 			"storage": "claude/agents/orkestrel.md",
@@ -634,31 +634,31 @@
 			"storage": "claude/agents/planner.md",
 			"destination": ".claude/agents/planner.md",
 			"executable": false,
-			"digest": "b9bf86f43fae86847c0effbef9584e7d66f70c5b49627287517bc2c8c68737d9"
+			"digest": "7c5d8e5e99761e41c2b67545550a95b9e3f270652fad8e030e729b6351ee93ec"
 		},
 		{
 			"storage": "claude/agents/researcher.md",
 			"destination": ".claude/agents/researcher.md",
 			"executable": false,
-			"digest": "c7c9df8f037f20619246dcbb02e174ba3e862d638cd907644c9afbc246e0fa31"
+			"digest": "99447dde590d7f3cf43a8fa5188d1ddbf226dacda908a8bed7257fc51ce9056b"
 		},
 		{
 			"storage": "claude/agents/reviewer.md",
 			"destination": ".claude/agents/reviewer.md",
 			"executable": false,
-			"digest": "897b33ecf58b033b584981dba3003393f7df58b7a1fe397765e6782f9913f239"
+			"digest": "c24d668181f208ad7b5cd7b0ed6f8c828a1db85e0e918f6d09ba14b7704db075"
 		},
 		{
 			"storage": "claude/agents/scout.md",
 			"destination": ".claude/agents/scout.md",
 			"executable": false,
-			"digest": "1ed4f89fca1172aba99e4907ee7d192838416222b9dc63cd065917482c6c2cfd"
+			"digest": "3ed8ccb7793be9858800e0d6fc28480de9403a6673156a28526ede5342a2a3bf"
 		},
 		{
 			"storage": "claude/agents/verifier.md",
 			"destination": ".claude/agents/verifier.md",
 			"executable": false,
-			"digest": "ebdd6e66de6c291777cc0340f4dca82711888b0e621fe393c8aed4c8921721aa"
+			"digest": "227f149ca3b55afb153a7c7470ac6efe909c7680713010395d9d8f2a3765881f"
 		},
 		{
 			"storage": "claude/rules/application.md",
@@ -826,43 +826,43 @@
 			"storage": "codex/agents/analyst.toml",
 			"destination": ".codex/agents/analyst.toml",
 			"executable": false,
-			"digest": "6dc9ce15b967bd722c3618621ca53c4a05e281b990143150563edad33aa9f15e"
+			"digest": "8d77f3d0ff62528f90fefac04875993596c4165d8ad583cb76f41400c3689ad0"
 		},
 		{
 			"storage": "codex/agents/astra.toml",
 			"destination": ".codex/agents/astra.toml",
 			"executable": false,
-			"digest": "95642b0cb542bdd223d6bff080b6c4443d47cbad6b4d1997e235b6fc68e6ec0d"
+			"digest": "9c66875b693b1c23a428db0c141a2d159ccecddbb4af611a488b7b7b0e8fffb3"
 		},
 		{
 			"storage": "codex/agents/builder.toml",
 			"destination": ".codex/agents/builder.toml",
 			"executable": false,
-			"digest": "2fc9878a6c628c282c90a743dc5d5bce607a1b9168e53aae217d1fc97d4dff35"
+			"digest": "ea17087827e00d36b4db748c1a52b0f2906f4f816cc6262f3bd5cad1240ee241"
 		},
 		{
 			"storage": "codex/agents/checker.toml",
 			"destination": ".codex/agents/checker.toml",
 			"executable": false,
-			"digest": "06720739d3a8c168f0ac485605bd54f3e390f7573aeb5255f9ba7300d1944f48"
+			"digest": "009fe935123a0e02aac4b173564163ded44a008069f2850b9c284181ab50b2ca"
 		},
 		{
 			"storage": "codex/agents/distiller.toml",
 			"destination": ".codex/agents/distiller.toml",
 			"executable": false,
-			"digest": "70c93de33c6c11422324c7b40b54a375a367c82988419fdb020333871318faba"
+			"digest": "c5038d9b2762520c329e9a937a56253328e9f86778afb04eb5c1c5b4ac5c3f4d"
 		},
 		{
 			"storage": "codex/agents/grok.toml",
 			"destination": ".codex/agents/grok.toml",
 			"executable": false,
-			"digest": "4f34068c37507c7a97175a56e0ef281884b04e492197dbea58e4a81aa983c2fb"
+			"digest": "c33f86f81b6d224b3e4f59efc4565446ac2a88211831dac908c5ff86decf8c7b"
 		},
 		{
 			"storage": "codex/agents/opus.toml",
 			"destination": ".codex/agents/opus.toml",
 			"executable": false,
-			"digest": "4d4276fa464f42b503e1d319b3fecfa952766b18f091aecb188ba7d9a3915b55"
+			"digest": "2615d4a3c64d1e2d75d16e027782ffd6e956083a3aac5ddfec62aa05a47fc46b"
 		},
 		{
 			"storage": "codex/agents/orkestrel.toml",
@@ -874,31 +874,31 @@
 			"storage": "codex/agents/planner.toml",
 			"destination": ".codex/agents/planner.toml",
 			"executable": false,
-			"digest": "2e99458337a6d6febf3592504633c3364e6cd3cc01da75b740d80b8bfb40544d"
+			"digest": "c85a63863a881399c290fed6a61a149d10f1c0e3f9abe083a154b844e57df5ad"
 		},
 		{
 			"storage": "codex/agents/researcher.toml",
 			"destination": ".codex/agents/researcher.toml",
 			"executable": false,
-			"digest": "466f2d1fc2878f789077fb2093cc4f7354ecc77eaa26e7c3efaf5a20b8ea69b2"
+			"digest": "48cda8865a050bb1fff1996ac0a97d834bb2276bdc7085164d1d3d1c2a9ac5fb"
 		},
 		{
 			"storage": "codex/agents/reviewer.toml",
 			"destination": ".codex/agents/reviewer.toml",
 			"executable": false,
-			"digest": "616a67262f9c8efa8eaceb9d7938bd1cb71597a00ffbf8034aaa5ab46fd8c2f4"
+			"digest": "810557a3faa8365337d58357838027c77266ae5ee95708e47338d89820d0e9ff"
 		},
 		{
 			"storage": "codex/agents/scout.toml",
 			"destination": ".codex/agents/scout.toml",
 			"executable": false,
-			"digest": "c997dd2412539e7ad2bb842b74966851824282d1b899ed6dca6427c88f16a8e8"
+			"digest": "192ee53d7f017f3f944d0959f1b37a99b1f96ea652ad05079c9a677943bc2a53"
 		},
 		{
 			"storage": "codex/agents/verifier.toml",
 			"destination": ".codex/agents/verifier.toml",
 			"executable": false,
-			"digest": "14e1dce4ca61eada87e12d445d46b6c361729d740a0c382020335069c11923be"
+			"digest": "cb2ac7667b2d217a06f90bcae862788a798d10c9f28e4fdcfb796a66820541de"
 		},
 		{
 			"storage": "codex/config.toml",
@@ -1417,5 +1417,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "56bece3c26fef6316c4f1859f7aa5dc09c9adf41f000be9de3859662d543df56"
+	"digest": "feecc82c0870ce4fc25d7c5cbab9020210b4d268ff04438295a35d65cc525690"
 }
