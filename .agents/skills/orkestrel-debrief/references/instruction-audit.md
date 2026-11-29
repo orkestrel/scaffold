@@ -40,7 +40,7 @@ is the only normative home of these checks, and the lane states its coverage aga
   charter's wording survives the swap: a charter that assumes its default perspective
   everywhere outside the swap clause cannot be dispatched into the other lane, and a round
   run under a swap that reads like the default lane's output is the residue.
-- **Bridge minimalism.** A harness bridge loads one canonical workflow and adds nothing.
+- **Bridge minimalism.** A skill bridge loads one canonical workflow and adds nothing.
   Any instruction beyond the load is a competing instruction.
 - **Vocabulary drift across mirrored files.** The same concept takes the same term across
   the Claude and Codex mirrors and each operating contract's role table.

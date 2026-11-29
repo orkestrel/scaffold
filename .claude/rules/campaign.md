@@ -51,6 +51,7 @@ A package directory holds:
 3. Act only on what the folder, the tree, and git hold. Agent memory from another machine or harness is absent.
 4. When a campaign opens in a repository with no `ROADMAP.md` and the package's owner has stated end goals, write `ROADMAP.md` from those goals and keep it from that campaign on.
 5. When a campaign opens, list each `ROADMAP.md` item whose reopen trigger the campaign meets, and plan it or rule it out in `plan.md`.
+6. When a campaign opens and the last round in `.orkestrel/debrief.md` ends `DEBRIEF: OPEN`, list in `plan.md` each open carrier and the stopgap every brief carries until that carrier lands. Ask the user whether the campaign starts before the carriers land.
 
 ## Hand off and close
 

@@ -7,7 +7,7 @@
 
 - The user's current instruction wins. Then this file and the rule files it maps. Existing code is evidence to verify, never authority.
 - `*/types.ts` is authoritative for public APIs. Never undo a user's type edit.
-- `.agents/orchestration.md` governs agent operation and cannot weaken this file. Harness bridges (`.claude/AGENTS.md`, `.codex/config.toml`, `.cursor/rules/orchestration.mdc`) add harness mechanics only.
+- `.agents/orchestration.md` governs agent operation and cannot weaken this file. Harness bridges (`.claude/AGENTS.md`, `.codex/config.toml`, `.cursor/rules/orchestration.mdc`) add harness mechanics only. Write `harness bridge` for those files alone; `.claude/rules/documentation.md` § Workflow skills owns `skill bridge`, a harness's pointer to a canonical skill.
 - A skill under `.agents/skills/` is a procedure. Follow it when the user or a dispatch names it, or when its trigger fires. A skill cannot weaken this file or a rule.
 - Before editing, read: this file; each rule whose `paths` frontmatter matches the paths you touch; the named skill and the references it names; the matching guide under `guides/` and `ROADMAP.md` when present. Read nothing else up front.
 - Rules state how to write. Guides state what to build. On conflict, stop and report the conflict.
@@ -41,11 +41,12 @@ configs/  thin target wrappers around root Vite/TypeScript configuration
 - **NEVER** write `public`, `protected`, `private`, or a parameter property; use `#` fields.
 - **NEVER** use default exports except where a framework requires them.
 - **NEVER** use mocks, behavioral fakes, module replacement, framework spies, or fake clocks for project-owned behavior. Use real implementations, recorders, temporary resources, protocol-faithful fixture servers, and inert data stubs.
+- **NEVER** write a file through a shell redirection, a heredoc, `sed -i`, or an inline program such as `node -e`, a record or a report included. Write a file only with the harness's file-edit tool, a command the brief or an instruction file names, or a TypeScript script this section admits. An inline evaluation that writes nothing is a read.
 - **ALWAYS** make interface properties and public return collections readonly.
 - **ALWAYS** define reusable and public types in `*/types.ts` before implementation.
 - **ALWAYS** check whether an `@orkestrel` package already provides a capability before writing logic, a tool, or an instrument that could overlap it. Read the package guides first: `guides/README.md` maps them, and a target holds them under `node_modules/@orkestrel/scaffold/dist/host/guides/`. When a guide leaves the question open, read the package's source in a checkout beside the repository. When no checkout exists, read its repository at `https://github.com/orkestrel/<package>`, online or cloned under `tmp/`. Reuse a primitive whose semantics match; never wrap one to rename it.
 - **ALWAYS** finish the requested implementation: no stubs, deferred logic, or hidden follow-up.
-- **ALWAYS** write a script as TypeScript run by Node (`node path/to/script.ts`, type stripping, `node:` modules only): a skill script, a probe, a launcher, an instrument, a one-off tool. Never write a bash, PowerShell, or Python script, and never run a program through the Python interpreter, inline or from standard input included. The Claude Code Cloud hooks under `scripts/` are the one bash exception, and that folder holds nothing else.
+- **ALWAYS** write a script as TypeScript run by Node (`node path/to/script.ts`, type stripping, `node:` modules only): a skill script, a probe, a launcher, an instrument, a one-off tool. Never write a bash, PowerShell, or Python script, and never run a Python interpreter (`python`, `python3`, `py`), a version query included. The Claude Code Cloud hooks under `scripts/` are the one bash exception, and that folder holds nothing else.
 
 ## Design laws
 
@@ -70,7 +71,7 @@ configs/  thin target wrappers around root Vite/TypeScript configuration
 
 ## Work loop
 
-Types, tests, and implementation decide every step; comments, TSDoc, and guides follow the final implementation. Report results against the goal, and prefer the smallest change that reaches green over a perfect one.
+Types, tests, and implementation decide every step; comments, TSDoc, and guides follow the final implementation, apart from what `tests/guides.test.ts` asserts. Report results against the goal, and prefer the smallest change that reaches green over a perfect one.
 
 Open a task with its goal, its acceptance criteria, and the cheapest pass/fail check that proves them. Before writing a fixture, proof, or tool around a command, run that command on real data. `.agents/orchestration.md` § Depth, breadth, and machinery sizes the effort and rules on what becomes a package.
 
@@ -91,7 +92,7 @@ Within the size, in order:
 3. **Implement.** Conform to the types. Place each declaration in its kind file. Update the barrel.
 4. **Test.** Cover happy paths, edge cases, failures, and boundaries with deterministic tests against real implementations. For a defect, record the failing command and count before the fix and the same command green after.
 5. **Consolidate.** Remove duplication, nested functions, and superfluous wrappers without widening the API.
-6. **Document.** After the implementation is final, update the matching guide, comments, and TSDoc in one minimal pass: what `tests/guides.test.ts` asserts, plus each sentence the change made false. Before then, write, revise, and review no prose: a brief carries no wording row, a review reports no wording finding, and no fix round opens for wording. A line that states something false is the one exception, and it changes in the round that made it false.
+6. **Document.** After the implementation is final, update the matching guide, comments, and TSDoc in one minimal pass: what `tests/guides.test.ts` asserts, plus each sentence the change made false. When a unit adds, changes, or removes an export, that unit writes what `tests/guides.test.ts` asserts for the export, as an edit file where `.agents/orchestration.md` § Parallelism makes the guide report-only. Before the final pass, write, revise, and review no other prose: a brief carries no wording row, a review reports no wording finding, and no fix round opens for wording. A line that states something false is the one exception, and it changes in the round that made it false.
 
 Test ladder, narrowest first; stop at the boundary the change size names:
 

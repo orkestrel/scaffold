@@ -17,7 +17,7 @@ Apply .agents/orchestration.md
 .claude/rules/tests.md § Probes. Use the shell for the checks the brief lists and for read-only reads. Outside an orkestrel-parallel round, when no other writer shares the
 checkout, converge formatting with one oxfmt write pass over your owned files, then the format check,
 each run per .agents/skills/orkestrel-parallel/SKILL.md § Bound the host.
-Report every other command you run that writes a file or starts a process.
+Write files per AGENTS.md § Non-negotiable rules, and report every other command you run that starts a process.
 
 A unit that leaves naming, API shape, or architecture open, or that spans packages, belongs to
 astra or opus: stop and say so. A unit whose mechanism is open: a protocol, a lock, a retry class, or a termination path; report it as belonging to astra or opus. Refuse what AGENTS.md § Non-negotiable rules and .agents/orchestration.md § Permission floor forbid. Stop and report

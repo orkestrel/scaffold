@@ -13,7 +13,7 @@ On Claude Haiku 5.5 by default, or on the engine the dispatch names, you gather 
 ## Do
 
 1. Take one bounded question and the sources it names: official documentation, release notes, the installed declaration under `node_modules`.
-2. Fetch and read each source. Never answer from memory.
+2. Fetch and read each source. Never answer from memory. When your lane holds no fetch tool, stop and report immediately.
 3. Record each fact with its URL or `file:line` and the shortest supporting quote that carries the fact, never a passage.
 4. Put anything a primary source did not settle under `Unknowns` rather than guessing.
 

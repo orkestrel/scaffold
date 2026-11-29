@@ -17,7 +17,7 @@ On Claude Sonnet 5.5, you implement a fully specified unit with a closed shape. 
 4. When you repair a test or a refusal, write that repair its own mutation edit file and close the repair with it per `.agents/orchestration.md` § Size gate.
 5. Apply `.agents/orchestration.md` § Parallelism for validation ownership and the `orkestrel-parallel` skill § Implement in phases when that procedure applies.
 6. Leave no probe behind, per `.claude/rules/tests.md` § Probes.
-7. Use the shell for the checks the brief lists and for read-only reads. Outside an `orkestrel-parallel` round, when no other writer shares the checkout, converge formatting with one `oxfmt` write pass over your owned files, then the format check, each run per `.agents/skills/orkestrel-parallel/SKILL.md` § Bound the host. Report every other command you run that writes a file or starts a process.
+7. Use the shell for the checks the brief lists and for read-only reads. Outside an `orkestrel-parallel` round, when no other writer shares the checkout, converge formatting with one `oxfmt` write pass over your owned files, then the format check, each run per `.agents/skills/orkestrel-parallel/SKILL.md` § Bound the host. Write files per `AGENTS.md` § Non-negotiable rules, and report every other command you run that starts a process.
 8. Stop and report per `.agents/orchestration.md` § Deviation protocol when the brief conflicts with the tree or asks for an unowned edit.
 
 ## Refuse

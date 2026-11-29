@@ -31,12 +31,12 @@ These rules govern how a claim is established: the evidence read before a change
 - "No tests found", an empty match, or a runner that resolved nothing reports on the harness. Confirm the probe was collected before reading a result.
 - Prefer an observation to a derivation. When a measurement and an argument disagree, the argument is wrong until the measurement is shown broken.
 - When a probe compares a candidate with its base, extract the base with the `git archive` command into its own tree under `tmp/probes/`, link the checkout's `node_modules` directory into that tree, run the same probe in both trees, and read each arm from the JSON file it writes.
-- Read a gate bare. A `| tail` or `| grep` behind it hides the failing lines and reports the pipe's exit code.
 
 ## Instruments
 
 - An instrument counts as evidence only after it has failed: pair every probe, comparison, or matrix with a negative control that must fail under the same conditions, drawn from outside the population the instrument covers and inside the domain the claim promises. A control that leaves that domain proves nothing about the instrument; prove that behavior under its own claim.
 - When a TypeScript question can name a workspace project, a case (files plus a test), and a control (files, test, the stage it must fail at, and why), call the `prove` tool the `probe` MCP server registers. Quote its closing line (`receipt probe:<digest>:…` or `no receipt`) where the claim is reported. A `no receipt` line leaves the claim unproved; report the stage that refused.
+- Call the `prove` tool only on a tree whose typecheck passes. When a contract edit leaves a consumer failing, call it after the consumers move.
 - When the question supplies no project, no case, or no control, write a probe per `.claude/rules/tests.md` § Probes and report the probe's control and coverage.
 - When no `probe` server is registered, register one outside the repository in the harness's user or local MCP scope, pointing at `node_modules/@orkestrel/probe/dist/bin/main.js`, and start it in the repository whose projects the question names. A scaffold target holds no `.mcp.json`.
 - When a question concerns what a rendered page shows or does, drive the page through the tools the `browse` MCP server registers and read what they return before arguing from source. Accept a surface through journey tests, never through a `browse` session; `.agents/skills/orkestrel-journey/references/recorded.md` rules how a recorded journey counts.
@@ -50,7 +50,7 @@ These rules govern how a claim is established: the evidence read before a change
 - Report a question unanswered rather than answering it with a weaker instrument.
 - When a verdict reads rows or numbers, refuse the verdict on an empty result or on a missing or non-finite number; never read either as zero or as a pass.
 - Baseline a published-artifact claim against the published artifact (the tarball, the deployed asset). Prove a module cycle by loading the built entry points.
-- When a reading grades answers against sealed labels, commit its pass, fail, and control conditions before its brief. Size it for its rarest class by enriching recorded strata, and seal each stratum's sampling rate with the labels. Commit the answers by digest before unsealing, and amend the seal only before a result exists.
+- When a reading grades answers against sealed labels, commit its pass, fail, and control conditions before its brief. Size it for its rarest class by enriching recorded strata, and seal each stratum's sampling rate with the labels. Commit the answers by digest before unsealing, and amend the seal only before a result exists. Keep every seal commit reachable from the default branch.
 - Before sealing a stratified set, pilot each stratum outside the set to read how many of the units its floor counts one item yields, and size the stratum from that yield.
 - When a stratum stays short of its floor after its reserve, draw one sealed top-up by the stratum's construction rule before the subject reads it. Then report the stratum as it reads.
 - When a fault on the reference side surfaces after a result exists, amend the instrument only by a change decided from the reference side's data alone. Rerun every planted control under the amended instrument, and record the change as a post-result amendment.

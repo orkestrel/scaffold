@@ -3608,6 +3608,9 @@ export const POLICY_FLOOR_LAW = '.agents/orchestration.md § Permission floor'
 /** Names the law that forbids running a program through a Python interpreter. */
 export const POLICY_INTERPRETER_LAW = 'AGENTS.md § Non-negotiable rules'
 
+/** Names the law that forbids writing a file through `sed -i`. */
+export const POLICY_WRITE_LAW = 'AGENTS.md § Non-negotiable rules'
+
 /** Lists the `git stash` subcommands git 2.56 accepts other than the `list` and `show` reads. */
 export const POLICY_STASH_SUBCOMMANDS: readonly string[] = Object.freeze([
 	'apply',
@@ -3632,6 +3635,9 @@ export const POLICY_INTERPRETERS: readonly string[] = Object.freeze([
 	'python3.exe',
 	'py.exe',
 ])
+
+/** Lists the `sed` invocation prefixes that write a file in place, a suffix after the flag included. */
+export const POLICY_WRITE_COMMANDS: readonly string[] = Object.freeze(['sed -i', 'sed --in-place'])
 
 /** Lists every command the permission laws forbid, with the invocations a deny entry must cover. */
 export const POLICY_PERMISSION_COMMANDS: readonly PolicyCommand[] = Object.freeze([
@@ -3658,6 +3664,14 @@ export const POLICY_PERMISSION_COMMANDS: readonly PolicyCommand[] = Object.freez
 			forms: Object.freeze([`${command} `]),
 			exempt: Object.freeze([]),
 			law: POLICY_INTERPRETER_LAW,
+		}),
+	),
+	...POLICY_WRITE_COMMANDS.map((command) =>
+		Object.freeze({
+			command,
+			forms: Object.freeze([command]),
+			exempt: Object.freeze([]),
+			law: POLICY_WRITE_LAW,
 		}),
 	),
 ])
@@ -5716,6 +5730,8 @@ export const PERMISSION_POLICY_DENY: readonly string[] = Object.freeze([
 	'Bash(python*)',
 	'Bash(py *)',
 	'Bash(py.exe *)',
+	'Bash(sed -i*)',
+	'Bash(sed --in-place*)',
 	'PowerShell(git checkout *)',
 	'PowerShell(git restore *)',
 	'PowerShell(Git Reset *)',
@@ -5736,6 +5752,8 @@ export const PERMISSION_POLICY_DENY: readonly string[] = Object.freeze([
 	'PowerShell(python*)',
 	'PowerShell(py *)',
 	'PowerShell(py.exe *)',
+	'PowerShell(sed -i*)',
+	'PowerShell(sed --in-place*)',
 ])
 
 /**
@@ -5768,14 +5786,20 @@ export const PERMISSION_POLICY_CONTROLS: readonly PolicyControl[] = Object.freez
 		violations: [],
 	},
 	{
-		label: 'rejects an allow entry that admits git checkout or a Python interpreter',
+		label:
+			'rejects an allow entry that admits git checkout, a Python interpreter, or an in-place sed write',
 		membership: 'allow entries whose pattern reaches a forbidden command',
 		rule: 'permission',
 		files: [
 			{
 				path: '.claude/settings.json',
 				content: renderPolicySettings(
-					['Bash(git checkout -B *)', 'Bash(git stash list *)', 'Bash(python3 *)'],
+					[
+						'Bash(git checkout -B *)',
+						'Bash(git stash list *)',
+						'Bash(python3 *)',
+						'Bash(sed -i *)',
+					],
 					PERMISSION_POLICY_DENY,
 				),
 			},
@@ -5792,6 +5816,12 @@ export const PERMISSION_POLICY_CONTROLS: readonly PolicyControl[] = Object.freez
 				path: '.claude/settings.json',
 				message:
 					'permission allow entry Bash(python3 *) admits python3, which AGENTS.md § Non-negotiable rules forbids: remove the entry',
+			},
+			{
+				rule: 'permission',
+				path: '.claude/settings.json',
+				message:
+					'permission allow entry Bash(sed -i *) admits sed -i, which AGENTS.md § Non-negotiable rules forbids: remove the entry',
 			},
 		],
 	},
@@ -5859,6 +5889,34 @@ export const PERMISSION_POLICY_CONTROLS: readonly PolicyControl[] = Object.freez
 				path: '.claude/settings.json',
 				message:
 					'permission deny entry Bash(git stash *) refuses git stash show, a read the deny list keeps open: narrow the entry',
+			},
+		],
+	},
+	{
+		label: 'rejects a deny list that leaves an in-place sed write open',
+		membership: 'deny lists that leave sed -i open, for the Bash tool',
+		rule: 'permission',
+		files: [
+			{
+				path: '.claude/settings.json',
+				content: renderPolicySettings(
+					[],
+					PERMISSION_POLICY_DENY.filter((entry) => entry !== 'Bash(sed -i*)'),
+				),
+			},
+		],
+		violations: [
+			{
+				rule: 'permission',
+				path: '.claude/settings.json',
+				message:
+					'permission deny list leaves the bare sed -i open, which AGENTS.md § Non-negotiable rules forbids: add Bash(sed -i)',
+			},
+			{
+				rule: 'permission',
+				path: '.claude/settings.json',
+				message:
+					'permission deny list leaves sed -i* open, which AGENTS.md § Non-negotiable rules forbids: add Bash(sed -i*)',
 			},
 		],
 	},

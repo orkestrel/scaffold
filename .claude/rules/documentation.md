@@ -125,7 +125,8 @@ A skill, a tool description, and a refusal message each teach an agent mid-task.
 - Research the external schema only when a consumer needs a key outside `display_name`, `short_description`, and `default_prompt`, and add no key before then.
 - Give every one of those keys a non-empty single-quoted scalar, and write an apostrophe inside it as `''`.
 - Name the skill's own `$<directory>` token in `default_prompt`.
-- Keep harness bridges minimal: they load one canonical workflow and add no competing instructions.
-- Give a harness bridge its canonical skill's `name` and `description` verbatim, name the `.agents/skills/<name>/SKILL.md` path it loads, and give it no references of its own.
-- Give every canonical skill exactly one harness bridge directory of the same name, and give every bridge directory a canonical twin.
-- Review a bridge body's remaining instructions yourself: the policy sweep proves `name` and `description` parity, the named canonical path, and the absence of bridge-owned references, and nothing else about the body.
+- Write `skill bridge` for a harness's `.claude/skills/<name>/SKILL.md` pointer to a canonical skill; `AGENTS.md` § Authority and loading owns `harness bridge`.
+- Keep skill bridges minimal: they load one canonical workflow and add no competing instructions.
+- Give a skill bridge its canonical skill's `name` and `description` verbatim, name the `.agents/skills/<name>/SKILL.md` path it loads, and give it no references of its own.
+- Give every canonical skill exactly one skill bridge directory of the same name, and give every skill bridge directory a canonical twin.
+- Review a skill bridge body's remaining instructions yourself: the policy sweep proves `name` and `description` parity, the named canonical path, and the absence of bridge-owned references, and nothing else about the body.
