@@ -77,3 +77,5 @@
 | 2026-11-29 | Release preparation, three chain rounds | `opus`, Claude Opus 5.5 | `0b24e5157` |
 | 2026-11-29 | Ruling: scaffold's release runs take the lane first | user | `plan.md` § State |
 | 2026-11-29 | Release 0.0.146 upload | user | `0b24e5157` |
+| 2026-11-30 | Release 0.0.147 preparation, two chain rounds | `opus`, Claude Opus 5.5 | `4365402da` |
+| 2026-11-30 | Release 0.0.147 upload | user | `4365402da` |

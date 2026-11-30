@@ -106,6 +106,7 @@ Order: DB0 beside U2; then U3, DB1 to DB6, U4 to U7, DB7, U8, DB8, the audit, U9
 - The re-audit's advisories: a mutated write the host refuses part way leaves the file neither original nor mutated, and the restore names it; a link failure in one `keep.ts` can remove a concurrent keep's identical tree; `keep.ts` needs a filesystem that supports hard links. Trigger: a reported loss on any of them. Owner: scaffold.
 - A run-start record in `keep.ts`, so an edit reverted before the keep cannot share a key with the run it changed. Trigger: a `mixed` row ruled to that limit on a fleet package. Owner: scaffold.
 - A deny entry for every `git` global-option spelling and every `sed` flag cluster: a prefix match cannot express them without denying reads, so the `AGENTS.md` write law and § Permission floor bind those spellings. Trigger: a recorded run of one of them. Owner: scaffold.
+- `lane.test.ts` › "measures a run shorter than the sample interval" failed once under release-chain load on 2026-11-30 (chain 4c) and passed alone and in the other chains: the case expects a count from a sampler whose first process query, measured at about 140 ms on this host on 2026-11-12, can outlast a run of about 150 ms. Rule it as `mixed` under `.claude/rules/tests.md` § Value tiers: make the case independent of the sampler's latency, or wait on the sampler's answer. Trigger: its next failure, or the next lane change. Owner: scaffold.
 - A fleet driver that writes one register per checkout. Trigger: a visit that spans packages. Owner: scaffold.
 - `--cases` over runtime collection. Trigger: a package whose runtime titles dominate its flags. Owner: scaffold.
 - Moving the lexers in `discovery.ts` and `titles.ts` onto the plugin reader. Trigger: the next defect in either lexer. Owner: scaffold.
@@ -166,4 +167,6 @@ Order: DB0 beside U2; then U3, DB1 to DB6, U4 to U7, DB7, U8, DB8, the audit, U9
 
 - 2026-11-29: scaffold 0.0.146 released in `0b24e5157`. The `prepublishOnly` chain ran green on Windows with Node 22.23.5 and npm 11.21.1, and served as U9's tree-wide gate run. The upload used the user's one-time code, and the registry served the version and its tarball before the push.
 
-Next action: tell learn 0.0.146 is served; each fleet package adopts it at its own visit, learn first. Run `orkestrel-debrief` on this campaign when the user asks.
+- 2026-11-30: scaffold 0.0.147 released in `4365402da`. Tactica's adoption of 0.0.146 read `eslint(no-shadow)` in the generated `vite.config.ts`: the service factory's local `setup` shadowed the setup project factory. `303a2a5fb` renamed the local `own` and extended the seed lint proof to the generated configuration, and `d3d074bdd` moved the digest the rename changed. The chain's one flaky `lane.test.ts` case passed in its suite's single-command rerun and is deferred. The upload used the user's one-time code, and the registry served the version before the push.
+
+Next action: tell learn and tactica that 0.0.147 is served; each fleet package adopts it at its own visit, learn first. Run `orkestrel-debrief` on this campaign when the user asks.
