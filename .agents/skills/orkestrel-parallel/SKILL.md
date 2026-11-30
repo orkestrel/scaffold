@@ -13,7 +13,7 @@ description: >-
 | Within one session | subagents, child tasks, and background commands the session launches                           | launch results and completion notices                                                                     |
 | Across sessions    | separate top-level sessions on one machine sharing a checkout, the host, or the execution lane | messages that wake the receiving session; one tracked coordination record when no such channel reaches it |
 
-- Read the page for each harness that hosts a lane before its first launch: `references/claude-code.md`, `references/codex.md`, `references/cursor.md`, `references/t3.md`, or `references/cloud.md`. A harness without a page carries no writer or runner lane until § Bring up a harness is answered on a page of its own.
+- Read the page for each harness that hosts a lane before its first launch: `references/antigravity.md`, `references/claude-code.md`, `references/codex.md`, `references/cursor.md`, `references/t3.md`, or `references/cloud.md`. A harness without a page carries no writer or runner lane until § Bring up a harness is answered on a page of its own.
 - Apply `.agents/orchestration.md` for routing, session reuse, consultation, independence, and acceptance.
 
 ## Scripts

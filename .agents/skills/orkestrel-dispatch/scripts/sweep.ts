@@ -28,6 +28,7 @@ export const LAUNCH_DIRECTORIES: readonly string[] = [
 	'tmp/cursor',
 	'tmp/codex',
 	'tmp/claude',
+	'tmp/gemini',
 	'tmp/probes',
 	'tmp/type',
 	'tmp/captures',

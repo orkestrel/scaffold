@@ -1,0 +1,28 @@
+# Antigravity as a lane host
+
+Lanes that Antigravity starts in its own session. `.gemini/GEMINI.md` owns loading, models, context budget, and wiring; `.agents/transports/antigravity.md` owns the Antigravity CLI as a bench; `.agents/platforms/` owns the host shell.
+
+## Mechanics
+
+| Question            | Antigravity                                                                                                                                                                                                                                                                                               |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Start               | `invoke_subagent` with `TypeName`, `Role`, `Prompt`, and `Model` (`pro`, `flash`, `flash_lite`, or `inherit`) from `.gemini/GEMINI.md` § Models; `run_workflow` for Python fan-outs and staged pipelines; `swarm` only when the user explicitly invokes `/swarm` (verified 2026-11-30).                   |
+| Continue            | `send_message` with the subagent's `conversationId` resumes an idle subagent in its retained context (verified 2026-11-30).                                                                                                                                                                               |
+| Wake versus deliver | A subagent reply, background `run_command` completion notification, `run_workflow` completion, and `schedule` trigger automatically wake the parent session with no polling loop (verified 2026-11-30).                                                                                                   |
+| Track               | The subagent's `conversationId` returned by `invoke_subagent` (and listed by `manage_subagents`), plus background command `TaskId` entries listed by `manage_task` (verified 2026-11-30).                                                                                                                 |
+| Background          | `run_command` waits `WaitMsBeforeAsync` (500 to 10000 ms) before backgrounding a long command and sends a notification at completion or at `NotificationTimeoutSeconds`; `IsDaemon: true` marks indefinite processes (verified 2026-11-30).                                                               |
+| Isolation           | `invoke_subagent` `Workspace` defaults to `inherit` (shared workspace); `share` creates a shared-repo working copy and `branch` creates an isolated clone. `manage_subagents` `kill` deletes branched workspaces (verified 2026-11-30).                                                                   |
+| Tools               | Built-in `read_file`, `edit_file`, `write_file`, `run_command`, `manage_task`, `search_web`, `invoke_subagent`, `send_message`, `manage_subagents`, `run_workflow`, `swarm`, `schedule`; plan mode blocks file edits and mutating commands. Custom agents under `.gemini/agents/` pin `tools` explicitly. |
+| Limits              | Account quota behavior and idle-period retention across Antigravity subagents are not yet measured on this host (2026-11-30).                                                                                                                                                                             |
+| Host effects        | Each `run_command` call starts a fresh PowerShell session on Windows; working directory changes and environment variables do not persist across calls (verified 2026-11-30). Subagent process-leak counts are not yet measured on this host.                                                              |
+| Capability map      | `.agents/orchestration.md` § Roles, Gemini column; `.gemini/GEMINI.md` § Models owns the `Model` alias mapping.                                                                                                                                                                                           |
+| Visibility          | `invoke_subagent`, `run_workflow`, `swarm`, and `run_command` tasks appear in the Antigravity UI auxiliary pane where the user can inspect and stop them; run external bench CLIs inside `launch.ts` under a visible `run_command` task (verified 2026-11-30).                                            |
+
+## Quirks
+
+- When `run_command` runs Node inline on Windows PowerShell, pass the script through standard input with a single-quoted PowerShell here-string (`@' ... '@ | node -`) because PowerShell strips double quotes inside single-quoted `-e` arguments (measured 2026-11-30).
+- When a `run_command` call needs a working directory or environment variable, set it inside that single command call because each `run_command` starts a fresh shell session.
+- When independent review or a blind design round needs a clean context, call `invoke_subagent` with an explicit `Model` rather than reusing an existing `conversationId` or `self`.
+- When editing or creating files, use `edit_file` and `write_file` rather than shell redirections or inline scripts per `AGENTS.md` § Non-negotiable rules.
+- When a background task or subagent is running, stop calling tools or continue independent work and let the completion notification wake the session rather than polling `manage_task` or sleeping.
+- When checking `brief.ts --check`, `.claude/agents/<role>.md`, `.codex/agents/<role>.toml`, and `.gemini/agents/<role>.md` each satisfy the `CHILD_TASK` charter check.

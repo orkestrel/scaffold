@@ -1,6 +1,6 @@
 // Write a unit brief from the template, or check that every path a brief names resolves. Run from
 // the checkout root:
-//   node .agents/skills/orkestrel-dispatch/scripts/brief.ts --unit UNIT --lane units|cursor|codex|claude [--subject TEXT]
+//   node .agents/skills/orkestrel-dispatch/scripts/brief.ts --unit UNIT --lane units|cursor|codex|claude|gemini [--subject TEXT]
 //   node .agents/skills/orkestrel-dispatch/scripts/brief.ts --check tmp/codex/UNIT-brief.md
 // The first form copies the brief template beside this skill (`../../../templates/brief.md`, so a
 // target's installed copy finds it too) to tmp/<lane>/<unit>-brief.md with UNIT_ID and SHORT_SUBJECT
@@ -10,7 +10,8 @@
 // a bare filename is outside the check, and so is a lint rule id: a token of one namespace and a
 // kebab-case rule name, where the namespace is a plugin the working directory's `.oxlintrc.json`
 // names in `plugins`, `jsPlugins`, or a `rules` key, at its top level or in an override. A law path (one under `.agents/`, `.claude/agents/`,
-// `.claude/rules/`, `.claude/skills/`, `.codex/agents/`, or `.cursor/rules/`, or `.claude/AGENTS.md`)
+// `.claude/rules/`, `.claude/skills/`, `.codex/agents/`, `.cursor/rules/`, `.gemini/agents/`,
+// `.claude/AGENTS.md`, or `.gemini/GEMINI.md`)
 // resolves against the canon: the checkout four levels above the source script, or the host tree
 // beside the built twin (`dist/host`, where each segment drops its opening dot), so a target's
 // pointer copy never satisfies it. When the brief names a law path and the canon root holds no
@@ -25,7 +26,7 @@
 // section with its spawn-nothing sentence; it names a `## Role and engine` section that does not
 // name exactly one executor value as a whole word: NATIVE_SUBAGENT, CHILD_TASK, BENCH_ENGINE, or
 // BRIDGE_DRIVER; and it names a CHILD_TASK brief whose `## Role and engine` section names no charter
-// path, `.claude/agents/<role>.md` or `.codex/agents/<role>.toml`. It prints one JSON line:
+// path, `.claude/agents/<role>.md`, `.codex/agents/<role>.toml`, or `.gemini/agents/<role>.md`. It prints one JSON line:
 // `{"brief","checked","missing","declared","omitted","canon"}`.
 // The two forms are two modes; name one. The script reads its flags with `parseArgs` in strict
 // mode. Exit 3 when a path, a section, an executor value, or a charter path is missing, 2 when the
@@ -52,6 +53,7 @@ export const LANES: Readonly<Record<string, string>> = Object.freeze({
 	cursor: 'tmp/cursor',
 	codex: 'tmp/codex',
 	claude: 'tmp/claude',
+	gemini: 'tmp/gemini',
 })
 
 /** Describes a template section a brief must keep: its heading and the sentence it must carry. */
@@ -83,13 +85,16 @@ export const LAW: readonly string[] = Object.freeze([
 	'.claude/skills/',
 	'.codex/agents/',
 	'.cursor/rules/',
+	'.gemini/GEMINI.md',
+	'.gemini/agents/',
 ])
 
 /** Names the lint configuration, read from the working directory, whose plugin namespaces mark a rule id. */
 export const LINT = '.oxlintrc.json'
 
-/** Matches a charter path: a role file directly under `.claude/agents/` or `.codex/agents/`. */
-export const CHARTER = /^\.(?:claude\/agents\/[^/]+\.md|codex\/agents\/[^/]+\.toml)$/u
+/** Matches a charter path: a role file directly under `.claude/agents/`, `.codex/agents/`, or `.gemini/agents/`. */
+export const CHARTER =
+	/^\.(?:claude\/agents\/[^/]+\.md|codex\/agents\/[^/]+\.toml|gemini\/agents\/[^/]+\.md)$/u
 
 /** Describes where law paths resolve: the canon root, and whether its segments keep their opening dot. */
 export interface Canon {
@@ -147,7 +152,7 @@ export function matchesCanon(canon: Canon): boolean {
 
 /** Holds the usage line printed when a call names no mode. */
 export const USAGE =
-	'usage: brief.ts --unit UNIT --lane units|cursor|codex|claude [--subject TEXT] | --check PATH'
+	'usage: brief.ts --unit UNIT --lane units|cursor|codex|claude|gemini [--subject TEXT] | --check PATH'
 
 /** Declares every flag the script reads, for `parseArgs`. */
 export const OPTIONS: ParseArgsOptionsConfig = Object.freeze({
@@ -362,7 +367,7 @@ export function scanCharter(content: string): readonly string[] {
 	if (body === undefined || !body.split(/[^A-Za-z0-9_]+/u).includes('CHILD_TASK')) return []
 	if (extractPaths(body).some((path) => CHARTER.test(path))) return []
 	return [
-		'a charter path under "## Role and engine" for CHILD_TASK: .claude/agents/<role>.md or .codex/agents/<role>.toml',
+		'a charter path under "## Role and engine" for CHILD_TASK: .claude/agents/<role>.md, .codex/agents/<role>.toml, or .gemini/agents/<role>.md',
 	]
 }
 
@@ -424,7 +429,9 @@ export function writeBrief(values: Arguments['values']): number {
 	const unit = typeof values.unit === 'string' ? values.unit : undefined
 	const lane = typeof values.lane === 'string' ? values.lane : undefined
 	if (unit === undefined || lane === undefined) {
-		console.error('usage: brief.ts --unit UNIT --lane units|cursor|codex|claude [--subject TEXT]')
+		console.error(
+			'usage: brief.ts --unit UNIT --lane units|cursor|codex|claude|gemini [--subject TEXT]',
+		)
 		return 64
 	}
 	if (!/^[A-Za-z0-9._-]+$/u.test(unit)) {
@@ -436,7 +443,7 @@ export function writeBrief(values: Arguments['values']): number {
 	const directory = LANES[lane]
 	if (directory === undefined) {
 		console.error(
-			`brief: --lane takes units, cursor, codex, or claude, not ${JSON.stringify(lane)}`,
+			`brief: --lane takes units, cursor, codex, claude, or gemini, not ${JSON.stringify(lane)}`,
 		)
 		return 64
 	}

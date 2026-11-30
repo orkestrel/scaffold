@@ -2344,6 +2344,7 @@ export const HOST_DIRECTORY_PATHS: readonly string[] = [
 	'.claude/skills',
 	'.codex/agents',
 	'.cursor/rules',
+	'.gemini/agents',
 ]
 
 /**

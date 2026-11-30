@@ -6,7 +6,7 @@ Fill every section. Write `none` in an empty one. Replace each `UPPER_SNAKE_CASE
 
 ROLE on ENGINE with MODEL_OPTIONS, reached as TRANSPORT. Executor: NATIVE_SUBAGENT | CHILD_TASK | BENCH_ENGINE | BRIDGE_DRIVER.
 
-**Charter.** `.claude/agents/ROLE.md` or `.codex/agents/ROLE.toml`, or `none` when the harness loads the charter itself. Read the charter in full before the first edit or finding.
+**Charter.** `.claude/agents/ROLE.md`, `.codex/agents/ROLE.toml`, or `.gemini/agents/ROLE.md`, or `none` when the harness loads the charter itself. Read the charter in full before the first edit or finding.
 
 **Continuity.** Resume SESSION_ID for RELATED_RESPONSIBILITY, or start fresh because REASON, per `.agents/orchestration.md` § Sessions and consultation. On a resume, name PRIOR_BRIEF_AND_RESULT, CHANGED_FACTS, and SOURCE_IDENTITY.
 

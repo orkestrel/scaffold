@@ -7,7 +7,7 @@
 
 - The user's current instruction wins. Then this file and the rule files it maps. Existing code is evidence to verify, never authority.
 - `*/types.ts` is authoritative for public APIs. Never undo a user's type edit.
-- `.agents/orchestration.md` governs agent operation and cannot weaken this file. Harness bridges (`.claude/AGENTS.md`, `.codex/config.toml`, `.cursor/rules/orchestration.mdc`) add harness mechanics only. Write `harness bridge` for those files alone; `.claude/rules/documentation.md` § Workflow skills owns `skill bridge`, a harness's pointer to a canonical skill.
+- `.agents/orchestration.md` governs agent operation and cannot weaken this file. Harness bridges (`.claude/AGENTS.md`, `.codex/config.toml`, `.cursor/rules/orchestration.mdc`, `.gemini/GEMINI.md`) add harness mechanics only. Write `harness bridge` for those files alone; `.claude/rules/documentation.md` § Workflow skills owns `skill bridge`, a harness's pointer to a canonical skill.
 - A skill under `.agents/skills/` is a procedure. Follow it when the user or a dispatch names it, or when its trigger fires. A skill cannot weaken this file or a rule.
 - Before editing, read: this file; each rule whose `paths` frontmatter matches the paths you touch; the named skill and the references it names; the matching guide under `guides/` and `ROADMAP.md` when present. Read nothing else up front.
 - Rules state how to write. Guides state what to build. On conflict, stop and report the conflict.

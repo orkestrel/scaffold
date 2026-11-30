@@ -192,7 +192,7 @@ describe('brief.ts', () => {
 			expect(bare.json).toMatchObject({
 				missing: [],
 				omitted: [
-					'a charter path under "## Role and engine" for CHILD_TASK: .claude/agents/<role>.md or .codex/agents/<role>.toml',
+					'a charter path under "## Role and engine" for CHILD_TASK: .claude/agents/<role>.md, .codex/agents/<role>.toml, or .gemini/agents/<role>.md',
 				],
 			})
 			expect(bare.stderr).toContain('omits a charter path under "## Role and engine"')
@@ -376,7 +376,9 @@ describe('brief.ts', () => {
 				cwd: scratch.path,
 			})
 			expect(moon.status).toBe(64)
-			expect(moon.stderr).toContain('--lane takes units, cursor, codex, or claude, not "moon"')
+			expect(moon.stderr).toContain(
+				'--lane takes units, cursor, codex, claude, or gemini, not "moon"',
+			)
 			const slash = runSkillScript(BRIEF_SCRIPT, ['--unit', 'no/slash', '--lane', 'units'], {
 				cwd: scratch.path,
 			})
@@ -476,6 +478,7 @@ describe('brief.ts', () => {
 			expect(extractPaths(role).filter((path) => CHARTER.test(path))).toEqual([
 				'.claude/agents/ROLE.md',
 				'.codex/agents/ROLE.toml',
+				'.gemini/agents/ROLE.md',
 			])
 			expect(scanCharter(template)).toEqual([])
 		})
@@ -507,11 +510,14 @@ describe('brief.ts', () => {
 
 		it('requires a charter path in the role section of a child-task brief alone', () => {
 			const omission = [
-				'a charter path under "## Role and engine" for CHILD_TASK: .claude/agents/<role>.md or .codex/agents/<role>.toml',
+				'a charter path under "## Role and engine" for CHILD_TASK: .claude/agents/<role>.md, .codex/agents/<role>.toml, or .gemini/agents/<role>.md',
 			]
 			expect(scanCharter(CHARTERED)).toEqual([])
 			expect(
 				scanCharter(CHARTERED.replace('.claude/agents/reviewer.md', '.codex/agents/reviewer.toml')),
+			).toEqual([])
+			expect(
+				scanCharter(CHARTERED.replace('.claude/agents/reviewer.md', '.gemini/agents/reviewer.md')),
 			).toEqual([])
 			expect(scanCharter(CHARTERED.replace('`.claude/agents/reviewer.md`', 'none'))).toEqual(
 				omission,
@@ -527,11 +533,18 @@ describe('brief.ts', () => {
 			expect(scanCharter(SECTIONS)).toEqual([])
 			expect(scanCharter('## Execution\n\nCHILD_TASK\n')).toEqual([])
 			expect(
-				['.claude/agents/opus.md', '.codex/agents/opus.toml'].map((path) => CHARTER.test(path)),
-			).toEqual([true, true])
+				[
+					'.claude/agents/opus.md',
+					'.codex/agents/opus.toml',
+					'.gemini/agents/opus.md',
+					'.gemini/agents/neon.md',
+				].map((path) => CHARTER.test(path)),
+			).toEqual([true, true, true, true])
 			expect(
-				['.claude/agents/opus.toml', 'claude/agents/opus.md'].map((path) => CHARTER.test(path)),
-			).toEqual([false, false])
+				['.claude/agents/opus.toml', '.gemini/agents/opus.toml', 'claude/agents/opus.md'].map(
+					(path) => CHARTER.test(path),
+				),
+			).toEqual([false, false, false])
 		})
 
 		it('reads the Owned item through its nested list or on its own line, and stops at the next item', () => {
@@ -729,7 +742,7 @@ describe('brief.ts', () => {
 			} finally {
 				scratch.destroy()
 			}
-			expect(Object.keys(LANES)).toEqual(['units', 'cursor', 'codex', 'claude'])
+			expect(Object.keys(LANES)).toEqual(['units', 'cursor', 'codex', 'claude', 'gemini'])
 			expect(existsSync(TEMPLATE)).toBe(true)
 		})
 	})

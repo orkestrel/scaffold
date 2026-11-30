@@ -50,7 +50,7 @@
 
 ## Instruction files
 
-`AGENTS.md`, `.claude/rules/*`, `.agents/*`, `.claude/agents/*`, `.codex/agents/*`, `.cursor/rules/*`, and every skill are executed by an agent mid-task.
+`AGENTS.md`, `.claude/rules/*`, `.agents/*`, `.claude/agents/*`, `.codex/agents/*`, `.cursor/rules/*`, `.gemini/*`, `.gemini/agents/*`, and every skill are executed by an agent mid-task.
 
 - Write every line as a directive: what to do, what to check, or what to refuse. Delete a line that does none of those.
 - Name the trigger and the action: "When X, do Y".

@@ -298,6 +298,9 @@ export const CANON_PATHS: readonly string[] = Object.freeze([
 	'.codex/config.toml',
 	'.cursor/mcp.json',
 	'.cursor/rules',
+	'.gemini/GEMINI.md',
+	'.gemini/agents',
+	'.gemini/mcp_config.json',
 ])
 
 /**
@@ -384,6 +387,7 @@ export const ORCHESTRATION_PATH_PREFIXES: readonly string[] = Object.freeze([
 	'.claude/',
 	'.codex/',
 	'.cursor/',
+	'.gemini/',
 	'.github/',
 	'scripts/',
 ])

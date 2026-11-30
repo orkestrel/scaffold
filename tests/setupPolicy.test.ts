@@ -2166,6 +2166,7 @@ describe('parsePolicyText the text sweep readers', () => {
 			scratch.write('.codex/agents/sample.toml', 'name = "sample"\n')
 			scratch.write('.codex/config.toml', 'model = "sample"\n')
 			scratch.write('.cursor/rules/sample.mdc', '---\nalwaysApply: true\n---\n')
+			scratch.write('.gemini/mcp_config.json', '{}\n')
 			scratch.write('.github/workflows/check.yml', 'name: check\n')
 			scratch.write('src/data.json', '{}\n')
 			scratch.write('tmp/probe.json', '{}\n')
@@ -2179,6 +2180,7 @@ describe('parsePolicyText the text sweep readers', () => {
 				'.codex/agents/sample.toml',
 				'.codex/config.toml',
 				'.cursor/rules/sample.mdc',
+				'.gemini/mcp_config.json',
 				'.gitattributes',
 				'.mcp.json',
 				'.prettierignore',

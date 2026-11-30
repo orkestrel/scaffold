@@ -493,6 +493,9 @@ describe('isCanonPath', () => {
 		expect(isCanonPath('.agents/transports/codex.md')).toBe(true)
 		expect(isCanonPath('.codex/agents/planner.md')).toBe(true)
 		expect(isCanonPath('.cursor/rules/orkestrel.mdc')).toBe(true)
+		expect(isCanonPath('.gemini/GEMINI.md')).toBe(true)
+		expect(isCanonPath('.gemini/agents/planner.md')).toBe(true)
+		expect(isCanonPath('.gemini/mcp_config.json')).toBe(true)
 		expect(isCanonPath('.mcp.json')).toBe(true)
 		// The catalog file sits beneath a canon directory and the plan claims it
 		// anyway, so canon membership and being planned are separate readings.
@@ -774,6 +777,9 @@ describe('selectHostPaths', () => {
 			'.codex/config.toml',
 			'.cursor/mcp.json',
 			'.cursor/rules',
+			'.gemini/GEMINI.md',
+			'.gemini/agents',
+			'.gemini/mcp_config.json',
 			'.mcp.json',
 		]) {
 			expect(selected).not.toContain(path)

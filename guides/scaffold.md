@@ -2561,11 +2561,11 @@ succeed without making requests; remote hooks run setup. Claude Code Cloud conti
 `scripts/ollama.sh`.
 
 `CANON_PATHS` is the instruction canon, staged for reading instead: the `AGENTS.md` coding contract,
-the `.claude/AGENTS.md` Claude Code bridge, the `.agents/orchestration.md` agent-operation contract,
+the `.claude/AGENTS.md` Claude Code bridge, the `.gemini/GEMINI.md` Antigravity bridge, the `.agents/orchestration.md` agent-operation contract,
 the rules under `.claude/rules/` and `.cursor/rules/`, the skills under `.agents/skills/` and
 `.claude/skills/`, the templates under `.agents/templates/`, the transport contracts under
-`.agents/transports/`, the platform pages under `.agents/platforms/`, the agent roles under `.claude/agents/` and `.codex/agents/`, the
-`.codex/config.toml` bench configuration, and the `.mcp.json` and `.cursor/mcp.json` server
+`.agents/transports/`, the platform pages under `.agents/platforms/`, the agent roles under `.claude/agents/`, `.codex/agents/`, and `.gemini/agents/`, the
+`.codex/config.toml` bench configuration, and the `.mcp.json`, `.cursor/mcp.json`, and `.gemini/mcp_config.json` server
 registrations. A release stages every one of them, and a target receives a copy only where the plan
 claims the path. At the `AGENTS.md` destination it receives the pointer: different content at the
 same path, planned as this package's own template content. At `CATALOG_AGENT_PATH` it receives the

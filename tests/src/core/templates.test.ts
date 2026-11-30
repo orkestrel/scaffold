@@ -81,6 +81,8 @@ describe('ARTIFACT_TEMPLATES pointer documents', () => {
 		expect(agents).toContain('`node node_modules/@orkestrel/scaffold/dist/agents/skills/`')
 		expect(agents).toContain('`../scaffold/.claude/AGENTS.md`')
 		expect(agents).toContain('`node_modules/@orkestrel/scaffold/dist/host/claude/AGENTS.md`')
+		expect(agents).toContain('`../scaffold/.gemini/GEMINI.md`')
+		expect(agents).toContain('`node_modules/@orkestrel/scaffold/dist/host/gemini/GEMINI.md`')
 		expect(agents).toContain('`CLAUDE.md`')
 	})
 
