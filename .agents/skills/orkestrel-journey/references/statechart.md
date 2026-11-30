@@ -41,6 +41,10 @@ import {
   proves the happy path.
 - Write the phases as module functions the whole table shares. Each phase reads its subject from its
   own parameters rather than from the row it belongs to, so one set serves a table of any size.
+- Extract an implicit state machine hiding in scattered boolean flags, nullable phase fields, or
+  unmapped lifecycle guards into a decision matrix under `.agents/skills/orkestrel-matrix/SKILL.md`
+  when static determinism and exhaustive `(state × event × guard)` checking belong beside
+  sequential door execution.
 
 ## The worked table
 

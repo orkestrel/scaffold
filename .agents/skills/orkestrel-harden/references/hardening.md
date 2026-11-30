@@ -19,7 +19,7 @@ List every boundary where the contract's assumptions can fail:
 - environment isolation, and the contract's refusal or degradation on an unsupported host;
 - serialization, restore, public exports, and consumer ergonomics.
 
-For each applicable seam, state the invariant, the failure mode, the observable result, the proving test, and whether the package owns the boundary. Omit irrelevant generic cases rather than creating meaningless tests.
+For each applicable seam, state the invariant, the failure mode, the observable result, the proving test, and whether the package owns the boundary. Omit irrelevant generic cases rather than creating meaningless tests. Where a module coordinates a lifecycle across co-occurring boolean flags, nullable phase fields, status fields across handlers, or multiple entry doors, extract that implicit state machine into an explicit state-transition matrix per `.agents/skills/orkestrel-matrix/SKILL.md` and run `scanMatrixTransitions`, `traceMatrix`, and case parity checks so every `(state × event)` cell is verified programmatically.
 
 ## Use real implementations
 

@@ -31,6 +31,7 @@ Read `references/brief.md` for the claim form.
 
 - State the subject as numbered falsifiable claims: properties a concrete input, state, or interleaving could show false. Never "review this diff".
 - Derive claims from adverse conditions: cancellation, restart, concurrency, partial failure, malformed or unexpected input, resource exhaustion, orderings the happy path never reaches.
+- When the subject coordinates a lifecycle, status flow, or multi-flag state, extract its implicit state machine and prove every state-event cell and impossible flag combination programmatically through a matrix or probe (`.agents/skills/orkestrel-matrix/SKILL.md`) instead of tracing branches in prose.
 - Limit claims to the public contract and the risky seams. A claim about a comment or a name is not a claim.
 - Supply the evidence the subject type requires: a code change carries the actual diff and `git status --porcelain`; a rendered surface carries its capture portfolio with source as corroboration; a proposal carries the proposal, the canon it must satisfy, and its motivation.
 - Name each claim's settling row: a concrete input through a public call whose output decides the claim.

@@ -5921,6 +5921,7 @@ describe('content artifact compilers', () => {
 			'orkestrel-falsify',
 			'orkestrel-harden',
 			'orkestrel-journey',
+			'orkestrel-matrix',
 			'orkestrel-parallel',
 			'orkestrel-polish',
 			'orkestrel-publish',

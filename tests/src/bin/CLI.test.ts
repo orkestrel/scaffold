@@ -8356,7 +8356,7 @@ describe('CLI overwrite', () => {
 			const written = result.written.filter(
 				(path) => path.startsWith('.agents/skills/') || path.startsWith('.claude/skills/'),
 			)
-			expect(written).toHaveLength(36)
+			expect(written).toHaveLength(39)
 			expect(written.toSorted()).toStrictEqual(Object.keys(SKILL_CANON_FILES).toSorted())
 			expect(result.removed.toSorted()).toStrictEqual([
 				'.agents/skills/orkestrel-dispatch/references/launch.md',

@@ -43,6 +43,7 @@ app environment owns.
    - Re-request port zero on an ephemeral restart.
    - Close lingering active connections deterministically on stop.
    - Release the runner's signal listeners idempotently on stop.
+   - Model and prove runner or environment lifecycle transitions with a transition matrix (`.agents/skills/orkestrel-matrix/SKILL.md`) when multiple doors or signals govern state changes.
 6. **Keep boundary enforcement inside the configured toolchain**, per
    `.claude/rules/workspace.md` § Typechecking and environment isolation and § Tooling.
    - Add no standalone boundary script and no second parser or source-language analyzer.

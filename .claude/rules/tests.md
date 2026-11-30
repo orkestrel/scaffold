@@ -113,6 +113,17 @@ what it proves, and its gate.
 - Put an assertion about the package's real tree that no vendored proof carries in
   `tests/tree.test.ts`, driving the exported `tests/setup*.ts` helper that reads the tree, and keep
   that helper's own proof over fixtures in its `tests/setup*.test.ts` file.
+- Store extracted implicit state machines and multi-axis domain decision matrices under
+  `tests/fixtures/matrices/<scope>.md`, one file per scope. Prove structural soundness, witnessed
+  conflicts (`scanMatrix`), state-event completeness/reachability/sink guards
+  (`scanMatrixTransitions`), catalog completeness (`scanMatrixUnlisted`), dead-row checks
+  (`scanMatrixIdle`), and programmatic `(state × event)` parity (`scanMatrixCases` /
+  `scanMatrixSilent`) in `tests/tree.test.ts` (and runtime parity in the owning
+  `integration.test.ts`) per `.agents/skills/orkestrel-matrix/SKILL.md`. Feed `scanMatrixUnlisted`
+  and `scanMatrixTransitions` from the owning module's frozen `*/constants.ts` catalogs (derived
+  into `*/types.ts`) so added states or events fail the gate until ruled, pairing with
+  `StateTransition` and `StateScenario` (`.agents/skills/orkestrel-journey/references/statechart.md`)
+  when sequential doors drive transitions.
 - The `guides` project runs in Node with the browser disabled. Its subject is what the guide
   claims: that every documented name resolves, and that every fence asserting a value returns
   that value. A proof that renders a component and compares it against a definition is a
@@ -151,7 +162,9 @@ edit that must break with the stage it breaks at, the question is a claim for th
 question carries no stated belief to falsify yet, when the subject lies outside the TypeScript a
 workspace project judges, or when the proof needs what that tool's stages do not model — a process
 tree, a listening socket, an installed package, a built entry driven as a child, or a live external
-service — write a probe.
+service — write a probe. When a probe uncovers a multi-axis decision space or implicit state machine,
+promote it into a tracked matrix under `tests/fixtures/matrices/<scope>.md` per
+`.agents/skills/orkestrel-matrix/SKILL.md`.
 
 The kinds split by which tool has to see the probe:
 

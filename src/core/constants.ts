@@ -454,6 +454,7 @@ export const TARGET_SKILL_NAMES: readonly string[] = Object.freeze([
 	'orkestrel-falsify',
 	'orkestrel-harden',
 	'orkestrel-journey',
+	'orkestrel-matrix',
 	'orkestrel-parallel',
 	'orkestrel-polish',
 	'orkestrel-publish',

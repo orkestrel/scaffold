@@ -4,7 +4,7 @@
 			"storage": "AGENTS.md",
 			"destination": "AGENTS.md",
 			"executable": false,
-			"digest": "dbf303d0411b34af2f9ec7b433552fb4b5b4aee9c5c3fc00a6bc1fb8932db3a7"
+			"digest": "ddcff0ffa1b3c52eabacc895a7ca8e09cdf86e999516325cc806d8985a96d37d"
 		},
 		{
 			"storage": "LICENSE",
@@ -94,7 +94,7 @@
 			"storage": "agents/skills/orkestrel-align/SKILL.md",
 			"destination": ".agents/skills/orkestrel-align/SKILL.md",
 			"executable": false,
-			"digest": "81e2c0439899991c2433e202dc72963972834e35087d93137601edfe116fbd42"
+			"digest": "98d3901ecfd7bda80fb88f6c8fc2976c0d419eb734810a86d1a8200eb9f4b7a5"
 		},
 		{
 			"storage": "agents/skills/orkestrel-align/agents/openai.yaml",
@@ -118,7 +118,7 @@
 			"storage": "agents/skills/orkestrel-build/SKILL.md",
 			"destination": ".agents/skills/orkestrel-build/SKILL.md",
 			"executable": false,
-			"digest": "5ddcd9bb4925bab534f4af3f8244db1c78dedf17fac243d233bc6745da9de28a"
+			"digest": "5dec166e20d454a8a87728c8a187dec141991a68d43d0ce4b99b18476cb0ee22"
 		},
 		{
 			"storage": "agents/skills/orkestrel-build/agents/openai.yaml",
@@ -232,7 +232,7 @@
 			"storage": "agents/skills/orkestrel-falsify/SKILL.md",
 			"destination": ".agents/skills/orkestrel-falsify/SKILL.md",
 			"executable": false,
-			"digest": "f7d7d8e6405dc1c3532a4f25b1e12394725f2553e0f0acf60f51a64b510f2b07"
+			"digest": "b78a4df0ed5c7a97cae4c4594b4b1fea8dff984f37d5817e2ac68a43a3b59fd6"
 		},
 		{
 			"storage": "agents/skills/orkestrel-falsify/agents/openai.yaml",
@@ -304,13 +304,13 @@
 			"storage": "agents/skills/orkestrel-harden/references/hardening.md",
 			"destination": ".agents/skills/orkestrel-harden/references/hardening.md",
 			"executable": false,
-			"digest": "98588ed48049a475b573248f0f0dd8858e0b520cd5c0e5eeccd50037c58b6749"
+			"digest": "71fe614f01a43077b45ddb9f2459da213fd63d2c2c8d40549b8476320842e52f"
 		},
 		{
 			"storage": "agents/skills/orkestrel-harden/references/methods.md",
 			"destination": ".agents/skills/orkestrel-harden/references/methods.md",
 			"executable": false,
-			"digest": "58c9833846bc08143e63f892126a7fdf4c9eba9a874c097351706e51c55f0730"
+			"digest": "ebd8fd6abd48852cdab19a26b5916122a75d0067cce22d436aff8cdaa8a34d3b"
 		},
 		{
 			"storage": "agents/skills/orkestrel-harden/references/research.md",
@@ -388,13 +388,25 @@
 			"storage": "agents/skills/orkestrel-journey/references/statechart.md",
 			"destination": ".agents/skills/orkestrel-journey/references/statechart.md",
 			"executable": false,
-			"digest": "33411a26b18f9968ec59716ae34c7b77f213000181d87c98a50f2799f6e1282c"
+			"digest": "4072a7036b4321991704a71e2a3810124038583303119c275e9bc7e2f55b4c5b"
 		},
 		{
 			"storage": "agents/skills/orkestrel-journey/references/styles.md",
 			"destination": ".agents/skills/orkestrel-journey/references/styles.md",
 			"executable": false,
 			"digest": "c1937fd8106b8421e5c675d677076a4d9692a9cbeef09456f2fe3cf3c29b48e4"
+		},
+		{
+			"storage": "agents/skills/orkestrel-matrix/SKILL.md",
+			"destination": ".agents/skills/orkestrel-matrix/SKILL.md",
+			"executable": false,
+			"digest": "f115ed290d635053d222ff635798ab8cec1d8c6ec176d122f7f29ce0746c3e11"
+		},
+		{
+			"storage": "agents/skills/orkestrel-matrix/agents/openai.yaml",
+			"destination": ".agents/skills/orkestrel-matrix/agents/openai.yaml",
+			"executable": false,
+			"digest": "a88db2fdb3c14742a351d259ff1465f1e8502c486dfbca637a759294ab11fe26"
 		},
 		{
 			"storage": "agents/skills/orkestrel-parallel/SKILL.md",
@@ -550,7 +562,7 @@
 			"storage": "agents/skills/orkestrel-scout/SKILL.md",
 			"destination": ".agents/skills/orkestrel-scout/SKILL.md",
 			"executable": false,
-			"digest": "c9e9cdb0bc25805bb8b16dab66e5d049361de0772458facd86956d8006ee43c6"
+			"digest": "c9951e4a1db5fa662d626648e8efaa52c73e543631a775173906ce7178bac5d4"
 		},
 		{
 			"storage": "agents/skills/orkestrel-scout/agents/openai.yaml",
@@ -563,6 +575,12 @@
 			"destination": ".agents/skills/orkestrel-scout/scripts/map.ts",
 			"executable": false,
 			"digest": "11a7275010e60d746c922ce575ecc2761cfda0c52a22ce602e07249408c314ca"
+		},
+		{
+			"storage": "agents/skills/orkestrel-scout/scripts/salvage.ts",
+			"destination": ".agents/skills/orkestrel-scout/scripts/salvage.ts",
+			"executable": false,
+			"digest": "e33d4543b61b3611e4529e14e0dce67e0edbfb32bc5da0f8cb88fdbd276c6956"
 		},
 		{
 			"storage": "agents/templates/brief.md",
@@ -736,7 +754,7 @@
 			"storage": "claude/rules/quality.md",
 			"destination": ".claude/rules/quality.md",
 			"executable": false,
-			"digest": "0d1d1cbba1588ed45fa59202d7e054d4e9632b739e3c1a9d4a0efa0519ba4b0f"
+			"digest": "a624a14fa49b957d8e99313e64ae961fde738c10ad141cca9e2fc4758b5f61e2"
 		},
 		{
 			"storage": "claude/rules/styles.md",
@@ -748,7 +766,7 @@
 			"storage": "claude/rules/tests.md",
 			"destination": ".claude/rules/tests.md",
 			"executable": false,
-			"digest": "e6aafeb40813ef1b2012ee94182541e1e127d05370af6e951b4f42246aa11a3a"
+			"digest": "ef4a698f14c4b98fc380f3522e834b5cc39ac107b6b8907894334e9283e58003"
 		},
 		{
 			"storage": "claude/rules/typescript.md",
@@ -821,6 +839,12 @@
 			"destination": ".claude/skills/orkestrel-journey/SKILL.md",
 			"executable": false,
 			"digest": "c8d438988bdc1ea7026354b3cf8b424b782c52bb2efa2fe683db0ea91ae4b2d3"
+		},
+		{
+			"storage": "claude/skills/orkestrel-matrix/SKILL.md",
+			"destination": ".claude/skills/orkestrel-matrix/SKILL.md",
+			"executable": false,
+			"digest": "6b66bc3792aa9dd6c736e4e71c811ba2babcc72149b5a27e846c8e8fcea6f1be"
 		},
 		{
 			"storage": "claude/skills/orkestrel-parallel/SKILL.md",
@@ -1506,6 +1530,8 @@
 		".agents/skills/orkestrel-journey",
 		".agents/skills/orkestrel-journey/agents",
 		".agents/skills/orkestrel-journey/references",
+		".agents/skills/orkestrel-matrix",
+		".agents/skills/orkestrel-matrix/agents",
 		".agents/skills/orkestrel-parallel",
 		".agents/skills/orkestrel-parallel/agents",
 		".agents/skills/orkestrel-parallel/references",
@@ -1533,6 +1559,7 @@
 		".claude/skills/orkestrel-falsify",
 		".claude/skills/orkestrel-harden",
 		".claude/skills/orkestrel-journey",
+		".claude/skills/orkestrel-matrix",
 		".claude/skills/orkestrel-parallel",
 		".claude/skills/orkestrel-polish",
 		".claude/skills/orkestrel-publish",
@@ -1544,5 +1571,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "71ddb0175d1983607cff13549cd3a03665f1e71775fb7819198bc69d47f6891e"
+	"digest": "c3bc8d188a1ccfb7a726d6d0b2f5f2702161a1477b6dfcd472d9d0c840b7938f"
 }

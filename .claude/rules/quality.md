@@ -38,6 +38,7 @@ These rules govern how a claim is established: the evidence read before a change
 - When a TypeScript question can name a workspace project, a case (files plus a test), and a control (files, test, the stage it must fail at, and why), call the `prove` tool the `probe` MCP server registers. Quote its closing line (`receipt probe:<digest>:…` or `no receipt`) where the claim is reported. A `no receipt` line leaves the claim unproved; report the stage that refused.
 - Call the `prove` tool only on a tree whose typecheck passes. When a contract edit leaves a consumer failing, call it after the consumers move.
 - When the question supplies no project, no case, or no control, write a probe per `.claude/rules/tests.md` § Probes and report the probe's control and coverage.
+- When a claim spans a multi-axis decision space or state-transition lifecycle, extract its explicit matrix under `tests/fixtures/matrices/<scope>.md` and verify transitions, reachability, deadlocks, conflicts, and parity programmatically per `.agents/skills/orkestrel-matrix/SKILL.md` with planted negative controls; reserve `prove` for the TypeScript contract or one isolated transition claim.
 - When no `probe` server is registered, register one outside the repository in the harness's user or local MCP scope, pointing at `node_modules/@orkestrel/probe/dist/bin/main.js`, and start it in the repository whose projects the question names. A scaffold target holds no `.mcp.json`.
 - When a question concerns what a rendered page shows or does, drive the page through the tools the `browse` MCP server registers and read what they return before arguing from source. Accept a surface through journey tests, never through a `browse` session; `.agents/skills/orkestrel-journey/references/recorded.md` rules how a recorded journey counts.
 - When no `browse` server is registered and the workspace declares `@orkestrel/browser`, register one outside the repository in the harness's user or local MCP scope, running `node` with the argument `node_modules/@orkestrel/browser/dist/bin/main.js`, and start it in the repository root. Leave `BROWSE_ROOT` unset so the server writes under `tmp/browsers/`, and set `BROWSE_HEADLESS=false` only while a person watches the window. `guides/browser.md` § Register the browse binary with Claude Code lists every `BROWSE_*` variable.
@@ -86,6 +87,7 @@ These rules govern how a claim is established: the evidence read before a change
 - Test observable invariants at each seam with real implementations; use a dedicated real-service project for external behavior.
 - Treat "works with an external client" as unproven until one representative real client has driven it end to end.
 - Audit test discovery, counts, skipped and todo tests, cleanup, and assertion adequacy before acceptance. Coverage is not adequacy.
+- Extract any lifecycle coordinated across boolean flags, nullable phase fields, statuses, or multiple doors into an explicit state union and transition matrix (`.agents/skills/orkestrel-matrix/SKILL.md`), and verify every state-event cell, reachability bound, and sink guard programmatically instead of tracing branches in prose.
 
 ## Completion
 
