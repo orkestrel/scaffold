@@ -652,7 +652,7 @@
 			"storage": "claude/agents/orkestrel.md",
 			"destination": ".claude/agents/orkestrel.md",
 			"executable": false,
-			"digest": "0e15ef3884f00c4517ac5d7d2a62f82e68051bbed029724bccf7842b11986517"
+			"digest": "3302222c1a8e34b351f878e2e64ea6c0781e6f3aee0946590abe49fc4dafd1de"
 		},
 		{
 			"storage": "claude/agents/planner.md",
@@ -1544,5 +1544,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "be59d6b21e9c0dc56f85f636f058c248322298648884d6f5631b58932735b4a8"
+	"digest": "71ddb0175d1983607cff13549cd3a03665f1e71775fb7819198bc69d47f6891e"
 }
