@@ -13,6 +13,7 @@ import { createServer } from 'node:http'
 import { basename, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { CLI } from '../src/bin/CLI.js'
 import { isObject, isString } from '@orkestrel/contract'
 import { createTeardown, requireValue } from '@orkestrel/test'
 import { createLoopback, createScratch, supportsMode } from '@orkestrel/test/server'
@@ -41,6 +42,9 @@ import {
 } from './setup.js'
 import {
 	ALIGNED_MANIFEST_TEXT,
+	answerPublish,
+	answerSwapRegistry,
+	answerWhoami,
 	appendSwapLedgerRow,
 	AUDIT_EXIT_CASES,
 	AUDIT_REPLIES,
@@ -53,32 +57,46 @@ import {
 	buildCLIOptions,
 	buildCompiledPlan,
 	buildDeclaredEntry,
+	buildDirtyStatus,
+	buildDiscoveryCaseFiles,
+	buildDiscoveryHistoryFiles,
+	buildDiscoveryReportFiles,
 	buildDistributionProof,
 	buildEntryWorkspace,
 	buildEnvironment,
+	buildFlagRefusals,
 	buildFleetManifest,
 	buildFloorEntry,
 	buildFoundFile,
 	buildHostManifest,
+	buildInterleaveControl,
+	buildInterleaveSide,
+	buildKeptReport,
 	buildLiveFiles,
 	buildInstalledHostReplies,
 	buildInventory,
 	buildHostManifestEntry,
 	buildMaterializerOptions,
 	buildMissingFile,
+	buildOllamaResult,
 	buildOptionArgv,
 	buildOrganization,
 	buildPackument,
+	buildPaxRecord,
 	buildReleaseScenarios,
 	buildServerGuardCases,
+	buildSkillRun,
+	buildSpawnResult,
 	buildStagedManifest,
 	buildSwapEnvironment,
 	buildSwapInvalidNames,
+	buildSwapKeyValue,
 	buildSwapLocalSpecs,
 	buildSwapPackument,
 	buildSwapRefusals,
 	buildSwapRemoteSpecs,
 	buildSwapValidNames,
+	buildTarEntry,
 	buildTargetAudit,
 	buildTargetManifest,
 	buildUpstreamOptions,
@@ -112,18 +130,22 @@ import {
 	CORE_GENERATED,
 	CORE_GENERATED_COUNT,
 	countClaims,
+	createBornTarget,
 	createCatalogFleet,
 	createCheckout,
 	createDistributionScratch,
 	createFleet,
+	createGuideFleet,
 	createHostRoot,
 	createOllamaServer,
+	createPublishRegistry,
 	createRepository,
 	createSink,
 	createStagedHost,
 	createSwapRegistry,
 	createWaveRecorder,
 	createWaveSession,
+	createWaveWorkspace,
 	createSwapSession,
 	createUpstreamServer,
 	createWhoamiRegistry,
@@ -132,13 +154,16 @@ import {
 	DISCOVERY_SCRIPT,
 	driveModule,
 	ensureTmpRoot,
+	executeNpmHook,
 	executeOllamaHook,
 	executeOllamaSetup,
+	executeWindowsOllama,
 	writeDistributionHarness,
 	writeDistributionFixture,
 	buildDistributionObservation,
 	FILESYSTEM_PATH_CASES,
 	findRefusals,
+	findSeedDrift,
 	FLEET_ARTIFACT_COUNT,
 	FLEET_BIRTH_COUNT,
 	FLEET_BIRTH_PATHS,
@@ -149,7 +174,10 @@ import {
 	HOST_DIRECTORY_PATHS,
 	HOSTILE_ARGUMENT,
 	HOSTILE_BYTES,
+	installGeneratedWorkspace,
+	installPackedScaffold,
 	installSwapFixture,
+	isProcessRunning,
 	LAUNCH_SCRIPT,
 	linkPackage,
 	listExecutablePaths,
@@ -163,33 +191,62 @@ import {
 	NPM_REGISTRY,
 	OLLAMA_TOOLS,
 	omitDependencies,
+	omitManifestScripts,
 	parseClaimVerdict,
 	parseOllamaOrigin,
 	parseVitestReport,
 	PINS_SCRIPT,
 	probeManifestLock,
+	probeOllama,
 	PROTECTED_PATH_CASES,
 	provisionNpm,
+	readBuiltScript,
+	readCaseRows,
+	readCatalogEdges,
+	readCatalogRows,
+	readCatalogVersions,
+	readCensusTexts,
 	readCheckoutManifest,
 	readCheckoutName,
 	readCheckoutRanges,
+	readCommitted,
+	readFormattedKeys,
 	readInstalledRecord,
+	readInterleaveLog,
+	readJsonColumn,
 	readManifestVersion,
 	readNpmFloor,
 	readNpmVersion,
+	readOllamaHookCommand,
+	readProcessPriority,
+	readSkillScripts,
 	readSpecifiers,
 	readStatements,
 	readSwapEntry,
+	readTreeDigest,
 	REFUSED_MANIFEST_TEXT,
 	RELEASE_MODE,
+	removeEnvironment,
+	renderCasesReport,
+	renderEditFile,
+	renderLaneFixture,
+	renderLaneFlags,
+	renderLanePublisher,
+	renderLaneResolver,
+	renderLaneZombie,
 	renderLauncher,
+	renderLinterFixture,
 	renderPackageManifest,
+	renderUncollectedReport,
+	requestOllama,
 	resolveNpmEntry,
 	resolveOllamaShell,
 	resolveTool,
 	RESULT_SCRIPT,
 	RESULT_STREAM,
 	runEntry,
+	runFlagRefusals,
+	runScriptFile,
 	runSkillScript,
 	SCRATCH_PREFIX,
 	selectHostManifestEntry,
@@ -202,6 +259,7 @@ import {
 	STAGED_PATHS,
 	stageResolver,
 	stageRootConfig,
+	startLaneBench,
 	STORAGE_PATH_CASES,
 	supportsMappedLoopback,
 	SWAP_RANGE,
@@ -211,6 +269,9 @@ import {
 	SWEEP_SCRIPT,
 	TARGET_DEV_DEPENDENCIES,
 	TARGET_MANIFEST_TEXT,
+	TestLaneBench,
+	TestLaneMeter,
+	TestLaneRun,
 	TestRegistry,
 	trackFiles,
 	unlockManifest,
@@ -225,6 +286,7 @@ import {
 	writeSwapFixture,
 	writeSwapPackage,
 	writeSwapSource,
+	writeUpstreamReply,
 } from './setupServer.js'
 
 describe('createDistributionScratch', () => {
@@ -2497,11 +2559,11 @@ describe('buildAlignedManifest the command fixtures served from a registry', () 
 	it('aligns the target manifest to the registry and keeps every other section the base builds', () => {
 		const aligned: unknown = JSON.parse(buildAlignedManifest())
 		expect(aligned).toMatchObject({
-			dependencies: { '@orkestrel/emitter': '^0.0.5', vite: '~8.3.8' },
+			dependencies: { '@orkestrel/emitter': '^0.0.5', vite: '~8.4.0' },
 			devDependencies: { '@orkestrel/guide': '^0.0.9' },
 			scripts: expect.any(Object),
 		})
-		expect(ALIGNED_MANIFEST_TEXT).toContain('"vite": "~8.3.8"')
+		expect(ALIGNED_MANIFEST_TEXT).toContain('"vite": "~8.4.0"')
 		expect(ALIGNED_MANIFEST_TEXT).not.toContain('~8.2.0')
 		expect(buildAlignedManifest(undefined, { custom: '1.0.0' })).toContain('"custom": "1.0.0"')
 		expect(buildAlignedManifest(undefined, undefined, 'not a record')).toContain(
@@ -2951,4 +3013,241 @@ describe('appendSwapLedgerRow the swap fixtures', () => {
 			scratch.destroy()
 		}
 	}, 60_000)
+})
+
+describe('remaining server setup exports', () => {
+	it('builds pure test fixtures, reports, tar headers, and manifests cleanly', () => {
+		const side = buildInterleaveSide(
+			'run.mjs',
+			{ log: 'out.log', side: 'baseline', amount: 1, lead: 2 },
+			['--flag'],
+		)
+		expect(side.args).toStrictEqual([
+			'run.mjs',
+			JSON.stringify({ log: 'out.log', side: 'baseline', amount: 1, lead: 2 }),
+			'--flag',
+		])
+		const control = buildInterleaveControl('run.mjs', 'out.log')
+		expect(control.candidate.args[1]).toContain('"amount":110')
+		expect(readInterleaveLog(undefined)).toStrictEqual([])
+		expect(readInterleaveLog('a\tb\nc\td\n')).toStrictEqual([
+			['a', 'b'],
+			['c', 'd'],
+		])
+
+		const caseFiles = buildDiscoveryCaseFiles()
+		const reportFiles = buildDiscoveryReportFiles()
+		const historyFiles = buildDiscoveryHistoryFiles()
+		expect(Object.keys(caseFiles)).toContain('tests/forms.test.ts')
+		expect(Object.keys(reportFiles)).toContain('tests/join.test.ts')
+		expect(Object.keys(historyFiles)).toContain('tests/history.test.ts')
+
+		const kept = buildKeptReport(100, [{ file: 'a.test.ts', path: ['suite'], title: 'passes' }], [])
+		expect(JSON.parse(kept)).toMatchObject({ numTotalTests: 1, success: true })
+		const renderedReport = renderCasesReport(WORKSPACE_ROOT, [
+			{ file: 'a.test.ts', ancestors: ['suite'], title: 'passes', status: 'passed' },
+		])
+		expect(JSON.parse(renderedReport)).toMatchObject({ numTotalTests: 1 })
+		expect(
+			readCaseRows({ cases: [{ file: 'a.test.ts' }, { file: 'b.test.ts' }] }, 'a.test.ts'),
+		).toHaveLength(1)
+		expect(renderLinterFixture('out', 1, 'err')).toContain('process.exitCode = 1')
+		expect(JSON.parse(renderUncollectedReport(WORKSPACE_ROOT))).toMatchObject({
+			numFailedTestSuites: 1,
+		})
+		expect(
+			renderEditFile([{ path: 'a.ts', reason: 'fix', before: 'old', after: 'new' }]),
+		).toContain('### a.ts')
+
+		expect(readJsonColumn([{ name: 'alpha' }], 'name')).toStrictEqual(['alpha'])
+		expect(readCensusTexts([{ rows: [{ text: 'hit' }] }])).toStrictEqual(['hit'])
+		expect(buildTarEntry('a.txt', Buffer.from('hi')).byteLength).toBe(1024)
+		expect(buildPaxRecord('path', 'a.txt').toString('utf8')).toBe('14 path=a.txt\n')
+		expect(buildSwapKeyValue('private')).toBe(true)
+		expect(buildSwapKeyValue('keywords')).toStrictEqual([])
+		expect(buildSwapKeyValue('scripts')).toStrictEqual({})
+		expect(buildSpawnResult(0, 'ok', '').status).toBe(0)
+		expect(buildDirtyStatus(2)).toBe('?? src/file0.ts\0?? src/file1.ts\0')
+		expect(buildSkillRun(0, '{"ok":true}\n', '').json).toStrictEqual({ ok: true })
+		expect(
+			JSON.parse(omitManifestScripts('{"scripts":{"a":"x","b":"npm run a && y"}}', /^a$/u)),
+		).toStrictEqual({ scripts: { b: 'y' } })
+		expect(buildFlagRefusals({ target: { type: 'string' } }).length).toBe(3)
+		expect(buildOllamaResult(0, 'ready')).toMatchObject({ code: 0, stdout: 'ready' })
+	})
+
+	it('reads catalog tables, committed git bytes, skill scripts, and directory digests', () => {
+		const rows = readCatalogRows()
+		const versions = readCatalogVersions()
+		const edges = readCatalogEdges()
+		expect(rows.size).toBeGreaterThan(0)
+		expect(versions.has('@orkestrel/contract')).toBe(true)
+		expect(edges.has('@orkestrel/scaffold')).toBe(true)
+		expect(findSeedDrift({ '@orkestrel/absent-pkg': '^1.0.0' }, versions)).toStrictEqual([
+			'@orkestrel/absent-pkg: ^1.0.0, catalog absent',
+		])
+		expect(readCommitted(WORKSPACE_ROOT, 'package.json')).toContain('"@orkestrel/scaffold"')
+
+		const scripts = readSkillScripts()
+		expect(scripts.length).toBeGreaterThan(0)
+		expect(readBuiltScript(scripts[0] ?? '')).toContain('dist/agents/')
+		expect(readOllamaHookCommand()).toContain('scripts/ollama.sh')
+
+		const scratch = createScratch({ prefix: SCRATCH_PREFIX })
+		try {
+			const digestOne = readTreeDigest(scratch.path)
+			const manifestPath = scratch.write('package.json', '{"version":"0.0.1","name":"x"}\n')
+			expect(readTreeDigest(scratch.path)).not.toBe(digestOne)
+			expect(readFormattedKeys(manifestPath)).toStrictEqual(['name', 'version'])
+			expect(
+				runScriptFile(join(WORKSPACE_ROOT, COMPARE_SCRIPT), ['--bad-flag'], { cwd: WORKSPACE_ROOT })
+					.status,
+			).toBe(64)
+			expect(runFlagRefusals(COMPARE_SCRIPT, { package: { type: 'string' } })).toStrictEqual([])
+		} finally {
+			scratch.destroy()
+		}
+	}, 30_000)
+
+	it('drives guide fleet, environment removal, HTTP answer helpers, Ollama endpoints, and lane bench', async (context) => {
+		const scratch = createScratch({ prefix: SCRATCH_PREFIX })
+		const server = await createOllamaServer()
+		const publish = await createPublishRegistry('alice', ['@orkestrel/blocked'])
+		const upstream = await createLoopback(
+			createServer((request, response) => {
+				if (request.url === '/reply') {
+					writeUpstreamReply(response, { status: 201, body: '{"ok":true}', chunked: true })
+					return
+				}
+				if (request.url === '/-/whoami') {
+					answerWhoami('alice', request, response)
+					return
+				}
+				if (request.url === '/registry-missing') {
+					answerSwapRegistry([], request, response)
+					return
+				}
+				answerPublish(
+					{ user: 'alice', refused: [], published: new Map(), options: {}, requests: [] },
+					request,
+					JSON.stringify({ name: '@orkestrel/ok' }),
+					response,
+				)
+			}),
+		)
+		const bench = await startLaneBench()
+		try {
+			createGuideFleet(scratch)
+			expect(existsSync(join(scratch.path, 'target/package.json'))).toBe(true)
+
+			const repo = createScratch({ prefix: SCRATCH_PREFIX })
+			try {
+				const target = repo.ensure('fixture')
+				repo.write(
+					'fixture/package.json',
+					'{"name":"x","scripts":{"test":"npm run test:web","test:web":"echo web"}}\n',
+				)
+				repo.write('fixture/src/web/index.ts', 'export const x = 1\n')
+				createRepository(target)
+				trackFiles(target)
+				commitFiles(target)
+				removeEnvironment(repo, 'src/web', /^test:web$/u)
+				expect(existsSync(join(target, 'src/web'))).toBe(false)
+			} finally {
+				repo.destroy()
+			}
+
+			expect((await fetch(`${upstream.url}/reply`)).status).toBe(201)
+			expect((await fetch(`${upstream.url}/-/whoami`)).status).toBe(200)
+			expect((await fetch(`${upstream.url}/registry-missing`)).status).toBe(404)
+			expect((await fetch(`${upstream.url}/@orkestrel/ok`, { method: 'PUT' })).status).toBe(200)
+			expect((await fetch(`${publish.url}-/whoami`)).status).toBe(200)
+
+			expect(await probeOllama(server.url, AbortSignal.timeout(5000))).toBe(true)
+			const ollamaReply = await requestOllama(
+				`${server.url}/api/version`,
+				AbortSignal.timeout(5000),
+			)
+			await ollamaReply.body?.cancel()
+			expect(ollamaReply.status).toBe(200)
+			expect((await executeWindowsOllama(server.url, '', {}, scratch.path)).code).toBe(1)
+
+			expect(bench).toBeInstanceOf(TestLaneBench)
+			expect(bench.meter).toBeInstanceOf(TestLaneMeter)
+			expect(renderLaneZombie(false)).toContain('zombie')
+			expect(renderLanePublisher(bench.root, 'link')).toContain('linkStage')
+			expect(renderLaneResolver()).toContain('resolveRoot')
+			expect(renderLaneFlags(bench.root, bench.journals, 'a', 10)).toContain('--label')
+			const run = bench.spawn(
+				[renderLaneFixture(bench.meter.port, 'probe-a')],
+				bench.scratch.path,
+				'-e',
+			)
+			expect(run).toBeInstanceOf(TestLaneRun)
+			expect(isProcessRunning(run.pid)).toBe(true)
+			expect(typeof readProcessPriority(run.pid)).toBe(
+				process.platform === 'win32' ? 'number' : 'undefined',
+			)
+			await bench.meter.reach('enter', 'probe-a')
+			bench.meter.release('probe-a')
+			await bench.meter.closure('probe-a')
+			expect(await run.exit()).toBe(0)
+
+			context.skip(resolveTool('bash') === undefined, 'Requires POSIX bash for scripts/npm.sh')
+			const hookTarget = createScratch({ prefix: SCRATCH_PREFIX })
+			try {
+				expect(typeof executeNpmHook(hookTarget.path, undefined).status).toBe('number')
+			} finally {
+				hookTarget.destroy()
+			}
+		} finally {
+			await bench.destroy()
+			await upstream.destroy()
+			await publish.destroy()
+			await server.destroy()
+			scratch.destroy()
+		}
+	}, 30_000)
+
+	it('drives staged host targets, wave workspace, and packed scaffold installs when built', async (context) => {
+		context.skip(
+			!existsSync(join(WORKSPACE_ROOT, 'dist', 'host', 'manifest.json')) ||
+				!existsSync(join(WORKSPACE_ROOT, 'dist', 'bin', 'main.js')),
+			'Requires built dist/host and dist/bin artifacts',
+		)
+		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
+		try {
+			const born = await createBornTarget(workspace, new CLI(createSink().options), [
+				'--src',
+				'core',
+			])
+			expect(existsSync(join(born.target, 'package.json'))).toBe(true)
+		} finally {
+			workspace.destroy()
+		}
+
+		const wave = createWaveWorkspace('setup-wave-')
+		try {
+			expect(existsSync(join(wave.target, 'package.json'))).toBe(true)
+		} finally {
+			wave.scratch.destroy()
+		}
+
+		context.skip(!NPM_REGISTRY.reachable, 'Requires reachable npm registry')
+		const distWorkspace = createScratch({ prefix: SCRATCH_PREFIX })
+		try {
+			const environment = buildEnvironment({ npm_config_prefer_offline: 'true' })
+			const archive = installPackedScaffold(distWorkspace, environment)
+			expect(existsSync(archive)).toBe(true)
+			const generated = installGeneratedWorkspace(
+				distWorkspace,
+				archive,
+				"createBlueprint('fixture', { src: ['core'] })",
+				environment,
+			)
+			expect(existsSync(join(generated.path, 'package.json'))).toBe(true)
+		} finally {
+			distWorkspace.destroy()
+		}
+	}, 120_000)
 })

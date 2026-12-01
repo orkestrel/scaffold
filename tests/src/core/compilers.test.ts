@@ -162,7 +162,7 @@ describe('replaceManifestOverrides generated defect regressions', () => {
 
 	it('edits only selected override paths and retains escaped aligned spellings', () => {
 		const overrides = { 'vite-plugin-singlefile@2.3.3': { micromatch: 'npm:picomatch@2.3.2' } }
-		const sibling = '"unrelated": { "nested": ["}\\\"", {"overrides": 1}] }'
+		const sibling = '"unrelated": { "nested": ["}\\"", {"overrides": 1}] }'
 		for (const section of [
 			'',
 			'"overrides":{},',
@@ -214,7 +214,7 @@ describe('replaceManifestOverrides generated defect regressions', () => {
 				],
 			})
 			expect(JSON.parse(blueprintToManifest(blueprint))).toMatchObject({
-				devDependencies: { vite: '^8.3.8', 'vite-plugin-singlefile': '2.3.3' },
+				devDependencies: { vite: '^8.4.0', 'vite-plugin-singlefile': '2.3.3' },
 				overrides: { 'vite-plugin-singlefile@2.3.3': { micromatch: 'npm:picomatch@2.3.2' } },
 			})
 		}
@@ -2479,7 +2479,7 @@ describe('blueprintToDevDependencies compile tooling', () => {
 	it('keeps library publishing tools in a source workspace', () => {
 		const planned = blueprintToDevDependencies(buildBlueprint({ src: ['core'], app: [] }))
 
-		expect(planned['@microsoft/api-extractor']).toBe('^7.60.1')
+		expect(planned['@microsoft/api-extractor']).toBe('^7.60.2')
 	})
 
 	it('omits library publishing tools from an app-only workspace', () => {
@@ -2495,7 +2495,7 @@ describe('blueprintToDevDependencies compile tooling', () => {
 			createBlueprint('router', { src: ['core'] }),
 			createBlueprint('service', { src: [], app: ['server'] }),
 		]) {
-			expect(blueprintToDevDependencies(blueprint)['@orkestrel/contract']).toBe('^0.0.27')
+			expect(blueprintToDevDependencies(blueprint)['@orkestrel/contract']).toBe('^0.0.28')
 		}
 		expect(
 			blueprintToDevDependencies(createBlueprint('contract', { src: ['core'] }))[
@@ -2507,7 +2507,7 @@ describe('blueprintToDevDependencies compile tooling', () => {
 	it('keeps library publishing tools in an executable workspace', () => {
 		const planned = blueprintToDevDependencies(buildBlueprint({ src: [], app: [], bin: ['main'] }))
 
-		expect(planned['@microsoft/api-extractor']).toBe('^7.60.1')
+		expect(planned['@microsoft/api-extractor']).toBe('^7.60.2')
 	})
 
 	it('keeps the Vue extension toolchain in an app-only workspace', async () => {

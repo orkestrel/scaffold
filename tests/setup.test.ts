@@ -55,6 +55,7 @@ import {
 	createObservedList,
 	createProducer,
 	createServedList,
+	createTemplateElement,
 	DEPENDENCY_TABLES,
 	DIFFERING_HEX,
 	DOCUMENTED_OPTIONS,
@@ -1100,5 +1101,18 @@ describe('MATERIALIZED_PATHS the artifact fixtures', () => {
 	it('lists the first materialized paths once each, the manifest among them', () => {
 		expect(new Set(MATERIALIZED_PATHS).size).toBe(MATERIALIZED_PATHS.length)
 		expect(MATERIALIZED_PATHS).toContain('package.json')
+	})
+})
+
+describe('createTemplateElement', () => {
+	it('builds a TemplateElement node carrying the given cooked string or null value', () => {
+		expect(createTemplateElement('abc')).toStrictEqual({
+			type: 'TemplateElement',
+			value: { raw: 'x', cooked: 'abc' },
+		})
+		expect(createTemplateElement(null)).toStrictEqual({
+			type: 'TemplateElement',
+			value: { raw: 'x', cooked: null },
+		})
 	})
 })

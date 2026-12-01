@@ -1,81 +1,24 @@
-# Ledger: audit and trim the fleet's checks
+# Fleet campaign ledger
 
-| Date | Unit | Role | Carrier |
-| --- | --- | --- | --- |
-| 2026-11-28 | Research: fleet test tooling inventory | `distiller`, Claude Haiku 5.5 | `plan.md` § Findings the design starts from |
-| 2026-11-28 | Research: test value, smells and titles, benches, studies, journeys and captures, run time | `researcher`, Claude Haiku 5.5 | `plan.md` § Rulings |
-| 2026-11-28 | Ruling: adopt the four recommendations, start in this session | user | `plan.md` § Rulings |
-| 2026-11-28 | Ruling: no fleet gate; each package conforms at the user's visit | user | `plan.md` § Rulings |
-| 2026-11-28 | Design round, subjective lane | `planner`, Claude Opus 5.5 | `plan.md` § Sequence |
-| 2026-11-28 | Design round, objective lane in place of `analyst` | `planner`, Claude Opus 5.5 | `plan.md` § Design |
-| 2026-11-28 | Ruling: enforce in scaffold as if fleet-wide; each package adopts by its scaffold bump | user | `plan.md` § Rulings |
-| 2026-11-28 | U1: probes of the static list, the reader, the locator, and Oxlint's output | `opus`, Claude Opus 5.5 | `plan.md` § Design |
-| 2026-11-28 | Lessons from learn's debriefs folded into U3, U5, U7, and U8 | `learn` Orchestrator | `plan.md` § Sequence |
-| 2026-11-28 | Triage of learn's debrief rows D1 to D97 | `distiller`, Claude Haiku 5.5 | `plan.md` § Debrief landing |
-| 2026-11-28 | Ruling: land learn's debrief rows by carrier; the user reviews root-contract rows; difficult decisions to Fable | user | `plan.md` § Rulings |
-| 2026-11-28 | DB0: drafts of the root-contract debrief rows | `opus`, Claude Opus 5.5 | `plan.md` § Debrief landing |
-| 2026-11-28 | Consultation on D52, D71, D73, and D78 | `planner`, Claude Fable 5.2 | `plan.md` § Debrief landing |
-| 2026-11-28 | U2: `policy/no-malformed-title` and scaffold's titles | `opus`, Claude Opus 5.5 | `0192c5cb9` |
-| 2026-11-28 | U2 review, objective lane | `reviewer`, Claude Sonnet 5.5 | `0192c5cb9` |
-| 2026-11-28 | U2 fix rounds 1 and 2 | `opus`, Claude Opus 5.5 | `0192c5cb9` |
-| 2026-11-28 | U2 re-audit | `reviewer`, Claude Sonnet 5.5 | `0192c5cb9` |
-| 2026-11-28 | U2 closure check | `checker`, Claude Haiku 5.5 | `0192c5cb9` |
-| 2026-11-28 | U2 gates | `verifier`, Claude Haiku 5.5 | `0192c5cb9` |
-| 2026-11-28 | U3: seven `vitest/*` rules and scaffold's conformance | `opus`, Claude Opus 5.5 | `a70f1ebad` |
-| 2026-11-28 | Consultation on tq-u3's three questions | `planner`, Claude Fable 5.2 | `plan.md` § Design |
-| 2026-11-28 | U3 review, objective lane | `reviewer`, Claude Sonnet 5.5 | `a70f1ebad` |
-| 2026-11-29 | Ruling: LLM-optimized wording for every rule text; drafts land after a Fable wording pass | user | `plan.md` § Rulings |
-| 2026-11-29 | Wording and coherence pass on the DB0 drafts | `planner`, Claude Fable 5.2 | `plan.md` § Debrief landing |
-| 2026-11-29 | Ruling: the settings change of D41, D40, and D83 lands in DB8 | user | `plan.md` § Rulings |
-| 2026-11-29 | U3b: the branch and collection rules | `opus`, Claude Opus 5.5 | `b9279b34e` |
-| 2026-11-29 | U3b review and re-audit | `reviewer`, Claude Sonnet 5.5 | `b9279b34e` |
-| 2026-11-29 | U3b closure check | `checker`, Claude Haiku 5.5 | `b9279b34e` |
-| 2026-11-29 | DBa: the dispatch-skill debrief rows and `brief.ts --check` | `opus`, Claude Opus 5.5 | `01dcd3571` |
-| 2026-11-29 | DBa review and re-audit | `reviewer`, Claude Sonnet 5.5 | `01dcd3571` |
-| 2026-11-29 | DBb: the parallel and debrief skills, the charters, and the harness pages | `opus`, Claude Opus 5.5 | `7a5b5af0b` |
-| 2026-11-29 | DBb row check | `checker`, Claude Haiku 5.5 | `7a5b5af0b` |
-| 2026-11-29 | DBc: the rule-file rows and the studies project's group | `opus`, Claude Opus 5.5 | `acc5e9b50` |
-| 2026-11-29 | DBc row check | `checker`, Claude Haiku 5.5 | `acc5e9b50` |
-| 2026-11-29 | U3c: applicability as data | `opus`, Claude Opus 5.5 | `ea0475663` |
-| 2026-11-29 | U3c review and re-audit | `reviewer`, Claude Sonnet 5.5 | `ea0475663` |
-| 2026-11-29 | U3c closure check | `checker`, Claude Haiku 5.5 | `ea0475663` |
-| 2026-11-29 | U4: the case register | `opus`, Claude Opus 5.5 | `2f22cd4a9` |
-| 2026-11-29 | U4 review and re-audit | `reviewer`, Claude Sonnet 5.5 | `2f22cd4a9` |
-| 2026-11-29 | Ruling: small focused increments first; parallel writers in worktrees | user | `plan.md` § Rulings |
-| 2026-11-29 | U4b: top-level describe subjects | `builder`, Claude Sonnet 5.5 | `359d7a676` |
-| 2026-11-29 | DB8a: the permission file's deny entries and their proof | `opus`, Claude Opus 5.5 | `1714b3324` |
-| 2026-11-29 | U5: the report join and the long-file bound | `opus`, Claude Opus 5.5 | `97eac4786` |
-| 2026-11-29 | U5 review | `reviewer`, Claude Sonnet 5.5 | `97eac4786` |
-| 2026-11-29 | U7a: restore safety, two rounds | `opus`, Claude Opus 5.5 | `32ddc4fe3` |
-| 2026-11-29 | U7a review | `reviewer`, Claude Sonnet 5.5 | `32ddc4fe3` |
-| 2026-11-29 | DB8b: the root-contract debrief rows | `opus`, Claude Opus 5.5 | `d4e43685c` |
-| 2026-11-29 | DB8b row check | `checker`, Claude Haiku 5.5 | `d4e43685c` |
-| 2026-11-29 | DB8c: the write-law pointers | `builder`, Claude Sonnet 5.5 | `d4e43685c` |
-| 2026-11-29 | U6a: the report keeper, two rounds | `opus`, Claude Opus 5.5 | `859b9d7cd` |
-| 2026-11-29 | U6a review | `reviewer`, Claude Sonnet 5.5 | `859b9d7cd` |
-| 2026-11-29 | U7b: the function-body list, two rounds | `opus`, Claude Opus 5.5 | `5e1fc4b36` |
-| 2026-11-29 | U7b review | `reviewer`, Claude Sonnet 5.5 | `5e1fc4b36` |
-| 2026-11-29 | U6b: the history reading, two rounds | `opus`, Claude Opus 5.5 | `cb06f063e` |
-| 2026-11-29 | U6b review | `reviewer`, Claude Sonnet 5.5 | `cb06f063e` |
-| 2026-11-29 | U7c: the sweep run mode, two rounds | `opus`, Claude Opus 5.5 | `13a14ece2` |
-| 2026-11-29 | U7c review | `reviewer`, Claude Sonnet 5.5 | `13a14ece2` |
-| 2026-11-29 | Re-audit of five fix rounds | `reviewer`, Claude Sonnet 5.5 | `plan.md` § State |
-| 2026-11-29 | DB7: the falsify-skill debrief rows | `opus`, Claude Opus 5.5 | `31d9da9b1` |
-| 2026-11-29 | DB7 row check | `checker`, Claude Haiku 5.5 | `31d9da9b1` |
-| 2026-11-29 | U8: the test-quality rules | `opus`, Claude Opus 5.5 | `ae3f21be9` |
-| 2026-11-29 | Audit round, objective lane | `reviewer`, Claude Sonnet 5.5 | `plan.md` § State |
-| 2026-11-29 | Audit round, subjective lane | `reviewer`, Claude Opus 5.5 | `plan.md` § State |
-| 2026-11-29 | Wording pass on U8's text | `planner`, Claude Fable 5.2 | `0bc6c48e2` |
-| 2026-11-29 | Audit fix round | `opus`, Claude Opus 5.5 | `0bc6c48e2` |
-| 2026-11-29 | Re-audit of the audit repairs | `reviewer`, Claude Sonnet 5.5 | `cb2a64ed5` |
-| 2026-11-29 | Closure checks of the audit repairs | `checker`, Claude Haiku 5.5 | `ddffc9816` |
-| 2026-11-29 | R200: the per-service test layout | `opus`, Claude Opus 5.5 | `5dcc4bc92` |
-| 2026-11-29 | R200 review | `reviewer`, Claude Sonnet 5.5 | `5dcc4bc92` |
-| 2026-11-29 | R200 re-audit | `reviewer`, Claude Sonnet 5.5 | `98dd18436` |
-| 2026-11-29 | Seeds: the generated test files conform | `opus`, Claude Opus 5.5 | `16e7c6156` |
-| 2026-11-29 | Seeds review | `reviewer`, Claude Sonnet 5.5 | `16e7c6156` |
-| 2026-11-29 | Release preparation, three chain rounds | `opus`, Claude Opus 5.5 | `0b24e5157` |
-| 2026-11-29 | Ruling: scaffold's release runs take the lane first | user | `plan.md` § State |
-| 2026-11-29 | Release 0.0.146 upload | user | `0b24e5157` |
-| 2026-11-30 | Release 0.0.147 preparation, two chain rounds | `opus`, Claude Opus 5.5 | `4365402da` |
-| 2026-11-30 | Release 0.0.147 upload | user | `4365402da` |
+| Date       | Unit                 | Role         | Carrier |
+| ---------- | -------------------- | ------------ | ------- |
+| 2026-11-30 | Campaign initialized    | Orchestrator | Local working tree                           |
+| 2026-11-30 | Full wave mode ruled    | user         | Retain foreign tool upgrades and publish L0+ |
+| 2026-11-30 | L0 contract wave visit  | Orchestrator | `contract` (`lint:check` fixed; `Comply tests with scaffold 0.0.149 policy rules` `1198d47`) |
+| 2026-11-30 | Fleet origin/main sync  | Orchestrator | All catalog repos fetched: clean/synced on `main` except `contract` (`L0` active), `scaffold` (untracked `.orkestrel/`), `template` (`ahead 4`, clean `17f74fe`) |
+| 2026-11-30 | L0 contract publish      | Orchestrator | `@orkestrel/contract@0.0.28` accepted, confirmed served on npm, and pushed to `origin/main` |
+| 2026-11-30 | L1 lint + matrices       | Orchestrator | Fixed `scaffold@0.0.149` test-lint across all 10 `L1` repos (`0` `src/` edits); added test-only matrices for `abort` (8), `budget` (21), `emitter` (26), `html` (27), `indexeddb` (37), `jsonrpc` (18), `ndjson` (13), `sqlite` (42), `timeout` (21); skipped stateless `codec` |
+| 2026-11-30 | L1 release preparation   | Orchestrator | Staged unpushed local `Release` commits after passing `pins.ts`, `scaffold surface`, `steps.ts`, and `compare.ts`: `abort@0.0.21` (`390a37f`), `budget@0.0.22` (`da60a51`), `codec@0.0.14` (`529f63a`), `emitter@0.0.20` (`b287617`), `html@0.0.20` (`727ef52`), `indexeddb@0.0.22` (`fa66f7d`), `jsonrpc@0.0.7` (`571c792`), `ndjson@0.0.21` (`fb10be1`), `sqlite@0.0.22` (`de55b41`), `timeout@0.0.21` (`aad8d33`) |
+| 2026-11-30 | Scaffold doctrine update | Orchestrator | Committed `98e9a30da` in `scaffold` documenting hot-path test-only matrix caveat across `AGENTS.md`, `orkestrel-matrix`, `tests.md`, and `quality.md` |
+| 2026-11-30 | L1 partial publish + push | Orchestrator | Confirmed served on npm and pushed `origin/main` for `abort@0.0.21`, `budget@0.0.22`, `codec@0.0.14`, `emitter@0.0.20`; remaining 6 L1 packages (`html`, `indexeddb`, `jsonrpc`, `ndjson`, `sqlite`, `timeout`) awaiting fresh OTP after `EOTP` on `html` |
+| 2026-11-30 | Test helper extraction   | Orchestrator | Committed `a294ed5` in `test` adding `dropMatrixRow`, `replaceMatrixRow`, `replaceMatrixOutcome`, `replaceMatrixWhy`, `appendMatrixConflict`, and `buildMatrixSubjects` with unit + guide proofs; logged cleanup map in `.orkestrel/helpers.md` |
+| 2026-11-30 | L1 publish complete      | Orchestrator | Accepted, confirmed served on npm, and pushed `origin/main` for remaining 6 L1 packages: `html@0.0.20` (`727ef52`), `indexeddb@0.0.22` (`fa66f7d`), `jsonrpc@0.0.7` (`571c792`), `ndjson@0.0.21` (`fb10be1`), `sqlite@0.0.22` (`de55b41`), `timeout@0.0.21` (`aad8d33`) |
+| 2026-11-30 | L2 preparation complete  | Orchestrator | Moved `template` to `L3`; prepared all 14 L2 packages (`console@0.0.24` `c1f0ec4`, `csv@0.0.18` `cce41f7`, `database@0.0.30` `e1cc966`, `form@0.0.22` `880b6fa`, `markdown@0.0.25` `1325cb7`, `msg@0.0.21` `e74fbea`, `pool@0.0.25` `1df2833`, `process@0.0.24` `a63ba81`, `reason@0.0.23` `3247459`, `router@0.0.26` `902fa14`, `sse@0.0.18` `56f1a63`, `table@0.0.21` `2e10a92`, `tool@0.0.27` `ac16912`, `websocket@0.0.23` `c96be3d`) with test-only matrices, `100%` `tests/setup*.test.ts` coverage, `pins.ts` 0 own hits, `scaffold surface` 0 collisions, `steps.ts` exit `0`, plus RFC 6455 closing-state `PING` auto-pong fix in `websocket`; awaiting `npm login` + fresh OTP |
+| 2026-11-30 | filterMatrixRows helper  | Orchestrator | Committed `53f35d1` in `test` adding `filterMatrixRows` with unit and guide proofs; updated `.orkestrel/helpers.md` |
+| 2026-11-30 | L2 publish complete      | Orchestrator | Accepted, confirmed served on npm (`confirmed: true`), and pushed `origin/main` for all 14 Layer 2 packages: `console@0.0.24` (`c1f0ec4`), `csv@0.0.18` (`cce41f7`), `database@0.0.30` (`e1cc966`), `form@0.0.22` (`880b6fa`), `markdown@0.0.25` (`1325cb7`), `msg@0.0.21` (`e74fbea`), `pool@0.0.25` (`1df2833`), `process@0.0.24` (`a63ba81`), `reason@0.0.23` (`3247459`), `router@0.0.26` (`902fa14`), `sse@0.0.18` (`56f1a63`), `table@0.0.21` (`2e10a92`), `tool@0.0.27` (`ac16912`), `websocket@0.0.23` (`c96be3d`) |
+| 2026-11-30 | L3A test@0.0.47 published| Orchestrator | Published `@orkestrel/test@0.0.47` (`82291d5`), confirmed `served: true` on npm, and pushed to `origin/main` |
+| 2026-11-30 | L0-L2 cleanup complete   | Orchestrator | Repinned all 24 published `L0`–`L2` packages to `@orkestrel/test@^0.0.47`, removed duplicate local matrix helpers, closed all remaining `tests/setup*.test.ts` export coverage (`0` missing across all 24), passed `format:check`/`lint:check`/`check`/`npm test`, and pushed all 24 cleanup commits to `origin/main` |
+| 2026-12-01 | L3B 11 packages published | Orchestrator | Published via OTP `526607`, confirmed `served: true` on npm, and pushed to `origin/main` for all 11 Layer 3B packages: `guide@0.0.35` (`8208890`), `lsp@0.0.19` (`9ab3970`), `qualifier@0.0.27` (`36aece8`), `queue@0.0.27` (`2c6bcce`), `rater@0.0.27` (`6b1cf33`), `relation@0.0.29` (`1366db7`), `sea@0.0.27` (`7f5593b`), `server@0.0.32` (`9d931fd`), `template@0.0.19` (`498e814`), `terminal@0.0.30` (`cdd4d88`), `workspace@0.0.23` (`d92b62f`); computed remaining `15` published catalog repos across `L4`–`L7` |
+| 2026-12-01 | L4A 7 packages staged   | Orchestrator | Staged unpushed local `Release` commits across all 7 Layer 4A repos (`0` `src/` edits, `0` missing setup exports, test-only Markdown matrices, all 8 `steps.ts` steps exit `0`): `capture@0.0.13` (`97a2a07`), `interpret@0.0.29` (`1a8f986`), `mcp@0.0.47` (`048c5e9`), `middleware@0.0.38` (`45973fe`), `program@0.0.26` (`52dad6e`), `worker@0.0.27` (`7ad9392`), `workflow@0.0.33` (`5ccda2c`); `scaffold@0.0.150` queued as `L4B` immediately after `L4A` publishes so `catalog --all` picks up `middleware@0.0.38` peer edges `^0.0.26` / `^0.0.32` |
+| 2026-12-01 | L5 4 packages prepared  | Orchestrator | Prepared all 4 Layer 5 packages against temporary `file:` L4A tarballs and packed into `tmp/packs/`: `agent@0.0.50` (`eea16455`), `brief@0.0.23` (`ef25218`), `browser@0.0.37` (`a17c3d2`), `probe@0.0.34` (`518808f`); local restore table in [local-pins.md](local-pins.md) |
+| 2026-12-01 | L4A 7 packages published | Orchestrator | Published via OTP `142737`, confirmed `served: true` on npm, and pushed to `origin/main`: `capture@0.0.13` (`97a2a07`), `interpret@0.0.29` (`1a8f986`), `mcp@0.0.47` (`048c5e9`), `middleware@0.0.38` (`45973fe`), `program@0.0.26` (`52dad6e`), `worker@0.0.27` (`7ad9392`), `workflow@0.0.33` (`5ccda2c`); refreshed `scaffold` catalog (`catalog --all`) |
