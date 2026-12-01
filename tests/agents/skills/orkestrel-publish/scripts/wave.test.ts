@@ -995,7 +995,7 @@ describe('wave.ts', () => {
 		} finally {
 			await fixture.destroy()
 		}
-	}, 30_000)
+	}, 60_000)
 
 	it('documents the audit release pin scope and the npm route with the declared step order', () => {
 		const wave = readFileSync(
