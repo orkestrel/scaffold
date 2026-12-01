@@ -60,14 +60,16 @@ Higher layers (`L3`–`L7`, including `template`, `@orkestrel/test@0.0.47`, and 
 - `L0–L2 cleanup`: all 24 published `L0`–`L2` consumer packages repinned to `@orkestrel/test@^0.0.47`, deduplicated against `@orkestrel/test`'s matrix helpers, verified at `0` missing `tests/setup*.test.ts` exports and `npm test` green, and pushed to `origin/main`.
 - `L3B`: all 11 packages (`guide@0.0.35` `8208890`, `lsp@0.0.19` `9ab3970`, `qualifier@0.0.27` `36aece8`, `queue@0.0.27` `2c6bcce`, `rater@0.0.27` `6b1cf33`, `relation@0.0.29` `1366db7`, `sea@0.0.27` `7f5593b`, `server@0.0.32` `9d931fd` including `Server.ts` `starting` + `destroy` hang fix, `template@0.0.19` `498e814`, `terminal@0.0.30` `cdd4d88`, `workspace@0.0.23` `d92b62f`) published, confirmed `served: true` on npm, and pushed to `origin/main`.
 - `L4A` (`2026-12-01` — published, confirmed `served: true` on npm, and pushed to `origin/main`): all 7 non-scaffold L4 packages (`capture@0.0.13` `97a2a07`, `interpret@0.0.29` `1a8f986`, `mcp@0.0.47` `048c5e9`, `middleware@0.0.38` `45973fe`, `program@0.0.26` `52dad6e`, `worker@0.0.27` `7ad9392`, `workflow@0.0.33` `5ccda2c`).
-- `L4B` (`scaffold@0.0.150` — staging now): catalog refreshed (`catalog --all`), `APP_SERVER_DEV_DEPENDENCIES['@orkestrel/middleware']` updated to `^0.0.38`, and local prep verified.
+- `L4B` (`2026-12-01` — staged locally on `main`, awaiting OTP): `@orkestrel/scaffold@0.0.150` verified cleanly via `steps.ts --journal tmp\units\release-0.0.150` (`exit: 0`, including `test`, `test-templates`, and `test-distribution -- --mode release`), `scaffold surface` `0` collisions, `pins.ts` `0` hits, and `compare.ts` `material: true` (`286` entries compared).
+- `L5` (`2026-12-01` — prepared offline against local tarballs in `tmp/packs/`): `agent@0.0.50` (`eea16455`), `brief@0.0.23` (`ef25218`), `browser@0.0.37` (`a17c3d2`), `probe@0.0.34` (`518808f`).
+- `L6` (`2026-12-01` — prepared offline against local tarballs in `tmp/packs/`): `ollama@0.0.47` (`531f67b7`), `toolbox@0.0.38` (`05e8572c`, including `@orkestrel/relation@^0.0.29` `RepositoryInterface`/`.repository()` fix in `src/core/helpers.ts`).
 - Remaining published catalog layers (`8` packages across `L4B`–`L7`; `veneer`, `learn`, `supervisor`, `tactica`, and `train` are unpublished local repos):
-  - `L4B` (`1`, staging): `scaffold@0.0.150`
-  - `L5` (`4`, prepared offline against local tarballs): `agent@0.0.50` (`eea16455`), `brief@0.0.23` (`ef25218`), `browser@0.0.37` (`a17c3d2`), `probe@0.0.34` (`518808f`)
-  - `L6` (`2`, workers running): `ollama@0.0.47`, `toolbox@0.0.38`
-  - `L7` (`1`): `study@0.0.30`
+  - `L4B` (`1`, staged): `scaffold@0.0.150`
+  - `L5` (`4`, prepared offline): `agent@0.0.50`, `brief@0.0.23`, `browser@0.0.37`, `probe@0.0.34`
+  - `L6` (`2`, prepared offline): `ollama@0.0.47`, `toolbox@0.0.38`
+  - `L7` (`1`, next offline prep): `study@0.0.30`
 
 ## Sequence
 
-1. Finish staging `@orkestrel/scaffold@0.0.150` (`L4B`) via `steps.ts`, pause for `L4B` OTP, publish, confirm `served: true`, and push.
-2. Restore L4A/L4B pins (`local-pins.md`), finalize `L5` (`Release` commits + steps.ts), publish/confirm/push `L5` -> `L6` -> `L7`.
+1. Publish `@orkestrel/scaffold@0.0.150` (`L4B`) with OTP, confirm `served: true`, and push `origin/main`.
+2. Prepare `L7` (`study`) offline against `tmp/packs/` (if not yet prepared), then clean up local `file:` pins and repin `@orkestrel/scaffold@^0.0.150` layer by layer as `L5` -> `L6` -> `L7` publish with OTPs.
