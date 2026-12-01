@@ -121,9 +121,11 @@ what it proves, and its gate.
   `scanMatrixSilent`) in `tests/tree.test.ts` (and runtime parity in the owning
   `integration.test.ts`) per `.agents/skills/orkestrel-matrix/SKILL.md`. Feed `scanMatrixUnlisted`
   and `scanMatrixTransitions` from the owning module's frozen `*/constants.ts` catalogs (derived
-  into `*/types.ts`) so added states or events fail the gate until ruled, pairing with
-  `StateTransition` and `StateScenario` (`.agents/skills/orkestrel-journey/references/statechart.md`)
-  when sequential doors drive transitions.
+  into `*/types.ts`), or from frozen verification catalogs in `tests/setup*.ts` for hot-path
+  test-only matrices where runtime state machines are omitted, so added states or events fail the
+  gate until ruled, pairing with `StateTransition` and `StateScenario`
+  (`.agents/skills/orkestrel-journey/references/statechart.md`) when sequential doors drive
+  transitions.
 - The `guides` project runs in Node with the browser disabled. Its subject is what the guide
   claims: that every documented name resolves, and that every fence asserting a value returns
   that value. A proof that renders a component and compares it against a definition is a

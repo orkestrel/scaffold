@@ -87,7 +87,7 @@ These rules govern how a claim is established: the evidence read before a change
 - Test observable invariants at each seam with real implementations; use a dedicated real-service project for external behavior.
 - Treat "works with an external client" as unproven until one representative real client has driven it end to end.
 - Audit test discovery, counts, skipped and todo tests, cleanup, and assertion adequacy before acceptance. Coverage is not adequacy.
-- Extract any lifecycle coordinated across boolean flags, nullable phase fields, statuses, or multiple doors into an explicit state union and transition matrix (`.agents/skills/orkestrel-matrix/SKILL.md`), and verify every state-event cell, reachability bound, and sink guard programmatically instead of tracing branches in prose.
+- Extract any lifecycle coordinated across boolean flags, nullable phase fields, statuses, or multiple doors into an explicit state union and transition matrix — or a test-only matrix on performance-sensitive hot paths — (`.agents/skills/orkestrel-matrix/SKILL.md`), and verify every state-event cell, reachability bound, and sink guard programmatically instead of tracing branches in prose.
 
 ## Completion
 

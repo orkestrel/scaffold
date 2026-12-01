@@ -58,7 +58,7 @@ configs/  thin target wrappers around root Vite/TypeScript configuration
 - **Real domain states only.** A literal union names an irreducible mode, phase, discriminant, or external value.
 - **Absence is `undefined`.** No sentinels. Use `null` only where an external format distinguishes it from omission.
 - **Derive state.** Compute facts from existing fields; never store a second flag or label that can drift.
-- **Explicit state machines.** Extract scattered boolean flags, nullable phase fields, and ad-hoc lifecycle guards into an explicit state union and transition model; prove every state-event cell programmatically instead of reasoning through branches in prose.
+- **Explicit state machines.** Extract scattered boolean flags, nullable phase fields, and ad-hoc lifecycle guards into an explicit state union and transition model; prove every state-event cell programmatically instead of reasoning through branches in prose. On performance-sensitive hot paths, keep the runtime implementation direct and prove its transitions through a test-only Markdown matrix per `.agents/skills/orkestrel-matrix/SKILL.md`.
 - **Named discriminants.** Name the axis (`relationship`, `command`, `category`), never `kind` or `type`.
 - **Centralize by kind.** Types, constants, helpers, validators, parsers, factories, and errors live in their kind file. An implementation file holds one class plus imports.
 - **Export and test reusable logic.** Fold a trivial one-use helper into its caller or export it from its kind file and test it.
