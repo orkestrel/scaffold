@@ -1,5 +1,5 @@
 import type { ParseArgsOptionsConfig } from 'node:util'
-import type { Verb } from './types.js'
+import type { Baseline, Verb } from './types.js'
 import manifest from '../../package.json' with { type: 'json' }
 
 /**
@@ -38,6 +38,21 @@ export const VERBS: readonly Verb[] = Object.freeze([
 	'catalog',
 	'overwrite',
 ])
+
+/**
+ * Lists the {@link Baseline} values an upstream-backed surface may report, frozen.
+ */
+export const BASELINES: readonly Baseline[] = Object.freeze(['live', 'floor'])
+
+/**
+ * Lists the lifecycle phases of a git query, frozen.
+ */
+export const GIT_QUERY_PHASES = Object.freeze(['idle', 'running', 'completed', 'failed'] as const)
+
+/**
+ * Lists the events accepted by a git query lifecycle, frozen.
+ */
+export const GIT_QUERY_EVENTS = Object.freeze(['read', 'chunk', 'refuse', 'exit'] as const)
 
 /** Names the exit code reporting that the target matched its plan and every step completed. */
 export const EXIT_CLEAN = 0

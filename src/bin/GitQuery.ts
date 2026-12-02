@@ -1,4 +1,4 @@
-import type { GitQueryInterface } from './types.js'
+import type { GitQueryInterface, GitQueryPhase } from './types.js'
 import { attempt } from '@orkestrel/contract'
 import { createDuplex } from '@orkestrel/process/server'
 import { isScaffoldError, ScaffoldError } from '@src/core'
@@ -32,7 +32,7 @@ export class GitQuery implements GitQueryInterface {
 	readonly #decoder = new TextDecoder('utf-8', { ignoreBOM: true })
 	readonly #controller = new AbortController()
 	#pending = ''
-	#started = false
+	#phase: GitQueryPhase = 'idle'
 
 	/**
 	 * Creates a query over one repository.
@@ -54,8 +54,8 @@ export class GitQuery implements GitQueryInterface {
 	 * already ran.
 	 */
 	async read(): Promise<readonly string[]> {
-		if (this.#started) throw new ScaffoldError('INVALID', 'A git query reads once.')
-		this.#started = true
+		if (this.#phase !== 'idle') throw new ScaffoldError('INVALID', 'A git query reads once.')
+		this.#phase = 'running'
 		const target = this.#target
 		const created = attempt(() =>
 			createDuplex({
@@ -72,6 +72,7 @@ export class GitQuery implements GitQueryInterface {
 			}),
 		)
 		if (!created.success) {
+			this.#phase = 'failed'
 			if (isScaffoldError(created.error)) throw created.error
 			throw new ScaffoldError('TARGET', `The git query for target at ${target} could not start.`, {
 				target,
@@ -110,8 +111,10 @@ export class GitQuery implements GitQueryInterface {
 					{ target },
 				)
 			}
+			this.#phase = 'completed'
 			return [...this.#records]
 		} catch (error) {
+			this.#phase = 'failed'
 			if (isScaffoldError(error)) throw error
 			throw new ScaffoldError('TARGET', `The git query for target at ${target} could not start.`, {
 				target,
@@ -146,6 +149,7 @@ export class GitQuery implements GitQueryInterface {
 	// A later refusal is ignored, so the signal's reason stays the first one.
 	#refuse(message: string): void {
 		if (!this.#controller.signal.aborted) {
+			this.#phase = 'failed'
 			this.#controller.abort(new ScaffoldError('TARGET', message, { target: this.#target }))
 		}
 	}

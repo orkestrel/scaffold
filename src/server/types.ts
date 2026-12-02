@@ -1,4 +1,5 @@
 import type { EmitterErrorHandler, EmitterHooks, EmitterInterface } from '@orkestrel/emitter'
+import type { WRITE_EXPECTATION_FORMS, WRITE_TRANSACTION_PHASES } from './constants.js'
 import type {
 	Audit,
 	CatalogEntry,
@@ -176,6 +177,16 @@ export interface Worktree {
 }
 
 /**
+ * Identifies the lifecycle phase of a write transaction.
+ */
+export type WriteTransactionPhase = (typeof WRITE_TRANSACTION_PHASES)[number]
+
+/**
+ * Identifies the filesystem form captured in a write expectation.
+ */
+export type WriteExpectationForm = (typeof WRITE_EXPECTATION_FORMS)[number]
+
+/**
  * Represents one destination snapshot captured before a write and required to survive it.
  *
  * @remarks
@@ -184,7 +195,7 @@ export interface Worktree {
  */
 export interface WriteExpectation {
 	readonly path: string
-	readonly shape: 'absent' | 'file' | 'directory'
+	readonly shape: WriteExpectationForm
 	readonly device?: number
 	readonly inode?: number
 	readonly modified?: number

@@ -4386,6 +4386,7 @@ describe('blueprintToRootVite fixed proofs', () => {
 			guides: true,
 			setup: ['node'],
 			skills: true,
+			tree: true,
 		})
 		const artifacts = blueprintToConfigArtifacts(blueprint)
 

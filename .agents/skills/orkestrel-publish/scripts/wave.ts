@@ -52,7 +52,7 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
 /** Lists the steps of a visit in the order they run. */
-export const STEPS: readonly string[] = [
+export const STEPS: readonly string[] = Object.freeze([
 	'pin',
 	'commit',
 	'overwrite',
@@ -63,7 +63,7 @@ export const STEPS: readonly string[] = [
 	'record',
 	'gates',
 	'compare',
-]
+])
 
 /** Lists the package scripts the gates step runs, in order. */
 export const GATES: readonly string[] = ['format:check', 'lint:check', 'check', 'build', 'test']

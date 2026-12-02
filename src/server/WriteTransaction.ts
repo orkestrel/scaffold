@@ -3,6 +3,7 @@ import type {
 	WriteDirectoryResult,
 	WriteExpectation,
 	WritePrecondition,
+	WriteTransactionPhase,
 } from './types.js'
 import { randomUUID } from 'node:crypto'
 import {
@@ -110,7 +111,7 @@ export class WriteTransaction {
 	readonly #staged: string[] = []
 	readonly #established: string[] = []
 	readonly #taken: string[] = []
-	#open = true
+	#phase: WriteTransactionPhase = 'open'
 
 	/**
 	 * Opens a transaction over one target directory.
@@ -202,7 +203,7 @@ export class WriteTransaction {
 			}
 		})
 		if (!opened.success) {
-			this.#open = false
+			this.#phase = 'reverted'
 			this.#recover([], [])
 			throw new ScaffoldError('WRITE', 'The private write root could not be established.', {
 				target: this.#target,
@@ -224,7 +225,12 @@ export class WriteTransaction {
 
 	/** Reports whether the transaction can still be committed or discarded. */
 	get open(): boolean {
-		return this.#open
+		return this.#phase === 'open'
+	}
+
+	/** Reports the lifecycle stage of the transaction. */
+	get phase(): WriteTransactionPhase {
+		return this.#phase
 	}
 
 	/**
@@ -407,8 +413,8 @@ export class WriteTransaction {
 				taken.push(path)
 			}
 		})
-		this.#open = false
 		if (!applied.success) {
+			this.#phase = 'reverted'
 			const residue = this.#recover(promoted, taken)
 			throw new ScaffoldError('WRITE', 'The commit failed and was rolled back.', {
 				target: this.#target,
@@ -418,6 +424,7 @@ export class WriteTransaction {
 				residue,
 			})
 		}
+		this.#phase = 'committed'
 		const cleared = attempt(() => rmSync(this.#root, { recursive: true, force: true }))
 		if (!cleared.success) {
 			throw new ScaffoldError('WRITE', 'The commit completed but left private residue.', {
@@ -442,8 +449,8 @@ export class WriteTransaction {
 	 * failed, so a caller can put it in a `finally` beside the work it guards.
 	 */
 	discard(): void {
-		if (!this.#open) return
-		this.#open = false
+		if (this.#phase !== 'open') return
+		this.#phase = 'discarded'
 		const residue = this.#recover([], [])
 		if (residue.length > 0) {
 			throw new ScaffoldError('WRITE', 'The discarded transaction left residue.', {
@@ -704,7 +711,7 @@ export class WriteTransaction {
 	}
 
 	#assertOpen(): void {
-		if (!this.#open) {
+		if (this.#phase !== 'open') {
 			throw new ScaffoldError('WRITE', 'This write transaction is closed.', {
 				target: this.#target,
 			})

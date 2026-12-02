@@ -13,6 +13,7 @@ import type {
 	SurfaceFinding,
 } from '@src/core'
 import type { MaterializeResult, MaterializerInterface, UpstreamOptions } from '@src/server'
+import type { GIT_QUERY_EVENTS, GIT_QUERY_PHASES } from './constants.js'
 
 /**
  * Names the executable's closed command vocabulary.
@@ -368,6 +369,16 @@ export interface GitChunk {
 	readonly records: readonly string[]
 	readonly pending: string
 }
+
+/**
+ * Identifies the lifecycle phase of one git query.
+ */
+export type GitQueryPhase = (typeof GIT_QUERY_PHASES)[number]
+
+/**
+ * Identifies an intake or lifecycle event on one git query.
+ */
+export type GitQueryEvent = (typeof GIT_QUERY_EVENTS)[number]
 
 /**
  * Describes one git query: the read that runs it and answers its NUL-delimited records.

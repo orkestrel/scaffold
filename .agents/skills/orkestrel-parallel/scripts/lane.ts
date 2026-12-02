@@ -758,12 +758,18 @@ export interface Kill {
 	readonly members: readonly number[]
 }
 
+/** Lists the ticket states a lane status check assigns, frozen. */
+export const LANE_TICKET_STATES = Object.freeze(['live', 'dead', 'unread'] as const)
+
+/** Identifies one ticket state reported by lane status. */
+export type LaneTicketState = (typeof LANE_TICKET_STATES)[number]
+
 /** Describes one ticket as `--status` reports it; `edits` marks a `mutate` run, and `holding` a live ticket with a run record. */
 export interface StatusRow {
 	readonly sequence: number
 	readonly label: string | undefined
 	readonly pid: number | undefined
-	readonly state: 'live' | 'dead' | 'unread'
+	readonly state: LaneTicketState
 	readonly light: boolean
 	readonly solo: boolean
 	readonly edits: boolean

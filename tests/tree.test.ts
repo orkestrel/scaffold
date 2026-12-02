@@ -1,0 +1,419 @@
+import type { ScratchInterface } from '@orkestrel/test/server'
+import { describe, expect, it } from 'vitest'
+import {
+	appendMatrixConflict,
+	buildMatrixSubjects,
+	dropMatrixRow,
+	executeScenarios,
+	filterMatrixDistinct,
+	filterMatrixRows,
+	replaceMatrixOutcome,
+	replaceMatrixWhy,
+	scanMatrix,
+	scanMatrixCases,
+	scanMatrixIdle,
+	scanMatrixSilent,
+	scanMatrixSpoken,
+	scanMatrixTransitions,
+	scanMatrixUnlisted,
+} from '@orkestrel/test'
+import { readMatrix } from '@orkestrel/test/server'
+import { ARTIFACT_DRIFTS, LOOKUPS, OWNERSHIPS } from '@src/core'
+import { WRITE_EXPECTATION_FORMS, WRITE_TRANSACTION_PHASES } from '@src/server'
+import { BASELINES, GIT_QUERY_EVENTS, GIT_QUERY_PHASES } from '../src/bin/constants.js'
+import { LANE_TICKET_STATES } from '../.agents/skills/orkestrel-parallel/scripts/lane.ts'
+import { MODES } from '../.agents/skills/orkestrel-publish/scripts/swap.ts'
+import {
+	MATRIX_ROOT,
+	MATRIX_SCOPES,
+	MATERIALIZER_VERBS,
+	MIRROR_OBSERVED_STATES,
+	SWAP_LEDGER_STATES,
+	SWAP_MANIFEST_STATES,
+	SWAP_TARBALL_STATES,
+	WAVE_ATTRIBUTIONS,
+	WAVE_EVENTS,
+	WAVE_STATES,
+	WRITE_PATH_OPERATIONS,
+	WRITE_TRANSACTION_EVENTS,
+	buildWriteTransactionScenarios,
+	createWriteTransactionScenarioBuilder,
+	observeCliOverwriteCases,
+	observeGitQueryCases,
+	observeMaterializerCases,
+	observeSkillsCases,
+	observeWaveCases,
+	observeWriteTransactionCases,
+} from './setupServer.js'
+
+describe('decision matrices under tests/fixtures/matrices', () => {
+	it.for(MATRIX_SCOPES)(
+		'parses %s with zero structural or inter-row conflict findings',
+		(scope) => {
+			const matrix = readMatrix(MATRIX_ROOT, scope)
+			expect(matrix.rows.length).toBeGreaterThan(0)
+			expect(scanMatrix(matrix)).toStrictEqual([])
+		},
+	)
+
+	it('proves transaction.md transitions, form admissions, and live statechart scenarios', async () => {
+		const matrix = readMatrix(MATRIX_ROOT, 'transaction')
+		const lifecycle = filterMatrixRows(matrix, (row) => row.section === 'Lifecycle transitions')
+		const admission = filterMatrixRows(
+			matrix,
+			(row) => row.section === 'Path expectation admissions',
+		)
+
+		expect(
+			scanMatrixTransitions(lifecycle, {
+				states: WRITE_TRANSACTION_PHASES,
+				events: WRITE_TRANSACTION_EVENTS,
+				initial: ['open'],
+				terminal: ['committed', 'reverted', 'discarded'],
+				guards: buildMatrixSubjects({ intact: [true, false] }),
+			}),
+		).toStrictEqual([])
+		expect(scanMatrixUnlisted(lifecycle, 'from', WRITE_TRANSACTION_PHASES)).toStrictEqual([])
+		expect(scanMatrixUnlisted(lifecycle, 'event', WRITE_TRANSACTION_EVENTS)).toStrictEqual([])
+		expect(scanMatrixUnlisted(admission, 'form', WRITE_EXPECTATION_FORMS)).toStrictEqual([])
+		expect(scanMatrixUnlisted(admission, 'operation', WRITE_PATH_OPERATIONS)).toStrictEqual([])
+
+		const lifecycleSubjects = buildMatrixSubjects({
+			from: WRITE_TRANSACTION_PHASES,
+			event: WRITE_TRANSACTION_EVENTS,
+			intact: [true, false],
+		})
+		expect(scanMatrixSilent(lifecycle, lifecycleSubjects, 'to', 'today')).toStrictEqual([])
+		expect(scanMatrixSilent(lifecycle, lifecycleSubjects, 'outcome', 'today')).toStrictEqual([])
+		expect(scanMatrixIdle(lifecycle, lifecycleSubjects, 'today')).toStrictEqual([])
+
+		const admissionSubjects = buildMatrixSubjects({
+			form: WRITE_EXPECTATION_FORMS,
+			operation: WRITE_PATH_OPERATIONS,
+		})
+		expect(scanMatrixSilent(admission, admissionSubjects, 'admission', 'today')).toStrictEqual([])
+		expect(scanMatrixIdle(admission, admissionSubjects, 'today')).toStrictEqual([])
+
+		expect(
+			scanMatrixSpoken(matrix, [
+				[/\bcommitted\b/iu, ['from', 'intact']],
+				[/\breverted\b/iu, ['from']],
+				[/\bdiscarded\b/iu, ['from', 'event']],
+			]),
+		).toStrictEqual([])
+
+		const observed = observeWriteTransactionCases()
+		expect(
+			scanMatrixCases(lifecycle, filterMatrixDistinct(observed.lifecycle), 'today'),
+		).toStrictEqual([])
+		expect(
+			scanMatrixCases(admission, filterMatrixDistinct(observed.admission), 'today'),
+		).toStrictEqual([])
+
+		const cleanups: ScratchInterface[] = []
+		try {
+			await executeScenarios(
+				buildWriteTransactionScenarios(),
+				createWriteTransactionScenarioBuilder(cleanups),
+			)
+		} finally {
+			for (const scratch of cleanups) scratch.destroy()
+		}
+	})
+
+	it('proves query.md transitions and exit precedence against real GitQuery runs', async () => {
+		const matrix = readMatrix(MATRIX_ROOT, 'query')
+		const lifecycle = filterMatrixRows(matrix, (row) => row.section === 'Lifecycle transitions')
+		const exitPrecedence = filterMatrixRows(matrix, (row) => row.section === 'Exit precedence')
+
+		expect(
+			scanMatrixTransitions(lifecycle, {
+				states: GIT_QUERY_PHASES,
+				events: GIT_QUERY_EVENTS,
+				initial: ['idle'],
+				terminal: ['completed', 'failed'],
+				guards: buildMatrixSubjects({ healthy: [true, false] }),
+			}),
+		).toStrictEqual([])
+		expect(scanMatrixUnlisted(lifecycle, 'from', GIT_QUERY_PHASES)).toStrictEqual([])
+		expect(scanMatrixUnlisted(lifecycle, 'event', GIT_QUERY_EVENTS)).toStrictEqual([])
+
+		const lifecycleSubjects = buildMatrixSubjects({
+			from: GIT_QUERY_PHASES,
+			event: GIT_QUERY_EVENTS,
+			healthy: [true, false],
+		})
+		expect(scanMatrixSilent(lifecycle, lifecycleSubjects, 'to', 'today')).toStrictEqual([])
+		expect(scanMatrixSilent(lifecycle, lifecycleSubjects, 'outcome', 'today')).toStrictEqual([])
+		expect(scanMatrixIdle(lifecycle, lifecycleSubjects, 'today')).toStrictEqual([])
+
+		const exitSubjects = buildMatrixSubjects({
+			aborted: [true, false],
+			signaled: [true, false],
+			code: [0, 1, 128],
+			drained: [true, false],
+			pending: [true, false],
+		})
+		expect(scanMatrixSilent(exitPrecedence, exitSubjects, 'verdict', 'today')).toStrictEqual([])
+		expect(scanMatrixIdle(exitPrecedence, exitSubjects, 'today')).toStrictEqual([])
+
+		expect(
+			scanMatrixSpoken(matrix, [
+				[/\baborted controller signal\b/iu, ['aborted']],
+				[/\bkilled by a signal\b/iu, ['signaled']],
+				[/\bnonzero exit\b/iu, ['code', 'healthy']],
+			]),
+		).toStrictEqual([])
+
+		const observed = await observeGitQueryCases()
+		expect(
+			scanMatrixCases(lifecycle, filterMatrixDistinct(observed.lifecycle), 'today'),
+		).toStrictEqual([])
+		expect(
+			scanMatrixCases(exitPrecedence, filterMatrixDistinct(observed.exitPrecedence), 'today'),
+		).toStrictEqual([])
+	})
+
+	it('proves materializer.md repair, mirror, and remove rules against real Materializer', () => {
+		const matrix = readMatrix(MATRIX_ROOT, 'materializer')
+		const repair = filterMatrixRows(matrix, (row) => row.section === 'Repair actions')
+		const mirror = filterMatrixRows(matrix, (row) => row.section === 'Mirror actions')
+		const remove = filterMatrixRows(matrix, (row) => row.section === 'Remove actions')
+
+		expect(scanMatrixUnlisted(matrix, 'verb', MATERIALIZER_VERBS)).toStrictEqual([])
+		expect(scanMatrixUnlisted(repair, 'ownership', OWNERSHIPS)).toStrictEqual([])
+		expect(scanMatrixUnlisted(repair, 'drift', ARTIFACT_DRIFTS)).toStrictEqual([])
+		expect(scanMatrixUnlisted(mirror, 'lookup', LOOKUPS)).toStrictEqual([])
+		expect(scanMatrixUnlisted(mirror, 'observed', MIRROR_OBSERVED_STATES)).toStrictEqual([])
+		expect(scanMatrixUnlisted(remove, 'drift', ARTIFACT_DRIFTS)).toStrictEqual([])
+
+		const repairSubjects = buildMatrixSubjects({
+			verb: ['repair'],
+			ownership: OWNERSHIPS,
+			drift: ARTIFACT_DRIFTS,
+		})
+		expect(scanMatrixSilent(repair, repairSubjects, 'action', 'today')).toStrictEqual([])
+		expect(scanMatrixIdle(repair, repairSubjects, 'today')).toStrictEqual([])
+
+		const mirrorSubjects = buildMatrixSubjects({
+			verb: ['mirror'],
+			lookup: LOOKUPS,
+			observed: MIRROR_OBSERVED_STATES,
+			hosted: [true, false],
+		})
+		expect(scanMatrixSilent(mirror, mirrorSubjects, 'action', 'today')).toStrictEqual([])
+		expect(scanMatrixIdle(mirror, mirrorSubjects, 'today')).toStrictEqual([])
+
+		const removeSubjects = buildMatrixSubjects({
+			verb: ['remove'],
+			drift: ARTIFACT_DRIFTS,
+			tracked: [true, false],
+			dirty: [true, false],
+			waived: [true, false],
+		})
+		expect(scanMatrixSilent(remove, removeSubjects, 'action', 'today')).toStrictEqual([])
+		expect(scanMatrixIdle(remove, removeSubjects, 'today')).toStrictEqual([])
+		expect(
+			scanMatrixSpoken(matrix, [
+				[/\b(?:aligned|foreign|stale|missing)\b/iu, ['drift', 'observed']],
+				[/\b(?:content-owned|presence-owned|birth-owned)\b/iu, ['ownership']],
+				[/\b(?:found|unfetched|upstream lookup)\b/iu, ['lookup']],
+				[/\bhosted\b/iu, ['hosted']],
+				[/\b(?:tracked|untracked)\b/iu, ['tracked']],
+				[/\bdirty\b/iu, ['dirty']],
+				[/\b(?:waiver|waived|unwaived)\b/iu, ['waived']],
+			]),
+		).toStrictEqual([])
+
+		const observed = observeMaterializerCases()
+		expect(scanMatrixCases(repair, filterMatrixDistinct(observed.repair), 'today')).toStrictEqual(
+			[],
+		)
+		expect(scanMatrixCases(mirror, filterMatrixDistinct(observed.mirror), 'today')).toStrictEqual(
+			[],
+		)
+		expect(scanMatrixCases(remove, filterMatrixDistinct(observed.remove), 'today')).toStrictEqual(
+			[],
+		)
+	}, 30_000)
+
+	it('proves overwrite.md provenance and exit rules against real CLI overwrite runs', async () => {
+		const matrix = readMatrix(MATRIX_ROOT, 'overwrite')
+		expect(scanMatrixUnlisted(matrix, 'host', BASELINES)).toStrictEqual([])
+		expect(scanMatrixUnlisted(matrix, 'versions', BASELINES)).toStrictEqual([])
+		expect(scanMatrixUnlisted(matrix, 'guides', BASELINES)).toStrictEqual([])
+
+		const subjects = buildMatrixSubjects({
+			offline: [true, false],
+			drifted: [true, false],
+			host: BASELINES,
+			versions: BASELINES,
+			guides: BASELINES,
+			cataloged: [true, false],
+		})
+		expect(scanMatrixSilent(matrix, subjects, 'exit', 'today')).toStrictEqual([])
+		expect(scanMatrixSilent(matrix, subjects, 'note', 'today')).toStrictEqual([])
+		expect(scanMatrixIdle(matrix, subjects, 'today')).toStrictEqual([])
+		expect(scanMatrixSpoken(matrix, [[/\boffline\b/iu, ['offline']]])).toStrictEqual([])
+
+		const observed = await observeCliOverwriteCases()
+		expect(scanMatrixCases(matrix, filterMatrixDistinct(observed), 'today')).toStrictEqual([])
+	}, 30_000)
+
+	it('proves wave.md step progression and record handling against real wave.ts functions', () => {
+		const matrix = readMatrix(MATRIX_ROOT, 'wave')
+		expect(
+			scanMatrixTransitions(matrix, {
+				from: 'step',
+				states: WAVE_STATES,
+				events: WAVE_EVENTS,
+				initial: ['pin'],
+				terminal: ['done', 'halted'],
+				guards: buildMatrixSubjects({
+					offline: [true, false],
+					attribution: WAVE_ATTRIBUTIONS,
+				}),
+			}),
+		).toStrictEqual([])
+		expect(scanMatrixUnlisted(matrix, 'step', WAVE_STATES)).toStrictEqual([])
+		expect(scanMatrixUnlisted(matrix, 'event', WAVE_EVENTS)).toStrictEqual([])
+		expect(scanMatrixUnlisted(matrix, 'attribution', WAVE_ATTRIBUTIONS)).toStrictEqual([])
+
+		const subjects = buildMatrixSubjects({
+			step: WAVE_STATES,
+			event: WAVE_EVENTS,
+			offline: [true, false],
+			attribution: WAVE_ATTRIBUTIONS,
+		})
+		expect(scanMatrixSilent(matrix, subjects, 'outcome', 'today')).toStrictEqual([])
+		expect(scanMatrixSilent(matrix, subjects, 'to', 'today')).toStrictEqual([])
+		expect(scanMatrixIdle(matrix, subjects, 'today')).toStrictEqual([])
+		expect(
+			scanMatrixSpoken(matrix, [
+				[/\b(?:offline|online)\b/iu, ['offline']],
+				[/\b(?:receipt|attributed|clean worktree)\b/iu, ['attribution']],
+				[/\bfailed step\b/iu, ['event']],
+			]),
+		).toStrictEqual([])
+
+		const observed = observeWaveCases()
+		expect(scanMatrixCases(matrix, filterMatrixDistinct(observed), 'today')).toStrictEqual([])
+	}, 30_000)
+
+	it('proves skills.md lane ticket states and swap mode exits against real skill scripts', async () => {
+		const matrix = readMatrix(MATRIX_ROOT, 'skills')
+		const lane = filterMatrixRows(matrix, (row) => row.section === 'Lane ticket states')
+		const swap = filterMatrixRows(matrix, (row) => row.section === 'Swap modes')
+
+		expect(scanMatrixUnlisted(swap, 'mode', MODES)).toStrictEqual([])
+		expect(scanMatrixUnlisted(swap, 'ledger', SWAP_LEDGER_STATES)).toStrictEqual([])
+		expect(scanMatrixUnlisted(swap, 'manifest', SWAP_MANIFEST_STATES)).toStrictEqual([])
+		expect(scanMatrixUnlisted(swap, 'tarball', SWAP_TARBALL_STATES)).toStrictEqual([])
+
+		const laneStatuses = lane.rows.flatMap((row) =>
+			row.outcomes.filter((outcome) => outcome.key === 'status').map((outcome) => outcome.value),
+		)
+		expect(LANE_TICKET_STATES.filter((state) => !laneStatuses.includes(state))).toStrictEqual([])
+
+		const laneSubjects = buildMatrixSubjects({
+			staged: [true, false],
+			ticketed: [true, false],
+			alive: [true, false],
+			readable: [true, false],
+		})
+		expect(scanMatrixSilent(lane, laneSubjects, 'status', 'today')).toStrictEqual([])
+		expect(scanMatrixIdle(lane, laneSubjects, 'today')).toStrictEqual([])
+
+		const swapSubjects = buildMatrixSubjects({
+			mode: MODES,
+			ledger: SWAP_LEDGER_STATES,
+			manifest: SWAP_MANIFEST_STATES,
+			tarball: SWAP_TARBALL_STATES,
+		})
+		expect(scanMatrixSilent(swap, swapSubjects, 'exit', 'today')).toStrictEqual([])
+		expect(scanMatrixIdle(swap, swapSubjects, 'today')).toStrictEqual([])
+		expect(
+			scanMatrixSpoken(matrix, [
+				[/\bstage\b/iu, ['staged']],
+				[/\bticket record\b/iu, ['staged', 'ticketed']],
+				[/\b(?:readable|unreadable)\b/iu, ['readable']],
+				[/\bqueue endpoint\b/iu, ['alive']],
+				[/\bmanifest\b/iu, ['manifest']],
+				[/\b(?:empty ledger|ledger fails|recorded pin)\b/iu, ['ledger']],
+				[/\btarballs?\b/iu, ['tarball', 'manifest']],
+			]),
+		).toStrictEqual([])
+
+		const observed = await observeSkillsCases()
+		expect(scanMatrixCases(lane, filterMatrixDistinct(observed.lane), 'today')).toStrictEqual([])
+		expect(scanMatrixCases(swap, filterMatrixDistinct(observed.swap), 'today')).toStrictEqual([])
+	}, 60_000)
+
+	it('catches planted matrix faults across dropped rows, conflicts, mismatches, spoken drift, unreachable states, and unlisted values', () => {
+		const transactionMatrix = readMatrix(MATRIX_ROOT, 'transaction')
+		const lifecycle = filterMatrixRows(
+			transactionMatrix,
+			(row) => row.section === 'Lifecycle transitions',
+		)
+		const dropped = dropMatrixRow(lifecycle, 'transaction-4')
+		expect(
+			scanMatrixTransitions(dropped, {
+				states: WRITE_TRANSACTION_PHASES,
+				events: WRITE_TRANSACTION_EVENTS,
+				initial: ['open'],
+				terminal: ['committed', 'reverted', 'discarded'],
+				guards: buildMatrixSubjects({ intact: [true, false] }),
+			}).length,
+		).toBeGreaterThan(0)
+
+		const conflicted = appendMatrixConflict(
+			lifecycle,
+			'transaction-2',
+			'to',
+			'discarded',
+			'transaction-999',
+		)
+		expect(scanMatrix(conflicted).some((finding) => finding.rule === 'conflict')).toBe(true)
+
+		const observed = observeWriteTransactionCases()
+		const mismatched = replaceMatrixOutcome(lifecycle, 'transaction-2', 'to', 'discarded')
+		expect(
+			scanMatrixCases(mismatched, observed.lifecycle, 'today').some(
+				(finding) => finding.rule === 'outcome',
+			),
+		).toBe(true)
+
+		const brokenWhy = replaceMatrixWhy(
+			readMatrix(MATRIX_ROOT, 'overwrite'),
+			'overwrite-2',
+			'Online overwrite fell back to distributed guides.',
+		)
+		expect(scanMatrixSpoken(brokenWhy, [[/\bguides\b/iu, ['guides']]]).length).toBeGreaterThan(0)
+
+		expect(
+			scanMatrixTransitions(lifecycle, {
+				states: [...WRITE_TRANSACTION_PHASES, 'phantom'],
+				events: WRITE_TRANSACTION_EVENTS,
+				initial: ['open'],
+				terminal: ['committed', 'reverted', 'discarded'],
+				guards: buildMatrixSubjects({ intact: [true, false] }),
+			}).some((finding) => finding.detail.includes('unreachable')),
+		).toBe(true)
+
+		expect(
+			scanMatrixTransitions(lifecycle, {
+				states: WRITE_TRANSACTION_PHASES,
+				events: WRITE_TRANSACTION_EVENTS,
+				initial: ['open'],
+				terminal: ['committed', 'reverted'],
+				guards: buildMatrixSubjects({ intact: [true, false] }),
+			}).some((finding) => finding.detail.includes('no outgoing exit')),
+		).toBe(true)
+
+		expect(
+			scanMatrixUnlisted(lifecycle, 'from', [...WRITE_TRANSACTION_PHASES, 'phantom']).map(
+				(finding) => finding.id,
+			),
+		).toContain('phantom')
+	})
+})

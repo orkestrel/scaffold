@@ -1,3 +1,4 @@
+import type { ScratchInterface } from '@orkestrel/test/server'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
@@ -279,10 +280,30 @@ import {
 	UPSTREAM_PATHS,
 	USAGE_CASES,
 	VENDORED_FILES,
+	WAVE_ATTRIBUTIONS,
+	WAVE_EVENTS,
 	WAVE_SCRIPT,
+	WAVE_STATES,
 	WAVE_STEPS,
 	WINDOW_SCRIPT,
 	WORKSPACE_ROOT,
+	WRITE_PATH_OPERATIONS,
+	WRITE_TRANSACTION_EVENTS,
+	buildWriteTransactionScenarios,
+	createWriteTransactionScenarioBuilder,
+	MATERIALIZER_VERBS,
+	MATRIX_ROOT,
+	MATRIX_SCOPES,
+	MIRROR_OBSERVED_STATES,
+	observeCliOverwriteCases,
+	observeGitQueryCases,
+	observeMaterializerCases,
+	observeSkillsCases,
+	observeWaveCases,
+	observeWriteTransactionCases,
+	SWAP_LEDGER_STATES,
+	SWAP_MANIFEST_STATES,
+	SWAP_TARBALL_STATES,
 	writeSwapFixture,
 	writeSwapPackage,
 	writeSwapSource,
@@ -3249,5 +3270,38 @@ describe('remaining server setup exports', () => {
 		} finally {
 			distWorkspace.destroy()
 		}
+	}, 120_000)
+
+	it('exports matrix catalogs, scenario builders, and real runtime case observers', async () => {
+		expect(existsSync(MATRIX_ROOT)).toBe(true)
+		expect(MATRIX_SCOPES).toHaveLength(6)
+		expect(WRITE_PATH_OPERATIONS).toHaveLength(4)
+		expect(WRITE_TRANSACTION_EVENTS).toHaveLength(6)
+		expect(MATERIALIZER_VERBS).toHaveLength(3)
+		expect(MIRROR_OBSERVED_STATES).toHaveLength(3)
+		expect(WAVE_EVENTS).toHaveLength(2)
+		expect(WAVE_ATTRIBUTIONS).toHaveLength(4)
+		expect(WAVE_STATES).toContain('done')
+		expect(SWAP_LEDGER_STATES).toHaveLength(4)
+		expect(SWAP_MANIFEST_STATES).toHaveLength(4)
+		expect(SWAP_TARBALL_STATES).toHaveLength(2)
+
+		const scenarios = buildWriteTransactionScenarios()
+		expect(scenarios.length).toBeGreaterThan(0)
+		const cleanups: ScratchInterface[] = []
+		const build = createWriteTransactionScenarioBuilder(cleanups)
+		try {
+			const ctx = build(requireValue(scenarios[0]))
+			expect(ctx.transaction.open).toBe(true)
+		} finally {
+			for (const scratch of cleanups) scratch.destroy()
+		}
+
+		expect(observeWriteTransactionCases().lifecycle.length).toBeGreaterThan(0)
+		expect((await observeGitQueryCases()).lifecycle.length).toBeGreaterThan(0)
+		expect(observeMaterializerCases().repair.length).toBeGreaterThan(0)
+		expect((await observeCliOverwriteCases()).length).toBeGreaterThan(0)
+		expect(observeWaveCases().length).toBeGreaterThan(0)
+		expect((await observeSkillsCases()).swap.length).toBeGreaterThan(0)
 	}, 120_000)
 })

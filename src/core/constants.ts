@@ -1,11 +1,14 @@
 import type {
 	AppDefinition,
+	ArtifactDrift,
 	ArtifactGroup,
 	Axis,
 	BuildFormat,
 	Environment,
 	Framework,
 	FrameworkDefinition,
+	Lookup,
+	Ownership,
 	SrcDefinition,
 	Surface,
 	SurfaceTransfer,
@@ -94,6 +97,26 @@ export const ARTIFACT_GROUPS: readonly ArtifactGroup[] = Object.freeze([
 	'docs',
 	'orchestration',
 ])
+
+/**
+ * Lists the `Ownership` policies a planned artifact may carry, frozen.
+ */
+export const OWNERSHIPS: readonly Ownership[] = Object.freeze(['content', 'presence', 'birth'])
+
+/**
+ * Lists the `ArtifactDrift` classifications an audit emits, frozen.
+ */
+export const ARTIFACT_DRIFTS: readonly ArtifactDrift[] = Object.freeze([
+	'aligned',
+	'stale',
+	'missing',
+	'foreign',
+])
+
+/**
+ * Lists the `Lookup` outcomes a registry check returns, frozen.
+ */
+export const LOOKUPS: readonly Lookup[] = Object.freeze(['found', 'missing', 'unmatched', 'failed'])
 
 /**
  * Holds the build and export settings each published `src` environment contributes, frozen.

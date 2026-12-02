@@ -5,6 +5,7 @@ import type {
 	MaterializerOptions,
 	Worktree,
 	UpstreamOptions,
+	WriteTransactionPhase,
 } from '@src/server'
 import type {
 	ArtifactFinding,
@@ -24,6 +25,13 @@ import type { Socket } from 'node:net'
 import type { ExecuteOptions, ExecuteResult } from '@orkestrel/process'
 import type { ESTree } from 'vite'
 import type { ParseArgsOptionsConfig } from 'node:util'
+import type { Entry as LaneEntry } from '../.agents/skills/orkestrel-parallel/scripts/lane.ts'
+import type {
+	Arguments as WaveArguments,
+	Visit as WaveVisit,
+} from '../.agents/skills/orkestrel-publish/scripts/wave.ts'
+import type { MatrixCase, StateScenario } from '@orkestrel/test'
+import type { ScratchInterface } from '@orkestrel/test/server'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { resolveCompiler } from '../configs/helpers.js'
@@ -43,6 +51,7 @@ import {
 } from 'node:fs'
 import { createServer } from 'node:http'
 import { connect, createServer as createSocketServer, isIP } from 'node:net'
+import { hostname as readHostname } from 'node:os'
 import {
 	basename,
 	delimiter,
@@ -103,6 +112,7 @@ import {
 	blueprintToHostArtifacts,
 	isDeferredPath,
 	isScaffoldError,
+	matchesArtifactDriftReachability,
 	MAX_ARTIFACT_BYTES,
 	MAX_COLLECTION_ITEMS,
 	MAX_TOTAL_ARTIFACT_BYTES,
@@ -131,6 +141,7 @@ import {
 	isTimeout,
 	isUpstreamHooks,
 	isUpstreamOptions,
+	Materializer,
 	MAX_BRANCH_LENGTH,
 	MAX_ENDPOINT_LENGTH,
 	MAX_INVENTORY_PATHS,
@@ -146,8 +157,22 @@ import {
 	readHostFloor,
 	stageHost,
 	readSurfaceCollisions,
+	WriteTransaction,
 } from '@src/server'
+import { CLI } from '../src/bin/CLI.js'
+import { GitQuery } from '../src/bin/GitQuery.js'
 import { optionToName } from '../src/bin/helpers.js'
+import {
+	PROTOCOL,
+	readStatusRow,
+	renderEndpoint,
+} from '../.agents/skills/orkestrel-parallel/scripts/lane.ts'
+import { main as runSwapMain } from '../.agents/skills/orkestrel-publish/scripts/swap.ts'
+import {
+	STEPS,
+	failed as failedWaveVisit,
+	runVisit,
+} from '../.agents/skills/orkestrel-publish/scripts/wave.ts'
 import {
 	captureError,
 	createRecorder,
@@ -155,13 +180,7 @@ import {
 	resolveRoot,
 	waitForCondition,
 } from '@orkestrel/test'
-import {
-	createLoopback,
-	createScratch,
-	destroyScratch,
-	type ScratchInterface,
-	supportsCase,
-} from '@orkestrel/test/server'
+import { createLoopback, createScratch, destroyScratch, supportsCase } from '@orkestrel/test/server'
 import {
 	buildBlueprint,
 	buildContentArtifact,
@@ -8771,3 +8790,2224 @@ describe('distribution suite lifecycle', () => {
 	})
 })
 `
+
+/** Holds the directory containing Markdown decision matrices under `tests/fixtures/matrices`. */
+export const MATRIX_ROOT = join(WORKSPACE_ROOT, 'tests', 'fixtures', 'matrices')
+
+/** Lists every decision-matrix scope proved under {@link MATRIX_ROOT}. */
+export const MATRIX_SCOPES = Object.freeze([
+	'transaction',
+	'query',
+	'materializer',
+	'overwrite',
+	'wave',
+	'skills',
+] as const)
+
+/** Lists the path-scoped staging operations evaluated against destination forms. */
+export const WRITE_PATH_OPERATIONS = Object.freeze([
+	'write',
+	'copy',
+	'establish',
+	'remove',
+] as const)
+
+/** Lists the mutating and closing events a write transaction accepts. */
+export const WRITE_TRANSACTION_EVENTS = Object.freeze([
+	'write',
+	'copy',
+	'establish',
+	'remove',
+	'commit',
+	'discard',
+] as const)
+
+/** Identifies an operation or terminal event dispatched against a write transaction. */
+export type WriteTransactionEvent = (typeof WRITE_TRANSACTION_EVENTS)[number]
+
+/** Lists the mutating materializer verbs evaluated by the materializer matrix. */
+export const MATERIALIZER_VERBS = Object.freeze(['repair', 'mirror', 'remove'] as const)
+
+/** Lists the local mirror file states evaluated by `Materializer.mirror`. */
+export const MIRROR_OBSERVED_STATES = Object.freeze(['absent', 'aligned', 'stale'] as const)
+
+/** Lists the step execution events evaluated by the wave progression matrix. */
+export const WAVE_EVENTS = Object.freeze(['attempt', 'halt'] as const)
+
+/** Lists the working-tree attribution states evaluated at `wave.ts` `record`. */
+export const WAVE_ATTRIBUTIONS = Object.freeze([
+	'clean',
+	'attributed',
+	'unattributed',
+	'outside',
+] as const)
+
+/** Lists every state modeled in the wave visit state machine. */
+export const WAVE_STATES = Object.freeze([...STEPS, 'done', 'halted'] as const)
+
+/** Lists the swap ledger fixture states evaluated across swap modes. */
+export const SWAP_LEDGER_STATES = Object.freeze(['valid', 'empty', 'malformed', 'drift'] as const)
+
+/** Lists the swap consumer manifest states evaluated across swap modes. */
+export const SWAP_MANIFEST_STATES = Object.freeze([
+	'valid',
+	'invalid',
+	'unformatted',
+	'drift',
+] as const)
+
+/** Lists the swap tarball artifact states evaluated across swap modes. */
+export const SWAP_TARBALL_STATES = Object.freeze(['valid', 'drifted'] as const)
+
+/** Holds the live fixture context driven by {@link WriteTransaction} statechart scenarios. */
+export interface TestWriteTransactionContext {
+	readonly scratch: ScratchInterface
+	readonly target: string
+	readonly sourceFile: string
+	readonly transaction: WriteTransaction
+}
+
+function createWriteTransactionContext(
+	scenario: StateScenario<
+		WriteTransactionPhase,
+		WriteTransactionEvent,
+		TestWriteTransactionContext
+	>,
+): TestWriteTransactionContext {
+	const scratch = createScratch({ prefix: SCRATCH_PREFIX })
+	const target = scratch.ensure('target')
+	const sourceFile = scratch.write('source.txt', 'copied bytes\n')
+	const isCommitFail =
+		scenario.transition.name.includes('revert') || scenario.transition.from === 'reverted'
+	const paths =
+		scenario.transition.event === 'remove'
+			? ['remove.txt']
+			: ['write.txt', 'copy.txt', 'dir/sub', 'remove.txt']
+	if (scenario.transition.event === 'remove' || isCommitFail) {
+		scratch.write('target/remove.txt', 'before\n')
+	}
+	const preconditions = isCommitFail
+		? [
+				{
+					path: join(target, 'remove.txt'),
+					shape: 'file' as const,
+					digest: computeDigest('before\n'),
+				},
+			]
+		: undefined
+	return {
+		scratch,
+		target,
+		sourceFile,
+		transaction: new WriteTransaction(target, paths, preconditions),
+	}
+}
+
+function arrangeWriteTransactionPhase(
+	context: TestWriteTransactionContext,
+	state: WriteTransactionPhase,
+): void {
+	if (state === 'open') return
+	if (state === 'committed') {
+		context.transaction.write('write.txt', 'committed\n')
+		context.transaction.commit()
+		return
+	}
+	if (state === 'discarded') {
+		context.transaction.write('write.txt', 'discarded\n')
+		context.transaction.discard()
+		return
+	}
+	context.transaction.remove('remove.txt')
+	writeFileSync(join(context.target, 'remove.txt'), 'mutated\n')
+	captureScaffoldCode(() => {
+		context.transaction.commit()
+	})
+}
+
+function applyWriteTransactionEvent(
+	context: TestWriteTransactionContext,
+	event: WriteTransactionEvent,
+): ScaffoldErrorCode | undefined {
+	if (event === 'write') {
+		return captureScaffoldCode(() => {
+			context.transaction.write('write.txt', 'staged text\n')
+		})
+	}
+	if (event === 'copy') {
+		return captureScaffoldCode(() => {
+			context.transaction.copy('copy.txt', context.sourceFile, false)
+		})
+	}
+	if (event === 'establish') {
+		return captureScaffoldCode(() => {
+			context.transaction.establish('dir/sub')
+		})
+	}
+	if (event === 'remove') {
+		return captureScaffoldCode(() => {
+			context.transaction.remove('remove.txt')
+		})
+	}
+	if (event === 'commit') {
+		return captureScaffoldCode(() => {
+			context.transaction.commit()
+		})
+	}
+	context.transaction.discard()
+	return undefined
+}
+
+/**
+ * Builds executable statechart scenarios proving {@link WriteTransaction} phase transitions against
+ * real temporary directories.
+ *
+ * @returns Scenarios covering open staging, commit promotion, precondition rollback, discard, and
+ * closed refusals or idempotency.
+ */
+export function buildWriteTransactionScenarios(): ReadonlyArray<
+	StateScenario<WriteTransactionPhase, WriteTransactionEvent, TestWriteTransactionContext>
+> {
+	return [
+		{
+			transition: { name: 'open + write -> open', from: 'open', event: 'write', to: 'open' },
+			arrange: (context, from) => arrangeWriteTransactionPhase(context, from),
+			act: (context, event) => {
+				if (applyWriteTransactionEvent(context, event) !== undefined) {
+					throw new Error('Expected open write to succeed')
+				}
+			},
+			assert: (context) => {
+				if (!context.transaction.open || context.transaction.phase !== 'open') {
+					throw new Error('Expected transaction to remain open')
+				}
+			},
+		},
+		{
+			transition: {
+				name: 'open + commit -> committed',
+				from: 'open',
+				event: 'commit',
+				to: 'committed',
+			},
+			arrange: (context, from) => {
+				arrangeWriteTransactionPhase(context, from)
+				context.transaction.write('write.txt', 'final\n')
+			},
+			act: (context, event) => {
+				if (applyWriteTransactionEvent(context, event) !== undefined) {
+					throw new Error('Expected open commit to succeed')
+				}
+			},
+			assert: (context) => {
+				if (context.transaction.open || context.transaction.phase !== 'committed') {
+					throw new Error('Expected committed transaction to close')
+				}
+				if (!existsSync(join(context.target, 'write.txt'))) {
+					throw new Error('Expected committed file in target')
+				}
+			},
+		},
+		{
+			transition: {
+				name: 'open + revert commit -> reverted',
+				from: 'open',
+				event: 'commit',
+				to: 'reverted',
+			},
+			arrange: (context, from) => {
+				arrangeWriteTransactionPhase(context, from)
+				context.transaction.remove('remove.txt')
+				writeFileSync(join(context.target, 'remove.txt'), 'mutated\n')
+			},
+			act: (context, event) => {
+				const code = applyWriteTransactionEvent(context, event)
+				if (code !== 'WRITE') throw new Error(`Expected WRITE revert, received ${String(code)}`)
+			},
+			assert: (context) => {
+				if (context.transaction.open || context.transaction.phase !== 'reverted') {
+					throw new Error('Expected reverted transaction to close')
+				}
+				if (existsSync(join(context.target, 'write.txt'))) {
+					throw new Error('Expected staged file not to be promoted on revert')
+				}
+			},
+		},
+		{
+			transition: {
+				name: 'open + discard -> discarded',
+				from: 'open',
+				event: 'discard',
+				to: 'discarded',
+			},
+			arrange: (context, from) => {
+				arrangeWriteTransactionPhase(context, from)
+				context.transaction.write('write.txt', 'abandoned\n')
+			},
+			act: (context, event) => {
+				applyWriteTransactionEvent(context, event)
+			},
+			assert: (context) => {
+				if (context.transaction.open || context.transaction.phase !== 'discarded') {
+					throw new Error('Expected discarded transaction to close')
+				}
+				if (existsSync(join(context.target, 'write.txt'))) {
+					throw new Error('Expected discarded file never to reach target')
+				}
+			},
+		},
+		{
+			transition: {
+				name: 'committed + write -> committed (refused)',
+				from: 'committed',
+				event: 'write',
+				to: 'committed',
+			},
+			arrange: (context, from) => arrangeWriteTransactionPhase(context, from),
+			act: (context, event) => {
+				const code = applyWriteTransactionEvent(context, event)
+				if (code !== 'WRITE') throw new Error(`Expected WRITE refusal, received ${String(code)}`)
+			},
+			assert: (context) => {
+				if (context.transaction.open || context.transaction.phase !== 'committed') {
+					throw new Error('Expected committed transaction to stay closed')
+				}
+			},
+		},
+		{
+			transition: {
+				name: 'reverted + commit -> reverted (refused)',
+				from: 'reverted',
+				event: 'commit',
+				to: 'reverted',
+			},
+			arrange: (context, from) => arrangeWriteTransactionPhase(context, from),
+			act: (context, event) => {
+				const code = applyWriteTransactionEvent(context, event)
+				if (code !== 'WRITE') throw new Error(`Expected WRITE refusal, received ${String(code)}`)
+			},
+			assert: (context) => {
+				if (context.transaction.open || context.transaction.phase !== 'reverted') {
+					throw new Error('Expected reverted transaction to stay closed')
+				}
+			},
+		},
+		{
+			transition: {
+				name: 'discarded + discard -> discarded (idempotent)',
+				from: 'discarded',
+				event: 'discard',
+				to: 'discarded',
+			},
+			arrange: (context, from) => arrangeWriteTransactionPhase(context, from),
+			act: (context, event) => {
+				applyWriteTransactionEvent(context, event)
+			},
+			assert: (context) => {
+				if (context.transaction.open || context.transaction.phase !== 'discarded') {
+					throw new Error('Expected discarded transaction to stay closed')
+				}
+			},
+		},
+	]
+}
+
+/**
+ * Creates a tracked array-backed {@link WriteTransaction} scenario context builder that registers
+ * every allocated scratch directory for teardown.
+ *
+ * @param cleanups - Array receiving each allocated scratch directory for caller cleanup.
+ * @returns A scenario context builder compatible with `executeScenarios`.
+ */
+export function createWriteTransactionScenarioBuilder(
+	cleanups: ScratchInterface[],
+): (
+	scenario: StateScenario<
+		WriteTransactionPhase,
+		WriteTransactionEvent,
+		TestWriteTransactionContext
+	>,
+) => TestWriteTransactionContext {
+	return (scenario) => {
+		const context = createWriteTransactionContext(scenario)
+		cleanups.push(context.scratch)
+		return context
+	}
+}
+
+function observeClosedWriteTransactionEvent(
+	transaction: WriteTransaction,
+	sourceFile: string,
+	intact: boolean,
+	event: WriteTransactionEvent,
+): MatrixCase {
+	const from = transaction.phase
+	const code = captureScaffoldCode(() => {
+		if (event === 'write') transaction.write('w.txt', 'after\n')
+		else if (event === 'copy') transaction.copy('c.txt', sourceFile, false)
+		else if (event === 'establish') transaction.establish('d')
+		else if (event === 'remove') transaction.remove('r.txt')
+		else if (event === 'commit') transaction.commit()
+		else transaction.discard()
+	})
+	const outcome =
+		event === 'discard'
+			? code === undefined && !transaction.open
+				? 'ignored'
+				: 'refused'
+			: code === 'WRITE'
+				? 'refused'
+				: 'staged'
+	return {
+		label: `${from} ${event} stays ${from}`,
+		subject: { from, event, intact },
+		observed: { to: transaction.phase, outcome },
+	}
+}
+
+/**
+ * Observes real {@link WriteTransaction} lifecycle and destination-form admission cases for matrix
+ * verification.
+ *
+ * @returns Observed lifecycle and admission cases matching `transaction.md`.
+ */
+export function observeWriteTransactionCases(): {
+	readonly lifecycle: readonly MatrixCase[]
+	readonly admission: readonly MatrixCase[]
+} {
+	const scratch = createScratch({ prefix: SCRATCH_PREFIX })
+	try {
+		const sourceFile = scratch.write('copy-source.txt', 'source\n')
+		const openTarget = scratch.ensure('open-target')
+		scratch.write('open-target/r.txt', 'gone\n')
+		const openTx = new WriteTransaction(openTarget, ['w.txt', 'c.txt', 'd', 'r.txt'])
+		const openWriteCode = captureScaffoldCode(() => openTx.write('w.txt', 'text\n'))
+		const openWritePhase = openTx.phase
+		const openCopyCode = captureScaffoldCode(() => openTx.copy('c.txt', sourceFile, false))
+		const openCopyPhase = openTx.phase
+		const openEstablishCode = captureScaffoldCode(() => openTx.establish('d'))
+		const openEstablishPhase = openTx.phase
+		const openRemoveCode = captureScaffoldCode(() => openTx.remove('r.txt'))
+		const openRemovePhase = openTx.phase
+		openTx.discard()
+
+		const commitTarget = scratch.ensure('commit-target')
+		const commitTx = new WriteTransaction(commitTarget, ['w.txt', 'c.txt', 'd', 'r.txt'])
+		commitTx.write('w.txt', 'final\n')
+		const committedPaths = commitTx.commit()
+		const commitPhase = commitTx.phase
+
+		const rollbackTarget = scratch.ensure('rollback-target')
+		scratch.write('rollback-target/item.txt', 'initial\n')
+		const rollbackTx = new WriteTransaction(
+			rollbackTarget,
+			['item.txt', 'w.txt', 'c.txt', 'd', 'r.txt'],
+			[
+				{
+					path: join(rollbackTarget, 'item.txt'),
+					shape: 'file',
+					digest: computeDigest('initial\n'),
+				},
+			],
+		)
+		rollbackTx.write('item.txt', 'staged\n')
+		scratch.write('rollback-target/item.txt', 'changed\n')
+		const rollbackCode = captureScaffoldCode(() => rollbackTx.commit())
+		const rollbackPhase = rollbackTx.phase
+
+		const discardTarget = scratch.ensure('discard-target')
+		const discardTx = new WriteTransaction(discardTarget, ['w.txt', 'c.txt', 'd', 'r.txt'])
+		discardTx.write('w.txt', 'abandoned\n')
+		const discardCode = captureScaffoldCode(() => discardTx.discard())
+		const discardPhase = discardTx.phase
+		const discardedClean = !existsSync(join(discardTarget, 'w.txt'))
+
+		const terminalCases = (
+			[
+				[commitTx, true],
+				[rollbackTx, false],
+				[discardTx, true],
+			] as const
+		).flatMap(([tx, intact]) =>
+			WRITE_TRANSACTION_EVENTS.map((event) =>
+				observeClosedWriteTransactionEvent(tx, sourceFile, intact, event),
+			),
+		)
+
+		const admission = (['absent', 'file', 'directory'] as const).flatMap((form) =>
+			WRITE_PATH_OPERATIONS.map((operation): MatrixCase => {
+				const target = scratch.ensure(`admit-${form}-${operation}`)
+				if (form === 'file') scratch.write(`admit-${form}-${operation}/entry`, 'file\n')
+				if (form === 'directory') scratch.ensure(`admit-${form}-${operation}/entry`)
+				const tx = new WriteTransaction(target, ['entry'])
+				try {
+					const code = captureScaffoldCode(() => {
+						if (operation === 'write') tx.write('entry', 'hello\n')
+						else if (operation === 'copy') tx.copy('entry', sourceFile, false)
+						else if (operation === 'establish') tx.establish('entry')
+						else tx.remove('entry')
+					})
+					return {
+						label: `${form} + ${operation}`,
+						subject: { form, operation },
+						observed: {
+							admission: code === 'TARGET' ? 'refused' : 'admitted',
+						},
+					}
+				} finally {
+					tx.discard()
+				}
+			}),
+		)
+
+		return {
+			lifecycle: [
+				{
+					label: 'open write stays open',
+					subject: { from: 'open', event: 'write', intact: true },
+					observed: {
+						to: openWritePhase,
+						outcome:
+							openWriteCode === undefined && openWritePhase === 'open' ? 'staged' : 'refused',
+					},
+				},
+				{
+					label: 'open copy stays open',
+					subject: { from: 'open', event: 'copy', intact: true },
+					observed: {
+						to: openCopyPhase,
+						outcome: openCopyCode === undefined && openCopyPhase === 'open' ? 'staged' : 'refused',
+					},
+				},
+				{
+					label: 'open establish stays open',
+					subject: { from: 'open', event: 'establish', intact: true },
+					observed: {
+						to: openEstablishPhase,
+						outcome:
+							openEstablishCode === undefined && openEstablishPhase === 'open'
+								? 'staged'
+								: 'refused',
+					},
+				},
+				{
+					label: 'open remove stays open',
+					subject: { from: 'open', event: 'remove', intact: true },
+					observed: {
+						to: openRemovePhase,
+						outcome:
+							openRemoveCode === undefined && openRemovePhase === 'open' ? 'staged' : 'refused',
+					},
+				},
+				{
+					label: 'open commit transitions to committed',
+					subject: { from: 'open', event: 'commit', intact: true },
+					observed: {
+						to: commitPhase,
+						outcome: committedPaths.includes('w.txt') && !commitTx.open ? 'promoted' : 'refused',
+					},
+				},
+				{
+					label: 'open failing commit transitions to reverted',
+					subject: { from: 'open', event: 'commit', intact: false },
+					observed: {
+						to: rollbackPhase,
+						outcome: rollbackCode === 'WRITE' ? 'reverted' : 'promoted',
+					},
+				},
+				{
+					label: 'open discard transitions to discarded',
+					subject: { from: 'open', event: 'discard', intact: true },
+					observed: {
+						to: discardPhase,
+						outcome:
+							discardCode === undefined && discardedClean && !discardTx.open
+								? 'discarded'
+								: 'refused',
+					},
+				},
+				...terminalCases,
+			],
+			admission,
+		}
+	} finally {
+		scratch.destroy()
+	}
+}
+
+async function readScaffoldRejectionMessage(call: () => Promise<unknown>): Promise<string> {
+	try {
+		await call()
+		return ''
+	} catch (error) {
+		return isScaffoldError(error) ? error.message : ''
+	}
+}
+
+/**
+ * Observes real {@link GitQuery} lifecycle and exit-check cases against a temporary git repository.
+ *
+ * @returns Observed lifecycle and exit-precedence cases matching `query.md`.
+ */
+export async function observeGitQueryCases(): Promise<{
+	readonly lifecycle: readonly MatrixCase[]
+	readonly exitPrecedence: readonly MatrixCase[]
+}> {
+	const scratch = createScratch({ prefix: SCRATCH_PREFIX })
+	try {
+		scratch.write('tracked.txt', 'hello\n')
+		scratch.write('long.txt', 'a'.repeat(40_000))
+		createRepository(scratch.path)
+		trackFiles(scratch.path)
+		commitFiles(scratch.path)
+
+		const inFlight = new GitQuery(scratch.path, ['ls-files', '-z'])
+		const inFlightRead = inFlight.read()
+		const duplicateRunning = await captureScaffoldRejection(() => inFlight.read())
+		await inFlightRead
+
+		const clean = new GitQuery(scratch.path, ['ls-files', '-z'])
+		const cleanRecords = await clean.read()
+		const duplicateCompleted = await captureScaffoldRejection(() => clean.read())
+
+		const failedNonZero = new GitQuery(scratch.path, ['rev-parse', '--verify', 'missing-ref'])
+		const nonZeroCode = await captureScaffoldRejection(() => failedNonZero.read())
+		const duplicateFailed = await captureScaffoldRejection(() => failedNonZero.read())
+
+		const incomplete = new GitQuery(scratch.path, ['rev-parse', 'HEAD'])
+		const incompleteMessage = await readScaffoldRejectionMessage(() => incomplete.read())
+
+		const aborted = new GitQuery(scratch.path, ['show', 'HEAD:long.txt'])
+		const abortedMessage = await readScaffoldRejectionMessage(() => aborted.read())
+		const duplicateAborted = await captureScaffoldRejection(() => aborted.read())
+
+		return {
+			lifecycle: [
+				{
+					label: 'running read is refused while in flight',
+					subject: { from: 'running', event: 'read', healthy: true },
+					observed: {
+						to: 'running',
+						outcome: duplicateRunning === 'INVALID' ? 'refused' : 'started',
+					},
+				},
+				{
+					label: 'running refuse aborts controller and fails query',
+					subject: { from: 'running', event: 'refuse', healthy: false },
+					observed: {
+						to:
+							duplicateAborted === 'INVALID' &&
+							abortedMessage.includes('beyond the supported path limit')
+								? 'failed'
+								: 'completed',
+						outcome: abortedMessage.includes('beyond the supported path limit')
+							? 'aborted'
+							: 'completed',
+					},
+				},
+				{
+					label: 'running clean exit transitions to completed',
+					subject: { from: 'running', event: 'exit', healthy: true },
+					observed: {
+						to: cleanRecords.includes('tracked.txt') ? 'completed' : 'failed',
+						outcome: 'completed',
+					},
+				},
+				{
+					label: 'running nonzero exit transitions to failed',
+					subject: { from: 'running', event: 'exit', healthy: false },
+					observed: {
+						to: nonZeroCode === 'TARGET' ? 'failed' : 'completed',
+						outcome: 'failed',
+					},
+				},
+				{
+					label: 'completed read is refused as duplicate',
+					subject: { from: 'completed', event: 'read', healthy: true },
+					observed: {
+						to: 'completed',
+						outcome: duplicateCompleted === 'INVALID' ? 'refused' : 'started',
+					},
+				},
+				{
+					label: 'failed read is refused as duplicate',
+					subject: { from: 'failed', event: 'read', healthy: false },
+					observed: {
+						to: 'failed',
+						outcome: duplicateFailed === 'INVALID' ? 'refused' : 'started',
+					},
+				},
+			],
+			exitPrecedence: [
+				{
+					label: 'aborted controller signal fails first',
+					subject: { aborted: true, signaled: false, code: 0, drained: false, pending: true },
+					observed: {
+						verdict: abortedMessage.includes('beyond the supported path limit')
+							? 'aborted'
+							: 'completed',
+					},
+				},
+				{
+					label: 'clean drained nul output completes',
+					subject: { aborted: false, signaled: false, code: 0, drained: true, pending: false },
+					observed: { verdict: cleanRecords.includes('tracked.txt') ? 'completed' : 'failed' },
+				},
+				{
+					label: 'nonzero exit fails',
+					subject: { aborted: false, signaled: false, code: 128, drained: true, pending: false },
+					observed: { verdict: nonZeroCode === 'TARGET' ? 'nonzero' : 'completed' },
+				},
+				{
+					label: 'non-nul trailing bytes fail as incomplete record',
+					subject: { aborted: false, signaled: false, code: 0, drained: true, pending: true },
+					observed: {
+						verdict: incompleteMessage.includes('incomplete record') ? 'incomplete' : 'completed',
+					},
+				},
+			],
+		}
+	} finally {
+		scratch.destroy()
+	}
+}
+
+/**
+ * Observes real {@link Materializer} `repair`, `mirror`, and `remove` actions in scratch directories.
+ *
+ * @returns Observed cases covering repair, mirror, and remove tables of `materializer.md`.
+ */
+export function observeMaterializerCases(): {
+	readonly repair: readonly MatrixCase[]
+	readonly mirror: readonly MatrixCase[]
+	readonly remove: readonly MatrixCase[]
+} {
+	const scratch = createScratch({ prefix: SCRATCH_PREFIX })
+	const compiler = new Compiler()
+	try {
+		const blueprint = createBlueprint('materializer-fixture', { src: ['core'] })
+		const plan = compiler.compile(blueprint).plan
+		if (plan === undefined) throw new Error('Expected materializer fixture plan to compile')
+
+		const repairTarget = scratch.ensure('repair')
+		const staged = stageHost(WORKSPACE_ROOT, join(scratch.path, 'staged-host'))
+		if (staged.length === 0) throw new Error('Expected staged host entries')
+		const hosted = new Materializer({ host: join(scratch.path, 'staged-host') })
+		try {
+			hosted.materialize(plan, repairTarget)
+			const contentArtifact = requireValue(
+				plan.artifacts.find((each) => each.ownership === 'content' && each.origin !== 'host'),
+			)
+			const presenceArtifact = requireValue(
+				plan.artifacts.find((each) => each.ownership === 'presence'),
+			)
+			const birthArtifact = requireValue(plan.artifacts.find((each) => each.ownership === 'birth'))
+			scratch.write(`repair/${contentArtifact.path}`, 'stale content\n')
+			rmSync(join(repairTarget, presenceArtifact.path))
+			const audit = hosted.audit(plan, repairTarget)
+			const repaired = hosted.repair(plan, audit, repairTarget)
+			const reaudited = hosted.audit(plan, repairTarget)
+			const cleanRepair = hosted.repair(plan, reaudited, repairTarget)
+
+			const mirrorTarget = scratch.ensure('mirror')
+			const upstreamContent = '# Updated Guide\n'
+			scratch.write('mirror/guides/stale.md', '# Stale\n')
+			scratch.write('mirror/guides/aligned.md', upstreamContent)
+			scratch.write('mirror/guides/keep-on-fail.md', '# Existing\n')
+			scratch.write('mirror/guides/stale-on-fail.md', '# Local stale fail\n')
+			scratch.write('mirror/guides/stale-on-missing.md', '# Local stale missing\n')
+			scratch.write('mirror/guides/stale-on-unmatched.md', '# Local stale unmatched\n')
+			const mirrorResult = hosted.mirror(
+				[
+					{
+						name: '@orkestrel/new',
+						path: 'guides/new.md',
+						lookup: 'found',
+						content: upstreamContent,
+					},
+					{
+						name: '@orkestrel/stale',
+						path: 'guides/stale.md',
+						lookup: 'found',
+						content: upstreamContent,
+						observed: contentToHex('# Stale\n'),
+					},
+					{
+						name: '@orkestrel/aligned',
+						path: 'guides/aligned.md',
+						lookup: 'found',
+						content: upstreamContent,
+						observed: contentToHex(upstreamContent),
+					},
+					{
+						name: '@orkestrel/scaffold',
+						path: 'guides/scaffold.md',
+						lookup: 'failed',
+						note: 'unavailable',
+					},
+					{
+						name: '@orkestrel/contract',
+						path: 'guides/contract.md',
+						lookup: 'unmatched',
+						note: 'unmatched',
+					},
+					{
+						name: '@orkestrel/unmatched-unhosted',
+						path: 'guides/unmatched-unhosted.md',
+						lookup: 'unmatched',
+						note: 'unmatched',
+					},
+					{
+						name: '@orkestrel/keep',
+						path: 'guides/keep-on-fail.md',
+						lookup: 'failed',
+						note: 'unavailable',
+						observed: contentToHex('# Existing\n'),
+					},
+					{
+						name: '@orkestrel/stale-fail',
+						path: 'guides/stale-on-fail.md',
+						lookup: 'failed',
+						note: 'unavailable',
+						observed: contentToHex('# Local stale fail\n'),
+					},
+					{
+						name: '@orkestrel/stale-missing',
+						path: 'guides/stale-on-missing.md',
+						lookup: 'missing',
+						note: 'missing',
+						observed: contentToHex('# Local stale missing\n'),
+					},
+					{
+						name: '@orkestrel/stale-unmatched',
+						path: 'guides/stale-on-unmatched.md',
+						lookup: 'unmatched',
+						note: 'unmatched',
+						observed: contentToHex('# Local stale unmatched\n'),
+					},
+					{
+						name: '@orkestrel/unhosted',
+						path: 'guides/unhosted.md',
+						lookup: 'missing',
+						note: 'missing',
+					},
+				],
+				mirrorTarget,
+			)
+
+			const removeTarget = scratch.ensure('remove')
+			hosted.materialize(plan, removeTarget)
+			scratch.write('remove/.claude/rules/foreign-tracked.md', 'foreign tracked\n')
+			scratch.write('remove/.claude/rules/foreign-waived.md', 'foreign waived\n')
+			scratch.write('remove/.claude/rules/foreign-untracked.md', 'foreign untracked\n')
+			createRepository(removeTarget)
+			trackFiles(removeTarget)
+			rmSync(join(removeTarget, '.claude', 'rules', 'foreign-untracked.md'))
+			commitFiles(removeTarget)
+			scratch.write('remove/.claude/rules/foreign-untracked.md', 'untracked now\n')
+
+			const removeAudit = hosted.audit(plan, removeTarget)
+			const dirtyCode = captureScaffoldCode(() =>
+				hosted.remove(
+					plan,
+					removeAudit,
+					{
+						tracked: ['.claude/rules/foreign-tracked.md', '.claude/rules/foreign-waived.md'],
+						dirty: ['dirty.txt'],
+					},
+					removeTarget,
+				),
+			)
+			const cleaned = hosted.remove(
+				plan,
+				removeAudit,
+				{ tracked: ['.claude/rules/foreign-tracked.md'], dirty: [] },
+				removeTarget,
+			)
+			const waived = hosted.remove(
+				plan,
+				hosted.audit(plan, removeTarget),
+				{ tracked: ['.claude/rules/foreign-waived.md'], dirty: [] },
+				removeTarget,
+			)
+
+			return {
+				repair: [
+					{
+						label: 'content stale written',
+						subject: { verb: 'repair', ownership: 'content', drift: 'stale' },
+						observed: {
+							action: repaired.written.includes(contentArtifact.path) ? 'write' : 'skip',
+						},
+					},
+					{
+						label: 'presence missing written',
+						subject: { verb: 'repair', ownership: 'presence', drift: 'missing' },
+						observed: {
+							action: repaired.written.includes(presenceArtifact.path) ? 'write' : 'skip',
+						},
+					},
+					{
+						label: 'birth aligned skipped',
+						subject: { verb: 'repair', ownership: 'birth', drift: 'aligned' },
+						observed: {
+							action: cleanRepair.skipped.includes(birthArtifact.path) ? 'skip' : 'write',
+						},
+					},
+					{
+						label: 'content aligned skipped',
+						subject: { verb: 'repair', ownership: 'content', drift: 'aligned' },
+						observed: {
+							action: cleanRepair.skipped.includes(contentArtifact.path) ? 'skip' : 'write',
+						},
+					},
+					{
+						label: 'presence stale unreachable',
+						subject: { verb: 'repair', ownership: 'presence', drift: 'stale' },
+						observed: {
+							action: matchesArtifactDriftReachability('presence', {
+								path: presenceArtifact.path,
+								group: presenceArtifact.group,
+								ownership: 'presence',
+								drift: 'stale',
+								observed: 'aa',
+							})
+								? 'write'
+								: 'unreachable',
+						},
+					},
+					{
+						label: 'birth missing unreachable',
+						subject: { verb: 'repair', ownership: 'birth', drift: 'missing' },
+						observed: {
+							action: matchesArtifactDriftReachability('birth', {
+								path: birthArtifact.path,
+								group: birthArtifact.group,
+								ownership: 'birth',
+								drift: 'missing',
+							})
+								? 'write'
+								: 'unreachable',
+						},
+					},
+				],
+				mirror: [
+					{
+						label: 'found absent writes upstream',
+						subject: { verb: 'mirror', lookup: 'found', observed: 'absent', hosted: false },
+						observed: {
+							action: mirrorResult.written.includes('guides/new.md') ? 'fetched' : 'skip',
+						},
+					},
+					{
+						label: 'found stale writes upstream',
+						subject: { verb: 'mirror', lookup: 'found', observed: 'stale', hosted: false },
+						observed: {
+							action: mirrorResult.written.includes('guides/stale.md') ? 'fetched' : 'skip',
+						},
+					},
+					{
+						label: 'found aligned skipped',
+						subject: { verb: 'mirror', lookup: 'found', observed: 'aligned', hosted: false },
+						observed: {
+							action: mirrorResult.skipped.includes('guides/aligned.md') ? 'skip' : 'fetched',
+						},
+					},
+					{
+						label: 'failed absent hosted writes hosted',
+						subject: { verb: 'mirror', lookup: 'failed', observed: 'absent', hosted: true },
+						observed: {
+							action: mirrorResult.written.includes('guides/scaffold.md') ? 'hosted' : 'skip',
+						},
+					},
+					{
+						label: 'unmatched absent hosted writes hosted',
+						subject: { verb: 'mirror', lookup: 'unmatched', observed: 'absent', hosted: true },
+						observed: {
+							action: mirrorResult.written.includes('guides/contract.md') ? 'hosted' : 'skip',
+						},
+					},
+					{
+						label: 'unmatched absent unhosted skips',
+						subject: { verb: 'mirror', lookup: 'unmatched', observed: 'absent', hosted: false },
+						observed: {
+							action: mirrorResult.skipped.includes('guides/unmatched-unhosted.md')
+								? 'skip'
+								: 'hosted',
+						},
+					},
+					{
+						label: 'failed present keeps local copy',
+						subject: { verb: 'mirror', lookup: 'failed', observed: 'aligned', hosted: true },
+						observed: {
+							action: mirrorResult.skipped.includes('guides/keep-on-fail.md') ? 'skip' : 'hosted',
+						},
+					},
+					{
+						label: 'failed stale keeps local copy',
+						subject: { verb: 'mirror', lookup: 'failed', observed: 'stale', hosted: false },
+						observed: {
+							action: mirrorResult.skipped.includes('guides/stale-on-fail.md') ? 'skip' : 'hosted',
+						},
+					},
+					{
+						label: 'missing stale keeps local copy',
+						subject: { verb: 'mirror', lookup: 'missing', observed: 'stale', hosted: false },
+						observed: {
+							action: mirrorResult.skipped.includes('guides/stale-on-missing.md')
+								? 'skip'
+								: 'hosted',
+						},
+					},
+					{
+						label: 'unmatched stale keeps local copy',
+						subject: { verb: 'mirror', lookup: 'unmatched', observed: 'stale', hosted: false },
+						observed: {
+							action: mirrorResult.skipped.includes('guides/stale-on-unmatched.md')
+								? 'skip'
+								: 'hosted',
+						},
+					},
+					{
+						label: 'missing absent unhosted skips',
+						subject: { verb: 'mirror', lookup: 'missing', observed: 'absent', hosted: false },
+						observed: {
+							action: mirrorResult.skipped.includes('guides/unhosted.md') ? 'skip' : 'hosted',
+						},
+					},
+				],
+				remove: [
+					{
+						label: 'dirty without waiver refused',
+						subject: {
+							verb: 'remove',
+							drift: 'foreign',
+							tracked: true,
+							dirty: true,
+							waived: false,
+						},
+						observed: { action: dirtyCode === 'TARGET' ? 'refuse' : 'skip' },
+					},
+					{
+						label: 'clean planned path never removed',
+						subject: {
+							verb: 'remove',
+							drift: 'aligned',
+							tracked: true,
+							dirty: false,
+							waived: false,
+						},
+						observed: {
+							action: cleaned.removed.includes(contentArtifact.path) ? 'delete' : 'skip',
+						},
+					},
+					{
+						label: 'waived planned path never removed',
+						subject: { verb: 'remove', drift: 'aligned', tracked: true, dirty: true, waived: true },
+						observed: { action: waived.removed.includes(contentArtifact.path) ? 'delete' : 'skip' },
+					},
+					{
+						label: 'foreign untracked clean skipped',
+						subject: {
+							verb: 'remove',
+							drift: 'foreign',
+							tracked: false,
+							dirty: false,
+							waived: false,
+						},
+						observed: {
+							action: cleaned.skipped.includes('.claude/rules/foreign-untracked.md')
+								? 'skip'
+								: 'delete',
+						},
+					},
+					{
+						label: 'foreign untracked waived skipped',
+						subject: {
+							verb: 'remove',
+							drift: 'foreign',
+							tracked: false,
+							dirty: true,
+							waived: true,
+						},
+						observed: {
+							action: waived.skipped.includes('.claude/rules/foreign-untracked.md')
+								? 'skip'
+								: 'delete',
+						},
+					},
+					{
+						label: 'foreign tracked clean deletes',
+						subject: {
+							verb: 'remove',
+							drift: 'foreign',
+							tracked: true,
+							dirty: false,
+							waived: false,
+						},
+						observed: {
+							action: cleaned.removed.includes('.claude/rules/foreign-tracked.md')
+								? 'delete'
+								: 'skip',
+						},
+					},
+					{
+						label: 'foreign tracked waived deletes',
+						subject: {
+							verb: 'remove',
+							drift: 'foreign',
+							tracked: true,
+							dirty: true,
+							waived: true,
+						},
+						observed: {
+							action: waived.removed.includes('.claude/rules/foreign-waived.md')
+								? 'delete'
+								: 'skip',
+						},
+					},
+				],
+			}
+		} finally {
+			hosted.destroy()
+		}
+	} finally {
+		compiler.destroy()
+		scratch.destroy()
+	}
+}
+
+function commitIfDirty(target: string): void {
+	const dirty = execFileSync('git', ['status', '--porcelain'], {
+		cwd: target,
+		encoding: 'utf8',
+	}).trim()
+	if (dirty.length === 0) return
+	trackFiles(target)
+	commitFiles(target)
+}
+
+function classifyOverwriteNote(note: unknown): string {
+	if (!isString(note)) return 'none'
+	if (note.includes('--offline reads none')) return 'offline'
+	if (note.includes('distributed floor')) return 'fallback'
+	if (note.startsWith('The catalog step did not complete:')) return 'unfinished'
+	return 'none'
+}
+
+function readOverwriteProvenance(output: string | undefined): {
+	readonly host?: unknown
+	readonly versions?: unknown
+	readonly guides?: unknown
+} {
+	const parsed = parseJSON(output ?? '')
+	if (!isRecord(parsed) || !isRecord(parsed.provenance)) return {}
+	return {
+		host: parsed.provenance.host,
+		versions: parsed.provenance.versions,
+		guides: parsed.provenance.guides,
+	}
+}
+
+/**
+ * Observes real {@link CLI} `overwrite` runs across offline, failing, floor-fallback, drifted, and
+ * clean upstream servers.
+ *
+ * @returns Observed cases matching `overwrite.md`.
+ */
+export async function observeCliOverwriteCases(): Promise<readonly MatrixCase[]> {
+	const scratch = createScratch({ prefix: SCRATCH_PREFIX })
+	try {
+		const sink = createSink()
+		const cli = new CLI(sink.options)
+		const born = await createBornTarget(scratch, cli, ['--src', 'core', '--bin'])
+		const manifest = readInstalledRecord(born.target)
+		const dependencies = ['dependencies', 'devDependencies'].flatMap((field) =>
+			isRecord(manifest[field]) ? Object.entries(manifest[field]) : [],
+		)
+		const fleetNames = dependencies
+			.map(([name]) => name)
+			.filter((name) => name.startsWith('@orkestrel/'))
+		const packumentReplies = Object.fromEntries(
+			dependencies.map(([name, range]) => {
+				if (!isString(range)) throw new Error(`Missing range for ${name}`)
+				return [
+					`/${name.replace('/', '%2F')}`,
+					{ status: 200, body: buildPackument(range.replace(/^\^/u, '')) },
+				]
+			}),
+		)
+		const guideReplies = Object.fromEntries(
+			fleetNames.map((name) => {
+				const short = name.slice('@orkestrel/'.length)
+				return [
+					`/orkestrel/${short}/refs/heads/main/guides/${short}.md`,
+					{
+						status: 200,
+						body: readFileSync(join(WORKSPACE_ROOT, 'guides', `${short}.md`), 'utf8'),
+						type: 'text/plain',
+					},
+				]
+			}),
+		)
+		const floorReplies = buildInstalledHostReplies(readHostFloor())
+		const brokenHostPath = requireValue(
+			Object.keys(floorReplies).find(
+				(key) => key !== '/orkestrel/scaffold/refs/heads/main/host.json',
+			),
+		)
+		const brokenPackumentPath = requireValue(Object.keys(packumentReplies)[0])
+		const brokenGuidePath = requireValue(Object.keys(guideReplies)[0])
+
+		const offlineExit = await cli.execute([
+			'overwrite',
+			'--offline',
+			'--target',
+			born.target,
+			'--json',
+		])
+		const offlineRaw = sink.output.at(-1)
+		const offlineOut = parseJSON(offlineRaw ?? '')
+		const offlineNote = isRecord(offlineOut) ? classifyOverwriteNote(offlineOut.note) : 'none'
+		const offlineProvenance = readOverwriteProvenance(offlineRaw)
+		commitIfDirty(born.target)
+
+		const cleanServer = await createUpstreamServer({
+			...floorReplies,
+			'/-/org/orkestrel/package': { status: 200, body: buildOrganization(fleetNames) },
+			...packumentReplies,
+			...guideReplies,
+		})
+		const failingCatalogServer = await createUpstreamServer({
+			...floorReplies,
+			'/-/org/orkestrel/package': { status: 500, body: '{"error":"unavailable"}' },
+			...packumentReplies,
+			...guideReplies,
+		})
+		const hostFallbackServer = await createUpstreamServer({
+			...floorReplies,
+			[brokenHostPath]: { status: 500, body: 'unavailable' },
+			'/-/org/orkestrel/package': { status: 200, body: buildOrganization(fleetNames) },
+			...packumentReplies,
+			...guideReplies,
+		})
+		const versionsFallbackServer = await createUpstreamServer({
+			...floorReplies,
+			'/-/org/orkestrel/package': { status: 200, body: buildOrganization(fleetNames) },
+			...packumentReplies,
+			[brokenPackumentPath]: { status: 500, body: '{"error":"unavailable"}' },
+			...guideReplies,
+		})
+		const guideFallbackServer = await createUpstreamServer({
+			...floorReplies,
+			'/-/org/orkestrel/package': { status: 200, body: buildOrganization(fleetNames) },
+			...packumentReplies,
+			...guideReplies,
+			[brokenGuidePath]: { status: 500, body: 'unavailable' },
+		})
+
+		try {
+			const cleanSink = createSink()
+			const cleanExit = await new CLI(buildCLIOptions(cleanSink, cleanServer.base)).execute([
+				'overwrite',
+				'--target',
+				born.target,
+				'--json',
+			])
+			const cleanRaw = cleanSink.output.at(-1)
+			const cleanOut = parseJSON(cleanRaw ?? '')
+			const cleanNote = isRecord(cleanOut) ? classifyOverwriteNote(cleanOut.note) : 'none'
+			const cleanProvenance = readOverwriteProvenance(cleanRaw)
+			commitIfDirty(born.target)
+
+			const failSink = createSink()
+			const failExit = await new CLI(buildCLIOptions(failSink, failingCatalogServer.base)).execute([
+				'overwrite',
+				'--target',
+				born.target,
+				'--json',
+			])
+			const failRaw = failSink.output.at(-1)
+			const failOut = parseJSON(failRaw ?? '')
+			const failNote = isRecord(failOut) ? classifyOverwriteNote(failOut.note) : 'none'
+			const failProvenance = readOverwriteProvenance(failRaw)
+			commitIfDirty(born.target)
+
+			const hostSink = createSink()
+			const hostExit = await new CLI(buildCLIOptions(hostSink, hostFallbackServer.base)).execute([
+				'overwrite',
+				'--target',
+				born.target,
+				'--json',
+			])
+			const hostRaw = hostSink.output.at(-1)
+			const hostOut = parseJSON(hostRaw ?? '')
+			const hostNote = isRecord(hostOut) ? classifyOverwriteNote(hostOut.note) : 'none'
+			const hostProvenance = readOverwriteProvenance(hostRaw)
+			commitIfDirty(born.target)
+
+			const versionsSink = createSink()
+			const versionsExit = await new CLI(
+				buildCLIOptions(versionsSink, versionsFallbackServer.base),
+			).execute(['overwrite', '--target', born.target, '--json'])
+			const versionsRaw = versionsSink.output.at(-1)
+			const versionsOut = parseJSON(versionsRaw ?? '')
+			const versionsNote = isRecord(versionsOut) ? classifyOverwriteNote(versionsOut.note) : 'none'
+			const versionsProvenance = readOverwriteProvenance(versionsRaw)
+			commitIfDirty(born.target)
+
+			const guideSink = createSink()
+			const guideExit = await new CLI(buildCLIOptions(guideSink, guideFallbackServer.base)).execute(
+				['overwrite', '--target', born.target, '--json'],
+			)
+			const guideRaw = guideSink.output.at(-1)
+			const guideOut = parseJSON(guideRaw ?? '')
+			const guideNote = isRecord(guideOut) ? classifyOverwriteNote(guideOut.note) : 'none'
+			const guideProvenance = readOverwriteProvenance(guideRaw)
+			commitIfDirty(born.target)
+
+			mkdirSync(join(born.target, '.claude', 'rules'), { recursive: true })
+			writeFileSync(join(born.target, '.claude', 'rules', 'untracked-foreign.md'), 'foreign\n')
+			const driftedSink = createSink()
+			const driftedExit = await new CLI(buildCLIOptions(driftedSink, cleanServer.base)).execute([
+				'overwrite',
+				'--dirty',
+				'--target',
+				born.target,
+				'--json',
+			])
+			const driftedRaw = driftedSink.output.at(-1)
+			const driftedOut = parseJSON(driftedRaw ?? '')
+			const driftedNote = isRecord(driftedOut) ? classifyOverwriteNote(driftedOut.note) : 'none'
+			const driftedProvenance = readOverwriteProvenance(driftedRaw)
+
+			return [
+				{
+					label: 'offline overwrite skips catalog and exits 1',
+					subject: {
+						offline: true,
+						drifted: false,
+						host: isString(offlineProvenance.host) ? offlineProvenance.host : 'floor',
+						versions: isString(offlineProvenance.versions) ? offlineProvenance.versions : 'floor',
+						guides: isString(offlineProvenance.guides) ? offlineProvenance.guides : 'live',
+						cataloged: true,
+					},
+					observed: { exit: offlineExit, note: offlineNote },
+				},
+				{
+					label: 'unfinished online catalog exits 1',
+					subject: {
+						offline: false,
+						drifted: false,
+						host: isString(failProvenance.host) ? failProvenance.host : 'live',
+						versions: isString(failProvenance.versions) ? failProvenance.versions : 'live',
+						guides: isString(failProvenance.guides) ? failProvenance.guides : 'live',
+						cataloged: false,
+					},
+					observed: { exit: failExit, note: failNote },
+				},
+				{
+					label: 'host floor fallback exits 1 with fallback note',
+					subject: {
+						offline: false,
+						drifted: false,
+						host: isString(hostProvenance.host) ? hostProvenance.host : 'live',
+						versions: isString(hostProvenance.versions) ? hostProvenance.versions : 'live',
+						guides: isString(hostProvenance.guides) ? hostProvenance.guides : 'live',
+						cataloged: true,
+					},
+					observed: { exit: hostExit, note: hostNote },
+				},
+				{
+					label: 'versions floor fallback exits 1 with fallback note',
+					subject: {
+						offline: false,
+						drifted: false,
+						host: isString(versionsProvenance.host) ? versionsProvenance.host : 'live',
+						versions: isString(versionsProvenance.versions) ? versionsProvenance.versions : 'live',
+						guides: isString(versionsProvenance.guides) ? versionsProvenance.guides : 'live',
+						cataloged: true,
+					},
+					observed: { exit: versionsExit, note: versionsNote },
+				},
+				{
+					label: 'guide floor fallback exits 1 with fallback note',
+					subject: {
+						offline: false,
+						drifted: false,
+						host: isString(guideProvenance.host) ? guideProvenance.host : 'live',
+						versions: isString(guideProvenance.versions) ? guideProvenance.versions : 'live',
+						guides: isString(guideProvenance.guides) ? guideProvenance.guides : 'live',
+						cataloged: true,
+					},
+					observed: { exit: guideExit, note: guideNote },
+				},
+				{
+					label: 'drifted online overwrite with live baselines exits 1',
+					subject: {
+						offline: false,
+						drifted: true,
+						host: isString(driftedProvenance.host) ? driftedProvenance.host : 'live',
+						versions: isString(driftedProvenance.versions) ? driftedProvenance.versions : 'live',
+						guides: isString(driftedProvenance.guides) ? driftedProvenance.guides : 'live',
+						cataloged: true,
+					},
+					observed: { exit: driftedExit, note: driftedNote },
+				},
+				{
+					label: 'clean online overwrite exits 0',
+					subject: {
+						offline: false,
+						drifted: false,
+						host: isString(cleanProvenance.host) ? cleanProvenance.host : 'live',
+						versions: isString(cleanProvenance.versions) ? cleanProvenance.versions : 'live',
+						guides: isString(cleanProvenance.guides) ? cleanProvenance.guides : 'live',
+						cataloged: true,
+					},
+					observed: { exit: cleanExit, note: cleanNote },
+				},
+			]
+		} finally {
+			await Promise.all([
+				cleanServer.destroy(),
+				failingCatalogServer.destroy(),
+				hostFallbackServer.destroy(),
+				versionsFallbackServer.destroy(),
+				guideFallbackServer.destroy(),
+			])
+		}
+	} finally {
+		scratch.destroy()
+	}
+}
+
+function withEnvironment<TResult>(
+	overrides: Readonly<Record<string, string | undefined>>,
+	action: () => TResult,
+): TResult {
+	const prior = Object.fromEntries(Object.keys(overrides).map((key) => [key, process.env[key]]))
+	for (const [key, value] of Object.entries(overrides)) {
+		if (value === undefined) delete process.env[key]
+		else process.env[key] = value
+	}
+	try {
+		return action()
+	} finally {
+		for (const [key, value] of Object.entries(prior)) {
+			if (value === undefined) delete process.env[key]
+			else process.env[key] = value
+		}
+	}
+}
+
+function createWaveMatrixTarget(
+	scratch: ScratchInterface,
+	name: string,
+	options: {
+		readonly overwriteMode: 'clean' | 'attributed' | 'outside'
+		readonly formatWrites?: boolean
+		readonly failGate?: boolean
+	},
+): string {
+	const target = scratch.ensure(name)
+	scratch.write(`${name}/.gitignore`, 'tmp/\nnode_modules/\n')
+	scratch.write(
+		`${name}/package.json`,
+		`${JSON.stringify(
+			{
+				name: '@fixture/wave',
+				version: '1.0.1',
+				type: 'module',
+				devDependencies: {
+					'@orkestrel/scaffold': '^1.0.0',
+					oxfmt: '^0.81.0',
+				},
+				scripts: {
+					format: 'node format.js',
+					'format:check': 'node check.js',
+					'lint:check': 'node -e ""',
+					check: 'node -e ""',
+					build: 'node -e ""',
+					test: 'node -e ""',
+				},
+			},
+			undefined,
+			'\t',
+		)}\n`,
+	)
+	const waveLockPackages = {
+		'node_modules/@orkestrel/scaffold': { version: '1.0.0', dev: true },
+		'node_modules/oxfmt': { version: '0.81.0', dev: true },
+	}
+	scratch.write(
+		`${name}/package-lock.json`,
+		`${JSON.stringify(
+			{
+				name: '@fixture/wave',
+				version: '1.0.1',
+				lockfileVersion: 3,
+				requires: true,
+				packages: {
+					'': {
+						name: '@fixture/wave',
+						version: '1.0.1',
+						devDependencies: {
+							'@orkestrel/scaffold': '^1.0.0',
+							oxfmt: '^0.81.0',
+						},
+					},
+					...waveLockPackages,
+				},
+			},
+			undefined,
+			'\t',
+		)}\n`,
+	)
+	scratch.write(
+		`${name}/node_modules/.package-lock.json`,
+		`${JSON.stringify(
+			{
+				name: '@fixture/wave',
+				version: '1.0.1',
+				lockfileVersion: 3,
+				requires: true,
+				packages: waveLockPackages,
+			},
+			undefined,
+			'\t',
+		)}\n`,
+	)
+	scratch.write(
+		`${name}/format.js`,
+		options.formatWrites === true
+			? "import { writeFileSync } from 'node:fs'\nwriteFileSync('formatted.txt', 'formatted\\n')\n"
+			: '',
+	)
+	scratch.write(`${name}/check.js`, options.failGate === true ? 'process.exitCode = 1\n' : '')
+	scratch.write(`${name}/README.md`, '# Fixture\n')
+	scratch.write(`${name}/node_modules/oxfmt/package.json`, '{"name":"oxfmt","version":"0.81.0"}\n')
+	scratch.write(
+		`${name}/node_modules/@orkestrel/scaffold/package.json`,
+		'{"name":"@orkestrel/scaffold","version":"1.0.0","type":"module"}\n',
+	)
+	const overwriteScript = [
+		"import { writeFileSync } from 'node:fs'",
+		'const args = process.argv.slice(2)',
+		"const offline = args.includes('--offline')",
+		"if (args[0] === 'audit' && args.includes('--json')) {",
+		'	console.log(\'{"releases":[]}\')',
+		"} else if (args[0] === 'overwrite') {",
+		`	const mode = ${JSON.stringify(options.overwriteMode)}`,
+		"	const written = mode === 'clean' ? [] : ['README.md']",
+		"	if (mode !== 'clean') writeFileSync('README.md', offline ? '# Offline\\n' : '# Online\\n')",
+		"	if (mode === 'outside') writeFileSync('outside.txt', 'outside\\n')",
+		'	const envelope = offline',
+		"		? { note: 'The catalog step did not complete: the catalog reads upstream and --offline reads none.', written, removed: [] }",
+		'		: { written, removed: [] }',
+		'	console.log(JSON.stringify(envelope))',
+		'	if (offline) process.exitCode = 1',
+		'}',
+		'',
+	].join('\n')
+	scratch.write(`${name}/node_modules/@orkestrel/scaffold/dist/bin/main.js`, overwriteScript)
+	createRepository(target)
+	execFileSync('git', ['config', 'user.name', 'Wave Fixture'], { cwd: target, windowsHide: true })
+	execFileSync('git', ['config', 'user.email', 'wave@orkestrel.invalid'], {
+		cwd: target,
+		windowsHide: true,
+	})
+	execFileSync('git', ['config', 'commit.gpgsign', 'false'], { cwd: target, windowsHide: true })
+	trackFiles(target)
+	commitFiles(target)
+	return target
+}
+
+function runWaveVisitFixture(values: WaveArguments['values']): WaveVisit {
+	const visit = withEnvironment(
+		{
+			npm_config_offline: 'true',
+			npm_config_registry: 'http://127.0.0.1:1',
+			npm_config_fetch_retries: '0',
+		},
+		() => runVisit(values),
+	)
+	if (visit === undefined) throw new Error('Expected runVisit to return a Visit')
+	return visit
+}
+
+function deriveWaveTo(visit: WaveVisit, step: string): string {
+	const visitExit = failedWaveVisit(visit.steps) ? 1 : 0
+	const executed = [...new Set(visit.steps.map((entry) => entry.step))]
+	const index = executed.indexOf(step)
+	if (index === -1) {
+		throw new Error(`Wave visit did not execute step ${step}: ${JSON.stringify(visit.steps)}`)
+	}
+	const rows = visit.steps.filter((entry) => entry.step === step)
+	if (failedWaveVisit(rows) && visitExit !== 0) return requireValue(WAVE_STATES.at(-1))
+	const next = executed[index + 1]
+	if (next !== undefined) return next
+	if (step === STEPS.at(-1) && visitExit === 0) return requireValue(WAVE_STATES.at(-2))
+	throw new Error(`Wave visit has no transition following ${step}`)
+}
+
+function deriveWaveOutcome(visit: WaveVisit, step: string, offline: boolean): string {
+	const rows = visit.steps.filter((entry) => entry.step === step)
+	if (failedWaveVisit(rows)) return 'halted'
+	if (step === 'overwrite' && offline) {
+		return rows.some((entry) => entry.note?.includes('offline overwrite skipped') ?? false)
+			? 'offline'
+			: 'halted'
+	}
+	if (step === 'record') {
+		if (rows.some((entry) => entry.note === 'nothing to commit')) return 'unchanged'
+		if (rows.some((entry) => entry.note?.includes('stays uncommitted') ?? false)) return 'deferred'
+		if (rows.some((entry) => entry.command.includes('commit') && entry.exit === 0)) {
+			return 'committed'
+		}
+		return 'halted'
+	}
+	if (step === 'compare' && !failedWaveVisit(visit.steps)) return 'done'
+	return 'advanced'
+}
+
+/**
+ * Observes real `wave.ts` `runVisit` progressions and `record` attributions in scratch git
+ * repositories.
+ *
+ * @returns Observed cases matching `wave.md`.
+ */
+export function observeWaveCases(): readonly MatrixCase[] {
+	const scratch = createScratch({ prefix: SCRATCH_PREFIX })
+	try {
+		const onlineCleanTarget = createWaveMatrixTarget(scratch, 'wave-online-clean', {
+			overwriteMode: 'clean',
+		})
+		const onlineCleanVisit = runWaveVisitFixture({
+			target: onlineCleanTarget,
+			offline: false,
+		})
+
+		const offlineAttributedTarget = createWaveMatrixTarget(scratch, 'wave-offline-attributed', {
+			overwriteMode: 'attributed',
+		})
+		const offlineAttributedVisit = runWaveVisitFixture({
+			target: offlineAttributedTarget,
+			offline: true,
+			from: 'overwrite',
+			to: 'gates',
+		})
+
+		const onlineAttributedTarget = createWaveMatrixTarget(scratch, 'wave-online-attributed', {
+			overwriteMode: 'attributed',
+			formatWrites: true,
+		})
+		const onlineAttributedVisit = runWaveVisitFixture({
+			target: onlineAttributedTarget,
+			offline: false,
+			from: 'overwrite',
+			to: 'gates',
+		})
+
+		const unattributedTarget = createWaveMatrixTarget(scratch, 'wave-unattributed', {
+			overwriteMode: 'clean',
+		})
+		scratch.write('wave-unattributed/stray.txt', 'dirty\n')
+		const unattributedVisit = runWaveVisitFixture({
+			target: unattributedTarget,
+			offline: false,
+			from: 'record',
+			to: 'gates',
+		})
+
+		const onlineOutsideTarget = createWaveMatrixTarget(scratch, 'wave-online-outside', {
+			overwriteMode: 'outside',
+		})
+		const onlineOutsideVisit = runWaveVisitFixture({
+			target: onlineOutsideTarget,
+			offline: false,
+			from: 'overwrite',
+			to: 'gates',
+		})
+
+		const haltedGateTarget = createWaveMatrixTarget(scratch, 'wave-halted-gate', {
+			overwriteMode: 'clean',
+			failGate: true,
+		})
+		const haltedGateVisit = runWaveVisitFixture({
+			target: haltedGateTarget,
+			offline: false,
+			from: 'gates',
+			to: 'compare',
+		})
+
+		const doneState = deriveWaveTo(onlineCleanVisit, requireValue(STEPS.at(-1)))
+		const haltedState = deriveWaveTo(haltedGateVisit, 'gates')
+		const onlineSteps = STEPS.map((step): MatrixCase => ({
+			label: `online ${step} progression`,
+			subject: { step, event: 'attempt', offline: false, attribution: 'clean' },
+			observed: {
+				outcome: deriveWaveOutcome(onlineCleanVisit, step, false),
+				to: deriveWaveTo(onlineCleanVisit, step),
+			},
+		}))
+
+		return [
+			...onlineSteps,
+			{
+				label: 'offline overwrite passes to verify',
+				subject: { step: 'overwrite', event: 'attempt', offline: true, attribution: 'attributed' },
+				observed: {
+					outcome: deriveWaveOutcome(offlineAttributedVisit, 'overwrite', true),
+					to: deriveWaveTo(offlineAttributedVisit, 'overwrite'),
+				},
+			},
+			{
+				label: 'offline attributed record keeps uncommitted to gates',
+				subject: { step: 'record', event: 'attempt', offline: true, attribution: 'attributed' },
+				observed: {
+					outcome: deriveWaveOutcome(offlineAttributedVisit, 'record', true),
+					to: deriveWaveTo(offlineAttributedVisit, 'record'),
+				},
+			},
+			{
+				label: 'online attributed record commits to gates',
+				subject: { step: 'record', event: 'attempt', offline: false, attribution: 'attributed' },
+				observed: {
+					outcome: deriveWaveOutcome(onlineAttributedVisit, 'record', false),
+					to: deriveWaveTo(onlineAttributedVisit, 'record'),
+				},
+			},
+			{
+				label: 'unattributed record halts visit',
+				subject: { step: 'record', event: 'attempt', offline: false, attribution: 'unattributed' },
+				observed: {
+					outcome: deriveWaveOutcome(unattributedVisit, 'record', false),
+					to: deriveWaveTo(unattributedVisit, 'record'),
+				},
+			},
+			{
+				label: 'online outside dirty path at record halts visit',
+				subject: { step: 'record', event: 'attempt', offline: false, attribution: 'outside' },
+				observed: {
+					outcome: deriveWaveOutcome(onlineOutsideVisit, 'record', false),
+					to: deriveWaveTo(onlineOutsideVisit, 'record'),
+				},
+			},
+			{
+				label: 'failed gate step halts visit',
+				subject: { step: 'gates', event: 'halt', offline: false, attribution: 'clean' },
+				observed: {
+					outcome: deriveWaveOutcome(haltedGateVisit, 'gates', false),
+					to: haltedState,
+				},
+			},
+			{
+				label: 'completed visit stops after compare',
+				subject: { step: doneState, event: 'attempt', offline: false, attribution: 'clean' },
+				observed: {
+					outcome:
+						onlineCleanVisit.steps.at(-1)?.step === STEPS.at(-1) &&
+						!failedWaveVisit(onlineCleanVisit.steps)
+							? 'stopped'
+							: 'halted',
+					to: doneState,
+				},
+			},
+			{
+				label: 'halted visit skips downstream steps',
+				subject: { step: haltedState, event: 'halt', offline: false, attribution: 'clean' },
+				observed: {
+					outcome: !haltedGateVisit.steps.some((entry) => entry.step === 'compare')
+						? 'stopped'
+						: 'advanced',
+					to: haltedState,
+				},
+			},
+		]
+	} finally {
+		scratch.destroy()
+	}
+}
+
+/**
+ * Observes real `lane.ts` `readStatusRow` classifications and `swap.ts` mode exits against real
+ * sockets and temporary consumer directories.
+ *
+ * @returns Observed lane status and swap mode cases matching `skills.md`.
+ */
+export async function observeSkillsCases(): Promise<{
+	readonly lane: readonly MatrixCase[]
+	readonly swap: readonly MatrixCase[]
+}> {
+	const scratch = createScratch({ prefix: SCRATCH_PREFIX })
+	const token = `matrix-live-${String(process.pid)}`
+	const endpoint = renderEndpoint(scratch.path, token)
+	const socketServer = createSocketServer()
+	await new Promise<void>((resolve, reject) => {
+		socketServer.once('error', reject)
+		socketServer.listen(endpoint, () => {
+			socketServer.off('error', reject)
+			resolve()
+		})
+	})
+	try {
+		const unstagedRoot = scratch.ensure('lane-unstaged')
+		const unstagedRow = await readStatusRow(unstagedRoot, { sequence: 1, ticket: undefined })
+		const unreadableEntry: LaneEntry = { sequence: 1, ticket: undefined }
+		const foreignEntry: LaneEntry = {
+			sequence: 2,
+			ticket: {
+				protocol: PROTOCOL + 1,
+				token,
+				label: 'foreign',
+				pid: process.pid,
+				host: readHostname(),
+				platform: process.platform,
+				cwd: scratch.path,
+				arrived: '2026-01-01T00:00:00.000Z',
+			},
+		}
+		const liveEntry: LaneEntry = {
+			sequence: 3,
+			ticket: {
+				protocol: PROTOCOL,
+				token,
+				label: 'live',
+				pid: process.pid,
+				host: readHostname(),
+				platform: process.platform,
+				cwd: scratch.path,
+				arrived: '2026-01-01T00:00:00.000Z',
+			},
+		}
+		const deadEntry: LaneEntry = {
+			sequence: 4,
+			ticket: {
+				protocol: PROTOCOL,
+				token: `matrix-dead-${String(process.pid)}`,
+				label: 'dead',
+				pid: process.pid,
+				host: readHostname(),
+				platform: process.platform,
+				cwd: scratch.path,
+				arrived: '2026-01-01T00:00:00.000Z',
+			},
+		}
+		const unreadRow = await readStatusRow(scratch.path, unreadableEntry)
+		const foreignRow = await readStatusRow(scratch.path, foreignEntry)
+		const liveRow = await readStatusRow(scratch.path, liveEntry)
+		const deadRow = await readStatusRow(scratch.path, deadEntry)
+
+		const missingConsumer = scratch.ensure('swap-missing')
+		const missingExit = runSwapMain(['--status', '--consumer', missingConsumer, '--json'])
+
+		const unformattedConsumer = scratch.ensure('swap-unformatted')
+		scratch.write('swap-unformatted/package.json', '{"name":"@fixture/unformatted"}\n')
+		const restoreUnformattedExit = runSwapMain([
+			'--restore',
+			'--consumer',
+			unformattedConsumer,
+			'--json',
+		])
+
+		const emptyConsumer = scratch.ensure('swap-empty')
+		scratch.write(
+			'swap-empty/package.json',
+			`${JSON.stringify({ name: '@fixture/empty', version: '1.0.0' }, undefined, '\t')}\n`,
+		)
+		const statusEmptyExit = runSwapMain(['--status', '--consumer', emptyConsumer, '--json'])
+		const restoreEmptyExit = runSwapMain(['--restore', '--consumer', emptyConsumer, '--json'])
+
+		const malformedConsumer = scratch.ensure('swap-malformed')
+		scratch.write(
+			'swap-malformed/package.json',
+			`${JSON.stringify({ name: '@fixture/malformed', version: '1.0.0' }, undefined, '\t')}\n`,
+		)
+		scratch.write('swap-malformed/tmp/tarballs/pins.json', '{')
+		const pinMalformedSource = writeSwapSource(scratch.path, 'malformed-source')
+		const pinMalformedExit = runSwapMain([
+			'--pin',
+			'--consumer',
+			malformedConsumer,
+			'--source',
+			pinMalformedSource,
+			'--no-build',
+			'--json',
+		])
+		const statusMalformedExit = runSwapMain(['--status', '--consumer', malformedConsumer, '--json'])
+		const restoreMalformedExit = runSwapMain([
+			'--restore',
+			'--consumer',
+			malformedConsumer,
+			'--json',
+		])
+
+		const driftConsumer = scratch.ensure('swap-drift')
+		scratch.write(
+			'swap-drift/package.json',
+			`${JSON.stringify(
+				{
+					name: '@fixture/drift',
+					version: '1.0.0',
+					dependencies: { '@orkestrel/sample': 'file:tmp/tarballs/orkestrel-sample.tgz' },
+				},
+				undefined,
+				'\t',
+			)}\n`,
+		)
+		const statusDriftExit = runSwapMain(['--status', '--consumer', driftConsumer, '--json'])
+
+		const swapRoot = scratch.ensure('swap-live')
+		const swapGamma = writeSwapSource(swapRoot, 'gamma')
+		const swapConsumer = writeSwapPackage(swapRoot, 'consumer', {
+			devDependencies: { '@orkestrel/swapfix-gamma': SWAP_RANGE },
+		})
+		const swapRegistry = await createSwapRegistry(swapRoot, [swapGamma])
+		try {
+			const swapEnvironment = buildSwapEnvironment(swapRoot, swapRegistry.url)
+			const installed = await spawnNpm(['install'], {
+				workspace: swapConsumer,
+				environment: swapEnvironment,
+			})
+			if (installed.code !== 0) {
+				throw new Error(`Swap fixture install failed: ${installed.stderr}`)
+			}
+			const pinValidRun = await spawnSkillScript(
+				SWAP_SCRIPT,
+				['--pin', '--consumer', swapConsumer, '--source', swapGamma, '--no-build', '--json'],
+				{ cwd: swapRoot, env: swapEnvironment },
+			)
+			const pinValidExit = pinValidRun.status ?? 1
+			const statusValidExit = withEnvironment(swapEnvironment, () =>
+				runSwapMain(['--status', '--consumer', swapConsumer, '--json']),
+			)
+			const restoreValidRun = await spawnSkillScript(
+				SWAP_SCRIPT,
+				['--restore', '--consumer', swapConsumer, '--json'],
+				{ cwd: swapRoot, env: swapEnvironment },
+			)
+			const restoreValidExit = restoreValidRun.status ?? 1
+			await spawnSkillScript(
+				SWAP_SCRIPT,
+				['--pin', '--consumer', swapConsumer, '--source', swapGamma, '--no-build', '--json'],
+				{ cwd: swapRoot, env: swapEnvironment },
+			)
+			const ledgerPath = join(swapConsumer, 'tmp', 'tarballs', 'pins.json')
+			const savedLedger = readFileSync(ledgerPath, 'utf8')
+			const parsedLedger = parseJSON(savedLedger)
+			if (!isRecord(parsedLedger) || !isRecord(parsedLedger.packages)) {
+				throw new Error('Expected recorded swap ledger')
+			}
+			writeFileSync(
+				ledgerPath,
+				`${JSON.stringify(
+					{
+						...parsedLedger,
+						overrides: {
+							'@fixture/drift': { value: '1.0.0', at: '2026-01-01T00:00:00.000Z' },
+						},
+					},
+					undefined,
+					'\t',
+				)}\n`,
+			)
+			const statusLedgerDriftExit = withEnvironment(swapEnvironment, () =>
+				runSwapMain(['--status', '--consumer', swapConsumer, '--json']),
+			)
+			writeFileSync(ledgerPath, savedLedger)
+
+			const gammaEntry = parsedLedger.packages['@orkestrel/swapfix-gamma']
+			if (!isRecord(gammaEntry) || !isString(gammaEntry.tarball)) {
+				throw new Error('Expected pinned gamma tarball entry')
+			}
+			writeFileSync(join(swapConsumer, 'tmp', 'tarballs', gammaEntry.tarball), 'drifted\n')
+			const statusTarballDriftExit = withEnvironment(swapEnvironment, () =>
+				runSwapMain(['--status', '--consumer', swapConsumer, '--json']),
+			)
+
+			const badSource = writeSwapPackage(swapRoot, 'bad-source', {
+				name: '@orkestrel/swapfix-gamma',
+				scripts: { build: 'node -e "process.exitCode = 1"' },
+			})
+			const pinFailingConsumer = scratch.ensure('swap-pin-fail')
+			scratch.write(
+				'swap-pin-fail/package.json',
+				`${JSON.stringify(
+					{
+						name: '@fixture/pin-fail',
+						version: '1.0.0',
+						devDependencies: { '@orkestrel/swapfix-gamma': '^1.0.0' },
+					},
+					undefined,
+					'\t',
+				)}\n`,
+			)
+			const pinFailingRun = await spawnSkillScript(
+				SWAP_SCRIPT,
+				['--pin', '--consumer', pinFailingConsumer, '--source', badSource, '--json'],
+				{ cwd: swapRoot, env: swapEnvironment },
+			)
+			const pinFailingExit = pinFailingRun.status ?? 1
+
+			const restoreDriftConsumer = scratch.ensure('swap-restore-drift')
+			scratch.write(
+				'swap-restore-drift/package.json',
+				`${JSON.stringify(
+					{
+						name: '@fixture/restore-drift',
+						version: '1.0.0',
+						dependencies: {
+							'@orkestrel/unpublished':
+								'file:tmp/tarballs/orkestrel-unpublished-1.0.0-000000000000.tgz',
+						},
+					},
+					undefined,
+					'\t',
+				)}\n`,
+			)
+			scratch.write(
+				'swap-restore-drift/package-lock.json',
+				`${JSON.stringify(
+					{
+						name: '@fixture/restore-drift',
+						version: '1.0.0',
+						lockfileVersion: 3,
+						packages: {
+							'': {
+								name: '@fixture/restore-drift',
+								version: '1.0.0',
+								dependencies: {
+									'@orkestrel/unpublished':
+										'file:tmp/tarballs/orkestrel-unpublished-1.0.0-000000000000.tgz',
+								},
+							},
+							'node_modules/@orkestrel/unpublished': {
+								version: '1.0.0',
+								resolved: 'tmp/tarballs/orkestrel-unpublished-1.0.0-000000000000.tgz',
+							},
+						},
+					},
+					undefined,
+					'\t',
+				)}\n`,
+			)
+			scratch.write(
+				'swap-restore-drift/tmp/tarballs/pins.json',
+				`${JSON.stringify(
+					{
+						packages: {
+							'@orkestrel/unpublished': {
+								field: 'dependencies',
+								replaced: '^2.0.0',
+								tarball: 'orkestrel-unpublished-1.0.0-000000000000.tgz',
+								sha256: '0'.repeat(64),
+								source: swapGamma,
+								at: '2026-01-01T00:00:00.000Z',
+							},
+						},
+						overrides: {},
+					},
+					undefined,
+					'\t',
+				)}\n`,
+			)
+			const restoreDriftedRun = await spawnSkillScript(
+				SWAP_SCRIPT,
+				['--restore', '--consumer', restoreDriftConsumer, '--json'],
+				{ cwd: swapRoot, env: swapEnvironment },
+			)
+			const restoreDriftedExit = restoreDriftedRun.status ?? 1
+
+			return {
+				lane: [
+					{
+						label: 'unstaged queue produces unread state',
+						subject: { staged: false, ticketed: false, alive: false, readable: false },
+						observed: { status: unstagedRow.state },
+					},
+					{
+						label: 'unreadable entry produces unread state',
+						subject: { staged: true, ticketed: false, alive: false, readable: false },
+						observed: { status: unreadRow.state },
+					},
+					{
+						label: 'foreign ticket payload produces unread state',
+						subject: { staged: true, ticketed: true, alive: false, readable: false },
+						observed: { status: foreignRow.state },
+					},
+					{
+						label: 'live socket endpoint produces live state',
+						subject: { staged: true, ticketed: true, alive: true, readable: true },
+						observed: { status: liveRow.state },
+					},
+					{
+						label: 'gone endpoint produces dead state',
+						subject: { staged: true, ticketed: true, alive: false, readable: true },
+						observed: { status: deadRow.state },
+					},
+				],
+				swap: [
+					{
+						label: 'status with missing manifest exits 64',
+						subject: {
+							mode: 'status',
+							ledger: 'empty',
+							manifest: 'invalid',
+							tarball: 'valid',
+						},
+						observed: { exit: missingExit },
+					},
+					{
+						label: 'restore with unformatted manifest exits 64',
+						subject: {
+							mode: 'restore',
+							ledger: 'empty',
+							manifest: 'unformatted',
+							tarball: 'valid',
+						},
+						observed: { exit: restoreUnformattedExit },
+					},
+					{
+						label: 'pin with malformed ledger exits 1',
+						subject: {
+							mode: 'pin',
+							ledger: 'malformed',
+							manifest: 'valid',
+							tarball: 'valid',
+						},
+						observed: { exit: pinMalformedExit },
+					},
+					{
+						label: 'status with empty ledger exits 0',
+						subject: {
+							mode: 'status',
+							ledger: 'empty',
+							manifest: 'valid',
+							tarball: 'valid',
+						},
+						observed: { exit: statusEmptyExit },
+					},
+					{
+						label: 'restore with empty ledger exits 64',
+						subject: {
+							mode: 'restore',
+							ledger: 'empty',
+							manifest: 'valid',
+							tarball: 'valid',
+						},
+						observed: { exit: restoreEmptyExit },
+					},
+					{
+						label: 'status with malformed ledger exits 1',
+						subject: {
+							mode: 'status',
+							ledger: 'malformed',
+							manifest: 'valid',
+							tarball: 'valid',
+						},
+						observed: { exit: statusMalformedExit },
+					},
+					{
+						label: 'restore with malformed ledger exits 1',
+						subject: {
+							mode: 'restore',
+							ledger: 'malformed',
+							manifest: 'valid',
+							tarball: 'valid',
+						},
+						observed: { exit: restoreMalformedExit },
+					},
+					{
+						label: 'pin with valid source and consumer exits 0',
+						subject: {
+							mode: 'pin',
+							ledger: 'empty',
+							manifest: 'valid',
+							tarball: 'valid',
+						},
+						observed: { exit: pinValidExit },
+					},
+					{
+						label: 'pin with failing build exits 1',
+						subject: {
+							mode: 'pin',
+							ledger: 'empty',
+							manifest: 'valid',
+							tarball: 'drifted',
+						},
+						observed: { exit: pinFailingExit },
+					},
+					{
+						label: 'restore with valid ledger exits 0',
+						subject: {
+							mode: 'restore',
+							ledger: 'valid',
+							manifest: 'valid',
+							tarball: 'valid',
+						},
+						observed: { exit: restoreValidExit },
+					},
+					{
+						label: 'restore with mismatched kept lock version exits 1',
+						subject: {
+							mode: 'restore',
+							ledger: 'valid',
+							manifest: 'drift',
+							tarball: 'drifted',
+						},
+						observed: { exit: restoreDriftedExit },
+					},
+					{
+						label: 'status with matching ledger and tarball exits 0',
+						subject: {
+							mode: 'status',
+							ledger: 'valid',
+							manifest: 'valid',
+							tarball: 'valid',
+						},
+						observed: { exit: statusValidExit },
+					},
+					{
+						label: 'status with drifted ledger override exits 3',
+						subject: {
+							mode: 'status',
+							ledger: 'drift',
+							manifest: 'valid',
+							tarball: 'valid',
+						},
+						observed: { exit: statusLedgerDriftExit },
+					},
+					{
+						label: 'status with unrecorded manifest tarball exits 3',
+						subject: {
+							mode: 'status',
+							ledger: 'empty',
+							manifest: 'drift',
+							tarball: 'valid',
+						},
+						observed: { exit: statusDriftExit },
+					},
+					{
+						label: 'status with drifted tarball digest exits 3',
+						subject: {
+							mode: 'status',
+							ledger: 'valid',
+							manifest: 'valid',
+							tarball: 'drifted',
+						},
+						observed: { exit: statusTarballDriftExit },
+					},
+				],
+			}
+		} finally {
+			await swapRegistry.destroy()
+		}
+	} finally {
+		await new Promise<void>((resolve) => {
+			socketServer.close(() => {
+				resolve()
+			})
+		})
+		scratch.destroy()
+	}
+}

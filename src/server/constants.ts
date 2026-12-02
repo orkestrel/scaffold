@@ -174,3 +174,18 @@ export const UNREADABLE_VERSION_NOTE = 'the answer carries no readable latest ve
  * smaller document instead of the whole packument.
  */
 export const PACKUMENT_MEDIA_TYPE = 'application/vnd.npm.install-v1+json'
+
+/**
+ * Lists the lifecycle phases a write transaction passes through.
+ */
+export const WRITE_TRANSACTION_PHASES = Object.freeze([
+	'open',
+	'committed',
+	'reverted',
+	'discarded',
+] as const)
+
+/**
+ * Lists the filesystem forms a staged write expectation records before staging.
+ */
+export const WRITE_EXPECTATION_FORMS = Object.freeze(['absent', 'file', 'directory'] as const)

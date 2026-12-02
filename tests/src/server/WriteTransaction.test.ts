@@ -152,10 +152,12 @@ describe('WriteTransaction construction', () => {
 				],
 			)
 			expect(transaction.open).toBe(true)
+			expect(transaction.phase).toBe('open')
 			expect(transaction.target).toBe(target)
 			expect(transaction.expectations.map((expectation) => expectation.shape)).toEqual(['file'])
 			transaction.discard()
 			expect(transaction.open).toBe(false)
+			expect(transaction.phase).toBe('discarded')
 			expect(readdirSync(workspace.path)).toEqual(['project'])
 		} finally {
 			workspace.destroy()
@@ -659,6 +661,7 @@ describe('WriteTransaction commit', () => {
 			transaction.write('AGENTS.md', '# Agents\n')
 			transaction.commit()
 			expect(transaction.open).toBe(false)
+			expect(transaction.phase).toBe('committed')
 			expect(captureScaffoldCode(() => transaction.commit())).toBe('WRITE')
 			expect(captureScaffoldCode(() => transaction.write('AGENTS.md', '# Again\n'))).toBe('WRITE')
 			transaction.discard()

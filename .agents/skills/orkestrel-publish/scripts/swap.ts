@@ -198,7 +198,7 @@ export interface NpmCommand {
 export const FIELDS: readonly ManifestField[] = ['dependencies', 'devDependencies']
 
 /** Lists the modes in the order the script checks them. */
-export const MODES: readonly SwapMode[] = ['pin', 'restore', 'status']
+export const MODES: readonly SwapMode[] = Object.freeze(['pin', 'restore', 'status'])
 
 /** Names the consumer directory that holds the tarballs and the ledger. */
 export const TARBALL_DIRECTORY = 'tmp/tarballs'
