@@ -676,7 +676,7 @@
 			"storage": "claude/agents/orkestrel.md",
 			"destination": ".claude/agents/orkestrel.md",
 			"executable": false,
-			"digest": "816f76a78a5e3f91a9b62116a67e31b13f33b70a8d252411554ff4f8267f6119"
+			"digest": "e14993be7d8b22f92b7574d0d982d056fd4e03f98eff6ab0bead176715eaa95e"
 		},
 		{
 			"storage": "claude/agents/planner.md",
@@ -1237,6 +1237,12 @@
 			"digest": "51d809fd2f555e3f671b2edb25e8c18b43464ebbf4b327e78b16787d3b3b6b94"
 		},
 		{
+			"storage": "guides/infer.md",
+			"destination": "guides/infer.md",
+			"executable": false,
+			"digest": "eefd7ec0c0c7abe097ecebfca2c01719e9c2abaee71b7864f7416066db4aeb81"
+		},
+		{
 			"storage": "guides/interpret.md",
 			"destination": "guides/interpret.md",
 			"executable": false,
@@ -1429,6 +1435,12 @@
 			"digest": "3e4a0a80eb9f12745e6d9d4a96e6c912c26cd4f3d83f277dcc3648cc60932113"
 		},
 		{
+			"storage": "guides/train.md",
+			"destination": "guides/train.md",
+			"executable": false,
+			"digest": "550a550e731119767476c08f154b45a34ef4f4ffa0932e1f8ecf75263ef8cf89"
+		},
+		{
 			"storage": "guides/websocket.md",
 			"destination": "guides/websocket.md",
 			"executable": false,
@@ -1577,5 +1589,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "5625ba9660af5b485ebbdf1674054247c53b2a5028666e16e455e35691ba5110"
+	"digest": "c4be00b847696b19fd204fe60a6d325a0fdf34d90fbd3a80093fb11419bac6ce"
 }
