@@ -21,9 +21,16 @@ import { readMatrix } from '@orkestrel/test/server'
 import { ARTIFACT_DRIFTS, LOOKUPS, OWNERSHIPS } from '@src/core'
 import { WRITE_EXPECTATION_FORMS, WRITE_TRANSACTION_PHASES } from '@src/server'
 import { BASELINES, GIT_QUERY_EVENTS, GIT_QUERY_PHASES } from '../src/bin/constants.js'
-import { LANE_TICKET_STATES } from '../.agents/skills/orkestrel-parallel/scripts/lane.ts'
+import {
+	BASES,
+	HISTORY_STATES,
+	LANE_TICKET_STATES,
+} from '../.agents/skills/orkestrel-parallel/scripts/lane.ts'
 import { MODES } from '../.agents/skills/orkestrel-publish/scripts/swap.ts'
 import {
+	LANE_CLASSIFICATION_LANES,
+	LANE_FOOTPRINTS,
+	LANE_SEEDS,
 	MATRIX_ROOT,
 	MATRIX_SCOPES,
 	MATERIALIZER_VERBS,
@@ -40,6 +47,7 @@ import {
 	createWriteTransactionScenarioBuilder,
 	observeCliOverwriteCases,
 	observeGitQueryCases,
+	observeLaneClassificationCases,
 	observeMaterializerCases,
 	observeSkillsCases,
 	observeWaveCases,
@@ -346,8 +354,82 @@ describe('decision matrices under tests/fixtures/matrices', () => {
 
 		const observed = await observeSkillsCases()
 		expect(scanMatrixCases(lane, filterMatrixDistinct(observed.lane), 'today')).toStrictEqual([])
+		expect(
+			scanMatrixCases(
+				filterMatrixRows(matrix, (row) => row.section === 'Lane classification'),
+				filterMatrixDistinct(observed.classification),
+				'today',
+			),
+		).toStrictEqual([])
 		expect(scanMatrixCases(swap, filterMatrixDistinct(observed.swap), 'today')).toStrictEqual([])
 	}, 60_000)
+
+	it('proves skills.md lane classification against real classifyTicket calls, and catches planted faults', () => {
+		const matrix = readMatrix(MATRIX_ROOT, 'skills')
+		const classification = filterMatrixRows(matrix, (row) => row.section === 'Lane classification')
+		expect(scanMatrix(classification)).toStrictEqual([])
+		expect(scanMatrixUnlisted(classification, 'seed', LANE_SEEDS)).toStrictEqual([])
+		expect(scanMatrixUnlisted(classification, 'keyState', HISTORY_STATES)).toStrictEqual([])
+		const said = new Set(
+			classification.rows.flatMap((row) =>
+				row.outcomes.map((outcome) => `${outcome.key}=${String(outcome.value)}`),
+			),
+		)
+		expect(BASES.filter((basis) => !said.has(`basis=${basis}`))).toStrictEqual([])
+		expect(LANE_CLASSIFICATION_LANES.filter((lane) => !said.has(`lane=${lane}`))).toStrictEqual([])
+		expect(
+			LANE_FOOTPRINTS.filter((footprint) => !said.has(`footprint=${footprint}`)),
+		).toStrictEqual([])
+
+		const subjects = buildMatrixSubjects({
+			solo: [true, false],
+			edits: [true, false],
+			seed: LANE_SEEDS,
+			keyState: HISTORY_STATES,
+			familyState: HISTORY_STATES,
+		})
+		for (const key of ['lane', 'basis', 'footprint']) {
+			expect(scanMatrixSilent(classification, subjects, key, 'today')).toStrictEqual([])
+		}
+		expect(scanMatrixIdle(classification, subjects, 'today')).toStrictEqual([])
+		expect(
+			scanMatrixSpoken(classification, [
+				[/\bsolo\b/iu, ['solo']],
+				[/\b(?:mutation|edits source)\b/iu, ['edits']],
+				[/\b(?:seed|unseeded)\b/iu, ['seed']],
+				[/\bkey\b/iu, ['keyState']],
+				[/\bfamily(?:'s)?\b/iu, ['familyState']],
+			]),
+		).toStrictEqual([])
+
+		const observed = filterMatrixDistinct(observeLaneClassificationCases())
+		expect(observed.length).toBe(subjects.length)
+		expect(scanMatrixCases(classification, observed, 'today')).toStrictEqual([])
+
+		// The planted controls: each scanner reports the fault the same matrix and cases carry.
+		expect(
+			scanMatrixSilent(dropMatrixRow(classification, 'skills-27'), subjects, 'basis', 'today')
+				.length,
+		).toBeGreaterThan(0)
+		expect(
+			scanMatrixCases(
+				replaceMatrixOutcome(classification, 'skills-26', 'basis', 'threshold'),
+				observed,
+				'today',
+			).some((finding) => finding.rule === 'outcome'),
+		).toBe(true)
+		expect(
+			scanMatrixSpoken(
+				replaceMatrixWhy(classification, 'skills-21', 'A family proves nothing here.'),
+				[[/\bfamily\b/iu, ['familyState']]],
+			).length,
+		).toBeGreaterThan(0)
+		expect(
+			scanMatrixUnlisted(classification, 'seed', [...LANE_SEEDS, 'phantom']).map(
+				(finding) => finding.id,
+			),
+		).toContain('phantom')
+	})
 
 	it('catches planted matrix faults across dropped rows, conflicts, mismatches, spoken drift, unreachable states, and unlisted values', () => {
 		const transactionMatrix = readMatrix(MATRIX_ROOT, 'transaction')

@@ -163,7 +163,10 @@ import { CLI } from '../src/bin/CLI.js'
 import { GitQuery } from '../src/bin/GitQuery.js'
 import { optionToName } from '../src/bin/helpers.js'
 import {
+	HISTORY_STATES,
 	PROTOCOL,
+	classifyTicket,
+	measurePeak,
 	readStatusRow,
 	renderEndpoint,
 } from '../.agents/skills/orkestrel-parallel/scripts/lane.ts'
@@ -6432,9 +6435,15 @@ export class TestLaneRun {
 	 * launcher there must lead one.
 	 */
 	constructor(args: readonly string[], cwd?: string, entry?: string, group = false) {
+		// Clear an outer lane's injected progress variable so inner lane tests observe clean arrival state.
+		const env = Object.fromEntries(
+			Object.entries(buildEnvironment(undefined)).filter(
+				([key]) => key.toLowerCase() !== 'orkestrel_progress_file',
+			),
+		)
 		const child = spawn(process.execPath, [entry ?? join(WORKSPACE_ROOT, LANE_SCRIPT), ...args], {
 			cwd: cwd ?? WORKSPACE_ROOT,
-			env: buildEnvironment(undefined),
+			env,
 			stdio: ['ignore', 'pipe', 'pipe'],
 			windowsHide: true,
 			detached: group && process.platform !== 'win32',
@@ -6604,15 +6613,25 @@ export class TestLaneBench {
 	 * Writes run records for a command started from the checkout root, oldest first.
 	 *
 	 * @param command - The command and its arguments.
-	 * @param outcomes - The records, each written under an end time that orders it before every run.
+	 * @param outcomes - The records.
+	 * @param ended - Each record's end time in epoch milliseconds. Default: one second apart, the last
+	 * one second before the call, so every record is fresh and orders before every later run.
+	 * @returns Each record's file name, in the order written.
 	 */
-	record(command: readonly string[], outcomes: readonly unknown[]): void {
+	record(
+		command: readonly string[],
+		outcomes: readonly unknown[],
+		ended?: readonly number[],
+	): readonly string[] {
+		const now = Date.now()
+		const names = outcomes.map(
+			(_outcome, index) =>
+				`${String(ended?.[index] ?? now - (outcomes.length - index) * 1000).padStart(15, '0')}-seeded.json`,
+		)
 		for (const [index, outcome] of outcomes.entries()) {
-			this.scratch.write(
-				join(this.history(command), `${String(index + 1).padStart(15, '0')}-seeded.json`),
-				JSON.stringify(outcome),
-			)
+			this.scratch.write(join(this.history(command), names[index] ?? ''), JSON.stringify(outcome))
 		}
+		return names
 	}
 
 	/**
@@ -8867,6 +8886,103 @@ export const SWAP_MANIFEST_STATES = Object.freeze([
 /** Lists the swap tarball artifact states evaluated across swap modes. */
 export const SWAP_TARBALL_STATES = Object.freeze(['valid', 'drifted'] as const)
 
+/** Lists the lane seeds the lane classification matrix reads, `unseeded` for a command no kind names. */
+export const LANE_SEEDS = Object.freeze(['light', 'heavy', 'unseeded'] as const)
+
+/** Lists the lanes a lane classification places a ticket in. */
+export const LANE_CLASSIFICATION_LANES = Object.freeze(['light', 'heavy'] as const)
+
+/** Lists the footprints a lane classification counts: none, the key's peak, the family's peak, or the threshold. */
+export const LANE_FOOTPRINTS = Object.freeze(['none', 'peak', 'family', 'threshold'] as const)
+
+/** Holds the limits the lane classification cases read, with a threshold no fixture record reaches. */
+export const LANE_CLASSIFICATION_LIMITS = Object.freeze({
+	slots: 3,
+	budget: Object.freeze({ cores: 64, memory: 64 * 1024 ** 3, processes: 1000 }),
+	threshold: Object.freeze({ duration: 600_000, cores: 16, memory: 8 * 1024 ** 3, processes: 100 }),
+})
+
+/**
+ * Holds, by history state, the records a lane classification case reads for a key and for a family;
+ * the key's clean records and the family's peak apart, so a footprint names its source.
+ */
+export const LANE_CLASSIFICATION_RECORDS = Object.freeze({
+	key: Object.freeze({
+		breach: Object.freeze([
+			{ duration: 1000, cpu: 100, memory: 1000, processes: 2, code: 0 },
+			{ duration: 1000, cpu: 100, memory: 1000, processes: 2, code: 124 },
+		]),
+		proven: Object.freeze([
+			{ duration: 1000, cpu: 100, memory: 1000, processes: 2, code: 0 },
+			{ duration: 1000, cpu: 200, memory: 1500, processes: 3, code: 0 },
+			{ duration: 1000, cpu: 100, memory: 1000, processes: 2, code: 0 },
+		]),
+		unproven: Object.freeze([
+			{ duration: 1000, cpu: 100, memory: 1000, processes: 2, code: 0 },
+			{ duration: 50, cpu: 0, memory: 0, processes: 0, code: 127 },
+		]),
+	}),
+	family: Object.freeze({
+		breach: Object.freeze([
+			{ duration: 1000, cpu: 100, memory: 9 * 1024 ** 3, processes: 2, code: 0 },
+		]),
+		proven: Object.freeze([
+			{ duration: 1000, cpu: 400, memory: 7000, processes: 5, code: 0 },
+			{ duration: 1000, cpu: 400, memory: 7000, processes: 5, code: 0 },
+			{ duration: 1000, cpu: 400, memory: 7000, processes: 5, code: 0 },
+		]),
+		unproven: Object.freeze([{ duration: 1000, cpu: 400, memory: 7000, processes: 5, code: 1 }]),
+	}),
+})
+
+/**
+ * Observes real `lane.ts` `classifyTicket` results across every flag, seed, key state, and family
+ * state, and names each footprint by the source whose value it equals.
+ *
+ * @returns One case per subject the lane classification matrix reads.
+ */
+export function observeLaneClassificationCases(): readonly MatrixCase[] {
+	const limits = LANE_CLASSIFICATION_LIMITS
+	const { cores, memory, processes } = limits.threshold
+	const threshold = JSON.stringify({ cores, memory, processes })
+	return [true, false].flatMap((solo) =>
+		[true, false].flatMap((edits) =>
+			LANE_SEEDS.flatMap((seed) =>
+				HISTORY_STATES.flatMap((keyState) =>
+					HISTORY_STATES.map((familyState) => {
+						const outcomes = LANE_CLASSIFICATION_RECORDS.key[keyState]
+						const familyOutcomes = LANE_CLASSIFICATION_RECORDS.family[familyState]
+						const { light, basis } = classifyTicket({
+							solo,
+							edits,
+							seed: seed === 'unseeded' ? undefined : seed,
+							outcomes,
+							familyOutcomes,
+							limits,
+						})
+						const value = JSON.stringify(light)
+						const footprint =
+							light === undefined
+								? 'none'
+								: value === JSON.stringify(measurePeak(outcomes))
+									? 'peak'
+									: value === JSON.stringify(measurePeak(familyOutcomes))
+										? 'family'
+										: value === threshold
+											? 'threshold'
+											: 'unread'
+						return {
+							label: `solo=${String(solo)} edits=${String(edits)} seed=${seed} key=${keyState} family=${familyState}`,
+							subject: { solo, edits, seed, keyState, familyState },
+							observed: { lane: light === undefined ? 'heavy' : 'light', basis, footprint },
+						}
+					}),
+				),
+			),
+		),
+	)
+}
+
 /** Holds the live fixture context driven by {@link WriteTransaction} statechart scenarios. */
 export interface TestWriteTransactionContext {
 	readonly scratch: ScratchInterface
@@ -10557,13 +10673,14 @@ export async function observeWaveCases(): Promise<readonly MatrixCase[]> {
 }
 
 /**
- * Observes real `lane.ts` `readStatusRow` classifications and `swap.ts` mode exits against real
- * sockets and temporary consumer directories.
+ * Observes real `lane.ts` `readStatusRow` and `classifyTicket` classifications and `swap.ts` mode
+ * exits against real sockets and temporary consumer directories.
  *
- * @returns Observed lane status and swap mode cases matching `skills.md`.
+ * @returns Observed lane status, lane classification, and swap mode cases matching `skills.md`.
  */
 export async function observeSkillsCases(): Promise<{
 	readonly lane: readonly MatrixCase[]
+	readonly classification: readonly MatrixCase[]
 	readonly swap: readonly MatrixCase[]
 }> {
 	const scratch = createScratch({ prefix: SCRATCH_PREFIX })
@@ -10873,6 +10990,7 @@ export async function observeSkillsCases(): Promise<{
 						observed: { status: deadRow.state },
 					},
 				],
+				classification: observeLaneClassificationCases(),
 				swap: [
 					{
 						label: 'status with missing manifest exits 64',

@@ -1,9 +1,12 @@
-import type { Member } from '../../../../../.agents/skills/orkestrel-parallel/scripts/lane.ts'
+import type {
+	Measure,
+	Member,
+} from '../../../../../.agents/skills/orkestrel-parallel/scripts/lane.ts'
 import { spawn, spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { constants, getPriority, tmpdir, userInfo } from 'node:os'
 import { randomUUID } from 'node:crypto'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { describe, expect, it, onTestFinished } from 'vitest'
 import { captureError, createRecorder, waitForCondition, waitForDelay } from '@orkestrel/test'
 import { createScratch } from '@orkestrel/test/server'
@@ -30,8 +33,29 @@ import {
 	buildOutcome,
 	buildTicket,
 	Census,
-	classifyLight,
+	classifyTicket,
 	CLOCK_TICK_MS,
+	FAMILIES_DIRECTORY,
+	findGitRoot,
+	findProgressRoot,
+	isBasis,
+	isCleanOutcome,
+	isOutcome,
+	PROGRESS_FILES,
+	PROGRESS_VARIABLE,
+	pruneProgress,
+	readCommit,
+	readHistory,
+	readMedianDuration,
+	readOutcomeTime,
+	readTool,
+	readWords,
+	renderFamily,
+	renderFamilyKey,
+	renderHistory,
+	renderProgressName,
+	resolveProgressDestination,
+	summarizeOutcomes,
 	collectTree,
 	decideTurn,
 	exceedsThreshold,
@@ -143,6 +167,16 @@ const LIMITS = {
 	threshold: { duration: 600_000, cores: 16, memory: 8 * GIB, processes: 100 },
 }
 const CLEAN = { duration: 1000, cpu: 100, memory: 50_000_000, processes: 3, code: 0 }
+// The live limits.json of 2026-11-12 holds a per-run memory threshold above the summed budget.
+const LIVE_LIMITS = {
+	slots: 3,
+	budget: { cores: 8, memory: 2.45 * GIB, processes: 200 },
+	threshold: { duration: 600_000, cores: 4, memory: 3.11 * GIB, processes: 80 },
+}
+const UNSEEDED = { solo: false, edits: false, seed: undefined, outcomes: [], limits: LIMITS }
+const SEEDED = { ...UNSEEDED, seed: 'light' as const }
+const COMMIT = '0123456789abcdef0123456789abcdef01234567'
+const OTHER_COMMIT = 'fedcba9876543210fedcba9876543210fedcba98'
 const USAGE = { cores: 1, memory: 100_000_000, processes: 4 }
 const NPM = ['node', 'C:/scoop/apps/nodejs22/node_modules/npm/bin/npm-cli.js']
 const VITEST = ['node', 'node_modules/vitest/vitest.mjs', 'run', '--config', 'vite.config.ts']
@@ -187,6 +221,22 @@ describe('lane.ts', () => {
 			[
 				'status with a whole run',
 				['--status', '--label', 'a', '--journal', 'j', '--errors', 'e', '--cap', '5', '--', 'c'],
+			],
+			['status with history', ['--status', '--history']],
+			['status with a history directory', ['--status', '--cwd', 'x']],
+			['status with every history key', ['--status', '--all']],
+			['history with a label', ['--history', '--label', 'a']],
+			['history with a cap', ['--history', '--cap', '5']],
+			['history with solo', ['--history', '--solo']],
+			['history with a command', ['--history', '--', 'c']],
+			['history with a directory and every key', ['--history', '--cwd', 'x', '--all']],
+			[
+				'a run with a history directory',
+				['--label', 'a', '--journal', 'j', '--errors', 'e', '--cap', '5', '--cwd', 'x', '--', 'c'],
+			],
+			[
+				'a run with every history key',
+				['--label', 'a', '--journal', 'j', '--errors', 'e', '--cap', '5', '--all', '--', 'c'],
 			],
 		])('exits 64 and takes no ticket on %s', async (_name, args) => {
 			const bench = await startLaneBench()
@@ -1350,18 +1400,18 @@ describe('lane.ts', () => {
 
 	describe('the light reading', () => {
 		it('reads a command with no records, a capped run, an exit 70, and a breach as heavy', () => {
-			expect(classifyLight(undefined, [], LIMITS)).toBeUndefined()
-			expect(classifyLight(undefined, [CLEAN, CLEAN], LIMITS)).toBeUndefined()
-			expect(
-				classifyLight(undefined, [CLEAN, CLEAN, { ...CLEAN, code: 124 }], LIMITS),
-			).toBeUndefined()
-			expect(
-				classifyLight(undefined, [CLEAN, CLEAN, { ...CLEAN, code: 70 }], LIMITS),
-			).toBeUndefined()
-			expect(
-				classifyLight(undefined, [CLEAN, CLEAN, { ...CLEAN, code: 69 }], LIMITS),
-			).toBeUndefined()
-			expect(classifyLight(undefined, [CLEAN, CLEAN, undefined], LIMITS)).toBeUndefined()
+			const unproven = { light: undefined, basis: 'unproven' }
+			const breached = { light: undefined, basis: 'breach' }
+			expect(classifyTicket(UNSEEDED)).toStrictEqual(unproven)
+			expect(classifyTicket({ ...UNSEEDED, outcomes: [CLEAN, CLEAN] })).toStrictEqual(unproven)
+			for (const code of [124, 70, 69]) {
+				expect(
+					classifyTicket({ ...UNSEEDED, outcomes: [CLEAN, CLEAN, { ...CLEAN, code }] }),
+				).toStrictEqual(breached)
+			}
+			expect(classifyTicket({ ...UNSEEDED, outcomes: [CLEAN, CLEAN, undefined] })).toStrictEqual(
+				breached,
+			)
 			for (const breach of [
 				{ ...CLEAN, duration: LIMITS.threshold.duration + 1 },
 				{ ...CLEAN, cpu: CLEAN.duration * (LIMITS.threshold.cores + 1) },
@@ -1369,28 +1419,42 @@ describe('lane.ts', () => {
 				{ ...CLEAN, processes: LIMITS.threshold.processes + 1 },
 			]) {
 				expect(isBreach(breach, LIMITS.threshold)).toBe(true)
-				expect(classifyLight(undefined, [CLEAN, CLEAN, breach], LIMITS)).toBeUndefined()
+				expect(classifyTicket({ ...UNSEEDED, outcomes: [CLEAN, CLEAN, breach] })).toStrictEqual(
+					breached,
+				)
 			}
 			// The control: the same records with no breach read light, with their peaks.
 			expect(isBreach(CLEAN, LIMITS.threshold)).toBe(false)
 			expect(
-				classifyLight(undefined, [CLEAN, CLEAN, { ...CLEAN, memory: 7 }], LIMITS),
+				classifyTicket({ ...UNSEEDED, outcomes: [CLEAN, CLEAN, { ...CLEAN, memory: 7 }] }),
 			).toStrictEqual({
-				cores: CLEAN.cpu / CLEAN.duration,
-				memory: CLEAN.memory,
-				processes: CLEAN.processes,
+				light: {
+					cores: CLEAN.cpu / CLEAN.duration,
+					memory: CLEAN.memory,
+					processes: CLEAN.processes,
+				},
+				basis: 'records',
 			})
 			expect(RECENT_RUNS).toBe(3)
 		})
 
 		it('seeds by kind: light before any record and demoted by a breach, heavy whatever the records', () => {
 			const { cores, memory, processes } = LIMITS.threshold
-			expect(classifyLight('light', [], LIMITS)).toStrictEqual({ cores, memory, processes })
-			expect(classifyLight('light', [CLEAN], LIMITS)).toStrictEqual({ cores, memory, processes })
+			const threshold = { light: { cores, memory, processes }, basis: 'threshold' }
+			expect(classifyTicket(SEEDED)).toStrictEqual(threshold)
+			expect(classifyTicket({ ...SEEDED, outcomes: [CLEAN] })).toStrictEqual(threshold)
 			expect(
-				classifyLight('light', [CLEAN, { ...CLEAN, processes: processes + 1 }], LIMITS),
-			).toBeUndefined()
-			expect(classifyLight('heavy', [CLEAN, CLEAN, CLEAN], LIMITS)).toBeUndefined()
+				classifyTicket({ ...SEEDED, outcomes: [CLEAN, { ...CLEAN, processes: processes + 1 }] }),
+			).toStrictEqual({ light: undefined, basis: 'breach' })
+			expect(
+				classifyTicket({ ...UNSEEDED, seed: 'heavy', outcomes: [CLEAN, CLEAN, CLEAN] }),
+			).toStrictEqual({ light: undefined, basis: 'heavy' })
+			expect(
+				classifyTicket({ ...SEEDED, solo: true, outcomes: [CLEAN, CLEAN, CLEAN] }),
+			).toStrictEqual({ light: undefined, basis: 'solo' })
+			expect(
+				classifyTicket({ ...SEEDED, edits: true, outcomes: [CLEAN, CLEAN, CLEAN] }),
+			).toStrictEqual({ light: undefined, basis: 'edits' })
 			expect(measurePeak([CLEAN, { ...CLEAN, memory: CLEAN.memory * 2 }])).toStrictEqual({
 				cores: CLEAN.cpu / CLEAN.duration,
 				memory: CLEAN.memory * 2,
@@ -1550,6 +1614,341 @@ describe('lane.ts', () => {
 			expect(readSeed(command)).toBe(expected)
 		})
 
+		it('excludes a fast failure and a run that sampled nothing from proof, keeps a failed light run light, and demotes a breaching failure', () => {
+			const fast = { ...CLEAN, code: 127, processes: 0 }
+			const unsampled = { ...CLEAN, processes: 0 }
+			const failed = { ...CLEAN, code: 1 }
+			const { cores, memory, processes } = LIMITS.threshold
+			expect(isBreach(fast, LIMITS.threshold)).toBe(false)
+			expect(isCleanOutcome(fast, LIMITS.threshold)).toBe(false)
+			expect(isCleanOutcome(unsampled, LIMITS.threshold)).toBe(false)
+			expect(isCleanOutcome(failed, LIMITS.threshold)).toBe(false)
+			expect(isCleanOutcome(undefined, LIMITS.threshold)).toBe(false)
+			expect(classifyTicket({ ...UNSEEDED, outcomes: [fast, fast, fast] })).toStrictEqual({
+				light: undefined,
+				basis: 'unproven',
+			})
+			expect(
+				classifyTicket({ ...UNSEEDED, outcomes: [unsampled, unsampled, unsampled] }).basis,
+			).toBe('unproven')
+			expect(classifyTicket({ ...SEEDED, outcomes: [CLEAN, failed, CLEAN] })).toStrictEqual({
+				light: { cores, memory, processes },
+				basis: 'threshold',
+			})
+			expect(
+				classifyTicket({
+					...SEEDED,
+					outcomes: [CLEAN, { ...failed, memory: memory + 1 }, CLEAN],
+				}),
+			).toStrictEqual({ light: undefined, basis: 'breach' })
+			// The control: three clean runs prove the key.
+			expect(isCleanOutcome(CLEAN, LIMITS.threshold)).toBe(true)
+			expect(classifyTicket({ ...UNSEEDED, outcomes: [CLEAN, CLEAN, CLEAN] }).basis).toBe('records')
+		})
+
+		it('summarizes records as breach, proven, or unproven', () => {
+			expect(summarizeOutcomes([], LIMITS.threshold)).toBe('unproven')
+			expect(summarizeOutcomes([CLEAN, CLEAN], LIMITS.threshold)).toBe('unproven')
+			expect(summarizeOutcomes([CLEAN, CLEAN, CLEAN], LIMITS.threshold)).toBe('proven')
+			expect(summarizeOutcomes([CLEAN, CLEAN, { ...CLEAN, code: 1 }], LIMITS.threshold)).toBe(
+				'unproven',
+			)
+			expect(summarizeOutcomes([CLEAN, CLEAN, CLEAN, undefined], LIMITS.threshold)).toBe('breach')
+			expect(isBasis('family')).toBe(true)
+			expect(isBasis('light')).toBe(false)
+		})
+
+		it('runs a seeded light command at its proven family peak, so two fit the live budget that two thresholds overrun', () => {
+			const family = { ...CLEAN, memory: GIB }
+			const outcome = classifyTicket({
+				...SEEDED,
+				limits: LIVE_LIMITS,
+				familyOutcomes: [family, family, family],
+			})
+			expect(outcome).toStrictEqual({ light: measurePeak([family]), basis: 'family' })
+			expect(fitsBudget([measurePeak([family]), measurePeak([family])], LIVE_LIMITS)).toBe(true)
+			const { cores, memory, processes } = LIVE_LIMITS.threshold
+			const threshold = classifyTicket({ ...SEEDED, limits: LIVE_LIMITS })
+			expect(threshold).toStrictEqual({ light: { cores, memory, processes }, basis: 'threshold' })
+			expect(fitsBudget([{ cores, memory, processes }], LIVE_LIMITS)).toBe(false)
+			// The controls: an unseeded command and a family short of proof never read the family.
+			expect(
+				classifyTicket({
+					...UNSEEDED,
+					limits: LIVE_LIMITS,
+					familyOutcomes: [family, family, family],
+				}),
+			).toStrictEqual({ light: undefined, basis: 'unproven' })
+			expect(
+				classifyTicket({ ...SEEDED, limits: LIVE_LIMITS, familyOutcomes: [family, family] }).basis,
+			).toBe('threshold')
+		})
+
+		it('reads the median duration of the readable records', () => {
+			expect(readMedianDuration([])).toBeUndefined()
+			expect(readMedianDuration([undefined])).toBeUndefined()
+			expect(
+				readMedianDuration([
+					{ ...CLEAN, duration: 30 },
+					{ ...CLEAN, duration: 10 },
+					{ ...CLEAN, duration: 20 },
+				]),
+			).toBe(20)
+			expect(
+				readMedianDuration([{ ...CLEAN, duration: 10 }, undefined, { ...CLEAN, duration: 15 }]),
+			).toBe(13)
+		})
+
+		it('reads a record with or without its context and refuses a malformed context field', () => {
+			const full = {
+				...CLEAN,
+				waited: 5,
+				command: ['npm', 'run', 'check'],
+				cwd: 'C:/checkout',
+				family: 'npm:run:check',
+				basis: 'records',
+				progress: 'C:/checkout/tmp/runs/lane.jsonl',
+				commit: COMMIT,
+			}
+			expect(isOutcome(CLEAN)).toBe(true)
+			expect(isOutcome(full)).toBe(true)
+			for (const malformed of [
+				{ waited: -1 },
+				{ command: ['npm', 1] },
+				{ command: 'npm run check' },
+				{ cwd: 1 },
+				{ family: 1 },
+				{ basis: 'light' },
+				{ progress: 1 },
+				{ commit: 1 },
+			]) {
+				expect(isOutcome({ ...full, ...malformed })).toBe(false)
+			}
+		})
+
+		it('builds a record with each defined context field and no other', () => {
+			const tally = { cpu: new Map([['1:1', 40]]), memory: 9, processes: 2 }
+			expect(Object.keys(buildOutcome(tally, 1000, 0))).toStrictEqual([
+				'duration',
+				'cpu',
+				'memory',
+				'processes',
+				'code',
+			])
+			expect(
+				buildOutcome(tally, 1000, 1, {
+					waited: 7,
+					command: ['tsc'],
+					cwd: 'C:/checkout',
+					family: undefined,
+					basis: 'unproven',
+					progress: undefined,
+					commit: COMMIT,
+				}),
+			).toStrictEqual({
+				duration: 1000,
+				cpu: 40,
+				memory: 9,
+				processes: 2,
+				code: 1,
+				waited: 7,
+				command: ['tsc'],
+				cwd: 'C:/checkout',
+				basis: 'unproven',
+				commit: COMMIT,
+			})
+		})
+
+		it('reads a relative path by its base name, so a folder name seeds nothing', () => {
+			expect(readWords(['tests/journeys/'])).toStrictEqual(['journeys'])
+			expect(readWords(['tests\\src\\captures\\a.test.ts'])).toStrictEqual(['a', 'test', 'ts'])
+			expect(readWords(['test:capture'])).toStrictEqual(['test', 'capture'])
+			expect(
+				readSeed([
+					...VITEST,
+					'--project',
+					'src:browser',
+					'tests/src/browser/captures/Portfolio.test.ts',
+				]),
+			).toBe('light')
+			// The control: a journeys directory and a capture script still seed heavy.
+			expect(readSeed([...VITEST, 'tests/journeys/'])).toBe('heavy')
+			expect(readSeed([...NPM, 'run', 'test:capture'])).toBe('heavy')
+		})
+
+		it('seeds a whole browser face suite heavy through its script, as through its project', () => {
+			expect(readSeed([...NPM, 'run', 'test:src:browser'])).toBe('heavy')
+			expect(readSeed([...NPM, 'run', 'test:app:vue'])).toBe('heavy')
+			expect(readSeed([...VITEST, '--project', 'src:browser'])).toBe('heavy')
+			// The controls: another project's suite and a browser scope's type check stay light.
+			expect(readSeed([...NPM, 'run', 'test:src:core'])).toBe('light')
+			expect(readSeed([...NPM, 'run', 'check:src:browser'])).toBe('light')
+		})
+
+		it('reads through cmd /c to the tool it names, and refuses shell text', () => {
+			expect(readTool(['cmd.exe', '/C', 'npx', 'tsc', '--noEmit'])).toStrictEqual([
+				'tsc',
+				'--noEmit',
+			])
+			expect(readSeed(['cmd', '/c', 'npm', 'run', 'check'])).toBe('light')
+			// The controls: quoted shell text and an operator read as cmd, which seeds nothing.
+			expect(readTool(['cmd', '/c', 'npm run check && npm test'])).toStrictEqual([
+				'cmd',
+				'/c',
+				'npm run check && npm test',
+			])
+			expect(readSeed(['cmd', '/c', 'npm run check && npm test'])).toBeUndefined()
+			expect(readSeed(['cmd', '/c', 'npm', 'run', 'check', '&&', 'npm', 'test'])).toBeUndefined()
+			expect(readSeed(['cmd', '/c', 'npm', 'run', 'check', '>', 'out.txt'])).toBeUndefined()
+		})
+
+		it.each([
+			['a script', [...NPM, 'run', 'format:check'], 'npm:run:format:check'],
+			['an install', [...NPM, 'ci'], 'npm:ci'],
+			[
+				'a file run',
+				[...VITEST, '--project', 'skills', 'tests/a/b.test.ts'],
+				'vitest:run:skills:files',
+			],
+			[
+				'a project run',
+				['npx', 'vitest', 'run', '--project=skills', '--project', 'policy', '--project', 'skills'],
+				'vitest:run:policy,skills:all',
+			],
+			['a full run', [...VITEST], 'vitest:run:*:all'],
+			['a format check', ['oxfmt', '--check', '.'], 'oxfmt:check'],
+			['a format write', ['prettier', '.'], 'prettier:write'],
+			['a lint fix', ['oxlint', '--fix', '.'], 'oxlint:fix'],
+			['a lint check', ['eslint', '.'], 'eslint:check'],
+			['a type check', ['npx', 'tsc', '--noEmit'], 'tsc:check'],
+			['an emit', ['vue-tsc', '-p', 'x.json'], 'vue-tsc:emit'],
+			[
+				'a mutation',
+				['node', '.agents/skills/orkestrel-falsify/scripts/mutate.ts', '--restore', 'x'],
+				'mutate',
+			],
+			['another tool', ['node', 'scripts/steps.ts'], 'steps'],
+			['inline code', ['node', '-e', ''], undefined],
+		])('names the family of %s', (_name, command, expected) => {
+			expect(renderFamily(command)).toBe(expected)
+		})
+
+		it('keys a family apart from a command key, by directory and family', () => {
+			const cwd = realpathSync(WORKSPACE_ROOT)
+			expect(renderFamilyKey(cwd, 'tsc:check')).toMatch(/^[0-9a-f]{64}$/u)
+			expect(renderFamilyKey(cwd, 'tsc:check')).not.toBe(renderFamilyKey(cwd, 'tsc:emit'))
+			expect(renderFamilyKey(cwd, 'tsc:check')).not.toBe(renderFamilyKey(dirname(cwd), 'tsc:check'))
+			expect(renderFamilyKey(cwd, 'tsc')).not.toBe(renderKey(cwd, ['tsc']))
+		})
+
+		it('reads the commit from HEAD, a loose ref, packed refs, and a worktree, with no process', () => {
+			const scratch = createScratch({ prefix: 'lane-git-' })
+			onTestFinished(() => scratch.destroy())
+			scratch.write('main/.git/HEAD', 'ref: refs/heads/main\n')
+			scratch.write('main/.git/refs/heads/main', `${COMMIT}\n`)
+			scratch.ensure('main/nested/deep')
+			expect(findGitRoot(join(scratch.path, 'main', 'nested', 'deep'))).toBe(
+				normalizeDirectory(join(scratch.path, 'main')),
+			)
+			expect(readCommit(join(scratch.path, 'main', 'nested', 'deep'))).toBe(COMMIT)
+			scratch.write('packed/.git/HEAD', 'ref: refs/heads/topic\n')
+			scratch.write(
+				'packed/.git/packed-refs',
+				`# pack-refs with: peeled fully-peeled sorted\n${OTHER_COMMIT} refs/heads/other\n${COMMIT} refs/heads/topic\n^${OTHER_COMMIT}\n`,
+			)
+			expect(readCommit(join(scratch.path, 'packed'))).toBe(COMMIT)
+			scratch.write('detached/.git/HEAD', `${OTHER_COMMIT}\n`)
+			expect(readCommit(join(scratch.path, 'detached'))).toBe(OTHER_COMMIT)
+			scratch.write('shared/.git/packed-refs', `${OTHER_COMMIT} refs/heads/feature\n`)
+			scratch.write('shared/.git/worktrees/tree/HEAD', 'ref: refs/heads/feature\n')
+			scratch.write('shared/.git/worktrees/tree/commondir', '../..\n')
+			scratch.write(
+				'tree/.git',
+				`gitdir: ${join(scratch.path, 'shared', '.git', 'worktrees', 'tree')}\n`,
+			)
+			expect(readCommit(join(scratch.path, 'tree'))).toBe(OTHER_COMMIT)
+			// The controls: an unborn branch and a directory outside any checkout name no commit.
+			scratch.write('unborn/.git/HEAD', 'ref: refs/heads/main\n')
+			expect(readCommit(join(scratch.path, 'unborn'))).toBeUndefined()
+			scratch.ensure('outside')
+			expect(findGitRoot(join(scratch.path, 'outside'))).toBeUndefined()
+			expect(readCommit(join(scratch.path, 'outside'))).toBeUndefined()
+		})
+
+		it('injects a progress file only under a checkout that ignores tmp and names the progress plugin, and keeps a caller file', () => {
+			const scratch = createScratch({ prefix: 'lane-progress-' })
+			onTestFinished(() => scratch.destroy())
+			scratch.ensure('plugin/.git')
+			scratch.write('plugin/.gitignore', '# outputs\nnode_modules\n/tmp/\n')
+			scratch.write(
+				'plugin/vite.config.ts',
+				"import { createProgressPlugin } from '@orkestrel/test/server'\n",
+			)
+			scratch.ensure('plugin/packages/a')
+			const root = normalizeDirectory(join(scratch.path, 'plugin'))
+			expect(findProgressRoot(join(root, 'packages', 'a'))).toBe(root)
+			const destination = resolveProgressDestination(
+				join(root, 'packages', 'a'),
+				{},
+				42,
+				FIRST_TOKEN,
+			)
+			expect(destination).toStrictEqual({
+				path: join(root, 'tmp', 'runs', renderProgressName(42, FIRST_TOKEN)),
+				injected: true,
+				directory: join(root, 'tmp', 'runs'),
+			})
+			expect(renderProgressName(42, FIRST_TOKEN)).toBe(`lane-000000000000042-${FIRST_TOKEN}.jsonl`)
+			expect(existsSync(join(root, 'tmp'))).toBe(false)
+			expect(
+				resolveProgressDestination(
+					root,
+					{ [PROGRESS_VARIABLE.toLowerCase()]: 'own.jsonl' },
+					42,
+					FIRST_TOKEN,
+				),
+			).toStrictEqual({ path: join(root, 'own.jsonl'), injected: false, directory: undefined })
+			expect(
+				resolveProgressDestination(root, { [PROGRESS_VARIABLE]: '' }, 42, FIRST_TOKEN)?.injected,
+			).toBe(true)
+			// The controls: a checkout that names no plugin, as @orkestrel/test's does, and one with no .gitignore.
+			scratch.ensure('bare/.git')
+			scratch.write('bare/.gitignore', 'tmp\n')
+			scratch.write('bare/vite.config.ts', 'export default {}\n')
+			expect(findProgressRoot(join(scratch.path, 'bare'))).toBeUndefined()
+			expect(
+				resolveProgressDestination(join(scratch.path, 'bare'), {}, 42, FIRST_TOKEN),
+			).toBeUndefined()
+			scratch.ensure('unignored/.git')
+			scratch.write('unignored/vite.config.mts', 'createProgressPlugin()\n')
+			expect(findProgressRoot(join(scratch.path, 'unignored'))).toBeUndefined()
+			scratch.write('unignored/.gitignore', 'tmp/cache\n')
+			expect(findProgressRoot(join(scratch.path, 'unignored'))).toBeUndefined()
+		})
+
+		it('prunes injected progress files past the age and count bounds and keeps every other file', () => {
+			const scratch = createScratch({ prefix: 'lane-runs-' })
+			onTestFinished(() => scratch.destroy())
+			const now = Date.now()
+			const stale = renderProgressName(now - HISTORY_AGE_MS - 1, FIRST_TOKEN)
+			const fresh = Array.from({ length: PROGRESS_FILES + 1 }, (_value, index) =>
+				renderProgressName(now - index, randomUUID()),
+			)
+			for (const name of [stale, ...fresh, 'journey.progress.jsonl', 'lane-notes.jsonl']) {
+				scratch.write(name, '{}\n')
+			}
+			const pruned = pruneProgress(scratch.path, now)
+			expect(pruned.removed.toSorted()).toStrictEqual([stale, fresh.at(-1)].toSorted())
+			expect(pruned.skipped).toStrictEqual([])
+			expect(readNames(scratch.path)).toContain('journey.progress.jsonl')
+			expect(readNames(scratch.path)).toContain('lane-notes.jsonl')
+			expect(readNames(scratch.path)).toHaveLength(PROGRESS_FILES + 2)
+			expect(pruneProgress(join(scratch.path, 'absent'), now)).toStrictEqual({
+				removed: [],
+				skipped: [],
+			})
+		})
+
 		it('covers a name an entry equals or a longer name a colon-ending entry opens', () => {
 			const names = ['distribution', 'service:']
 			expect(matchesHeavyName('distribution', names)).toBe(true)
@@ -1611,13 +2010,56 @@ describe('lane.ts', () => {
 				same,
 				renderOutcomeName(10, SECOND_TOKEN),
 			])
-			expect(readOutcomes(bench.root, key).map((outcome) => outcome?.code)).toStrictEqual([0, 1, 2])
+			// The records end near the epoch, so the reading's clock sits a few milliseconds past them.
+			expect(readOutcomes(bench.root, key, 20).map((outcome) => outcome?.code)).toStrictEqual([
+				0, 1, 2,
+			])
 			expect(() => writeOutcome(bench.root, key, same, CLEAN)).toThrow('EEXIST')
 			bench.scratch.write(
 				join('root', HISTORY_DIRECTORY, key, renderOutcomeName(11, THIRD_TOKEN)),
 				'{',
 			)
-			expect(readOutcomes(bench.root, key).at(-1)).toBeUndefined()
+			expect(readOutcomes(bench.root, key, 20).at(-1)).toBeUndefined()
+		})
+
+		it('reads only records written inside the age bound, in the history and the families directory', async () => {
+			const bench = await startLaneBench()
+			onTestFinished(() => bench.destroy())
+			const now = Date.now()
+			const edge = now - HISTORY_AGE_MS
+			for (const [directory, code] of [
+				[HISTORY_DIRECTORY, 0],
+				[FAMILIES_DIRECTORY, 5],
+			] as const) {
+				writeOutcome(
+					bench.root,
+					'k',
+					renderOutcomeName(edge - 3, FIRST_TOKEN),
+					{ ...CLEAN, code: 9 },
+					directory,
+				)
+				writeOutcome(
+					bench.root,
+					'k',
+					renderOutcomeName(edge - 2, SECOND_TOKEN),
+					{ ...CLEAN, code: 9 },
+					directory,
+				)
+				writeOutcome(
+					bench.root,
+					'k',
+					renderOutcomeName(edge, THIRD_TOKEN),
+					{ ...CLEAN, code },
+					directory,
+				)
+				expect(
+					readOutcomes(bench.root, 'k', now, directory).map((outcome) => outcome?.code),
+				).toStrictEqual([code])
+				// The control: one millisecond later the edge record ages out too.
+				expect(readOutcomes(bench.root, 'k', now + 1, directory)).toStrictEqual([])
+			}
+			expect(readOutcomeTime(renderOutcomeName(edge, FIRST_TOKEN))).toBe(edge)
+			expect(readOutcomeTime('seeded.json')).toBeUndefined()
 		})
 
 		it('reads a ticket without the optional fields as heavy and refuses malformed ones', () => {
@@ -2653,8 +3095,6 @@ describe('lane.ts', () => {
 					expect(records.at(-1)?.processes).toBe(2)
 					expect(records.at(-1)?.memory).toBeGreaterThan(0)
 				}
-				// The seeded records end near the epoch, so the prune that the --solo run's opened key ran
-				// would have removed them had they been written before it.
 				const wide = bench.command('wide', 'branch')
 				bench.record(wide, [narrow, narrow, narrow])
 				const breached = bench.lane('wide', { grandchild: 'branch' })
@@ -3232,14 +3672,14 @@ describe('lane.ts', () => {
 			onTestFinished(() => bench.destroy())
 			bench.limit(LIMITS)
 			const command = [process.execPath, '-e', 'setTimeout(() => undefined, 3000)']
-			bench.record(command, [CLEAN, CLEAN, CLEAN])
+			const seeded = bench.record(command, [CLEAN, CLEAN, CLEAN])
 			const runs = ['first', 'second'].map((label) =>
 				bench.spawn([...renderLaneFlags(bench.root, bench.journals, label), '--', ...command]),
 			)
 			expect(await Promise.all(runs.map((run) => run.exit()))).toStrictEqual([0, 0])
 			const names = bench.scratch.names(bench.history(command))
 			expect(names).toHaveLength(RECENT_RUNS)
-			expect(names[0]).toBe(`${String(3).padStart(15, '0')}-seeded.json`)
+			expect(names[0]).toBe(seeded.at(-1))
 			const key = renderKey(realpathSync(WORKSPACE_ROOT), command)
 			for (const outcome of readOutcomes(bench.root, key).slice(1)) {
 				expect(outcome?.code).toBe(0)
@@ -3724,7 +4164,17 @@ describe('lane.ts', () => {
 				solo: false,
 				command: [process.execPath, '-e', ''],
 			}
-			const measure = { limits: LIMITS, key: 'stalled', token: FIRST_TOKEN, light: undefined }
+			const measure: Measure = {
+				limits: LIMITS,
+				key: 'stalled',
+				token: FIRST_TOKEN,
+				light: undefined,
+				basis: 'unproven',
+				cwd: normalizeDirectory(WORKSPACE_ROOT),
+				command: options.command,
+				family: undefined,
+				medianMs: undefined,
+			}
 			expect(
 				await runHolder(options, resolveLauncher(), sequence, measure, undefined, sampler),
 			).toBe(0)
@@ -3754,7 +4204,17 @@ describe('lane.ts', () => {
 				solo: false,
 				command: [process.execPath, '-e', ''],
 			}
-			const measure = { limits: LIMITS, key: 'hung', token: FIRST_TOKEN, light: undefined }
+			const measure: Measure = {
+				limits: LIMITS,
+				key: 'hung',
+				token: FIRST_TOKEN,
+				light: undefined,
+				basis: 'unproven',
+				cwd: normalizeDirectory(WORKSPACE_ROOT),
+				command: options.command,
+				family: undefined,
+				medianMs: undefined,
+			}
 			const started = performance.now()
 			expect(
 				await runHolder(options, resolveLauncher(), sequence, measure, undefined, sampler),
@@ -3810,7 +4270,231 @@ describe('lane.ts', () => {
 		})
 	})
 
+	describe('the history reading', () => {
+		it('prints an empty history for an absent root, creates nothing, and exits 75 on a history it cannot list', async () => {
+			const bench = await startLaneBench()
+			onTestFinished(() => bench.destroy())
+			const absent = join(bench.scratch.path, 'absent')
+			const json = runSkillScript(LANE_SCRIPT, ['--history', '--root', absent, '--json'])
+			expect(json.status).toBe(0)
+			expect(JSON.parse(json.stdout)).toStrictEqual({ entries: [], unidentified: 0 })
+			const text = runSkillScript(LANE_SCRIPT, ['--history', '--root', absent, '--all'])
+			expect(text.status).toBe(0)
+			expect(text.stdout.trim()).toBe('history: 0 keys, 0 unidentified')
+			expect(existsSync(absent)).toBe(false)
+			bench.scratch.write(join('root', HISTORY_DIRECTORY), 'x')
+			const refused = runSkillScript(LANE_SCRIPT, ['--history', '--root', bench.root])
+			expect(refused.status).toBe(75)
+			expect(refused.stderr).toContain('cannot be read')
+		})
+
+		it('reads each fresh key of a directory, re-reads its lane against live limits, sorts by median, and counts unidentified keys', async () => {
+			const bench = await startLaneBench()
+			onTestFinished(() => bench.destroy())
+			const one = normalizeDirectory(bench.scratch.ensure('one'))
+			const two = normalizeDirectory(bench.scratch.ensure('two'))
+			const progress = join(bench.journals, 'progress.jsonl')
+			bench.scratch.write(join('journals', 'progress.jsonl'), '{}\n')
+			const now = Date.now()
+			const context = {
+				command: ['npm', 'run', 'check'],
+				cwd: one,
+				family: 'npm:run:check',
+				basis: 'threshold' as const,
+				commit: COMMIT,
+			}
+			for (const [index, duration] of [100, 300, 200].entries()) {
+				writeOutcome(bench.root, 'alpha', renderOutcomeName(now - 3000 + index, FIRST_TOKEN), {
+					...CLEAN,
+					...context,
+					duration,
+					waited: index,
+					progress,
+				})
+				writeOutcome(bench.root, 'beta', renderOutcomeName(now - 3000 + index, SECOND_TOKEN), {
+					...CLEAN,
+					duration: 900,
+					cwd: two,
+					command: ['tsc', '--noEmit'],
+					progress: join(bench.journals, 'gone.jsonl'),
+				})
+			}
+			writeOutcome(bench.root, 'legacy', renderOutcomeName(now - 1000, FIRST_TOKEN), CLEAN)
+			writeOutcome(bench.root, 'stale', renderOutcomeName(now - HISTORY_AGE_MS - 1, FIRST_TOKEN), {
+				...CLEAN,
+				cwd: one,
+			})
+			const unlimited = readHistory(bench.root, one, false, now)
+			expect(unlimited.entries.map((row) => [row.key, row.lane, row.basis])).toStrictEqual([
+				['alpha', 'heavy', 'threshold'],
+			])
+			bench.limit(LIMITS)
+			const scoped = readHistory(bench.root, one, false, now)
+			expect(scoped.unidentified).toBe(1)
+			expect(scoped.entries).toStrictEqual([
+				{
+					key: 'alpha',
+					cwd: one,
+					command: context.command,
+					family: context.family,
+					lane: 'light',
+					basis: 'records',
+					runs: 3,
+					latestMs: 200,
+					medianMs: 200,
+					waitedMs: 2,
+					peakCores: CLEAN.cpu / 100,
+					peakMemory: CLEAN.memory,
+					peakProcesses: CLEAN.processes,
+					code: 0,
+					ageMs: 2998,
+					commit: COMMIT,
+					progress,
+				},
+			])
+			const every = readHistory(bench.root, undefined, true, now)
+			expect(every.entries.map((row) => row.key)).toStrictEqual(['beta', 'alpha'])
+			expect(every.entries[0]).not.toHaveProperty('progress')
+			expect(every.entries[0]).toMatchObject({ lane: 'light', basis: 'records', medianMs: 900 })
+			expect(renderHistory(every).split('\n')[0]).toBe('history: 2 keys, 1 unidentified')
+			const json = runSkillScript(LANE_SCRIPT, [
+				'--history',
+				'--root',
+				bench.root,
+				'--cwd',
+				two,
+				'--json',
+			])
+			expect(json.status).toBe(0)
+			expect(JSON.parse(json.stdout)).toMatchObject({ entries: [{ key: 'beta' }], unidentified: 1 })
+			const text = runSkillScript(LANE_SCRIPT, ['--history', '--root', bench.root, '--all'])
+			expect(text.status).toBe(0)
+			expect(text.stdout).toContain('history: 2 keys, 1 unidentified')
+			expect(text.stdout).toContain(
+				'light records medianMs=200 latestMs=200 waitedMs=2 runs=3 exit=0',
+			)
+			expect(bench.scratch.names(join('root', HISTORY_DIRECTORY)).toSorted()).toStrictEqual([
+				'alpha',
+				'beta',
+				'legacy',
+				'stale',
+			])
+		})
+	})
+
+	describe('the arrival line', () => {
+		it('prints the lane, basis, and median before the wait, with no record or limits', async () => {
+			const bench = await startLaneBench()
+			onTestFinished(() => bench.destroy())
+			const command = [process.execPath, '-e', '']
+			const plain = bench.spawn([
+				...renderLaneFlags(bench.root, bench.journals, 'plain'),
+				'--',
+				...command,
+			])
+			expect(await plain.exit()).toBe(0)
+			expect(plain.output).toContain(
+				'lane: arrived "plain" lane=heavy basis=unproven medianMs=none',
+			)
+			expect(plain.output.indexOf('lane: arrived')).toBeLessThan(
+				plain.output.indexOf('lane: holding'),
+			)
+			const sole = bench.spawn([
+				...renderLaneFlags(bench.root, bench.journals, 'sole'),
+				'--solo',
+				'--',
+				...command,
+			])
+			expect(await sole.exit()).toBe(0)
+			expect(sole.output).toContain('lane: arrived "sole" lane=solo basis=solo medianMs=none')
+		})
+
+		// The lane measures and records on Windows and Linux alone, as readMeasure's remarks state.
+		it.runIf(process.platform === 'win32' || process.platform === 'linux')(
+			'records the wait, the identity, the basis, and the commit, and names the median at the next arrival',
+			async () => {
+				const bench = await startLaneBench()
+				onTestFinished(() => bench.destroy())
+				bench.limit(LIMITS)
+				const command = [process.execPath, '-e', '']
+				const first = bench.spawn([
+					...renderLaneFlags(bench.root, bench.journals, 'first'),
+					'--',
+					...command,
+				])
+				expect(await first.exit()).toBe(0)
+				expect(first.output).toContain(
+					'lane: arrived "first" lane=heavy basis=unproven medianMs=none',
+				)
+				const key = renderKey(normalizeDirectory(WORKSPACE_ROOT), command)
+				const [outcome] = readOutcomes(bench.root, key)
+				expect(outcome).toMatchObject({
+					command,
+					cwd: normalizeDirectory(WORKSPACE_ROOT),
+					basis: 'unproven',
+				})
+				expect(outcome?.waited).toBeGreaterThanOrEqual(0)
+				expect(outcome?.family).toBeUndefined()
+				expect(outcome?.commit).toMatch(/^[0-9a-f]{40}$/u)
+				expect(bench.scratch.has(join('root', FAMILIES_DIRECTORY))).toBe(false)
+				const second = bench.spawn([
+					...renderLaneFlags(bench.root, bench.journals, 'second'),
+					'--',
+					...command,
+				])
+				expect(await second.exit()).toBe(0)
+				expect(second.output).toContain(
+					`lane: arrived "second" lane=heavy basis=unproven medianMs=${String(outcome?.duration)}`,
+				)
+			},
+		)
+
+		it.runIf(process.platform === 'win32' || process.platform === 'linux')(
+			'writes a run of a named tool to its family as well as its key',
+			async () => {
+				const bench = await startLaneBench()
+				onTestFinished(() => bench.destroy())
+				bench.limit(LIMITS)
+				const command = [process.execPath, 'scripts/tool.ts']
+				const run = bench.spawn([
+					...renderLaneFlags(bench.root, bench.journals, 'tool'),
+					'--',
+					...command,
+				])
+				// The script does not exist, so Node exits 1 after it starts, which a family records as well.
+				expect(await run.exit()).toBe(1)
+				const cwd = normalizeDirectory(WORKSPACE_ROOT)
+				const [record] = readOutcomes(
+					bench.root,
+					renderFamilyKey(cwd, 'tool'),
+					Date.now(),
+					FAMILIES_DIRECTORY,
+				)
+				expect(record).toMatchObject({ family: 'tool', command })
+				expect(readOutcomes(bench.root, renderKey(cwd, command))).toStrictEqual([record])
+			},
+		)
+	})
+
 	describe('the lane marker', () => {
+		it('gives the command the progress file the lane injects under a checkout whose Vite configuration names the plugin, and creates no file', async () => {
+			const bench = await startLaneBench()
+			onTestFinished(() => bench.destroy())
+			expect(findProgressRoot(WORKSPACE_ROOT)).toBe(normalizeDirectory(WORKSPACE_ROOT))
+			const run = bench.spawn([
+				...renderLaneFlags(bench.root, bench.journals, 'progress'),
+				'--',
+				process.execPath,
+				'-e',
+				`process.stdout.write(String(process.env.${PROGRESS_VARIABLE}))`,
+			])
+			expect(await run.exit()).toBe(0)
+			const path = readFileSync(join(bench.journals, 'progress.jsonl'), 'utf8')
+			expect(dirname(path)).toBe(join(normalizeDirectory(WORKSPACE_ROOT), 'tmp', 'runs'))
+			expect(basename(path)).toMatch(/^lane-\d{15}-[0-9a-f-]{36}\.jsonl$/u)
+			expect(existsSync(path)).toBe(false)
+		})
+
 		it('gives the command a run starts the run label in ORKESTREL_LANE', async () => {
 			const bench = await startLaneBench()
 			onTestFinished(() => bench.destroy())

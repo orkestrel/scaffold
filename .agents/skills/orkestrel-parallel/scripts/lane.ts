@@ -2,6 +2,7 @@
 // order, across every checkout and shell of one user account. Run from the checkout root:
 //   node .agents/skills/orkestrel-parallel/scripts/lane.ts --label NAME --journal PATH --errors PATH --cap SECONDS [--root DIR] [--solo] [--watch MODE] -- COMMAND [ARGS...]
 //   node .agents/skills/orkestrel-parallel/scripts/lane.ts --status [--root DIR] [--json]
+//   node .agents/skills/orkestrel-parallel/scripts/lane.ts --history [--root DIR] [--cwd DIR | --all] [--json]
 // A run takes a ticket, waits for its turn, runs the command through the dispatch skill's `launch`
 // script, reads the process tree, and releases. The launcher owns the cap, the journal, and the
 // errors file; its stdout lines pass through verbatim, attached runs mirror sanitized child stderr
@@ -11,9 +12,10 @@
 // `.agents/skills/orkestrel-dispatch/references/launch.md` § Launch ownership states which runs to
 // detach. The script reads
 // its flags before the first bare `--` with `parseArgs` in strict mode, and passes every argument
-// after it to the command. The two forms are two operation modes, so `--status` with a run's flag
-// (`--solo` and `--watch` included) or a bare `--` is refused, and `--json` belongs to `--status` alone. A run
-// therefore cannot ask the launcher for its own `--status` files.
+// after it to the command. The three forms are three operation modes, so `--status` or `--history`
+// with a run's flag (`--solo` and `--watch` included) or a bare `--` is refused, `--status` with
+// `--history`, `--cwd`, or `--all` is refused, `--cwd` with `--all` is refused, and `--json` belongs
+// to the two read modes alone. A run therefore cannot ask the launcher for its own `--status` files.
 // Lanes: a ticket is heavy unless its arrival reads it light, and the reading is frozen in the
 // ticket. A heavy ticket holds when it is the earliest live non-light ticket; a `--solo` ticket is
 // heavy and also waits out every earlier light ticket. A light ticket holds when every earlier light
@@ -58,6 +60,34 @@
 // ending 69 or 70. A `mutate` run, `--restore` included, reads heavy whatever its wrapped command
 // seeds or its records hold, so the light threshold never ends it between its edit and its restore;
 // its key leaves out its edits file.
+// Records: a record holds the run's duration, CPU time, peaks, and exit code, and from 0.0.154 on its
+// queue wait (`waited`), the command, the working directory, the command's family, the basis that
+// classified its ticket, the commit its checkout's `HEAD` names, and the progress file the run wrote.
+// A reading takes only the records written inside `HISTORY_AGE_MS`. A record is clean when it
+// breaches nothing, exits 0, and sampled at least one process. A key reads `breach` when one of its
+// latest `RECENT_RUNS` records breaches, `proven` when that many are clean, and `unproven` otherwise;
+// an exit of 1 or 127 breaches nothing and proves nothing. A ticket's basis is the first that applies:
+// `solo`; `edits` for a `mutate` run; `heavy` for a heavy seed; `breach`; `records`, light at its
+// records' peak, for a proven key; `family`, light at the family's peak, for a light seed whose family
+// is proven; `threshold`, light at the threshold, for any other light seed; and `unproven`, heavy. A
+// family names the tool and its mode, such as `npm:run:check` or `vitest:run:skills:files`; each record
+// is also written under `<root>/families/<key>/`, keyed by the working directory and the family, and
+// that directory is pruned as the history is.
+// Arrival: before it waits, a run prints one stderr line, `lane: arrived LABEL lane=LANE basis=BASIS
+// medianMs=MS`, where `MS` is the median duration of its key's fresh records, or `none` when no
+// record is fresh or no limits apply; the holder's record names how long the ticket waited.
+// Progress: when the run's environment names no `ORKESTREL_PROGRESS_FILE` and the working directory
+// sits in a git checkout whose `.gitignore` ignores `tmp` and whose Vite configuration names
+// `createProgressPlugin`, the launcher reads that variable set to
+// `tmp/runs/lane-<started>-<token>.jsonl` under the checkout; the lane creates neither the directory
+// nor the file. A variable the caller set passes through unchanged. The record names the file when it
+// exists, and after an injected run the lane removes the `tmp/runs/lane-*.jsonl` files older than
+// `HISTORY_AGE_MS` or past the newest `PROGRESS_FILES` (128), and no other file.
+// `--history` prints each history key whose fresh records name the working directory, or `--cwd DIR`,
+// or every key with `--all`: its lane and basis read against the live limits, its run count, its
+// latest and median duration, its latest wait, its peaks, its exit code, its age, its commit, and its
+// progress file, slowest median first, and counts as unidentified the keys whose fresh records name no
+// working directory. It writes nothing and creates no root; an absent root or history reads as empty.
 // `--status` prints each ticket in arrival order with its label, `live`, `dead`, or `unread`, its
 // lane, `edits` for a `mutate` run, and `holding` for a holder, and names the heavy holder and every
 // light holder. It writes nothing, removes nothing, and creates no root; an absent root reads as an
@@ -67,8 +97,8 @@
 // Exit: the launcher's code (the command's code, 124 when capped, 127 when the command could not
 // start); 1 when a signal ended the launcher; 64 on usage; 69 when a light run passed its threshold
 // and its holder ended it; 75 when the lane refused before the command ran; 70 when the command ran
-// and its tree still reads as present, or its ticket could not be removed. `--status` exits 0 on a
-// read and 75 when the root cannot be listed. A command that itself exits 64, 69, 70, or 75 reads
+// and its tree still reads as present, or its ticket could not be removed. `--status` and `--history`
+// exit 0 on a read and 75 when the root or the history cannot be listed. A command that itself exits 64, 69, 70, or 75 reads
 // like the lane's own code.
 // Protocol: a process listens on an endpoint named by a random token, writes the complete ticket to
 // `<token>.stage`, and hard-links that file to `<sequence>.ticket`, which publishes it in one step.
@@ -204,15 +234,7 @@ import {
 } from 'node:fs'
 import { connect, createServer } from 'node:net'
 import { constants, hostname, setPriority, userInfo } from 'node:os'
-import {
-	basename,
-	dirname,
-	extname,
-	isAbsolute,
-	join,
-	resolve as resolvePath,
-	sep,
-} from 'node:path'
+import { basename, dirname, extname, join, resolve as resolvePath, sep } from 'node:path'
 import { createInterface } from 'node:readline'
 import { setImmediate as yieldTurn, setTimeout as wait } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
@@ -232,7 +254,7 @@ export const WATCH_MODES: readonly string[] = Object.freeze(['claude', 'cursor',
 
 /** Holds the usage line printed on a usage refusal. */
 export const USAGE =
-	'usage: lane.ts --label NAME --journal PATH --errors PATH --cap SECONDS [--root DIR] [--solo] [--watch MODE] -- COMMAND [ARGS...] | lane.ts --status [--root DIR] [--json]; the journal and the errors file differ, and the cap is a number of seconds above 0 up to 2147483'
+	'usage: lane.ts --label NAME --journal PATH --errors PATH --cap SECONDS [--root DIR] [--solo] [--watch MODE] -- COMMAND [ARGS...] | lane.ts --status [--root DIR] [--json] | lane.ts --history [--root DIR] [--cwd DIR | --all] [--json]; the journal and the errors file differ, and the cap is a number of seconds above 0 up to 2147483'
 
 /** Declares every flag the script reads, for `parseArgs`. */
 export const OPTIONS: ParseArgsOptionsConfig = Object.freeze({
@@ -242,6 +264,9 @@ export const OPTIONS: ParseArgsOptionsConfig = Object.freeze({
 	cap: Object.freeze({ type: 'string' }),
 	root: Object.freeze({ type: 'string' }),
 	status: Object.freeze({ type: 'boolean' }),
+	history: Object.freeze({ type: 'boolean' }),
+	cwd: Object.freeze({ type: 'string' }),
+	all: Object.freeze({ type: 'boolean' }),
 	json: Object.freeze({ type: 'boolean' }),
 	solo: Object.freeze({ type: 'boolean' }),
 	watch: Object.freeze({ type: 'string' }),
@@ -382,6 +407,63 @@ export const HISTORY_AGE_MS = 7 * 24 * 60 * 60 * 1000
 /** Holds the count of history keys kept, the latest by their newest record. */
 export const HISTORY_KEYS = 512
 
+/** Holds the name of the directory under the root that holds each command family's run records. */
+export const FAMILIES_DIRECTORY = 'families'
+
+/** Holds the variable that names the file a Vitest progress plugin appends a run's progress to. */
+export const PROGRESS_VARIABLE = 'ORKESTREL_PROGRESS_FILE'
+
+/** Holds the checkout-relative directory an injected progress file goes under. */
+export const PROGRESS_DIRECTORY = join('tmp', 'runs')
+
+/** Holds the count of injected progress files a prune keeps, the newest by their start time. */
+export const PROGRESS_FILES = 128
+
+/** Matches an injected progress file's name and captures its start time in epoch milliseconds. */
+export const PROGRESS_FILE_PATTERN =
+	/^lane-(\d{15})-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jsonl$/u
+
+/** Lists the Vite configuration files a checkout's progress plugin is read from, in lookup order. */
+export const PROGRESS_PLUGIN_FILES = Object.freeze([
+	'vite.config.ts',
+	'vite.config.mts',
+	'vite.config.js',
+	'vite.config.mjs',
+] as const)
+
+/** Matches a commit a checkout's `HEAD` or ref names: 40 lowercase hex digits. */
+export const COMMIT_PATTERN = /^[0-9a-f]{40}$/u
+
+/** Lists the shell operators that keep a `cmd /c` command from reading as the tool it names. */
+export const SHELL_OPERATORS: readonly string[] = ['&&', '||', '|', '&', '>', '<', '^', ';']
+
+/**
+ * Lists the bases a ticket's classification can rest on, in the order the rules read them, frozen.
+ *
+ * @remarks
+ * `solo`, `edits`, `heavy`, `breach`, and `unproven` run heavy; `records`, `family`, and `threshold`
+ * run light at the footprint they name.
+ */
+export const BASES = Object.freeze([
+	'solo',
+	'edits',
+	'heavy',
+	'breach',
+	'unproven',
+	'threshold',
+	'family',
+	'records',
+] as const)
+
+/** Names the rule that classified a ticket. */
+export type Basis = (typeof BASES)[number]
+
+/** Lists the states a key's or a family's fresh records read as, frozen. */
+export const HISTORY_STATES = Object.freeze(['breach', 'proven', 'unproven'] as const)
+
+/** Names the state a key's or a family's fresh records read as. */
+export type HistoryState = (typeof HISTORY_STATES)[number]
+
 /**
  * Holds the longest wait in milliseconds for a sampler to ready before its holder starts the command
  * unmeasured.
@@ -488,6 +570,12 @@ export const HEAVY_PROJECTS: readonly string[] = ['distribution', 'service:']
 
 /** Matches a browser face's Vitest project, whose whole run a seed reads heavy: `src:browser`, `app:vue`. */
 export const BROWSER_PROJECT = /(?:^|:)(?:browser|vue)$/u
+
+/** Matches a named test file, which a Vitest seed and family read as a run of files. */
+export const TEST_FILE = /\.(?:test|spec)\./u
+
+/** Matches a Vitest mode word, which a family names; any other first operand reads as no mode. */
+export const VITEST_MODE = /^[a-z]+$/u
 
 /** Matches a dotted flag such as `--outputFile.json`, whose separate value a seed skips. */
 export const DOTTED_FLAG = /^--[^=.]+\.[^=]+$/u
@@ -613,13 +701,104 @@ export interface Limits {
 	readonly threshold: Threshold
 }
 
-/** Describes one run's record: its duration and CPU time in milliseconds, its peaks, and its exit code. */
+/**
+ * Describes what a holder knows about its run beside its measures, each field undefined when unknown:
+ * the queue wait in milliseconds, the command, the real working directory, the command's family, the
+ * basis that classified its ticket, the progress file it wrote, and the commit its checkout's `HEAD`
+ * named.
+ */
+export interface OutcomeContext {
+	readonly waited?: number | undefined
+	readonly command?: readonly string[] | undefined
+	readonly cwd?: string | undefined
+	readonly family?: string | undefined
+	readonly basis?: Basis | undefined
+	readonly progress?: string | undefined
+	readonly commit?: string | undefined
+}
+
+/**
+ * Describes one run's record: its duration and CPU time in milliseconds, its peaks, its exit code,
+ * and each context field {@link OutcomeContext} names that its holder knew; a record an earlier
+ * release wrote carries no context.
+ */
 export interface Outcome {
 	readonly duration: number
 	readonly cpu: number
 	readonly memory: number
 	readonly processes: number
 	readonly code: number
+	readonly waited?: number
+	readonly command?: readonly string[]
+	readonly cwd?: string
+	readonly family?: string
+	readonly basis?: Basis
+	readonly progress?: string
+	readonly commit?: string
+}
+
+/** Describes how a ticket reads: the footprint it counts, undefined for a heavy ticket, and the rule that decided it. */
+export interface Classification {
+	readonly light: Usage | undefined
+	readonly basis: Basis
+}
+
+/**
+ * Describes what a ticket's classification reads: whether it is `--solo`, whether it carries
+ * `edits`, the lane its kind seeds, its key's fresh records, its family's fresh records, and the
+ * limits.
+ */
+export interface ClassificationInput {
+	readonly solo: boolean
+	readonly edits: boolean
+	readonly seed: Seed | undefined
+	readonly outcomes: ReadonlyArray<Outcome | undefined>
+	readonly familyOutcomes?: ReadonlyArray<Outcome | undefined>
+	readonly limits: Limits
+}
+
+/**
+ * Describes where a run's progress file goes: its path, whether the lane injected the variable, and
+ * the directory an injected file's prune reads, undefined for a file the caller named.
+ */
+export interface ProgressDestination {
+	readonly path: string
+	readonly injected: boolean
+	readonly directory: string | undefined
+}
+
+/**
+ * Describes one history key as `--history` reports it: its identity, its lane and basis read against
+ * the live limits, and what its fresh records measured.
+ *
+ * @remarks
+ * `latestMs` and `medianMs` are durations, `waitedMs` is the latest record's queue wait, the peaks
+ * are the largest across the fresh records, and `ageMs` counts from the newest record's end.
+ */
+export interface HistoryRow {
+	readonly key: string
+	readonly cwd: string
+	readonly command: readonly string[] | undefined
+	readonly family: string | undefined
+	readonly lane: 'light' | 'heavy'
+	readonly basis: Basis
+	readonly runs: number
+	readonly latestMs: number
+	readonly medianMs: number | undefined
+	readonly waitedMs: number | undefined
+	readonly peakCores: number
+	readonly peakMemory: number
+	readonly peakProcesses: number
+	readonly code: number
+	readonly ageMs: number
+	readonly commit?: string
+	readonly progress?: string
+}
+
+/** Describes what `--history` reads: each matching key, slowest median first, and the count of keys whose records name no working directory. */
+export interface HistorySummary {
+	readonly entries: readonly HistoryRow[]
+	readonly unidentified: number
 }
 
 /** Names the lane a command's kind seeds. */
@@ -662,12 +841,21 @@ export interface Tally {
 	readonly processes: number
 }
 
-/** Describes what a measured holder needs: the limits, the command's key, its token, and its light footprint, undefined for a heavy run. */
+/**
+ * Describes what a measured holder needs: the limits, the command's key, its token, its light
+ * footprint, undefined for a heavy run, the basis that decided it, the real working directory, the
+ * command, its family, and the median duration of its fresh records.
+ */
 export interface Measure {
 	readonly limits: Limits
 	readonly key: string
 	readonly token: string
 	readonly light: Usage | undefined
+	readonly basis: Basis
+	readonly cwd: string
+	readonly command: readonly string[]
+	readonly family: string | undefined
+	readonly medianMs: number | undefined
 }
 
 /**
@@ -1076,8 +1264,8 @@ export function isLimits(value: unknown): value is Limits {
  * Checks whether a value is a run's record.
  *
  * @param value - The parsed JSON value.
- * @returns True when the measures are finite numbers of at least 0 and `code` is an integer; false
- * otherwise.
+ * @returns True when the measures are finite numbers of at least 0, `code` is an integer, and each
+ * present context field has its type; false otherwise.
  */
 export function isOutcome(value: unknown): value is Outcome {
 	return (
@@ -1092,8 +1280,30 @@ export function isOutcome(value: unknown): value is Outcome {
 		'processes' in value &&
 		isAmount(value.processes) &&
 		'code' in value &&
-		Number.isSafeInteger(value.code)
+		Number.isSafeInteger(value.code) &&
+		(!('waited' in value) || value.waited === undefined || isAmount(value.waited)) &&
+		(!('command' in value) ||
+			value.command === undefined ||
+			(Array.isArray(value.command) &&
+				value.command.every((item: unknown) => typeof item === 'string'))) &&
+		(!('cwd' in value) || value.cwd === undefined || typeof value.cwd === 'string') &&
+		(!('family' in value) || value.family === undefined || typeof value.family === 'string') &&
+		(!('basis' in value) || value.basis === undefined || isBasis(value.basis)) &&
+		(!('progress' in value) ||
+			value.progress === undefined ||
+			typeof value.progress === 'string') &&
+		(!('commit' in value) || value.commit === undefined || typeof value.commit === 'string')
 	)
+}
+
+/**
+ * Checks whether a value is a basis.
+ *
+ * @param value - The value.
+ * @returns True for a member of {@link BASES}; false otherwise.
+ */
+export function isBasis(value: unknown): value is Basis {
+	return BASES.some((basis) => basis === value)
 }
 
 /**
@@ -1288,28 +1498,72 @@ export function renderOutcomeName(ended: number, token: string): string {
  *
  * @param root - The queue root.
  * @param key - The command's key.
+ * @param directory - The directory under the root that holds the key. Default: {@link HISTORY_DIRECTORY}.
  * @returns Every record name under the key, sorted by end time.
  */
-export function readOutcomeNames(root: string, key: string): readonly string[] {
-	return readNames(join(root, HISTORY_DIRECTORY, key))
+export function readOutcomeNames(
+	root: string,
+	key: string,
+	directory: string = HISTORY_DIRECTORY,
+): readonly string[] {
+	return readNames(join(root, directory, key))
 		.filter((name) => name.endsWith(OUTCOME_SUFFIX))
 		.toSorted()
 }
 
 /**
- * Reads a key's latest records.
+ * Reads the end time a record's name opens with.
+ *
+ * @param name - The record's name, `<ended>-<token>.json`.
+ * @returns The end time in epoch milliseconds; undefined for a name that does not open with
+ * {@link ENDED_WIDTH} digits and a hyphen.
+ */
+export function readOutcomeTime(name: string): number | undefined {
+	const match = /^(\d{15})-/u.exec(name)
+	return match?.[1] === undefined ? undefined : Number(match[1])
+}
+
+/**
+ * Reads the names of a key's records written inside {@link HISTORY_AGE_MS}, oldest first.
+ *
+ * @param root - The queue root.
+ * @param key - The key.
+ * @param now - The current time in epoch milliseconds.
+ * @param directory - The directory under the root that holds the key. Default: {@link HISTORY_DIRECTORY}.
+ * @returns Each record name whose end time is at least `now` less the age bound.
+ */
+export function readFreshNames(
+	root: string,
+	key: string,
+	now: number,
+	directory: string = HISTORY_DIRECTORY,
+): readonly string[] {
+	return readOutcomeNames(root, key, directory).filter(
+		(name) => (readOutcomeTime(name) ?? Number.NEGATIVE_INFINITY) >= now - HISTORY_AGE_MS,
+	)
+}
+
+/**
+ * Reads a key's latest records written inside {@link HISTORY_AGE_MS}.
  *
  * @param root - The queue root.
  * @param key - The command's key.
- * @returns Up to {@link RECENT_RUNS} records, oldest first, each undefined when it cannot be read as
- * a record; a record removed while it is read is skipped.
+ * @param now - The current time in epoch milliseconds. Default: `Date.now()`.
+ * @param directory - The directory under the root that holds the key. Default: {@link HISTORY_DIRECTORY}.
+ * @returns Up to {@link RECENT_RUNS} fresh records, oldest first, each undefined when it cannot be
+ * read as a record; a record removed while it is read is skipped.
  */
-export function readOutcomes(root: string, key: string): ReadonlyArray<Outcome | undefined> {
-	return readOutcomeNames(root, key)
+export function readOutcomes(
+	root: string,
+	key: string,
+	now: number = Date.now(),
+	directory: string = HISTORY_DIRECTORY,
+): ReadonlyArray<Outcome | undefined> {
+	return readFreshNames(root, key, now, directory)
 		.slice(-RECENT_RUNS)
 		.flatMap((name) => {
 			try {
-				const parsed = parseText(readFileSync(join(root, HISTORY_DIRECTORY, key, name), 'utf8'))
+				const parsed = parseText(readFileSync(join(root, directory, key, name), 'utf8'))
 				return [isOutcome(parsed) ? parsed : undefined]
 			} catch (error) {
 				return readCode(error) === 'ENOENT' ? [] : [undefined]
@@ -1324,14 +1578,21 @@ export function readOutcomes(root: string, key: string): ReadonlyArray<Outcome |
  * @param key - The command's key.
  * @param name - The record's name.
  * @param outcome - The record.
+ * @param directory - The directory under the root that holds the key. Default: {@link HISTORY_DIRECTORY}.
  * @returns True when the write created the key's directory; false when the key existed.
  */
-export function writeOutcome(root: string, key: string, name: string, outcome: Outcome): boolean {
-	const directory = join(root, HISTORY_DIRECTORY, key)
-	const created = mkdirSync(directory, { recursive: true }) !== undefined
-	writeFileSync(join(directory, name), JSON.stringify(outcome), { flag: 'wx' })
-	for (const stale of readOutcomeNames(root, key).slice(0, -RECENT_RUNS)) {
-		removeFile(join(directory, stale))
+export function writeOutcome(
+	root: string,
+	key: string,
+	name: string,
+	outcome: Outcome,
+	directory: string = HISTORY_DIRECTORY,
+): boolean {
+	const path = join(root, directory, key)
+	const created = mkdirSync(path, { recursive: true }) !== undefined
+	writeFileSync(join(path, name), JSON.stringify(outcome), { flag: 'wx' })
+	for (const stale of readOutcomeNames(root, key, directory).slice(0, -RECENT_RUNS)) {
+		removeFile(join(path, stale))
 	}
 	return created
 }
@@ -1341,44 +1602,64 @@ export function writeOutcome(root: string, key: string, name: string, outcome: O
  *
  * @param root - The queue root.
  * @param key - The key.
+ * @param directory - The directory under the root that holds the key. Default: {@link HISTORY_DIRECTORY}.
  * @returns The end time its newest record's name opens with; the directory's modification time when
- * it holds no record; `gone` when the entry no longer exists; `unread` when the host refuses to list
- * it, as it does for a file that is no directory.
+ * it holds no record with an end time; `gone` when the entry no longer exists; `unread` when the host
+ * refuses to list it, as it does for a file that is no directory.
  */
-export function readKeyTime(root: string, key: string): number | 'gone' | 'unread' {
+export function readKeyTime(
+	root: string,
+	key: string,
+	directory: string = HISTORY_DIRECTORY,
+): number | 'gone' | 'unread' {
 	try {
-		const newest = readOutcomeNames(root, key).at(-1)
-		if (newest !== undefined) return Number(newest.slice(0, ENDED_WIDTH))
-		return statSync(join(root, HISTORY_DIRECTORY, key)).mtimeMs
+		const newest = readOutcomeNames(root, key, directory)
+			.flatMap((name) => {
+				const time = readOutcomeTime(name)
+				return time === undefined ? [] : [time]
+			})
+			.at(-1)
+		return newest ?? statSync(join(root, directory, key)).mtimeMs
 	} catch (error) {
 		return readCode(error) === 'ENOENT' ? 'gone' : 'unread'
 	}
 }
 
 /**
- * Lists the names under the history directory.
+ * Lists the names under the history directory, or another directory under a root.
  *
  * @param root - The queue root.
+ * @param directory - The directory under the root to list; `''` lists the root itself. Default:
+ * {@link HISTORY_DIRECTORY}.
  * @returns The names, empty when the directory is absent; undefined when the host refuses to list it.
  */
-export function readHistoryNames(root: string): readonly string[] | undefined {
+export function readHistoryNames(
+	root: string,
+	directory: string = HISTORY_DIRECTORY,
+): readonly string[] | undefined {
 	try {
-		return readNames(join(root, HISTORY_DIRECTORY))
+		return readNames(join(root, directory))
 	} catch {
 		return undefined
 	}
 }
 
 /**
- * Removes one history key inside the removal budget.
+ * Removes one history key, or another entry under a root, inside the removal budget.
  *
  * @param root - The queue root.
  * @param key - The key.
+ * @param directory - The directory under the root that holds the key; `''` names the root itself.
+ * Default: {@link HISTORY_DIRECTORY}.
  * @returns True when the key is gone; false when the host refused the removal.
  */
-export function removeKey(root: string, key: string): boolean {
+export function removeKey(
+	root: string,
+	key: string,
+	directory: string = HISTORY_DIRECTORY,
+): boolean {
 	try {
-		rmSync(join(root, HISTORY_DIRECTORY, key), {
+		rmSync(join(root, directory, key), {
 			recursive: true,
 			force: true,
 			maxRetries: REMOVAL_RETRIES,
@@ -1400,18 +1681,24 @@ export function removeKey(root: string, key: string): boolean {
  *
  * @param root - The queue root.
  * @param now - The current time in epoch milliseconds.
- * @returns The keys removed, and the names skipped: `history` itself when it cannot be listed.
+ * @param directory - The directory under the root to prune: {@link HISTORY_DIRECTORY} or
+ * {@link FAMILIES_DIRECTORY}. Default: {@link HISTORY_DIRECTORY}.
+ * @returns The keys removed, and the names skipped: the directory itself when it cannot be listed.
  */
-export function pruneHistory(root: string, now: number): Prune {
-	const names = readHistoryNames(root)
-	if (names === undefined) return { removed: [], skipped: [HISTORY_DIRECTORY] }
-	const times = names.map((key) => ({ key, time: readKeyTime(root, key) }))
+export function pruneHistory(
+	root: string,
+	now: number,
+	directory: string = HISTORY_DIRECTORY,
+): Prune {
+	const names = readHistoryNames(root, directory)
+	if (names === undefined) return { removed: [], skipped: [directory] }
+	const times = names.map((key) => ({ key, time: readKeyTime(root, key, directory) }))
 	const unread = times.flatMap((item) => (item.time === 'unread' ? [item.key] : []))
 	const results = times
 		.flatMap((item) => (typeof item.time === 'number' ? [{ key: item.key, time: item.time }] : []))
 		.toSorted((left, right) => right.time - left.time)
 		.filter((item, index) => index >= HISTORY_KEYS || item.time < now - HISTORY_AGE_MS)
-		.map((item) => ({ key: item.key, removed: removeKey(root, item.key) }))
+		.map((item) => ({ key: item.key, removed: removeKey(root, item.key, directory) }))
 	return {
 		removed: results.flatMap((item) => (item.removed ? [item.key] : [])),
 		skipped: [...unread, ...results.flatMap((item) => (item.removed ? [] : [item.key]))],
@@ -1464,31 +1751,109 @@ export function measurePeak(outcomes: readonly Outcome[]): Usage {
 }
 
 /**
- * Reads whether a command runs light, from its seed and its latest records.
+ * Checks whether a run's record proves its command: it breaches nothing, exits 0, and sampled a
+ * process.
  *
  * @remarks
- * A seeded heavy command is heavy whatever its records hold. A seeded light command is light until a
- * record breaches, and counts the threshold until {@link RECENT_RUNS} records exist. Any other
- * command is light only when {@link RECENT_RUNS} records exist and none breaches.
+ * A failed exit, such as 1 or 127, breaches nothing, so it keeps a seeded light command light, but it
+ * proves nothing; nor does a run whose samples read no process.
  *
- * @param seed - The lane the command's kind seeds, or undefined when no kind names it.
- * @param outcomes - The command's latest records.
- * @param limits - The limits.
- * @returns The footprint the ticket counts, or undefined when the command runs heavy.
+ * @param outcome - The run's record, or undefined when it cannot be read.
+ * @param threshold - The per-run threshold.
+ * @returns True for a readable record within the threshold with exit 0 and at least one process;
+ * false otherwise.
  */
-export function classifyLight(
-	seed: Seed | undefined,
-	outcomes: ReadonlyArray<Outcome | undefined>,
-	limits: Limits,
-): Usage | undefined {
-	if (seed === 'heavy') return undefined
-	const clean = outcomes.flatMap((outcome) =>
-		outcome === undefined || isBreach(outcome, limits.threshold) ? [] : [outcome],
+export function isCleanOutcome(
+	outcome: Outcome | undefined,
+	threshold: Threshold,
+): outcome is Outcome {
+	return (
+		outcome !== undefined &&
+		!isBreach(outcome, threshold) &&
+		outcome.code === 0 &&
+		outcome.processes > 0
 	)
-	if (clean.length < outcomes.length) return undefined
-	if (clean.length >= RECENT_RUNS) return measurePeak(clean)
-	const { cores, memory, processes } = limits.threshold
-	return seed === 'light' ? { cores, memory, processes } : undefined
+}
+
+/**
+ * Reads the state a key's or a family's fresh records hold.
+ *
+ * @param outcomes - The latest fresh records.
+ * @param threshold - The per-run threshold.
+ * @returns `breach` when one record breaches, `proven` when {@link RECENT_RUNS} records are clean,
+ * and `unproven` otherwise.
+ */
+export function summarizeOutcomes(
+	outcomes: ReadonlyArray<Outcome | undefined>,
+	threshold: Threshold,
+): HistoryState {
+	if (outcomes.some((outcome) => isBreach(outcome, threshold))) return 'breach'
+	return filterCleanOutcomes(outcomes, threshold).length >= RECENT_RUNS ? 'proven' : 'unproven'
+}
+
+/**
+ * Classifies a ticket from its flags, its seed, its key's records, and its family's records.
+ *
+ * @remarks
+ * The first rule that applies decides: `solo`, `edits`, and a heavy seed run heavy; a key with a
+ * breaching record runs heavy; a proven key runs light at its records' peak; a light seed whose family
+ * is proven runs light at the family's peak; any other light seed runs light at the threshold; and
+ * any other command runs heavy as `unproven`. A heavy seed stays heavy whatever its records hold.
+ *
+ * @param input - The ticket's flags, seed, records, and limits.
+ * @returns The footprint the ticket counts, undefined for a heavy ticket, and its basis.
+ */
+export function classifyTicket(input: ClassificationInput): Classification {
+	const { threshold } = input.limits
+	if (input.solo) return { light: undefined, basis: 'solo' }
+	if (input.edits) return { light: undefined, basis: 'edits' }
+	if (input.seed === 'heavy') return { light: undefined, basis: 'heavy' }
+	const keyState = summarizeOutcomes(input.outcomes, threshold)
+	if (keyState === 'breach') return { light: undefined, basis: 'breach' }
+	if (keyState === 'proven') {
+		return { light: measurePeak(filterCleanOutcomes(input.outcomes, threshold)), basis: 'records' }
+	}
+	if (input.seed !== 'light') return { light: undefined, basis: 'unproven' }
+	const family = input.familyOutcomes ?? []
+	if (summarizeOutcomes(family, threshold) === 'proven') {
+		return { light: measurePeak(filterCleanOutcomes(family, threshold)), basis: 'family' }
+	}
+	const { cores, memory, processes } = threshold
+	return { light: { cores, memory, processes }, basis: 'threshold' }
+}
+
+/**
+ * Filters the records that prove their command.
+ *
+ * @param outcomes - The records.
+ * @param threshold - The per-run threshold.
+ * @returns The records {@link isCleanOutcome} accepts, in order.
+ */
+export function filterCleanOutcomes(
+	outcomes: ReadonlyArray<Outcome | undefined>,
+	threshold: Threshold,
+): readonly Outcome[] {
+	return outcomes.flatMap((outcome) => (isCleanOutcome(outcome, threshold) ? [outcome] : []))
+}
+
+/**
+ * Reads the median duration of a key's records.
+ *
+ * @param outcomes - The records.
+ * @returns The middle duration of the readable records, the rounded mean of the two middle ones for
+ * an even count; undefined when no record is readable.
+ */
+export function readMedianDuration(
+	outcomes: ReadonlyArray<Outcome | undefined>,
+): number | undefined {
+	const durations = outcomes
+		.flatMap((outcome) => (outcome === undefined ? [] : [outcome.duration]))
+		.toSorted((left, right) => left - right)
+	const middle = Math.floor(durations.length / 2)
+	const high = durations[middle]
+	if (high === undefined) return undefined
+	const low = durations[middle - 1]
+	return durations.length % 2 === 1 || low === undefined ? high : Math.round((low + high) / 2)
 }
 
 /**
@@ -1519,18 +1884,21 @@ export function fitsBudget(usages: readonly Usage[], limits: Limits): boolean {
  * Splits a command into the words a seed reads.
  *
  * @remarks
- * An absolute path contributes its base name alone, so a checkout's location never seeds a command.
+ * A path, absolute or relative, contributes its base name alone, so neither a checkout's location
+ * nor the folder a test file sits in seeds a command: `tests/journeys/` reads as `journeys`, and
+ * `tests/src/browser/captures/Portfolio.test.ts` reads as its file name.
  *
  * @param args - The arguments after the executable.
  * @returns The lowercase alphanumeric words.
  */
 export function readWords(args: readonly string[]): readonly string[] {
-	return args.flatMap((argument) =>
-		(isAbsolute(argument) ? basename(argument) : argument)
+	return args.flatMap((argument) => {
+		const normalized = argument.replaceAll('\\', '/')
+		return (normalized.includes('/') ? basename(normalized) : normalized)
 			.toLowerCase()
 			.split(/[^a-z0-9]+/u)
-			.filter((word) => word !== ''),
-	)
+			.filter((word) => word !== '')
+	})
 }
 
 /**
@@ -1548,8 +1916,13 @@ export function readToolName(path: string): string {
 }
 
 /**
- * Reads the tool a command runs and the tool's arguments, past Node, `npx`, `pnpx`, `bunx`, and a
- * package manager's `exec`, `x`, or `dlx` verb.
+ * Reads the tool a command runs and the tool's arguments, past Node, `cmd /c`, `npx`, `pnpx`,
+ * `bunx`, and a package manager's `exec`, `x`, or `dlx` verb.
+ *
+ * @remarks
+ * `cmd /c` reads through only when the word after `/c` holds no whitespace and no argument after it
+ * holds a {@link SHELL_OPERATORS} member, so `cmd /c npm run check` reads as npm and
+ * `cmd /c "npm run check && npm test"` reads as `cmd`.
  *
  * @param command - The command and its arguments.
  * @returns The tool's name followed by its arguments; empty for inline Node code, inline exec text,
@@ -1559,6 +1932,17 @@ export function readTool(command: readonly string[]): readonly string[] {
 	const [executable, ...rest] = command
 	if (executable === undefined) return []
 	const name = readToolName(executable)
+	if (
+		name === 'cmd' &&
+		rest[0]?.toLowerCase() === '/c' &&
+		rest[1] !== undefined &&
+		!/\s/u.test(rest[1]) &&
+		!rest
+			.slice(1)
+			.some((argument) => SHELL_OPERATORS.some((operator) => argument.includes(operator)))
+	) {
+		return readTool(rest.slice(1))
+	}
 	if (name === 'node') {
 		const script = rest.findIndex((argument) => !argument.startsWith('-'))
 		const flags = script === -1 ? rest : rest.slice(0, script)
@@ -1764,11 +2148,18 @@ export function matchesHeavyName(name: string, names: readonly string[]): boolea
  * Reads the lane a package script's name seeds.
  *
  * @param name - The script's name.
- * @returns `heavy` for a script {@link HEAVY_SCRIPTS} names, `light` for a type, format, or lint
- * check and any other `test:` suite, and undefined for any other script.
+ * @returns `heavy` for a script {@link HEAVY_SCRIPTS} names and a `test:` suite of a whole browser
+ * face, such as `test:src:browser` or `test:app:vue`, as {@link readVitestSeed} reads its project;
+ * `light` for a type, format, or lint check and any other `test:` suite; and undefined for any other
+ * script.
  */
 export function readScriptSeed(name: string): Seed | undefined {
-	if (matchesHeavyName(name, HEAVY_SCRIPTS)) return 'heavy'
+	if (
+		matchesHeavyName(name, HEAVY_SCRIPTS) ||
+		(SCOPED_SCRIPT.test(name) && BROWSER_PROJECT.test(name))
+	) {
+		return 'heavy'
+	}
 	return CHECK_SCRIPT.test(name) || SCOPED_SCRIPT.test(name) ? 'light' : undefined
 }
 
@@ -1783,17 +2174,14 @@ export function readScriptSeed(name: string): Seed | undefined {
 export function readVitestSeed(args: readonly string[]): Seed | undefined {
 	const [mode, ...operands] = readOperands(args, VITEST_VALUE_FLAGS)
 	if (mode !== 'run') return undefined
-	const projects = args.flatMap((argument, index) => {
-		if (argument.startsWith('--project=')) return [argument.slice('--project='.length)]
-		return args[index - 1] === '--project' ? [argument] : []
-	})
+	const projects = readProjects(args)
 	if (
 		projects.length > 1 ||
 		projects.some((project) => project.includes('*') || matchesHeavyName(project, HEAVY_PROJECTS))
 	) {
 		return 'heavy'
 	}
-	const files = operands.filter((operand) => /\.(?:test|spec)\./u.test(operand))
+	const files = operands.filter((operand) => TEST_FILE.test(operand))
 	if (files.length === 0 && projects.some((project) => BROWSER_PROJECT.test(project)))
 		return 'heavy'
 	if (files.length > 0 || projects.length === 1) return 'light'
@@ -1831,6 +2219,252 @@ export function readSeed(command: readonly string[]): Seed | undefined {
 	}
 	if (tool === 'tsc' || tool === 'vue-tsc') return args.includes('--noEmit') ? 'light' : undefined
 	return undefined
+}
+
+/**
+ * Reads the Vitest projects a command names, in both the separate and the equals form.
+ *
+ * @param args - The arguments after `vitest`.
+ * @returns Each `--project` value, in order.
+ */
+export function readProjects(args: readonly string[]): readonly string[] {
+	return args.flatMap((argument, index) => {
+		if (argument.startsWith('--project=')) return [argument.slice('--project='.length)]
+		return args[index - 1] === '--project' ? [argument] : []
+	})
+}
+
+/**
+ * Checks whether a command is a `mutate` run that edits source in its working directory.
+ *
+ * @param command - The command and its arguments.
+ * @returns True for a `mutate` run with an edits file and a wrapped command, and for a
+ * `mutate --restore` run; false otherwise.
+ */
+export function matchesEdits(command: readonly string[]): boolean {
+	return extractMutation(command) !== undefined || matchesRestore(command)
+}
+
+/**
+ * Renders the family a command belongs to: its tool and the mode it runs the tool in.
+ *
+ * @remarks
+ * A package manager's family is `<tool>:run:<script>` for `run` and `run-script`, and
+ * `<tool>:<verb>` for any other verb. Vitest's is `vitest:<mode>:<projects>:<files|all>`, its
+ * projects sorted and joined by commas, or `*` for none. A format tool reads `check` or `write`, a
+ * lint tool `fix` or `check`, a type checker `check` or `emit`, and a `mutate` run `mutate`; any other
+ * tool is its name alone.
+ *
+ * @param command - The command and its arguments.
+ * @returns The family; undefined when the command names no tool, as inline Node code does.
+ */
+export function renderFamily(command: readonly string[]): string | undefined {
+	const [tool, ...args] = readTool(command)
+	if (tool === undefined) return undefined
+	if (MANAGERS.includes(tool)) {
+		const [verb, script] = readOperands(args, MANAGER_VALUE_FLAGS[tool] ?? [])
+		if (verb === undefined) return tool
+		return (verb === 'run' || verb === 'run-script') && script !== undefined
+			? `${tool}:run:${script}`
+			: `${tool}:${verb}`
+	}
+	if (tool === 'vitest') {
+		const [first, ...rest] = readOperands(args, VITEST_VALUE_FLAGS)
+		const moded = first !== undefined && VITEST_MODE.test(first)
+		const operands = moded || first === undefined ? rest : [first, ...rest]
+		const projects = [...new Set(readProjects(args))].toSorted()
+		return [
+			'vitest',
+			moded ? first : 'none',
+			projects.length === 0 ? '*' : projects.join(','),
+			operands.some((operand) => TEST_FILE.test(operand)) ? 'files' : 'all',
+		].join(':')
+	}
+	if (tool === 'oxfmt' || tool === 'prettier') {
+		return `${tool}:${args.includes('--check') ? 'check' : 'write'}`
+	}
+	if (tool === 'oxlint' || tool === 'eslint') {
+		return `${tool}:${args.some((argument) => argument.startsWith('--fix')) ? 'fix' : 'check'}`
+	}
+	if (tool === 'tsc' || tool === 'vue-tsc') {
+		return `${tool}:${args.includes('--noEmit') ? 'check' : 'emit'}`
+	}
+	return tool
+}
+
+/**
+ * Renders the key of a family's run records.
+ *
+ * @param cwd - The real working directory.
+ * @param family - The family {@link renderFamily} names.
+ * @returns The hex sha256 of the marker `family`, the directory, and the family.
+ */
+export function renderFamilyKey(cwd: string, family: string): string {
+	return createHash('sha256')
+		.update(JSON.stringify(['family', cwd, family]))
+		.digest('hex')
+}
+
+/**
+ * Finds the root of the git checkout a directory sits in.
+ *
+ * @param cwd - The directory.
+ * @returns The nearest directory at or above it that holds a `.git` entry; undefined when none does.
+ */
+export function findGitRoot(cwd: string): string | undefined {
+	const directory = normalizeDirectory(cwd)
+	if (existsSync(join(directory, '.git'))) return directory
+	const parent = dirname(directory)
+	return parent === directory ? undefined : findGitRoot(parent)
+}
+
+/**
+ * Reads a file's text.
+ *
+ * @param path - The file.
+ * @returns The text; undefined when the file cannot be read.
+ */
+export function readText(path: string): string | undefined {
+	try {
+		return readFileSync(path, 'utf8')
+	} catch {
+		return undefined
+	}
+}
+
+/**
+ * Reads the commit a directory's checkout has checked out, from its files alone.
+ *
+ * @remarks
+ * The read starts no process. It follows a `.git` file's `gitdir:` line to a worktree's directory,
+ * that directory's `commondir` to the shared refs, and a symbolic `HEAD` to a loose ref or a
+ * `packed-refs` line.
+ *
+ * @param cwd - The directory.
+ * @returns The 40-digit lowercase hex commit; undefined outside a checkout, for an unborn branch, or
+ * when a file cannot be read.
+ */
+export function readCommit(cwd: string): string | undefined {
+	const root = findGitRoot(cwd)
+	if (root === undefined) return undefined
+	const dotGit = join(root, '.git')
+	const pointer = /^gitdir:\s*(.+)$/mu.exec(readText(dotGit) ?? '')?.[1]?.trim()
+	const gitDirectory = pointer === undefined ? dotGit : resolvePath(root, pointer)
+	const shared = readText(join(gitDirectory, 'commondir'))?.trim()
+	const common =
+		shared === undefined || shared === '' ? gitDirectory : resolvePath(gitDirectory, shared)
+	const head = readText(join(gitDirectory, 'HEAD'))?.trim()
+	if (head === undefined) return undefined
+	const ref = /^ref:\s*(.+)$/u.exec(head)?.[1]?.trim()
+	if (ref === undefined) return COMMIT_PATTERN.test(head) ? head : undefined
+	const loose = (readText(join(gitDirectory, ref)) ?? readText(join(common, ref)))?.trim()
+	if (loose !== undefined && COMMIT_PATTERN.test(loose)) return loose
+	return (readText(join(common, 'packed-refs')) ?? '')
+		.split(/\r\n|\n/u)
+		.map((line) => line.trim().split(' '))
+		.find(
+			([commit, name]) => name === ref && commit !== undefined && COMMIT_PATTERN.test(commit),
+		)?.[0]
+}
+
+/**
+ * Finds the checkout that captures a Vitest run's progress for a directory.
+ *
+ * @remarks
+ * A checkout qualifies when its `.gitignore` ignores `tmp` at its root and its first Vite
+ * configuration in {@link PROGRESS_PLUGIN_FILES} names `createProgressPlugin`, so an injected file
+ * lands in an ignored directory and a plugin writes it. A checkout whose suites assert that no
+ * progress instance runs, as `@orkestrel/test`'s do, names no plugin there and never qualifies.
+ *
+ * @param cwd - The working directory.
+ * @returns The checkout's root; undefined when no checkout qualifies.
+ */
+export function findProgressRoot(cwd: string): string | undefined {
+	const root = findGitRoot(cwd)
+	if (root === undefined) return undefined
+	const ignored = (readText(join(root, '.gitignore')) ?? '')
+		.split(/\r\n|\n/u)
+		.some((line) => /^\/?tmp\/?$/u.test(line.trim()))
+	if (!ignored) return undefined
+	const config = PROGRESS_PLUGIN_FILES.map((name) => join(root, name)).find((path) =>
+		existsSync(path),
+	)
+	return config !== undefined && (readText(config) ?? '').includes('createProgressPlugin')
+		? root
+		: undefined
+}
+
+/**
+ * Renders the name of an injected progress file.
+ *
+ * @param started - When the run started, in epoch milliseconds.
+ * @param token - The run's token.
+ * @returns The file name, opening with `lane-` and the start time at a fixed width.
+ */
+export function renderProgressName(started: number, token: string): string {
+	return `lane-${String(started).padStart(ENDED_WIDTH, '0')}-${token}.jsonl`
+}
+
+/**
+ * Resolves where a run's progress goes.
+ *
+ * @remarks
+ * A variable the caller set, read by its name folded to lower case, wins and is never injected. Any
+ * other run injects a file under the checkout {@link findProgressRoot} finds.
+ *
+ * @param cwd - The working directory.
+ * @param env - The environment the launcher would inherit.
+ * @param started - When the run started, in epoch milliseconds.
+ * @param token - The run's token.
+ * @returns The destination; undefined when the caller set no variable and no checkout qualifies.
+ */
+export function resolveProgressDestination(
+	cwd: string,
+	env: Readonly<Record<string, string | undefined>>,
+	started: number,
+	token: string,
+): ProgressDestination | undefined {
+	const provided = Object.entries(env).find(
+		([name, value]) =>
+			name.toLowerCase() === PROGRESS_VARIABLE.toLowerCase() && value !== undefined && value !== '',
+	)?.[1]
+	if (provided !== undefined) {
+		return { path: resolvePath(cwd, provided), injected: false, directory: undefined }
+	}
+	const root = findProgressRoot(cwd)
+	if (root === undefined) return undefined
+	const directory = join(root, PROGRESS_DIRECTORY)
+	return { path: join(directory, renderProgressName(started, token)), injected: true, directory }
+}
+
+/**
+ * Prunes the injected progress files of a directory to those written inside
+ * {@link HISTORY_AGE_MS}, at most the newest {@link PROGRESS_FILES}.
+ *
+ * @remarks
+ * The prune reads only names {@link PROGRESS_FILE_PATTERN} matches, so a file the lane did not name
+ * stays, and it throws nothing: a name the host refuses to list or remove stays and is reported as
+ * skipped.
+ *
+ * @param directory - The directory that holds the progress files.
+ * @param now - The current time in epoch milliseconds.
+ * @returns The files removed, and the names skipped: the directory itself when it cannot be listed.
+ */
+export function pruneProgress(directory: string, now: number): Prune {
+	const names = readHistoryNames(directory, '')
+	if (names === undefined) return { removed: [], skipped: [directory] }
+	const results = names
+		.flatMap((name) => {
+			const time = PROGRESS_FILE_PATTERN.exec(name)?.[1]
+			return time === undefined ? [] : [{ name, time: Number(time) }]
+		})
+		.toSorted((left, right) => right.time - left.time || left.name.localeCompare(right.name))
+		.filter((item, index) => index >= PROGRESS_FILES || item.time < now - HISTORY_AGE_MS)
+		.map((item) => ({ name: item.name, removed: removeKey(directory, item.name, '') }))
+	return {
+		removed: results.flatMap((item) => (item.removed ? [item.name] : [])),
+		skipped: results.flatMap((item) => (item.removed ? [] : [item.name])),
+	}
 }
 
 /**
@@ -2952,13 +3586,19 @@ export function buildEnvironment(
  * @remarks
  * A host other than Windows starts it as a group leader, so the launcher's id is the group a
  * handover reads. The launcher and the command inherit the marker, which the launcher's `--detach`
- * refuses.
+ * refuses. A progress path, given when the lane injects one, reaches both in
+ * {@link PROGRESS_VARIABLE}.
  *
  * @param launcher - The launcher's path.
  * @param options - The run.
+ * @param progress - The progress file the lane injects, or undefined to add no variable.
  * @returns The started launcher.
  */
-export function startLauncher(launcher: string, options: LaneOptions): ChildProcess {
+export function startLauncher(
+	launcher: string,
+	options: LaneOptions,
+	progress?: string,
+): ChildProcess {
 	return spawn(
 		process.execPath,
 		[
@@ -2977,7 +3617,10 @@ export function startLauncher(launcher: string, options: LaneOptions): ChildProc
 			stdio: ['ignore', 'pipe', 'inherit'],
 			windowsHide: true,
 			detached: process.platform !== 'win32',
-			env: buildEnvironment(process.env, { [LANE_VARIABLE]: options.label }),
+			env: buildEnvironment(process.env, {
+				[LANE_VARIABLE]: options.label,
+				...(progress === undefined ? {} : { [PROGRESS_VARIABLE]: progress }),
+			}),
 		},
 	)
 }
@@ -3126,15 +3769,29 @@ export function tallySample(tally: Tally, members: readonly Gauge[]): Tally {
  * @param tally - The sampler's tally.
  * @param duration - The run's duration in milliseconds.
  * @param code - The lane's exit code for the run.
- * @returns The record, its CPU time summed across every member the samples read.
+ * @param context - What the record names about its run beside its measures. Default: nothing.
+ * @returns The record, its CPU time summed across every member the samples read, carrying each
+ * context field that is defined and no other.
  */
-export function buildOutcome(tally: Tally, duration: number, code: number): Outcome {
+export function buildOutcome(
+	tally: Tally,
+	duration: number,
+	code: number,
+	context?: OutcomeContext,
+): Outcome {
 	return {
 		duration,
 		cpu: [...tally.cpu.values()].reduce((sum, value) => sum + value, 0),
 		memory: tally.memory,
 		processes: tally.processes,
 		code,
+		...(context?.waited === undefined ? {} : { waited: context.waited }),
+		...(context?.command === undefined ? {} : { command: context.command }),
+		...(context?.cwd === undefined ? {} : { cwd: context.cwd }),
+		...(context?.family === undefined ? {} : { family: context.family }),
+		...(context?.basis === undefined ? {} : { basis: context.basis }),
+		...(context?.progress === undefined ? {} : { progress: context.progress }),
+		...(context?.commit === undefined ? {} : { commit: context.commit }),
 	}
 }
 
@@ -3160,6 +3817,7 @@ export function lowerPriority(pid: number): boolean {
  * @param key - The command's key.
  * @param name - The record's name.
  * @param outcome - The record.
+ * @param directory - The directory under the root that holds the key. Default: {@link HISTORY_DIRECTORY}.
  * @returns True when the write created the key's directory; false when the key existed or the host
  * refused the write.
  */
@@ -3168,9 +3826,10 @@ export function tryWriteOutcome(
 	key: string,
 	name: string,
 	outcome: Outcome,
+	directory: string = HISTORY_DIRECTORY,
 ): boolean {
 	try {
-		return writeOutcome(root, key, name, outcome)
+		return writeOutcome(root, key, name, outcome, directory)
 	} catch {
 		return false
 	}
@@ -3563,6 +4222,7 @@ export class Census {
  * the run record is removed.
  * @param sampler - The measured holder's sampler, a Windows {@link Sampler} started at arrival or a
  * Linux {@link Census}; the caller stops it.
+ * @param waited - How long the ticket waited for its turn, in milliseconds, which its record names.
  * @returns The launcher's code; 1 when a signal ended it; 69 when a light run passed its threshold;
  * 70 when the tree still reads as present or the ticket could not be removed; 75 when the launcher
  * could not start, the priority could not be lowered, or the run record could not be written.
@@ -3574,6 +4234,7 @@ export async function runHolder(
 	measure?: Measure,
 	token?: Token,
 	sampler?: Sampler | Census,
+	waited?: number,
 ): Promise<number> {
 	const { root } = options
 	if (measure?.light !== undefined && !lowerPriority(process.pid)) {
@@ -3598,7 +4259,17 @@ export async function runHolder(
 		return refusal === undefined ? 75 : HELD_CODE
 	}
 	token?.hold()
-	const child = startLauncher(launcher, options)
+	const progress = resolveProgressDestination(
+		measure?.cwd ?? process.cwd(),
+		process.env,
+		started,
+		measure?.token ?? randomUUID(),
+	)
+	const child = startLauncher(
+		launcher,
+		options,
+		progress?.injected === true ? progress.path : undefined,
+	)
 	const id = child.pid
 	if (id === undefined) {
 		token?.leave()
@@ -3655,15 +4326,35 @@ export async function runHolder(
 	const stopped = active?.stop()
 	const breached = active?.breached === true
 	const result = !sweep.gone ? HELD_CODE : breached ? BREACH_CODE : (code ?? 1)
+	const recorded = progress !== undefined && existsSync(progress.path) ? progress.path : undefined
+	const outcome =
+		measure !== undefined && active !== undefined && !hung
+			? buildOutcome(active.tally, ended - started, result, {
+					waited,
+					command: measure.command,
+					cwd: measure.cwd,
+					family: measure.family,
+					basis: measure.basis,
+					progress: recorded,
+					commit: readCommit(measure.cwd),
+				})
+			: undefined
+	const name = measure === undefined ? undefined : renderOutcomeName(ended, measure.token)
 	const opened =
 		measure !== undefined &&
-		active !== undefined &&
-		!hung &&
+		outcome !== undefined &&
+		name !== undefined &&
+		tryWriteOutcome(root, measure.key, name, outcome)
+	const grouped =
+		measure?.family !== undefined &&
+		outcome !== undefined &&
+		name !== undefined &&
 		tryWriteOutcome(
 			root,
-			measure.key,
-			renderOutcomeName(ended, measure.token),
-			buildOutcome(active.tally, ended - started, result),
+			renderFamilyKey(measure.cwd, measure.family),
+			name,
+			outcome,
+			FAMILIES_DIRECTORY,
 		)
 	if (!sweep.gone) {
 		console.error(
@@ -3674,10 +4365,16 @@ export async function runHolder(
 	}
 	token?.leave()
 	const refusal = releaseTicket(root, sequence)
-	const prune = opened ? pruneHistory(root, Date.now()) : undefined
-	if (prune !== undefined && prune.skipped.length > 0) {
+	const skipped = [
+		...(opened ? pruneHistory(root, Date.now()).skipped : []),
+		...(grouped ? pruneHistory(root, Date.now(), FAMILIES_DIRECTORY).skipped : []),
+		...(progress?.injected === true && progress.directory !== undefined && recorded !== undefined
+			? pruneProgress(progress.directory, Date.now()).skipped
+			: []),
+	]
+	if (skipped.length > 0) {
 		console.error(
-			`lane: the history prune under ${root} skipped ${String(prune.skipped.length)} entries it could not list or remove, such as ${quote(prune.skipped.join(', '))}`,
+			`lane: the history, family, and progress prunes after ${quote(options.label)} skipped ${String(skipped.length)} entries they could not list or remove, such as ${quote(skipped.join(', '))}`,
 		)
 	}
 	await stopped
@@ -3702,9 +4399,10 @@ export async function runHolder(
  * @remarks
  * The sampler is platform-defined: Windows has a PowerShell {@link Sampler} and Linux a
  * {@link Census} of its process table, and any other host has none, so it measures nothing and every
- * ticket there is heavy. A `--solo` run is heavy whatever its command reads. A `mutate` run is keyed
- * without its edits file and seeded heavy; {@link decideDirectory} keeps it apart from the tickets
- * of its working directory.
+ * ticket there is heavy. {@link classifyTicket} reads the ticket from its key's and its family's
+ * fresh records: a `--solo` run is heavy whatever its command reads, and a `mutate` run is keyed
+ * without its edits file and reads heavy; {@link decideDirectory} keeps it apart from the tickets of
+ * its working directory.
  *
  * @param options - The run.
  * @param token - This process's token.
@@ -3720,10 +4418,33 @@ export function readMeasure(options: LaneOptions, token: string): Measure | unde
 		)
 	}
 	if (limits === 'absent' || limits === 'unread') return undefined
-	const key = renderKey(normalizeDirectory(process.cwd()), normalizeCommand(options.command))
-	if (options.solo) return { limits, key, token, light: undefined }
-	const light = classifyLight(readSeed(options.command), readOutcomes(options.root, key), limits)
-	return { limits, key, token, light }
+	const cwd = normalizeDirectory(process.cwd())
+	const key = renderKey(cwd, normalizeCommand(options.command))
+	const family = renderFamily(options.command)
+	const now = Date.now()
+	const outcomes = readOutcomes(options.root, key, now)
+	const { light, basis } = classifyTicket({
+		solo: options.solo,
+		edits: matchesEdits(options.command),
+		seed: readSeed(options.command),
+		outcomes,
+		familyOutcomes:
+			family === undefined
+				? []
+				: readOutcomes(options.root, renderFamilyKey(cwd, family), now, FAMILIES_DIRECTORY),
+		limits,
+	})
+	return {
+		limits,
+		key,
+		token,
+		light,
+		basis,
+		cwd,
+		command: options.command,
+		family,
+		medianMs: readMedianDuration(outcomes),
+	}
 }
 
 /**
@@ -3761,8 +4482,7 @@ export async function enterLane(
 						})
 		try {
 			await token.listen(renderEndpoint(root, tokenId))
-			const edits =
-				extractMutation(options.command) !== undefined || matchesRestore(options.command)
+			const edits = matchesEdits(options.command)
 			writeStage(root, buildTicket(tokenId, options.label, measure?.light, options.solo, edits))
 			const sequence = linkStage(root, tokenId)
 			removeFile(join(root, `${tokenId}${STAGE_SUFFIX}`))
@@ -3772,14 +4492,27 @@ export async function enterLane(
 				removeFile(renderEndpoint(root, tokenId))
 				process.exit(75)
 			})
+			// Without limits the lane writes no record, so an unmeasured arrival names no median.
+			const basis =
+				measure?.basis ??
+				(options.solo
+					? 'solo'
+					: edits
+						? 'edits'
+						: readSeed(options.command) === 'heavy'
+							? 'heavy'
+							: 'unproven')
+			const lane = options.solo ? 'solo' : measure?.light === undefined ? 'heavy' : 'light'
+			console.error(
+				`lane: arrived ${quote(options.label)} lane=${lane} basis=${basis} medianMs=${measure?.medianMs === undefined ? 'none' : String(measure.medianMs)}`,
+			)
 			const arrivedAt = Date.now()
 			const refusal = await waitForTurn(root, sequence, tokenId, measure?.limits)
 			unwatch()
 			if (refusal === undefined) {
-				console.error(
-					`lane: holding ${quote(options.label)} waitMs=${String(Date.now() - arrivedAt)}`,
-				)
-				return await runHolder(options, launcher, sequence, measure, token, sampler)
+				const waited = Date.now() - arrivedAt
+				console.error(`lane: holding ${quote(options.label)} waitMs=${String(waited)}`)
+				return await runHolder(options, launcher, sequence, measure, token, sampler, waited)
 			}
 			removeFile(join(root, renderName(sequence, TICKET_SUFFIX)))
 			console.error(`lane: ${refusal}`)
@@ -3923,6 +4656,174 @@ export async function runStatus(root: string, json: boolean): Promise<number> {
 }
 
 /**
+ * Reads one history key for `--history`, writing nothing.
+ *
+ * @remarks
+ * The row takes its identity from the newest fresh record that names a working directory, its
+ * measures from every fresh record, and its lane and basis from {@link classifyTicket} against the
+ * live limits; without limits or a recorded command the lane reads heavy and the basis is the one the
+ * newest record names, `heavy` when it names none.
+ *
+ * @param root - The queue root.
+ * @param key - The history key.
+ * @param limits - The live limits, or undefined when none apply.
+ * @param now - The current time in epoch milliseconds.
+ * @returns The row; `unidentified` when no fresh record names a working directory; undefined when the
+ * key holds no fresh readable record or cannot be listed.
+ */
+export function readHistoryRow(
+	root: string,
+	key: string,
+	limits: Limits | undefined,
+	now: number,
+): HistoryRow | 'unidentified' | undefined {
+	try {
+		const newest = readFreshNames(root, key, now).at(-1)
+		const outcomes = readOutcomes(root, key, now)
+		const records = outcomes.flatMap((outcome) => (outcome === undefined ? [] : [outcome]))
+		const latest = records.at(-1)
+		if (newest === undefined || latest === undefined) return undefined
+		const identified = records.findLast((outcome) => outcome.cwd !== undefined)
+		if (identified?.cwd === undefined) return 'unidentified'
+		const { cwd, command, family } = identified
+		const classification =
+			limits === undefined || command === undefined
+				? undefined
+				: classifyTicket({
+						solo: false,
+						edits: matchesEdits(command),
+						seed: readSeed(command),
+						outcomes,
+						familyOutcomes:
+							family === undefined
+								? []
+								: readOutcomes(root, renderFamilyKey(cwd, family), now, FAMILIES_DIRECTORY),
+						limits,
+					})
+		const peak = measurePeak(records)
+		return {
+			key,
+			cwd,
+			command,
+			family,
+			lane: classification?.light === undefined ? 'heavy' : 'light',
+			basis: classification?.basis ?? latest.basis ?? 'heavy',
+			runs: records.length,
+			latestMs: latest.duration,
+			medianMs: readMedianDuration(records),
+			waitedMs: latest.waited,
+			peakCores: peak.cores,
+			peakMemory: peak.memory,
+			peakProcesses: peak.processes,
+			code: latest.code,
+			ageMs: Math.max(0, now - (readOutcomeTime(newest) ?? now)),
+			...(latest.commit === undefined ? {} : { commit: latest.commit }),
+			...(latest.progress !== undefined && existsSync(latest.progress)
+				? { progress: latest.progress }
+				: {}),
+		}
+	} catch {
+		return undefined
+	}
+}
+
+/**
+ * Reads the history for `--history`, writing nothing and creating no root.
+ *
+ * @param root - The queue root.
+ * @param cwd - The working directory whose keys to keep. Default: the process's working directory.
+ * @param all - If `true`, keeps every key; if `false`, keeps the keys whose newest identified record
+ * names the working directory.
+ * @param now - The current time in epoch milliseconds. Default: `Date.now()`.
+ * @returns The kept rows, slowest median first and then by key, and the count of unidentified keys;
+ * empty when the root or the history is absent.
+ * @throws The listing error when an existing root or history cannot be listed.
+ */
+export function readHistory(
+	root: string,
+	cwd: string | undefined,
+	all: boolean,
+	now: number = Date.now(),
+): HistorySummary {
+	const limits = readLimits(root)
+	const live = typeof limits === 'object' ? limits : undefined
+	const target = normalizeDirectory(cwd ?? process.cwd())
+	const rows = readNames(join(root, HISTORY_DIRECTORY)).map((key) =>
+		readHistoryRow(root, key, live, now),
+	)
+	return {
+		entries: rows
+			.flatMap((row) => (typeof row === 'object' ? [row] : []))
+			.filter((row) => all || normalizeDirectory(row.cwd) === target)
+			.toSorted(
+				(left, right) =>
+					(right.medianMs ?? -1) - (left.medianMs ?? -1) ||
+					(left.key < right.key ? -1 : left.key > right.key ? 1 : 0),
+			),
+		unidentified: rows.filter((row) => row === 'unidentified').length,
+	}
+}
+
+/**
+ * Renders the history as text.
+ *
+ * @param summary - What `--history` read.
+ * @returns One line counting the keys and the unidentified keys, then one line per key with its lane,
+ * basis, durations in milliseconds, latest wait, run count, exit code, peaks, age, family, commit,
+ * command, working directory, and progress file.
+ */
+export function renderHistory(summary: HistorySummary): string {
+	return [
+		`history: ${String(summary.entries.length)} keys, ${String(summary.unidentified)} unidentified`,
+		...summary.entries.map((row) =>
+			[
+				row.lane,
+				row.basis,
+				`medianMs=${row.medianMs === undefined ? 'none' : String(row.medianMs)}`,
+				`latestMs=${String(row.latestMs)}`,
+				`waitedMs=${row.waitedMs === undefined ? 'none' : String(row.waitedMs)}`,
+				`runs=${String(row.runs)}`,
+				`exit=${String(row.code)}`,
+				`cores=${row.peakCores.toFixed(2)}`,
+				`memory=${String(row.peakMemory)}`,
+				`processes=${String(row.peakProcesses)}`,
+				`ageMs=${String(row.ageMs)}`,
+				`family=${row.family === undefined ? 'none' : quote(row.family)}`,
+				`commit=${row.commit ?? 'none'}`,
+				`command=${row.command === undefined ? 'none' : quote(row.command.join(' '))}`,
+				`cwd=${quote(row.cwd)}`,
+				...(row.progress === undefined ? [] : [`progress=${quote(row.progress)}`]),
+			].join(' '),
+		),
+	].join('\n')
+}
+
+/**
+ * Prints the history, writing nothing under the root.
+ *
+ * @param root - The queue root.
+ * @param cwd - The working directory whose keys to print, or undefined for the process's own.
+ * @param all - If `true`, prints every key; if `false`, prints the working directory's keys.
+ * @param json - If `true`, prints JSON; if `false`, prints text.
+ * @returns 0 on a read; 75 when the root or the history cannot be listed.
+ */
+export function runHistory(
+	root: string,
+	cwd: string | undefined,
+	all: boolean,
+	json: boolean,
+): number {
+	try {
+		const summary = readHistory(root, cwd, all)
+		console.log(json ? JSON.stringify(summary) : renderHistory(summary))
+		return 0
+	} catch (error) {
+		console.error(`lane: the history under ${root} cannot be read: ${readCode(error)}`)
+		return 75
+	}
+}
+
+/**
  * Parses a cap given in seconds.
  *
  * @param text - The value after `--cap`.
@@ -3994,12 +4895,38 @@ export async function main(argv: readonly string[]): Promise<number> {
 	}
 	const { values } = parsed.value
 	const root = typeof values.root === 'string' ? values.root : undefined
+	const cwd = typeof values.cwd === 'string' ? values.cwd : undefined
+	const all = values.all === true
+	const run = end !== -1 || RUN_OPTIONS.some((name) => values[name] !== undefined)
+	if (values.status === true && values.history === true) {
+		console.error(`lane: --status and --history are two modes; ${USAGE}`)
+		return 64
+	}
 	if (values.status === true) {
-		if (end !== -1 || RUN_OPTIONS.some((name) => values[name] !== undefined)) {
+		if (run) {
 			console.error(`lane: --status and a run are two modes; ${USAGE}`)
 			return 64
 		}
+		if (cwd !== undefined || all) {
+			console.error(`lane: --cwd and --all belong to --history; ${USAGE}`)
+			return 64
+		}
 		return runStatus(resolveRoot(root), values.json === true)
+	}
+	if (values.history === true) {
+		if (run) {
+			console.error(`lane: --history and a run are two modes; ${USAGE}`)
+			return 64
+		}
+		if (cwd !== undefined && all) {
+			console.error(`lane: --cwd and --all name two scopes; ${USAGE}`)
+			return 64
+		}
+		return runHistory(resolveRoot(root), cwd, all, values.json === true)
+	}
+	if (cwd !== undefined || all) {
+		console.error(`lane: --cwd and --all belong to --history; ${USAGE}`)
+		return 64
 	}
 	const cap = typeof values.cap === 'string' ? values.cap : undefined
 	if (cap !== undefined && parseCap(cap) === undefined) {

@@ -418,7 +418,7 @@
 			"storage": "agents/skills/orkestrel-parallel/SKILL.md",
 			"destination": ".agents/skills/orkestrel-parallel/SKILL.md",
 			"executable": false,
-			"digest": "346d9381a9c927c777c2fc849b2809d4e96cdb29a64b369a48d6df737d20abfd"
+			"digest": "ea2dc8a3120201aa1f3f542903e315712cd8a0448312a21c658a2183f03b1278"
 		},
 		{
 			"storage": "agents/skills/orkestrel-parallel/agents/openai.yaml",
@@ -472,7 +472,7 @@
 			"storage": "agents/skills/orkestrel-parallel/scripts/lane.ts",
 			"destination": ".agents/skills/orkestrel-parallel/scripts/lane.ts",
 			"executable": false,
-			"digest": "8a65fbd9fa63a7f3a408b71463e0823d99fdd629749d2b024b8e450615090246"
+			"digest": "9f263e402aee0488c5c839696eab353622bdce4e4cc84bee7c270771ad43f49c"
 		},
 		{
 			"storage": "agents/skills/orkestrel-polish/SKILL.md",
@@ -1589,5 +1589,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "fd4e3934ba9e552898aa3ecd7c8e9a9242418cebcd7f8b68d68432505dc70dc3"
+	"digest": "2bf72dee9f5125f71aa4c8608682835b998cc351ae7e884563d9eaa178196786"
 }

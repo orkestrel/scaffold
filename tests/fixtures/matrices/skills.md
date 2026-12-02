@@ -1,6 +1,6 @@
 # Skills
 
-How `lane.ts` classifies staged ticket states and how `swap.ts` resolves exit codes across modes and fixture states.
+How `lane.ts` classifies staged ticket states and a ticket's lane, and how `swap.ts` resolves exit codes across modes and fixture states.
 
 ## Reading
 
@@ -11,18 +11,26 @@ How `lane.ts` classifies staged ticket states and how `swap.ts` resolves exit co
 
 ## Axes
 
-| column   | part      | from                                       |
-| -------- | --------- | ------------------------------------------ |
-| staged   | condition | boolean                                    |
-| ticketed | condition | boolean                                    |
-| alive    | condition | boolean                                    |
-| readable | condition | boolean                                    |
-| mode     | condition | MODES                                      |
-| ledger   | condition | valid, empty, malformed, drift             |
-| manifest | condition | valid, invalid, unformatted, drift         |
-| tarball  | condition | valid, drifted                             |
-| status   | outcome   | LANE_TICKET_STATES                         |
-| exit     | outcome   | integer exit code (`0`, `1`, `3`, or `64`) |
+| column      | part      | from                                       |
+| ----------- | --------- | ------------------------------------------ |
+| staged      | condition | boolean                                    |
+| ticketed    | condition | boolean                                    |
+| alive       | condition | boolean                                    |
+| readable    | condition | boolean                                    |
+| mode        | condition | MODES                                      |
+| ledger      | condition | valid, empty, malformed, drift             |
+| manifest    | condition | valid, invalid, unformatted, drift         |
+| tarball     | condition | valid, drifted                             |
+| solo        | condition | boolean                                    |
+| edits       | condition | boolean                                    |
+| seed        | condition | LANE_SEEDS                                 |
+| keyState    | condition | HISTORY_STATES                             |
+| familyState | condition | HISTORY_STATES                             |
+| status      | outcome   | LANE_TICKET_STATES                         |
+| exit        | outcome   | integer exit code (`0`, `1`, `3`, or `64`) |
+| lane        | outcome   | LANE_CLASSIFICATION_LANES                  |
+| basis       | outcome   | BASES                                      |
+| footprint   | outcome   | LANE_FOOTPRINTS                            |
 
 ## Lane ticket states
 
@@ -33,6 +41,19 @@ How `lane.ts` classifies staged ticket states and how `swap.ts` resolves exit co
 | skills-3 | true   | true     |       | false    | unread | Unreadable or foreign ticket payloads report as unread.           | holds |       |
 | skills-4 | true   | true     | true  | true     | live   | Readable tickets whose queue endpoint still responds report live. | holds |       |
 | skills-5 | true   | true     | false | true     | dead   | Readable tickets whose queue endpoint exited report dead.         | holds |       |
+
+## Lane classification
+
+| id        | solo  | edits | seed      | keyState | familyState | lane  | basis     | footprint | why                                                                             | state | today |
+| --------- | ----- | ----- | --------- | -------- | ----------- | ----- | --------- | --------- | ------------------------------------------------------------------------------- | ----- | ----- |
+| skills-21 | true  |       |           |          |             | heavy | solo      | "none"    | A solo ticket runs heavy whatever its command reads.                            | holds |       |
+| skills-22 | false | true  |           |          |             | heavy | edits     | "none"    | A mutation that edits source runs heavy whatever it wraps.                      | holds |       |
+| skills-23 | false | false | heavy     |          |             | heavy | heavy     | "none"    | A heavy seed stays heavy whatever its records hold.                             | holds |       |
+| skills-24 | false | false | not heavy | breach   |             | heavy | breach    | "none"    | A key record that breaches the threshold demotes the command to heavy.          | holds |       |
+| skills-25 | false | false | not heavy | proven   |             | light | records   | peak      | A proven key runs light at the peak of its own clean records.                   | holds |       |
+| skills-26 | false | false | light     | unproven | proven      | light | family    | family    | A light seed with an unproven key runs at its proven family's peak.             | holds |       |
+| skills-27 | false | false | light     | unproven | not proven  | light | threshold | threshold | A light seed with no proven key or family counts the whole threshold.           | holds |       |
+| skills-28 | false | false | unseeded  | unproven |             | heavy | unproven  | "none"    | An unseeded command with an unproven key runs heavy until its records prove it. | holds |       |
 
 ## Swap modes
 
