@@ -202,7 +202,7 @@
 			"storage": "agents/skills/orkestrel-dispatch/scripts/launch.ts",
 			"destination": ".agents/skills/orkestrel-dispatch/scripts/launch.ts",
 			"executable": false,
-			"digest": "be3904d93a150537e67e59a31fb2178ca676e439a00a202254ae5bd3941ee6d0"
+			"digest": "860e9bf003241ccd9607636bc9eaf7bab48128d25e6e3610027c300c7a4cb50c"
 		},
 		{
 			"storage": "agents/skills/orkestrel-dispatch/scripts/login.ts",
@@ -328,7 +328,7 @@
 			"storage": "agents/skills/orkestrel-harden/scripts/discovery.ts",
 			"destination": ".agents/skills/orkestrel-harden/scripts/discovery.ts",
 			"executable": false,
-			"digest": "53304f9f04b295d5fa78696b2e345b7bc2931762f9826929de7758d19cc7cf8a"
+			"digest": "06dbfbbbff5bc9d3567f0d4f8773f0ce1240dacd17a575fb0cc53d488beae886"
 		},
 		{
 			"storage": "agents/skills/orkestrel-harden/scripts/interleave.ts",
@@ -562,7 +562,7 @@
 			"storage": "agents/skills/orkestrel-publish/scripts/window.ts",
 			"destination": ".agents/skills/orkestrel-publish/scripts/window.ts",
 			"executable": false,
-			"digest": "689f721addc84875469287e013be25172b542725d990c28d05f1bdf085579469"
+			"digest": "ad93dfe3fe282a9e5d36c602eb0cba749fd33d25a67aabc02af0686e7bce03d3"
 		},
 		{
 			"storage": "agents/skills/orkestrel-scout/SKILL.md",
@@ -1589,5 +1589,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "c4be00b847696b19fd204fe60a6d325a0fdf34d90fbd3a80093fb11419bac6ce"
+	"digest": "e1e659b487715b6f6dde2005a30685860688aa01e704d7b62d183ab29368942e"
 }

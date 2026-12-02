@@ -44,6 +44,7 @@ import {
 	readRunning,
 	REFUSED_SUFFIX,
 	renderCommandLine,
+	resolveCommand,
 	runDetach,
 	runPowerShell,
 	startCommand,
@@ -86,6 +87,35 @@ describe('launch.ts', () => {
 			expect(scratch.has('tmp/units/shim.jsonl.pid')).toBe(false)
 			expect(scratch.has('tmp/units/shim.jsonl.status-before.txt')).toBe(true)
 			expect(scratch.has('tmp/units/shim.jsonl.status-after.txt')).toBe(true)
+		} finally {
+			scratch.destroy()
+		}
+	})
+
+	it('runs a bare npm through the Node beside it without a shell and exits 0', (context) => {
+		context.skip(
+			process.platform !== 'win32',
+			'Node refuses to spawn a .cmd shim without a shell on Windows alone; any other host runs the npm script itself',
+		)
+		const scratch = createScratch({ prefix: 'orkestrel-launch-npm-' })
+		try {
+			const run = runSkillScript(
+				LAUNCH_SCRIPT,
+				[
+					'--journal',
+					'tmp/units/npm.jsonl',
+					'--errors',
+					'tmp/units/npm.err',
+					'--cap',
+					'60',
+					'--',
+					'npm',
+					'--version',
+				],
+				{ cwd: scratch.path },
+			)
+			expect([run.status, run.json?.error]).toEqual([0, undefined])
+			expect(scratch.read('tmp/units/npm.jsonl')).toMatch(/^\d+\.\d+\.\d+\s*$/u)
 		} finally {
 			scratch.destroy()
 		}
@@ -623,6 +653,91 @@ describe('launch.ts', () => {
 				expect(exit.code).toBeNull()
 				expect(exit.signal).toBeNull()
 				expect(typeof exit.error).toBe('string')
+			} finally {
+				scratch.destroy()
+			}
+		})
+	})
+
+	describe('the command resolution', () => {
+		it('resolves a bare npm or npx, .cmd or not, to the Node binary over the entry beside it on win32', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-launch-resolve-bare-' })
+			try {
+				scratch.write('node_modules/npm/bin/npm-cli.js', '')
+				scratch.write('node_modules/npm/bin/npx-cli.js', '')
+				const npm = join(scratch.path, 'node_modules', 'npm', 'bin', 'npm-cli.js')
+				const npx = join(scratch.path, 'node_modules', 'npm', 'bin', 'npx-cli.js')
+				const node = join(scratch.path, 'node.exe')
+				const cases: ReadonlyArray<readonly [string, string]> = [
+					['npm', npm],
+					['npm.cmd', npm],
+					['NPM.CMD', npm],
+					['npx', npx],
+					['npx.cmd', npx],
+				]
+				for (const [command, cli] of cases) {
+					expect([command, resolveCommand(command, ['--version'], 'win32', node)]).toEqual([
+						command,
+						{ command: node, args: [cli, '--version'] },
+					])
+				}
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('resolves a path-qualified npm.cmd to the entry beside it before the entry beside Node', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-launch-resolve-path-' })
+			try {
+				scratch.write('install/node_modules/npm/bin/npm-cli.js', '')
+				scratch.write('runtime/node_modules/npm/bin/npm-cli.js', '')
+				const own = join(scratch.path, 'install', 'node_modules', 'npm', 'bin', 'npm-cli.js')
+				const shared = join(scratch.path, 'runtime', 'node_modules', 'npm', 'bin', 'npm-cli.js')
+				const node = join(scratch.path, 'runtime', 'node.exe')
+				expect(
+					resolveCommand(join(scratch.path, 'install', 'npm.cmd'), ['view'], 'win32', node),
+				).toEqual({ command: node, args: [own, 'view'] })
+				expect(
+					resolveCommand(join(scratch.path, 'bare', 'npm.cmd'), ['view'], 'win32', node),
+				).toEqual({ command: node, args: [shared, 'view'] })
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('returns an npm command unchanged when no entry sits beside it or beside Node', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-launch-resolve-missing-' })
+			try {
+				const node = join(scratch.path, 'node.exe')
+				const shim = join(scratch.path, 'npm.cmd')
+				expect(resolveCommand('npx', ['-v'], 'win32', node)).toEqual({
+					command: 'npx',
+					args: ['-v'],
+				})
+				expect(resolveCommand(shim, ['-v'], 'win32', node)).toEqual({ command: shim, args: ['-v'] })
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('returns a command unchanged off win32 and for any command that is not npm or npx', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-launch-resolve-other-' })
+			try {
+				scratch.write('node_modules/npm/bin/npm-cli.js', '')
+				scratch.write('node_modules/npm/bin/git-cli.js', '')
+				const node = join(scratch.path, 'node.exe')
+				expect(resolveCommand('npm', ['-v'], 'linux', node)).toEqual({
+					command: 'npm',
+					args: ['-v'],
+				})
+				expect(resolveCommand('git', ['status'], 'win32', node)).toEqual({
+					command: 'git',
+					args: ['status'],
+				})
+				expect(resolveCommand('npmx.cmd', [], 'win32', node)).toEqual({
+					command: 'npmx.cmd',
+					args: [],
+				})
 			} finally {
 				scratch.destroy()
 			}

@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { isArray, isRecord } from '@orkestrel/contract'
 import { createLoopback, createScratch } from '@orkestrel/test/server'
 import {
+	DEFAULT_WAIT,
 	OPTIONS,
 	POLL_MS,
 	READ_MS,
@@ -234,6 +235,11 @@ describe('window.ts', () => {
 			await registry.destroy()
 			scratch.destroy()
 		}
+	})
+
+	it('waits 300 seconds by default, inside the longest wait the script admits', () => {
+		expect(DEFAULT_WAIT).toBe(300)
+		expect(DEFAULT_WAIT).toBeLessThanOrEqual(WAIT_LIMIT)
 	})
 
 	it('reads --publish A B --otp X as the directories A and B, and refuses a list without the mode that takes it', async () => {

@@ -4,7 +4,9 @@
 // The command's stdout goes to --journal and its stderr to --errors; attached runs also mirror
 // sanitized child stderr lines live to stderr (and emit 15 s quiet pulses when --watch is absent);
 // stdin is closed. Arguments after
-// `--` pass to the command verbatim, so no shell quoting is involved. --cap is in seconds: when it
+// `--` pass to the command verbatim, so no shell quoting is involved. On Windows, an `npm` or `npx`
+// command, `.cmd` or bare, runs as Node over the `npm-cli.js` or `npx-cli.js` entry beside the
+// command or beside Node, because Windows spawns no `.cmd` shim without a shell. --cap is in seconds: when it
 // expires the process tree is killed and the errors file records `capped=true`; a command that had
 // already exited when the cap expired is not capped. A fractional cap
 // truncates to whole milliseconds, with 1 ms the least. --status records
@@ -62,7 +64,7 @@ import {
 	writeFileSync,
 	writeSync,
 } from 'node:fs'
-import { dirname, extname, isAbsolute, resolve as resolvePath } from 'node:path'
+import { basename, dirname, extname, isAbsolute, join, resolve as resolvePath } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import { fileURLToPath } from 'node:url'
 import { parseArgs, stripVTControlCharacters } from 'node:util'
@@ -356,6 +358,46 @@ export function endRunning(child: ChildProcess, ended: AbortController): void {
 	}
 }
 
+/** Describes the executable a launch spawns and the arguments it passes. */
+export interface ResolvedCommand {
+	readonly command: string
+	readonly args: readonly string[]
+}
+
+/**
+ * Resolves an npm or npx command to the Node binary running its JavaScript entry.
+ *
+ * @remarks
+ * Windows refuses to spawn the `npm` and `npx` `.cmd` shims without a shell, so on `win32` alone a
+ * command named `npm`, `npm.cmd`, `npx`, or `npx.cmd` runs as `execPath` over the `npm-cli.js` or
+ * `npx-cli.js` entry under `node_modules/npm/bin/`, read beside a path-qualified command first and
+ * beside `execPath` second. Every other command, and an npm command with no entry at either place,
+ * returns unchanged.
+ *
+ * @param command - The executable the launch names.
+ * @param args - The command's arguments.
+ * @param platform - The host platform. Default: `process.platform`.
+ * @param execPath - The Node binary that runs a resolved entry. Default: `process.execPath`.
+ * @returns The executable to spawn and its arguments.
+ */
+export function resolveCommand(
+	command: string,
+	args: readonly string[],
+	platform: NodeJS.Platform = process.platform,
+	execPath: string = process.execPath,
+): ResolvedCommand {
+	const name = basename(command)
+		.toLowerCase()
+		.replace(/\.cmd$/u, '')
+	if (platform !== 'win32' || (name !== 'npm' && name !== 'npx')) return { command, args }
+	const roots =
+		basename(command) === command ? [dirname(execPath)] : [dirname(command), dirname(execPath)]
+	const cli = roots
+		.map((root) => join(root, 'node_modules', 'npm', 'bin', `${name}-cli.js`))
+		.find((path) => existsSync(path))
+	return cli === undefined ? { command, args } : { command: execPath, args: [cli, ...args] }
+}
+
 /**
  * Starts the command with its output sent to the journal and errors files.
  *
@@ -374,8 +416,9 @@ export function startCommand(
 	errors: number,
 	placement?: Placement,
 ): ChildProcess | Exit {
+	const resolved = resolveCommand(command, args)
 	try {
-		return spawn(command, args, {
+		return spawn(resolved.command, resolved.args, {
 			stdio: ['ignore', journal, errors],
 			windowsHide: true,
 			...(placement?.cwd === undefined ? {} : { cwd: placement.cwd }),
@@ -418,8 +461,9 @@ export function startAttachedCommand(
 	journal: number,
 	placement?: Placement,
 ): ChildProcess | Exit {
+	const resolved = resolveCommand(command, args)
 	try {
-		return spawn(command, args, {
+		return spawn(resolved.command, resolved.args, {
 			stdio: ['ignore', journal, 'pipe'],
 			windowsHide: true,
 			...(placement?.cwd === undefined ? {} : { cwd: placement.cwd }),

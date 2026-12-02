@@ -15,7 +15,7 @@
 // acceptance line, stops at the first refusal and names the package to resume from, then confirms
 // each accepted version against the registry. --confirm reads `npm view NAME@VERSION version
 // dist.tarball` every 5 seconds until the registry lists the version with a tarball URL, then sends
-// a HEAD request to that URL every 5 seconds until it answers 200. --wait (default 120 seconds)
+// a HEAD request to that URL every 5 seconds until it answers 200. --wait (default 300 seconds)
 // bounds each target on its own, the listing and the tarball together, so a run of N targets can
 // take N waits; the last read falls at the wait's end, and each `npm view` is killed after the
 // wait that remains plus READ_MS and read as not listed. Where no npm-cli.js sits beside the
@@ -43,6 +43,9 @@ export const POLL_MS = 5_000
 
 /** Holds the milliseconds one `npm view` read may run past the wait that remains before it is killed. */
 export const READ_MS = 10_000
+
+/** Holds the `--wait` in seconds a run takes when it gives none, long enough for a first publish to reach the registry's CDN. */
+export const DEFAULT_WAIT = 300
 
 /** Holds the longest delay in milliseconds a Node timer accepts; a longer one fires after 1 ms. */
 export const TIMER_MS = 2 ** 31 - 1
@@ -539,7 +542,7 @@ export async function main(argv: readonly string[]): Promise<number> {
 		return 64
 	}
 	const given = typeof values.wait === 'string' ? values.wait : undefined
-	const wait = Number(given ?? 120)
+	const wait = Number(given ?? DEFAULT_WAIT)
 	if (given !== undefined && (given.trim() === '' || !Number.isFinite(wait) || wait < 0)) {
 		console.error(
 			`window: --wait takes a number of seconds from 0, not ${JSON.stringify(given)}; ${USAGE}`,

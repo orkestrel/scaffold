@@ -52,7 +52,10 @@
 //   duplicate   a literal full name another file of the same project registers, with its places;
 //   unasserted  an inline callback holding no `expect*`, `assert*`, or `expectTypeOf` call;
 //   delay       a `waitForDelay`, `setTimeout`, `setInterval`, or `waitForTimeout` call in the
-//               inline callback, with its line;
+//               inline callback, with its line, unless a comment line on the call's line or the
+//               line before it reads `delay-control: REASON` with a reason; such a call is a
+//               control, listed under the row's `controls` as `call`, `line`, and `reason`, printed
+//               one line each, and never flagged;
 //   drift       a file whose listed reader rows and static-list rows differ in count per project.
 // The reader reads an import as the static list does: a renamed import by the name its module
 // exports, and a namespace member (`vitest.it`) by its member name. A comma callee (`(0, it)(…)`)
@@ -1868,6 +1871,9 @@ export const DELAYS: ReadonlySet<string> = new Set([
 	'waitForTimeout',
 ])
 
+/** Matches one trimmed comment line that admits a fixed delay as a control and captures its reason. */
+export const DELAY_CONTROL_PATTERN = /^delay-control:\s*(\S[\s\S]*)$/u
+
 /** Matches the name of a call the register reads as an assertion. */
 export const ASSERTION_PATTERN = /^(?:expect|assert)/u
 
@@ -1972,9 +1978,18 @@ export interface ReaderReport {
 	readonly message: string
 }
 
+/** Describes one comment Oxlint reads out of a file: its text without delimiters and its range. */
+export interface ReaderComment {
+	readonly value: string
+	readonly range: readonly [number, number]
+}
+
 /** Describes the parts of an Oxlint rule context the reader rule reads. */
 export interface ReaderContext {
-	readonly sourceCode: { readonly text: string }
+	readonly sourceCode: {
+		readonly text: string
+		getAllComments(): readonly ReaderComment[]
+	}
 	report(diagnostic: ReaderReport): void
 }
 
@@ -2014,10 +2029,14 @@ export interface ReaderCandidate extends ReaderTitle, ReaderCallback {
 	readonly markers: readonly string[]
 }
 
-/** Describes a fixed-delay call: its name and its offset. */
+/**
+ * Describes a fixed-delay call: its name, its offset, and the reason a `delay-control:` comment
+ * admits it under, when one does.
+ */
 export interface ReaderDelay {
 	readonly call: string
 	readonly start: number
+	readonly control?: string
 }
 
 /** Describes a recorded call with the assertion count and the delay calls of its inline callback. */
@@ -2101,6 +2120,13 @@ export type CaseFlag =
 	| { readonly flag: 'long'; readonly duration: number; readonly bound: number }
 	| { readonly flag: 'mixed'; readonly keys: readonly string[] }
 
+/** Describes a fixed-delay call a `delay-control:` comment admits: its name, its line, and its reason. */
+export interface DelayControl {
+	readonly call: string
+	readonly line: number
+	readonly reason: string
+}
+
 /** Describes one row of the case register. */
 export interface CaseRow {
 	readonly project: string
@@ -2121,6 +2147,7 @@ export interface CaseRow {
 	readonly runs?: number
 	readonly note?: string
 	readonly history?: RowHistory
+	readonly controls?: readonly DelayControl[]
 	readonly flags: readonly CaseFlag[]
 }
 
@@ -2739,6 +2766,37 @@ export function completeCall(
 }
 
 /**
+ * Reads the reason a `delay-control:` comment admits a fixed-delay call under.
+ *
+ * @remarks
+ * A comment line counts when it sits on the call's line or the line before it and its trimmed text
+ * matches `DELAY_CONTROL_PATTERN` with a reason that is not empty. A string literal is no comment, so
+ * it never counts.
+ *
+ * @param lines - The offsets each line of the file starts at.
+ * @param comments - Every comment in the file.
+ * @param start - The call's offset.
+ * @returns The reason of the first such comment line, or undefined when none admits the call.
+ */
+export function readDelayControl(
+	lines: readonly number[],
+	comments: readonly ReaderComment[],
+	start: number,
+): string | undefined {
+	const line = readPlace(lines, start).line
+	return comments
+		.flatMap((comment) => {
+			const first = readPlace(lines, comment.range[0]).line
+			return comment.value.split(/\r\n|\n/u).flatMap((text, index) => {
+				const reason = DELAY_CONTROL_PATTERN.exec(text.trim())?.[1]
+				const at = first + index
+				return reason !== undefined && (at === line || at === line - 1) ? [reason] : []
+			})
+		})
+		.at(0)
+}
+
+/**
  * Reads the names a declaration that an export statement carries declares.
  *
  * @param node - The declaration.
@@ -2852,9 +2910,16 @@ export class CaseReader {
 
 	finish(node: ReaderNode): void {
 		const names = new Set([...this.#aliases, ...this.#imports].map((binding) => binding.name))
+		const sourceCode = this.#context.sourceCode
+		const lines = indexLines(sourceCode.text)
+		const comments = sourceCode.getAllComments()
+		const delays = this.#delays.map((delay) => {
+			const control = readDelayControl(lines, comments, delay.start)
+			return control === undefined ? delay : { ...delay, control }
+		})
 		const calls = this.#calls
 			.filter((call) => isStaticName(call.root) || names.has(call.root))
-			.map((call) => completeCall(call, this.#assertions, this.#delays))
+			.map((call) => completeCall(call, this.#assertions, delays))
 		const records: readonly ReaderRecord[] = [
 			{ record: 'file' },
 			...this.#exports,
@@ -3228,6 +3293,12 @@ export function readFileRows(input: FileInput): FileRows {
 			mirror?.names !== undefined &&
 			!matchesSubject(subject.title, mirror.names)
 		const inline = role === 'case' && call.callback === 'inline' ? call.body : undefined
+		const delays = inline === undefined ? [] : call.delays
+		const controls = delays.flatMap((delay): readonly DelayControl[] =>
+			delay.control === undefined
+				? []
+				: [{ call: delay.call, line: readPlace(lines, delay.start).line, reason: delay.control }],
+		)
 		const flags: readonly CaseFlag[] = [
 			...placed.flatMap((entry): readonly CaseFlag[] =>
 				entry.calls.includes(call)
@@ -3245,16 +3316,16 @@ export function readFileRows(input: FileInput): FileRows {
 						} as const,
 					]
 				: []),
-			...(inline === undefined
-				? []
-				: call.delays.map(
-						(delay) =>
-							({
-								flag: 'delay',
-								call: delay.call,
-								line: readPlace(lines, delay.start).line,
-							}) as const,
-					)),
+			...delays
+				.filter((delay) => delay.control === undefined)
+				.map(
+					(delay) =>
+						({
+							flag: 'delay',
+							call: delay.call,
+							line: readPlace(lines, delay.start).line,
+						}) as const,
+				),
 		]
 		const place = readPlace(lines, call.start)
 		const anchor =
@@ -3279,6 +3350,7 @@ export function readFileRows(input: FileInput): FileRows {
 			...(reason === undefined ? {} : { reason }),
 			...(role === 'helper' ? { call: [call.root, ...call.properties].join('.') } : {}),
 			...(anchor === undefined ? {} : { anchor }),
+			...(controls.length === 0 ? {} : { controls }),
 			flags: sortFlags(flags),
 		}
 	})
@@ -4257,7 +4329,10 @@ export function isReaderCall(value: unknown): value is ReaderCall {
 		Array.isArray(value.delays) &&
 		value.delays.every(
 			(delay) =>
-				isRecord(delay) && typeof delay.call === 'string' && typeof delay.start === 'number',
+				isRecord(delay) &&
+				typeof delay.call === 'string' &&
+				typeof delay.start === 'number' &&
+				(delay.control === undefined || typeof delay.control === 'string'),
 		)
 	)
 }
@@ -4467,6 +4542,20 @@ export function collectCases(
  */
 export function renderCase(row: CaseRow): string {
 	return `discovery: ${row.file}:${String(row.line)}:${String(row.column)} [${row.project}] ${[...row.path, row.title].join(' > ')} ${row.flags.map((flag) => JSON.stringify(flag)).join(' ')}`
+}
+
+/**
+ * Renders each fixed delay a `delay-control:` comment admits in a row as one report line.
+ *
+ * @param row - The row.
+ * @returns One line per control, naming the call's place, the project, the full name, the call,
+ * and the reason; none for a row without controls.
+ */
+export function renderControls(row: CaseRow): readonly string[] {
+	return (row.controls ?? []).map(
+		(control) =>
+			`discovery: ${row.file}:${String(control.line)} [${row.project}] ${[...row.path, row.title].join(' > ')} delay-control ${control.call}: ${control.reason}`,
+	)
 }
 
 /**
@@ -4742,6 +4831,7 @@ export function main(argv: readonly string[]): number {
 					console.log(renderNever(row))
 			}
 			for (const row of rows.filter((entry) => entry.flags.length > 0)) console.log(renderCase(row))
+			for (const line of rows.flatMap(renderControls)) console.log(line)
 			for (const stray of register.titles)
 				console.log(
 					`discovery: ${stray.file}:${String(stray.line)} title diagnostic outside every case: ${stray.message}`,

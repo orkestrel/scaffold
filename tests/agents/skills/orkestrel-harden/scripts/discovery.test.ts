@@ -56,6 +56,7 @@ import {
 	joinReport,
 	readReport,
 	renderJoin,
+	renderControls,
 	indexLines,
 	isReaderRecord,
 	listFiles,
@@ -71,6 +72,7 @@ import {
 	normalizeSlashes,
 	parseArguments,
 	readCommands,
+	readDelayControl,
 	readFileCredits,
 	readGate,
 	readGates,
@@ -2329,6 +2331,61 @@ export default ({ mode }) => {
 	// projects, so it carries a census listing, a file listing, a static listing, and a lint pass.
 	const REGISTER = new TestHolder<{ readonly run: TestSkillRun; readonly out: string }>()
 
+	describe('readDelayControl', () => {
+		it('returns the reason a comment on the call line or the line before it gives, and undefined elsewhere', () => {
+			const text = [
+				'// delay-control: before',
+				'wait()',
+				'wait() // delay-control: same',
+				'// delay-control:   ',
+				'wait()',
+				'/* note',
+				'   delay-control: inside block */',
+				'wait()',
+				'// delay-control: far',
+				'step()',
+				'wait()',
+				'',
+			].join('\r\n')
+			const comments = [
+				'// delay-control: before',
+				'// delay-control: same',
+				'// delay-control:   ',
+				'/* note\r\n   delay-control: inside block */',
+				'// delay-control: far',
+			].map((comment) => {
+				const at = text.indexOf(comment)
+				const value = comment.startsWith('/*') ? comment.slice(2, -2) : comment.slice(2)
+				return { value, range: [at, at + comment.length] as const }
+			})
+			const lines = indexLines(text)
+			const calls = [...text.matchAll(/^wait\(\)/gmu)].map((match) =>
+				readDelayControl(lines, comments, match.index),
+			)
+			expect(calls).toEqual(['before', 'same', undefined, 'inside block', undefined])
+		})
+
+		it('renders one line per control and none for a row without controls', () => {
+			const row: CaseRow = {
+				project: 'alpha',
+				file: 'tests/control.test.ts',
+				line: 3,
+				column: 2,
+				path: ['Controls'],
+				title: 'expires the timeout',
+				form: 'literal',
+				markers: [],
+				listed: true,
+				flags: [],
+			}
+			const controls = [{ call: 'waitForDelay', line: 5, reason: 'proves timeout expiry' }]
+			expect(renderControls({ ...row, controls })).toEqual([
+				'discovery: tests/control.test.ts:5 [alpha] Controls > expires the timeout delay-control waitForDelay: proves timeout expiry',
+			])
+			expect(renderControls(row)).toEqual([])
+		})
+	})
+
 	describe('collectCases', () => {
 		beforeAll(() => {
 			const scratch = createScratch({ prefix: 'orkestrel-discovery-cases-' })
@@ -2548,6 +2605,108 @@ export default ({ mode }) => {
 				[7, []],
 			])
 		})
+
+		it('lists a delay a delay-control comment admits under controls, prints it, and exits 0 on a clean control suite', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-discovery-control-' })
+			try {
+				scratch.link('node_modules', join(WORKSPACE_ROOT, 'node_modules'))
+				const files = buildDiscoveryCaseFiles()
+				for (const path of ['package.json', 'vite.config.ts', '.oxlintrc.json'])
+					scratch.write(path, files[path] ?? '')
+				scratch.write(
+					'tests/control.test.ts',
+					[
+						"import { describe, expect, it } from 'vitest'",
+						"describe('Controls', () => {",
+						"\tit('expires the timeout', async () => {",
+						'\t\t// delay-control: proves timeout expiry',
+						'\t\tawait new Promise((done) => setTimeout(done, 1))',
+						'\t\texpect(1).toBe(1)',
+						'\t})',
+						"\tit('closes the abort window', async () => {",
+						'\t\tawait new Promise((done) => setTimeout(done, 1)) // delay-control: proves abort window',
+						'\t\texpect(1).toBe(1)',
+						'\t})',
+						"\tit('reads a block comment', async () => {",
+						'\t\t/* delay-control: proves a block comment */',
+						'\t\tawait new Promise((done) => setTimeout(done, 1))',
+						'\t\texpect(1).toBe(1)',
+						'\t})',
+						'})',
+						'',
+					].join('\n'),
+				)
+				const run = runSkillScript(DISCOVERY_SCRIPT, ['--cases', '--out', 'report.json'], {
+					cwd: scratch.path,
+				})
+				expect([run.status, run.stderr]).toEqual([0, ''])
+				const report: unknown = JSON.parse(scratch.read('report.json') ?? 'null')
+				const rows = readCaseRows(report, 'tests/control.test.ts')
+				expect(rows.map((row) => isRecord(row) && [row.line, row.controls, row.flags])).toEqual([
+					[3, [{ call: 'setTimeout', line: 5, reason: 'proves timeout expiry' }], []],
+					[8, [{ call: 'setTimeout', line: 9, reason: 'proves abort window' }], []],
+					[12, [{ call: 'setTimeout', line: 14, reason: 'proves a block comment' }], []],
+				])
+				expect(run.stdout).toContain('flagged=0')
+				expect(run.stdout).toContain(
+					'discovery: tests/control.test.ts:5 [alpha] Controls > expires the timeout delay-control setTimeout: proves timeout expiry',
+				)
+				expect(run.stdout).toContain(
+					'discovery: tests/control.test.ts:9 [alpha] Controls > closes the abort window delay-control setTimeout: proves abort window',
+				)
+			} finally {
+				scratch.destroy()
+			}
+		}, 120_000)
+
+		it('still flags a delay whose control has no reason, sits in a string, or sits two lines above, and exits 3', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-discovery-uncontrolled-' })
+			try {
+				scratch.link('node_modules', join(WORKSPACE_ROOT, 'node_modules'))
+				const files = buildDiscoveryCaseFiles()
+				for (const path of ['package.json', 'vite.config.ts', '.oxlintrc.json'])
+					scratch.write(path, files[path] ?? '')
+				scratch.write(
+					'tests/uncontrolled.test.ts',
+					[
+						"import { describe, expect, it } from 'vitest'",
+						"describe('Uncontrolled', () => {",
+						"\tit('gives no reason', async () => {",
+						'\t\t// delay-control:',
+						'\t\tawait new Promise((done) => setTimeout(done, 1))',
+						'\t\texpect(1).toBe(1)',
+						'\t})',
+						"\tit('gives a blank reason', async () => {",
+						'\t\t// delay-control:   ',
+						'\t\tawait new Promise((done) => setTimeout(done, 1))',
+						'\t\texpect(1).toBe(1)',
+						'\t})',
+						"\tit('writes the control in a string', async () => {",
+						"\t\tawait new Promise((done) => setTimeout(done, 1, '// delay-control: fake'))",
+						'\t\texpect(1).toBe(1)',
+						'\t})',
+						"\tit('writes the control too far above', async () => {",
+						'\t\t// delay-control: too far',
+						'\t\texpect(1).toBe(1)',
+						'\t\tawait new Promise((done) => setTimeout(done, 1))',
+						'\t})',
+						'})',
+						'',
+					].join('\n'),
+				)
+				const run = runSkillScript(DISCOVERY_SCRIPT, ['--cases', '--json'], { cwd: scratch.path })
+				expect(run.status).toBe(3)
+				const rows = readCaseRows(run.json, 'tests/uncontrolled.test.ts')
+				expect(rows.map((row) => isRecord(row) && [row.line, row.controls, row.flags])).toEqual([
+					[3, undefined, [{ flag: 'delay', call: 'setTimeout', line: 5 }]],
+					[8, undefined, [{ flag: 'delay', call: 'setTimeout', line: 10 }]],
+					[13, undefined, [{ flag: 'delay', call: 'setTimeout', line: 14 }]],
+					[17, undefined, [{ flag: 'delay', call: 'setTimeout', line: 20 }]],
+				])
+			} finally {
+				scratch.destroy()
+			}
+		}, 120_000)
 
 		it('reads a namespace member, an import alias, and an alias of another module as listed cases with no drift', () => {
 			const { json } = REGISTER.value.run
