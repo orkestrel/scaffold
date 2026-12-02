@@ -25,4 +25,5 @@ Lanes that Antigravity starts in its own session. `.gemini/GEMINI.md` owns loadi
 - When independent review or a blind design round needs a clean context, call `invoke_subagent` with an explicit `Model` rather than reusing an existing `conversationId` or `self`.
 - When editing or creating files, use `edit_file` and `write_file` rather than shell redirections or inline scripts per `AGENTS.md` § Non-negotiable rules.
 - When a background task or subagent is running, stop calling tools or continue independent work and let the completion notification wake the session rather than polling `manage_task` or sleeping.
+- When a subagent, a `run_workflow` node, or a `swarm` worker returns, keep its brief and its report until acceptance closes, per `.agents/orchestration.md` § Cleanup; copy a report a `branch` subagent wrote into the parent checkout's `tmp/units/` before `manage_subagents` `kill` deletes its workspace.
 - When checking `brief.ts --check`, `.claude/agents/<role>.md`, `.codex/agents/<role>.toml`, and `.gemini/agents/<role>.md` each satisfy the `CHILD_TASK` charter check.

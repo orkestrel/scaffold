@@ -6,6 +6,7 @@ The `orkestrel-publish` skill names this file. It carries the fleet release rule
 
 - Publishing is the user's decision and the user's credential. Prepare, surface the approval, and run the publishes the user asked for. Never substitute an API key, an access token, a copied auth file, or another login flow, and never ask the user to paste a token into the conversation.
 - A publish chain is a long-running command: run it through `scripts/steps.ts`, which derives its plan for the `orkestrel-dispatch` skill's `scripts/chain.ts`, and launch that through that skill's `scripts/launch.ts`; confirm the previous chain is dead by process id before starting another. Publish serially; concurrent publishes collide on the authentication handshake.
+- Before an upload, prove the packed artifact per `.agents/skills/orkestrel-harden/references/hardening.md` § Isolate fresh clones and packed consumers and § Inspect generated outputs; [wave.md](wave.md) § Prepare a layer places those checks in the layer.
 - A wave over unpublished tips derives its order per run from the dependency graph and records only the round each package landed in.
 
 ## Fix a dependency before it publishes

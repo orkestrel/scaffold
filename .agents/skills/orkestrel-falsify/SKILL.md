@@ -23,6 +23,8 @@ Run from the checkout root. The script's opening comment owns its behavior.
 - a version is about to be bumped, packed, or published;
 - the same defect class appeared in more than one round.
 
+Before a round on a version about to be packed or published, run its fresh-clone and packed-consumer smoke checks per the `orkestrel-harden` skill's reference Production hardening § Isolate fresh clones and packed consumers, and hand their receipts to the lanes.
+
 ## Write the claims
 
 For a one-lane review, carry the claims inline in its brief or write `tmp/units/<unit>-claims.md`.
@@ -44,7 +46,7 @@ Read `references/brief.md` for the claim form.
 - Medium: one lane, with an independent reviewer per `.agents/orchestration.md` § Engines. Large: the objective lane and the subjective lane, same claims file, each in a clean context, neither shown the other's answer before reconciliation. Add `checker` when criteria are mechanical.
 - Tell a lane when its own engine wrote the half it audits.
 - Give a lane with no shell the evidence a read-only allowlist cannot produce: run the probe yourself, record its control and output, and hand it over. Run a mutation probe with `scripts/mutate.ts`; its JSON line carries both exits and the paths of both logs.
-- Auditors edit no source and spawn nothing. Their reports are immutable after they return.
+- Auditors edit no source and spawn nothing. Their reports are immutable after they return. Keep each report and each JSONL gate and bench receipt until acceptance closes, per `.agents/orchestration.md` § Cleanup.
 
 ## Verdict shape
 
@@ -86,4 +88,4 @@ verdict when the seam closes.
 
 ## End the depth search
 
-Enter the depth search at the stop § Size gate set for the seam or when its signals appear, and end it with a design decision, never a repair row. Name what the audit is for, dispatch one blind lens per station of the stream the defect moves along, locate the source, and plan from the source. A subject that reprices on every edit (a count, a census) is not a seam; drop the claim.
+Enter the depth search at the stop § Size gate set for the seam or when its signals appear, and end it with a design decision, never a repair row. Name what the audit is for, dispatch one blind auditor per station of the stream the defect moves along, locate the source, and plan from the source. A subject that reprices on every edit (a count, a census) is not a seam; drop the claim.

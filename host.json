@@ -16,7 +16,7 @@
 			"storage": "agents/orchestration.md",
 			"destination": ".agents/orchestration.md",
 			"executable": false,
-			"digest": "c5e7a38e51a0a318afed96eaf37849977245da7a61286b8f362c5f69cca44f83"
+			"digest": "bc3a00ae0022f7b1392429c07a43033198a32a4667eacc07477cd173745214ca"
 		},
 		{
 			"storage": "agents/platforms/posix.md",
@@ -160,7 +160,7 @@
 			"storage": "agents/skills/orkestrel-dispatch/SKILL.md",
 			"destination": ".agents/skills/orkestrel-dispatch/SKILL.md",
 			"executable": false,
-			"digest": "6385373aa20c38f533a82d3f7d31167847f7687c44e420cddde4cec8b9a9a4ba"
+			"digest": "a47d1a60ed20b0ed4f4dc4129f7b89d7d0b36f189f61a36054b1f48d274c4995"
 		},
 		{
 			"storage": "agents/skills/orkestrel-dispatch/agents/openai.yaml",
@@ -238,7 +238,7 @@
 			"storage": "agents/skills/orkestrel-falsify/SKILL.md",
 			"destination": ".agents/skills/orkestrel-falsify/SKILL.md",
 			"executable": false,
-			"digest": "b78a4df0ed5c7a97cae4c4594b4b1fea8dff984f37d5817e2ac68a43a3b59fd6"
+			"digest": "a93246a0e93abf8522d52b860add4f64e92d32ccdbe3f45436463205c9c9ba82"
 		},
 		{
 			"storage": "agents/skills/orkestrel-falsify/agents/openai.yaml",
@@ -250,7 +250,7 @@
 			"storage": "agents/skills/orkestrel-falsify/references/brief.md",
 			"destination": ".agents/skills/orkestrel-falsify/references/brief.md",
 			"executable": false,
-			"digest": "6108e11982171d1e38da60a361c4267546bd0380f02594820cd88cacc92c589e"
+			"digest": "5dfd1d799d1320a2e907e05ad78f5df77de9912d66ea2ddeb1ee03218bdf3eab"
 		},
 		{
 			"storage": "agents/skills/orkestrel-falsify/references/reconcile.md",
@@ -268,7 +268,7 @@
 			"storage": "agents/skills/orkestrel-harden/SKILL.md",
 			"destination": ".agents/skills/orkestrel-harden/SKILL.md",
 			"executable": false,
-			"digest": "d9dff2b01260e21db22801031c2b5a12bf8599e7d38cca51143ff02e83a1d4d6"
+			"digest": "a668748a9d915e6bbad8644af8c47f9aa8f09f6d49444e8617fd36a1a72a33b9"
 		},
 		{
 			"storage": "agents/skills/orkestrel-harden/agents/openai.yaml",
@@ -310,7 +310,7 @@
 			"storage": "agents/skills/orkestrel-harden/references/hardening.md",
 			"destination": ".agents/skills/orkestrel-harden/references/hardening.md",
 			"executable": false,
-			"digest": "71fe614f01a43077b45ddb9f2459da213fd63d2c2c8d40549b8476320842e52f"
+			"digest": "ea2cb08a21e630d4795ea3059167c6b24c4dc7193675078ade6b5c328a24c650"
 		},
 		{
 			"storage": "agents/skills/orkestrel-harden/references/methods.md",
@@ -430,13 +430,13 @@
 			"storage": "agents/skills/orkestrel-parallel/references/antigravity.md",
 			"destination": ".agents/skills/orkestrel-parallel/references/antigravity.md",
 			"executable": false,
-			"digest": "5048c17a3426ca4c6d4adcc49ce808c2a54726fdd4cafd9c76f74c2c4c41875f"
+			"digest": "4f8b7991b925605fb77d0f35527913a887d30cffc5d8b5c70f41946283fe4691"
 		},
 		{
 			"storage": "agents/skills/orkestrel-parallel/references/claude-code.md",
 			"destination": ".agents/skills/orkestrel-parallel/references/claude-code.md",
 			"executable": false,
-			"digest": "d11c5481f9235be1f9f266588ae0e4aa395669ea9e8c382624cdaf049487bb11"
+			"digest": "e49698dc0a999c641c2374f860a3ae5f562c00c3424fc7a17dbc7491d2b95010"
 		},
 		{
 			"storage": "agents/skills/orkestrel-parallel/references/cloud.md",
@@ -448,19 +448,19 @@
 			"storage": "agents/skills/orkestrel-parallel/references/codex.md",
 			"destination": ".agents/skills/orkestrel-parallel/references/codex.md",
 			"executable": false,
-			"digest": "762686283cb10358a6978d4ecb71b8367ed22f504ec5d2396e37083424a52cb5"
+			"digest": "fe5b8bd5ddc85bb01415548b434841dbf999028aea6d980875b5ddb365fe0032"
 		},
 		{
 			"storage": "agents/skills/orkestrel-parallel/references/cursor.md",
 			"destination": ".agents/skills/orkestrel-parallel/references/cursor.md",
 			"executable": false,
-			"digest": "41358190c87e8378f5ab45e7710b4ea312932f99a351ed363847403f48b6c6b2"
+			"digest": "6744f41cb64658a53c12ba7cc06965f2c189618de2a7e775d17d97ddb2c7e620"
 		},
 		{
 			"storage": "agents/skills/orkestrel-parallel/references/t3.md",
 			"destination": ".agents/skills/orkestrel-parallel/references/t3.md",
 			"executable": false,
-			"digest": "52950be4062779cea47fc2b0399778b7743497bb707ed2dcdfaa1039198616ed"
+			"digest": "102349f409de19b8af639d6e40a259dadf47786099c4f050f34a76116b5ee51a"
 		},
 		{
 			"storage": "agents/skills/orkestrel-parallel/scripts/cases.ts",
@@ -496,7 +496,7 @@
 			"storage": "agents/skills/orkestrel-publish/SKILL.md",
 			"destination": ".agents/skills/orkestrel-publish/SKILL.md",
 			"executable": false,
-			"digest": "876511b7360266a19868e5122deaf82bcb75b6ae401a6e8959de1b7395ddeebf"
+			"digest": "6e704e226c30de7c5616f29251da7b3f9adf999c314a561b0a385ca421a8dd2e"
 		},
 		{
 			"storage": "agents/skills/orkestrel-publish/agents/openai.yaml",
@@ -514,19 +514,19 @@
 			"storage": "agents/skills/orkestrel-publish/references/release.md",
 			"destination": ".agents/skills/orkestrel-publish/references/release.md",
 			"executable": false,
-			"digest": "f13cfb4b9a2acd5d07d55aecc00f8ca939e33530667ebafe15f0c544e6b6313d"
+			"digest": "981580ed5684d3436a85c8d9f76220b057c4b5f9555009ab79e9f628bccee933"
 		},
 		{
 			"storage": "agents/skills/orkestrel-publish/references/wave.md",
 			"destination": ".agents/skills/orkestrel-publish/references/wave.md",
 			"executable": false,
-			"digest": "1ef0909094b5c60c6f8d8ee67cb99e9c07b4f3ce5008d0651eedb61e5423e35e"
+			"digest": "af22457db55cf178e9c26b413e6a1c3b5bf8e35e875c894e4a4d34d33ed78585"
 		},
 		{
 			"storage": "agents/skills/orkestrel-publish/references/window.md",
 			"destination": ".agents/skills/orkestrel-publish/references/window.md",
 			"executable": false,
-			"digest": "495cff7f6064018d7bd8d828754b043bbd453e453f38490c19549495574d337a"
+			"digest": "a8c453d041da34c7739d45cc7784a6c356096dc6476f6d6918886217499c1bfa"
 		},
 		{
 			"storage": "agents/skills/orkestrel-publish/scripts/compare.ts",
@@ -760,7 +760,7 @@
 			"storage": "claude/rules/quality.md",
 			"destination": ".claude/rules/quality.md",
 			"executable": false,
-			"digest": "aa75cafde15af5c03f47da14f64f904b3e6435e6d750444db0b33d410f594ff2"
+			"digest": "3d89d3e139dece61f185b0110519566c12d4342c5270ac7f060ab8114d0a6b56"
 		},
 		{
 			"storage": "claude/rules/styles.md",
@@ -1589,5 +1589,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "e1e659b487715b6f6dde2005a30685860688aa01e704d7b62d183ab29368942e"
+	"digest": "56864407a39690fde76767110bfb3840eb8e6ceab602fa43e36794efd4fdbea5"
 }

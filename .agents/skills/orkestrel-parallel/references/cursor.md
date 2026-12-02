@@ -25,5 +25,6 @@ Cursor lanes, through the Cursor CLI or a hosting harness. `.cursor/rules/orches
 - When a Cursor lane runs, count console and window processes at each launch, and clear orphans only when none of your lanes is live.
 - When a lane would write source, run checks, or wait for messages, route it elsewhere; Cursor has no demonstrated wake channel.
 - When a Cursor lane's duration matters, read the harness's actual cap; a stated timeout did not stop a lane.
+- When a Cursor lane returns, keep its brief and its `result.ts --out` extraction until acceptance closes, per `.agents/orchestration.md` § Cleanup.
 - When a hosting harness launches a Cursor lane, pass no model options (`references/t3.md`).
 - When a lane needs another family's model, launch it through that family's own harness, per `.cursor/rules/orchestration.mdc`; a Claude lane through Cursor failed at launch twice (2026-10-20).

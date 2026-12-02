@@ -57,6 +57,9 @@ These rules govern how a claim is established: the evidence read before a change
 - When a fault on the reference side surfaces after a result exists, amend the instrument only by a change decided from the reference side's data alone. Rerun every planted control under the amended instrument, and record the change as a post-result amendment.
 - Before accepting a reading, commit its inputs and every script that drew, recorded, or rendered them.
 - Promote an instrument that settled a claim into a test, with its control, before accepting the work it settled.
+- Before novel mathematics, an algorithm, or a numerical change enters source, run it as a bounded micro-probe, short enough to rerun at every change to the mechanism, beside a null control and the incumbent method as a baseline control, and promote it only when the null control fails and the mechanism beats the incumbent.
+- When a unit opens to promote a probe's mechanism, track the probe's generator in the repository first, and keep every generator whose numbers a record cites.
+- Record each mechanism a control disproved in a tracked `KILL` ledger with that control's failing reading, and read the ledger before proposing a mechanism.
 
 ## Performance
 

@@ -17,7 +17,7 @@ Give every claims brief these rows.
 
 ## The lane's brief
 
-- Give a lane every row of § Rows plus **Role and lane** (the role, its engine, which lane it holds) and **Output** (the verdict shape and its single terminal line from `SKILL.md` § Verdict shape).
+- Give a lane every row of § Rows plus the `## Role and engine` section of `.agents/templates/brief.md` (the role, its engine, and the lane it holds) and its `## Output` section (the verdict shape and its single terminal line from `SKILL.md` § Verdict shape).
 - Omit the writer rows: owned, shared, and off-limits files; acceptance criteria stated as gate commands. Keep the sentence that the lane performs the assignment itself and spawns nothing.
 - Supply each receipt a claim needs (the command, its input identity, and its exit) that the lane cannot produce: every receipt for a lane with no shell, and for any lane each receipt its rules forbid it to produce, such as a solo run, a live model, or a source no checkout holds. Give a lane with a shell the probe folder `SKILL.md` § Write the claims names. Hand no lane a gate criterion.
 - Keep the verdict shape `SKILL.md` § Verdict shape fixes; replace it only when a skill the dispatch names fixes another.

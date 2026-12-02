@@ -117,9 +117,15 @@ Then rank the cases per `.claude/rules/tests.md` § Value tiers, cheapest signal
 
 Collection evaluates the `setupFiles` of every project the census lists, so each listed project's setup module runs its load-time work; `--projects a,b` lists only the named projects, so a project outside the names never loads. When a setup module contacts a live service at load, such as a `service:<service>` project's readiness gate in `tests/setupServices.ts`, run the census only while an instance the run may contact is up and the service's address points at it, or name the other projects with `--projects`; with the address on a closed port, a listed project's listing fails and the census exits 2 naming its gate.
 
+## Isolate fresh clones and packed consumers
+
+- Run a fresh-clone release chain and a packed-consumer smoke check in a directory outside every ancestor `node_modules` tree, such as one under the operating system's temporary directory, never under the checkout's `tmp/`.
+- In the packed consumer, resolve each specifier the smoke check imports with `import.meta.resolve`, and refuse a resolved path outside the consumer's installed `node_modules` tree.
+
 ## Inspect generated outputs
 
 - build all supported environments;
 - inspect export/declaration alignment and supported runtime targets;
 - confirm required declarations, maps, and assets are present;
-- confirm secrets, temporary artifacts, and generated reports do not leak into outputs.
+- pack the package, read the packed manifest with `tar -xOf TARBALL package/package.json`, where `TARBALL` is the packed file, extract the tarball into its own directory, and search the extracted tree for local machine paths, secrets, temporary artifacts, scratch files, and generated reports before acceptance or publication;
+- run `scaffold audit` online on the closing gate, per `.agents/skills/orkestrel-publish/references/wave.md` § Prepare a layer.
