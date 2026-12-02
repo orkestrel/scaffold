@@ -1963,8 +1963,16 @@ export function packSources(
 	mkdirSync(tarballs, { recursive: true })
 	const scratch = mkdtempSync(join(tarballs, '.scratch-'))
 	try {
-		return sources.map((source) => {
-			if (build) invokeNpm(['run', 'build'], source.directory)
+		return sources.map((source, index) => {
+			if (build) {
+				console.error(
+					`swap: [${String(index + 1)}/${String(sources.length)}] build ${source.name}@${source.version}`,
+				)
+				invokeNpm(['run', 'build'], source.directory)
+			}
+			console.error(
+				`swap: [${String(index + 1)}/${String(sources.length)}] pack ${source.name}@${source.version}`,
+			)
 			const pack = readPack(packSource(source.directory, scratch))
 			const packed = join(scratch, basename(pack.filename))
 			const sha256 = computeHash(readFileSync(packed))
@@ -2104,6 +2112,7 @@ export function executePin(command: Command): number {
 	const plan = planPin(manifest, ledger, tarballs, command.overrides, at)
 	replaceFile(locateLedger(command.consumer), serializeJSON(plan.ledger))
 	replaceFile(manifestPath, serializeJSON(plan.manifest))
+	console.error(`swap: install ${normalizeSlashes(command.consumer)}`)
 	installConsumer(command.consumer)
 	const copies = scanModules(join(command.consumer, 'node_modules'), names)
 	const failures = [
@@ -2344,6 +2353,7 @@ export function executeRestore(command: Command): number {
 		removals.filter((name) => !absent.has(name)),
 	)
 	if (plan.rows.some((row) => !absent.has(row.name)) || plan.dropped.length > 0) {
+		console.error(`swap: install ${normalizeSlashes(command.consumer)}`)
 		installConsumer(command.consumer)
 	}
 	const kept = plan.rows.flatMap((row) =>

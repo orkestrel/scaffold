@@ -242,11 +242,16 @@ export function readWhoami(): string | undefined {
 export async function pollWhoami(
 	waitSeconds: number,
 	started = Date.now(),
+	attempt = 1,
 ): Promise<string | undefined> {
 	const user = readWhoami()
 	if (user !== undefined || Date.now() - started >= waitSeconds * 1000) return user
+	if (attempt % 3 === 0) {
+		const elapsed = ((Date.now() - started) / 1000).toFixed(0)
+		console.error(`window: +${elapsed}s whoami pending attempt=${String(attempt)}`)
+	}
 	await setTimeout(POLL_MS)
-	return pollWhoami(waitSeconds, started)
+	return pollWhoami(waitSeconds, started, attempt + 1)
 }
 
 /**
@@ -336,12 +341,17 @@ export async function pollTarball(
 	url: string,
 	waitSeconds: number,
 	started = performance.now(),
+	attempt = 1,
 ): Promise<boolean> {
 	if (await readTarball(url)) return true
 	const remaining = computeRemaining(waitSeconds, started)
 	if (remaining <= 0) return false
+	if (attempt % 3 === 0) {
+		const elapsed = ((performance.now() - started) / 1000).toFixed(0)
+		console.error(`window: +${elapsed}s tarball pending attempt=${String(attempt)}`)
+	}
 	await setTimeout(Math.min(POLL_MS, remaining))
-	return pollTarball(url, waitSeconds, started)
+	return pollTarball(url, waitSeconds, started, attempt + 1)
 }
 
 /**
@@ -353,6 +363,7 @@ export async function pollTarball(
  * @param waitSeconds - How long to keep polling, the listing and the tarball together; 0 reads each
  * once.
  * @param started - The `performance.now()` reading the wait began at. Default: now.
+ * @param attempt - Current poll count used for periodic status reporting. Default: 1.
  * @returns Whether the registry listed the version, and its tarball URL with whether it served.
  */
 export async function confirmServed(
@@ -360,6 +371,7 @@ export async function confirmServed(
 	version: string,
 	waitSeconds: number,
 	started = performance.now(),
+	attempt = 1,
 ): Promise<Confirmation> {
 	// spawnSync throws ERR_OUT_OF_RANGE on a fractional timeout.
 	const listing = readListing(
@@ -368,15 +380,24 @@ export async function confirmServed(
 		Math.ceil(Math.max(computeRemaining(waitSeconds, started), 0)) + READ_MS,
 	)
 	if (listing.url !== undefined) {
+		console.error(`window: listed ${name}@${version} tarball=fetching`)
+		const served = await pollTarball(listing.url, waitSeconds, started)
+		console.error(`window: tarball ${name}@${version} served=${String(served)}`)
 		return {
 			listed: listing.listed,
-			tarball: { url: listing.url, served: await pollTarball(listing.url, waitSeconds, started) },
+			tarball: { url: listing.url, served },
 		}
 	}
 	const remaining = computeRemaining(waitSeconds, started)
 	if (remaining <= 0) return { listed: listing.listed, tarball: { url: undefined, served: false } }
+	if (attempt % 3 === 0) {
+		const elapsed = ((performance.now() - started) / 1000).toFixed(0)
+		console.error(
+			`window: +${elapsed}s confirm ${name}@${version} attempt=${String(attempt)} listed=${String(listing.listed)}`,
+		)
+	}
 	await setTimeout(Math.min(POLL_MS, remaining))
-	return confirmServed(name, version, waitSeconds, started)
+	return confirmServed(name, version, waitSeconds, started, attempt + 1)
 }
 
 /**

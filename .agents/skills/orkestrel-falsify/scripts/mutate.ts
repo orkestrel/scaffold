@@ -2288,6 +2288,9 @@ export async function runSweep(
 				: { success: true, value: { ...body.row, outcome: 'skipped', duration: 0 } }
 		if (!step.success) return step.error
 		rows.push(step.value)
+		console.error(
+			`mutate: [${String(index + 1)}/${String(bodies.length)}] ${body.row.path}:${String(body.row.line)} ${body.row.name} -> ${step.value.outcome} (${String(step.value.duration)} ms)`,
+		)
 		console.log(JSON.stringify(step.value))
 	}
 	console.log(

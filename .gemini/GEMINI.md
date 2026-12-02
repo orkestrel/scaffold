@@ -11,8 +11,8 @@
 
 ## Models
 
-- Map `.agents/orchestration.md` § Engines tiers to `invoke_subagent` `Model` aliases (verified 2026-11-30):
-  - `gemini-4-carbon`: orchestration and read-only consultation in Antigravity.
+- Map `.agents/orchestration.md` § Engines tiers to `invoke_subagent` `Model` aliases and `/swarm` models (verified 2026-12-02):
+  - `gemini-4-carbon`: orchestration, deep-round objective lane, and read-only consultation in Antigravity (`/swarm` exposes `gemini-4-carbon-high`; `invoke_subagent` uses `Model: "inherit"` when the parent session runs Carbon).
   - `gemini-4-neon` (default High thinking; supports Low, Medium, High, Extra High): `Model: "pro"` — orchestration, design, audit, review, and nontrivial implementation.
   - `gemini-4-hydrogen` (supports Low, Medium, High, Extra High): `Model: "flash"` — closed-shape implementation and ecosystem reconciliation.
   - `gemini-3.5-flash-lite`: `Model: "flash_lite"` — conformance checks, gates, exact lookups, bench drivers, and dark-bench bulk reads; raise to `Model: "flash"` when a read or runtime claim needs higher capacity.

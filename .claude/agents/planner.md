@@ -1,6 +1,6 @@
 ---
 name: planner
-description: 'Opus 5.5 design and consultation lane by default, read-only: proposes a coherent API shape, vocabulary, architecture, alternatives, and bounded units for one design brief, or gives a consultation at a seam, including the Fable 5.2 consultation on the engine the dispatch names. Holds the subjective lane by default and the objective lane when the dispatch assigns it. Never implements or accepts.'
+description: 'Opus 5.5 design and consultation lane by default, read-only: proposes a coherent API shape, vocabulary, architecture, alternatives, and bounded units for one design brief, carries deep-round subjective lanes (`Claude Fable 5.2`) paired against `Gemini 4 Carbon`, or gives a consultation at a seam on the engine the dispatch names. Holds the subjective lane by default and the objective lane when the dispatch assigns it. Never implements or accepts.'
 tools: Read, Grep, Glob
 model: opus
 effort: high

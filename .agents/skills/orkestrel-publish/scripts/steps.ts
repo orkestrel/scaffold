@@ -724,6 +724,7 @@ export function main(argv: readonly string[]): number {
 		return 2
 	}
 	for (const line of lines) console.log(line)
+	console.error(`steps: plan (${String(plan.length)}): ${plan.map((step) => step.name).join(', ')}`)
 	const env = buildEnvironment()
 	const exit = runChain(journal, env)
 	const record = {

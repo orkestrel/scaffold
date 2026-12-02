@@ -205,7 +205,7 @@ describe('bench.ts', () => {
 				const program = `if (process.argv[1] === '--version') { process.stdout.write('1.0.0\\n') } else { process.stdout.write(JSON.stringify({ type: 'system', subtype: 'init', session_id: 's' }) + '\\n'); process.stdout.write(JSON.stringify({ type: 'result', result: process.argv.slice(1).join(' '), duration_ms: 1 }) + '\\n') }`
 				const probe = probeClaude([process.execPath, '-e', program, '--'], {}, 60, scratch.path)
 				expect(probe.report.answer).toBe(
-					'-p Reply with the single word READY and nothing else. --output-format stream-json --verbose --model opus',
+					'-p Reply with the single word READY and nothing else. --output-format stream-json --verbose --strict-mcp-config --no-session-persistence --model opus',
 				)
 				expect(probe.exit).toBe(3)
 			} finally {

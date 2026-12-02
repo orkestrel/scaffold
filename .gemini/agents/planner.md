@@ -1,6 +1,6 @@
 ---
 name: planner
-description: 'Gemini 4 Neon design and consultation lane by default, read-only: proposes a coherent API shape, vocabulary, architecture, alternatives, and bounded units for one design brief, or gives a consultation at a seam, including the deep consultation admitted for Gemini 4 Carbon on the engine the dispatch names. Holds the subjective lane by default and the objective lane when the dispatch assigns it. Never implements or accepts.'
+description: 'Gemini 4 Neon design and consultation lane by default, read-only: proposes a coherent API shape, vocabulary, architecture, alternatives, and bounded units for one design brief, carries deep-round lanes (`Gemini 4 Carbon` or `Claude Fable 5.2`), or gives a consultation at a seam on the engine the dispatch names. Holds the subjective lane by default and the objective lane when the dispatch assigns it. Never implements or accepts.'
 model: pro
 subagent: true
 mainAgent: false

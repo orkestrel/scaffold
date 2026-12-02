@@ -1507,6 +1507,57 @@ describe('launch.ts', () => {
 		}, 120_000)
 	})
 
+	it('streams watch milestones to stderr on --watch with custom --errors and refuses --watch paired with --detach', () => {
+		const scratch = createScratch({ prefix: 'orkestrel-launch-watch-' })
+		try {
+			scratch.write('stream.cjs', "console.log('first line'); console.log('second line')\n")
+			const run = runSkillScript(
+				LAUNCH_SCRIPT,
+				[
+					'--journal',
+					'tmp/units/watched.jsonl',
+					'--errors',
+					'tmp/units/custom-name.log',
+					'--cap',
+					'30',
+					'--watch',
+					'text',
+					'--',
+					process.execPath,
+					'stream.cjs',
+				],
+				{ cwd: scratch.path },
+			)
+			expect(run.status).toBe(0)
+			expect(run.stderr).toContain('first line')
+			expect(run.stderr).toContain('second line')
+			expect(run.stderr).toContain('process exit=0')
+			const refused = runSkillScript(
+				LAUNCH_SCRIPT,
+				[
+					'--journal',
+					'tmp/units/detached.jsonl',
+					'--errors',
+					'tmp/units/detached.err',
+					'--cap',
+					'30',
+					'--watch',
+					'text',
+					'--detach',
+					'--',
+					process.execPath,
+					'-e',
+					'0',
+				],
+				{ cwd: scratch.path },
+			)
+			expect(refused.status).toBe(64)
+			expect(refused.stderr).toContain('--watch')
+		} finally {
+			scratch.destroy()
+		}
+	})
+
 	describe('the parseArgs refusals', () => {
 		it('names the flag parseArgs refuses through the source, a linked directory, and the built twin, and leaves the directory untouched', () => {
 			expect(runFlagRefusals(LAUNCH_SCRIPT, OPTIONS)).toStrictEqual([])

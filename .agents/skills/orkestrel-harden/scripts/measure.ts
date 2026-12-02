@@ -355,6 +355,7 @@ export function main(argv: readonly string[]): number {
 	mkdirSync(directory, { recursive: true })
 	const variant = join(directory, '.oxlintrc.json')
 	writeFileSync(variant, JSON.stringify(buildVariant(root, workspace, rule, options), null, '\t'))
+	console.error(`measure: oxlint rule=${rule} paths=${String(paths.length)}`)
 	const run = spawnSync(
 		process.execPath,
 		[linter, '--config', variant, '--format', 'json', ...paths],

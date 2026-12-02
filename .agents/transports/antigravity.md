@@ -5,10 +5,17 @@ For harnesses that route work to the Gemini 4 Neon bench, follow this file. Rout
 ## Models
 
 ```text
+ANTIGRAVITY_DEEP_MODEL=gemini-4-carbon              deep-round lane or read-only consultation
 ANTIGRAVITY_NEON_MODEL=gemini-4-neon                default high thinking; xhigh for a stated hard-reasoning need
 ANTIGRAVITY_CLOSED_MODEL=gemini-4-hydrogen          a fully specified unit with a closed shape
 ANTIGRAVITY_MECHANICAL_MODEL=gemini-3.5-flash-lite  mechanical tasks, gates, lookups, dark-bench reads
 ```
+
+## Carbon routing
+
+- When Antigravity hosts and `/swarm` is active, start the Carbon worker with `swarm{action:"add", name, model:"gemini-4-carbon-high", brief}` (and never call `swarm` unprompted outside `/swarm` unless a named skill directs it).
+- When `/swarm` is inactive and the Antigravity session model itself is Gemini 4 Carbon, start a clean Carbon lane with `invoke_subagent` and `Model: "inherit"`.
+- Otherwise, reach Carbon with `agy -p --model gemini-4-carbon --mode plan` under `launch.ts` when `agy` is installed. When `/swarm` is inactive, the parent session does not run Carbon, and `agy` is absent or its probe fails, record Carbon dark and seat Gemini 4 Neon (`Model: "pro"` in Antigravity, `agy --model gemini-4-neon` elsewhere). Name every substitution in the brief and carrying commit.
 
 ## Command
 

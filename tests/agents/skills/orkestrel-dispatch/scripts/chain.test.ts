@@ -77,12 +77,12 @@ describe('chain.ts', () => {
 		)
 	})
 
-	it('runs a step with no shell, its output and errors together in one file, its cwd and env applied', () => {
+	it('runs a step with no shell, its output and errors together in one file, its cwd and env applied', async () => {
 		const scratch = createScratch({ prefix: 'orkestrel-chain-step-' })
 		try {
 			scratch.write('sub/keep.txt', 'x')
 			const output = join(scratch.path, 'out.txt')
-			const finish = runStep(
+			const finish = await runStep(
 				{
 					name: 'probe',
 					command: process.execPath,
@@ -99,7 +99,7 @@ describe('chain.ts', () => {
 			expect(finish.error).toBeUndefined()
 			expect(scratch.read('out.txt')).toContain('to-out set sub')
 			expect(scratch.read('out.txt')).toContain('to-err')
-			const missing = runStep(
+			const missing = await runStep(
 				{ name: 'gone', command: 'orkestrel-no-such-command', args: [], cwd: undefined, env: {} },
 				join(scratch.path, 'gone.txt'),
 			)

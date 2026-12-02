@@ -210,6 +210,7 @@ export async function pollLogin(
 	announce: (line: string) => void,
 	url?: string,
 	code?: string,
+	attempts = 0,
 ): Promise<Poll> {
 	const deadline = started + capSeconds * 1000
 	if (Date.now() >= deadline) return { url, code, live: false }
@@ -223,7 +224,12 @@ export async function pollLogin(
 	if (readLoginStatus(flow.status.command, flow.status.args, remaining).live) {
 		return { url: nextUrl, code: nextCode, live: true }
 	}
-	return pollLogin(started, capSeconds, flow, announce, nextUrl, nextCode)
+	const nextAttempts = attempts + 1
+	if (nextAttempts % 3 === 0) {
+		const elapsed = Math.round((Date.now() - started) / 1000)
+		announce(`login: +${String(elapsed)}s/${String(capSeconds)}s awaiting confirmation`)
+	}
+	return pollLogin(started, capSeconds, flow, announce, nextUrl, nextCode, nextAttempts)
 }
 
 /**

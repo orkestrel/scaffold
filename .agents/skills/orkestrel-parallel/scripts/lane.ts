@@ -774,6 +774,9 @@ export interface StatusRow {
 	readonly solo: boolean
 	readonly edits: boolean
 	readonly holding: boolean
+	readonly ageMs?: number
+	readonly runAgeMs?: number
+	readonly waitingOn?: readonly string[]
 }
 
 /** Describes what `--status` reads: every ticket in arrival order and the heavy holder among them. */
@@ -3680,6 +3683,9 @@ export async function runHolder(
 			`lane: ${quote(options.label)} passed the light threshold and was ended; its next arrival runs heavy`,
 		)
 	}
+	console.error(
+		`lane: released ${quote(options.label)} exit=${String(result)} durationMs=${String(Date.now() - started)}`,
+	)
 	return result
 }
 
@@ -3759,9 +3765,13 @@ export async function enterLane(
 				removeFile(renderEndpoint(root, tokenId))
 				process.exit(75)
 			})
+			const arrivedAt = Date.now()
 			const refusal = await waitForTurn(root, sequence, tokenId, measure?.limits)
 			unwatch()
 			if (refusal === undefined) {
+				console.error(
+					`lane: holding ${quote(options.label)} waitMs=${String(Date.now() - arrivedAt)}`,
+				)
 				return await runHolder(options, launcher, sequence, measure, token, sampler)
 			}
 			removeFile(join(root, renderName(sequence, TICKET_SUFFIX)))
@@ -3803,6 +3813,11 @@ export async function runLane(options: LaneOptions): Promise<number> {
  */
 export async function readStatusRow(root: string, entry: Entry): Promise<StatusRow> {
 	const ticket = entry.ticket
+	const ticketStat = statSync(join(root, renderName(entry.sequence, TICKET_SUFFIX)), {
+		throwIfNoEntry: false,
+	})
+	const ageMs =
+		ticketStat === undefined ? undefined : Math.max(0, Math.round(Date.now() - ticketStat.mtimeMs))
 	const fields = {
 		sequence: entry.sequence,
 		label: ticket?.label,
@@ -3810,6 +3825,7 @@ export async function readStatusRow(root: string, entry: Entry): Promise<StatusR
 		light: ticket?.light !== undefined,
 		solo: ticket?.solo === true,
 		edits: ticket?.edits === true,
+		...(ageMs === undefined ? {} : { ageMs }),
 	}
 	if (ticket === undefined || describeForeign(ticket) !== undefined) {
 		return { ...fields, state: 'unread', holding: false }
@@ -3822,8 +3838,12 @@ export async function readStatusRow(root: string, entry: Entry): Promise<StatusR
 		probe.signal,
 	)
 	if (code === undefined) {
-		const holding = existsSync(join(root, renderName(entry.sequence, RUN_SUFFIX)))
-		return { ...fields, state: 'live', holding }
+		const runPath = join(root, renderName(entry.sequence, RUN_SUFFIX))
+		const runStat = statSync(runPath, { throwIfNoEntry: false })
+		const holding = runStat !== undefined
+		const runAgeMs =
+			runStat === undefined ? undefined : Math.max(0, Math.round(Date.now() - runStat.mtimeMs))
+		return { ...fields, state: 'live', holding, ...(runAgeMs === undefined ? {} : { runAgeMs }) }
 	}
 	return { ...fields, state: isGone(code) ? 'dead' : 'unread', holding: false }
 }
@@ -3835,7 +3855,15 @@ export async function readStatusRow(root: string, entry: Entry): Promise<StatusR
  * @returns Every ticket in arrival order, and the earliest holding ticket that is not light.
  */
 export async function readStatus(root: string): Promise<Status> {
-	const tickets = await Promise.all(readQueue(root).map((entry) => readStatusRow(root, entry)))
+	const raw = await Promise.all(readQueue(root).map((entry) => readStatusRow(root, entry)))
+	const tickets = raw.map((row, index) => {
+		if (row.holding || row.state !== 'live') return row
+		const blockers = raw
+			.slice(0, index)
+			.filter((prior) => prior.state === 'live' && prior.holding && (!row.light || !prior.light))
+			.map((prior) => prior.label ?? 'unread')
+		return blockers.length === 0 ? row : { ...row, waitingOn: blockers }
+	})
 	return { tickets, holder: tickets.find((row) => row.holding && !row.light) }
 }
 
@@ -3853,7 +3881,7 @@ export function renderStatus(status: Status): string {
 		`light: ${lights.length === 0 ? 'none' : lights.map((row) => quote(row.label ?? 'unread')).join(', ')}`,
 		...status.tickets.map(
 			(row) =>
-				`${renderName(row.sequence, TICKET_SUFFIX)} ${row.state} ${renderLane(row)}${row.edits ? ' edits' : ''}${row.holding ? ' holding' : ''} ${quote(row.label ?? 'unread')} pid ${String(row.pid)}`,
+				`${renderName(row.sequence, TICKET_SUFFIX)} ${row.state} ${renderLane(row)}${row.edits ? ' edits' : ''}${row.holding ? ' holding' : ''} ${quote(row.label ?? 'unread')} pid ${String(row.pid)}${row.ageMs === undefined ? '' : ` age=${String(row.ageMs)}ms`}${row.waitingOn === undefined || row.waitingOn.length === 0 ? '' : ` waitingOn=${row.waitingOn.map((name) => quote(name)).join(',')}`}`,
 		),
 	].join('\n')
 }

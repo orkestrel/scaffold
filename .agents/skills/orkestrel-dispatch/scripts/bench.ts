@@ -1,7 +1,7 @@
 // Probe a bench with one bounded round trip and resolve its entry. Run from the checkout root:
 //   node .agents/skills/orkestrel-dispatch/scripts/bench.ts --cursor [--resolve] [--model ID] [--cap SECONDS]
 //   node .agents/skills/orkestrel-dispatch/scripts/bench.ts --codex [--model ID] [--sandbox MODE] [--cap SECONDS]
-//   node .agents/skills/orkestrel-dispatch/scripts/bench.ts --claude [--model ALIAS] [--cap SECONDS]
+//   node .agents/skills/orkestrel-dispatch/scripts/bench.ts --claude [--model fable|opus|sonnet] [--cap SECONDS]
 // --cursor resolves the Cursor CLI entry (the newest versioned install under LOCALAPPDATA on
 // Windows, `agent` on PATH elsewhere), reads its version (an entry that cannot answer `--version` is
 // dark, with or without --resolve), and runs one bounded prompt through
@@ -456,7 +456,18 @@ export function probeClaude(
 	}
 	const summary = runRoundTrip(
 		'claude',
-		[...command, '-p', PROMPT, '--output-format', 'stream-json', '--verbose', '--model', model],
+		[
+			...command,
+			'-p',
+			PROMPT,
+			'--output-format',
+			'stream-json',
+			'--verbose',
+			'--strict-mcp-config',
+			'--no-session-persistence',
+			'--model',
+			model,
+		],
 		cap,
 		root,
 	)

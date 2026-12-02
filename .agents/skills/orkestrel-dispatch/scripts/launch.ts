@@ -57,7 +57,8 @@ import {
 	watch,
 	writeFileSync,
 } from 'node:fs'
-import { dirname, isAbsolute, resolve as resolvePath } from 'node:path'
+import { dirname, extname, isAbsolute, resolve as resolvePath } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
 /**
@@ -71,7 +72,10 @@ export const MAX_CAP_SECONDS = 2_147_483
 
 /** Holds the usage line printed when a call names no journal, no errors file, or no command. */
 export const USAGE =
-	'usage: launch.ts --journal PATH --errors PATH [--cap SECONDS] [--status] [--detach [--env NAME]...] -- COMMAND [ARGS...] | launch.ts --handoff FILE; --env repeats, and --detach takes a cap above 0'
+	'usage: launch.ts --journal PATH --errors PATH [--cap SECONDS] [--status] [--watch MODE] [--detach [--env NAME]...] -- COMMAND [ARGS...] | launch.ts --handoff FILE; --env repeats, and --detach takes a cap above 0'
+
+/** Lists the live journal watch modes admitted by `--watch`. */
+export const WATCH_MODES: readonly string[] = Object.freeze(['claude', 'cursor', 'codex', 'text'])
 
 /** Declares every flag the script reads, for `parseArgs`. */
 export const OPTIONS: ParseArgsOptionsConfig = Object.freeze({
@@ -79,6 +83,7 @@ export const OPTIONS: ParseArgsOptionsConfig = Object.freeze({
 	errors: Object.freeze({ type: 'string' }),
 	cap: Object.freeze({ type: 'string' }),
 	status: Object.freeze({ type: 'boolean' }),
+	watch: Object.freeze({ type: 'string' }),
 	detach: Object.freeze({ type: 'boolean' }),
 	env: Object.freeze({ type: 'string', multiple: true }),
 	handoff: Object.freeze({ type: 'string' }),
@@ -233,6 +238,7 @@ export interface Launch {
 	readonly status: boolean
 	readonly placement: Placement
 	readonly detached: boolean
+	readonly watch?: string
 }
 
 /** Describes the arguments `parseArgs` read: each flag's value by name, and the positionals. */
@@ -773,6 +779,68 @@ export async function waitForConfirmation(
 }
 
 /**
+ * Starts the sibling `watch` script forwarding milestone lines to `stderr` for an attached launch.
+ *
+ * @param mode - Validated watch mode name (`claude`, `cursor`, `codex`, or `text`).
+ * @param journal - Journal file path already opened for the child process.
+ * @param errors - Errors file path written alongside `journal`.
+ * @returns Spawned watcher child process, or undefined when disabled or unable to spawn.
+ */
+export function startWatcher(
+	mode: string | undefined,
+	journal: string,
+	errors?: string,
+): ChildProcess | undefined {
+	if (mode === undefined) return undefined
+	const base = dirname(fileURLToPath(import.meta.url))
+	const extension = extname(fileURLToPath(import.meta.url))
+	const script = resolvePath(base, `watch${extension}`)
+	const args = [
+		script,
+		`--${mode}`,
+		journal,
+		...(errors === undefined ? [] : ['--errors', errors]),
+		'--interval',
+		'250',
+	]
+	try {
+		const watcher = spawn(process.execPath, args, {
+			stdio: ['ignore', 'pipe', 'ignore'],
+			windowsHide: true,
+		})
+		watcher.stdout?.on('data', (chunk: Buffer) => {
+			process.stderr.write(chunk)
+		})
+		watcher.on('error', () => undefined)
+		return watcher
+	} catch {
+		return undefined
+	}
+}
+
+/**
+ * Waits briefly for a live watcher to drain after the exit trailer lands, stopping it at a bound.
+ *
+ * @param watcher - Running watcher child process, or undefined.
+ * @returns Promise resolved when the watcher exits or is stopped after 2,000 ms.
+ */
+export async function finishWatcher(watcher: ChildProcess | undefined): Promise<void> {
+	if (watcher === undefined || watcher.exitCode !== null || watcher.signalCode !== null) return
+	await new Promise<void>((resolvePromise) => {
+		const timer = setTimeout(() => {
+			try {
+				watcher.kill()
+			} catch {}
+			resolvePromise()
+		}, 2_000)
+		watcher.once('close', () => {
+			clearTimeout(timer)
+			resolvePromise()
+		})
+	})
+}
+
+/**
  * Runs one validated launch and records it.
  *
  * @param launch - The launch.
@@ -792,6 +860,10 @@ export async function runLaunch(launch: Launch): Promise<number> {
 	const started = Date.now()
 	const launched = startCommand(launch.command, launch.args, journalFd, errorsFd, placement)
 	const child = 'error' in launched ? undefined : launched
+	const watcher =
+		!launch.detached && child !== undefined
+			? startWatcher(launch.watch, journal, errors)
+			: undefined
 	if (child?.pid !== undefined) {
 		writeFileSync(`${journal}.pid`, `${child.pid}\n`)
 		console.log(JSON.stringify({ pid: child.pid, journal, errors }))
@@ -832,6 +904,7 @@ export async function runLaunch(launch: Launch): Promise<number> {
 		status: status ? readGitStatus(placement.cwd, placement.env) : undefined,
 		trailer: `${exit.error === undefined ? '' : `launch: the command could not start: ${exit.error}\n`}\nexit=${exit.error === undefined ? (exit.code ?? 'null') : '127'} signal=${exit.signal ?? 'none'} capped=${capped} duration_ms=${durationMs}\n`,
 	})
+	await finishWatcher(watcher)
 	console.log(summary)
 	if (exit.error !== undefined) return 127
 	return capped ? 124 : (exit.code ?? 1)
@@ -1074,6 +1147,13 @@ export async function main(argv: readonly string[]): Promise<number> {
 		return 64
 	}
 	const status = values.status === true
+	const watchMode = typeof values.watch === 'string' ? values.watch : undefined
+	if (watchMode !== undefined && !WATCH_MODES.includes(watchMode)) {
+		console.error(
+			`launch: --watch takes one of ${WATCH_MODES.join(', ')}, not ${JSON.stringify(watchMode)}; ${USAGE}`,
+		)
+		return 64
+	}
 	const names =
 		typeof values.env === 'object'
 			? values.env.flatMap((name) => (typeof name === 'string' ? [name] : []))
@@ -1092,7 +1172,12 @@ export async function main(argv: readonly string[]): Promise<number> {
 			status,
 			placement: { cwd: undefined, env: undefined },
 			detached: false,
+			...(watchMode === undefined ? {} : { watch: watchMode }),
 		})
+	}
+	if (watchMode !== undefined) {
+		console.error(`launch: --watch cannot pair with --detach; run watch.ts beside it; ${USAGE}`)
+		return 64
 	}
 	if (cap === 0) {
 		console.error(

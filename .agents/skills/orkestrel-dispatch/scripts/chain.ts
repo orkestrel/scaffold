@@ -14,10 +14,25 @@
 // Exit 0 when every step exited 0, the failing step's exit code when one did not, 2 when a step
 // cannot start, 64 on usage.
 import type { ParseArgsOptionsConfig } from 'node:util'
-import { spawnSync } from 'node:child_process'
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, realpathSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import {
+	closeSync,
+	existsSync,
+	mkdirSync,
+	openSync,
+	readFileSync,
+	realpathSync,
+	writeSync,
+} from 'node:fs'
 import { join, resolve } from 'node:path'
-import { parseArgs } from 'node:util'
+import { StringDecoder } from 'node:string_decoder'
+import { parseArgs, stripVTControlCharacters } from 'node:util'
+
+/** Holds the default quiet heartbeat interval in milliseconds for a running step. */
+export const HEARTBEAT_MS = 15_000
+
+/** Holds the maximum number of trailing output lines printed when a step fails. */
+export const FAILURE_TAIL_LINES = 25
 
 /** Declares every flag the script reads, for `parseArgs`. */
 export const OPTIONS: ParseArgsOptionsConfig = Object.freeze({
@@ -244,34 +259,161 @@ export function mergeEnv(
 }
 
 /**
+ * Sanitizes one child output line into single-line plain ASCII.
+ *
+ * @param text - Raw output line.
+ * @returns Sanitized plain ASCII string.
+ */
+export function sanitizeOutputLine(text: string): string {
+	return stripVTControlCharacters(text)
+		.replace(/[\r\n\t]+/gu, ' ')
+		.replace(/[^\x20-\x7e]/gu, '?')
+		.trim()
+}
+
+/**
+ * Reads the trailing non-empty lines of a finished step journal.
+ *
+ * @param output - Path to the step's journal file.
+ * @param limit - Maximum number of lines to retain.
+ * @returns Sanitized trailing lines.
+ */
+export function readFailureTail(output: string, limit: number): readonly string[] {
+	if (!existsSync(output)) return []
+	return readFileSync(output, 'utf8')
+		.split(/\r\n|\n/u)
+		.map((line) => sanitizeOutputLine(line))
+		.filter((line) => line !== '')
+		.slice(-limit)
+}
+
+/** Tracks live child output, forwarded stderr lines, and quiet heartbeats for one step. */
+export class StepRunner {
+	readonly #step: Step
+	readonly #output: string
+	readonly #tag: string
+	readonly #started = Date.now()
+	readonly #stderrDecoder = new StringDecoder('utf8')
+	#bytes = 0
+	#lastActivityAt = Date.now()
+	#stderrPartial = ''
+	#finalized = false
+
+	constructor(step: Step, output: string, index: number, total: number) {
+		this.#step = step
+		this.#output = output
+		this.#tag = total > 1 ? `[${String(index + 1)}/${String(total)}] ${step.name}` : step.name
+	}
+
+	/** Executes the configured child command asynchronously and streams progress to stderr. */
+	run(): Promise<Finish> {
+		const descriptor = openSync(this.#output, 'w')
+		console.error(`chain: ${this.#tag} start`)
+		return new Promise((resolveFinish) => {
+			try {
+				const child = spawn(this.#step.command, this.#step.args, {
+					cwd: this.#step.cwd === undefined ? undefined : resolve(this.#step.cwd),
+					env: mergeEnv(process.env, this.#step.env),
+					stdio: ['ignore', 'pipe', 'pipe'],
+					windowsHide: true,
+					shell: false,
+				})
+				const timer = setInterval(() => {
+					const now = Date.now()
+					if (now - this.#lastActivityAt >= HEARTBEAT_MS) {
+						this.#lastActivityAt = now
+						const seconds = ((now - this.#started) / 1000).toFixed(0)
+						console.error(`chain: ${this.#tag} quiet ${seconds}s bytes=${String(this.#bytes)}`)
+					}
+				}, HEARTBEAT_MS)
+				timer.unref()
+				child.stdout?.on('data', (chunk: Buffer) => {
+					this.#bytes += chunk.length
+					this.#lastActivityAt = Date.now()
+					writeSync(descriptor, chunk)
+				})
+				child.stderr?.on('data', (chunk: Buffer) => {
+					this.#bytes += chunk.length
+					this.#lastActivityAt = Date.now()
+					writeSync(descriptor, chunk)
+					this.#forwardStderr(this.#stderrDecoder.write(chunk), false)
+				})
+				child.once('error', (err) =>
+					this.#finalize(descriptor, timer, undefined, err.message, resolveFinish),
+				)
+				child.once('close', (code, signal) => {
+					const error = signal === null ? undefined : `ended by ${signal}`
+					this.#finalize(
+						descriptor,
+						timer,
+						error === undefined ? (code ?? undefined) : undefined,
+						error,
+						resolveFinish,
+					)
+				})
+			} catch (err) {
+				closeSync(descriptor)
+				const message = err instanceof Error ? err.message : String(err)
+				const durationMs = Date.now() - this.#started
+				console.error(`chain: ${this.#tag} exit=none durationMs=${String(durationMs)}`)
+				resolveFinish({ exit: undefined, error: message, durationMs })
+			}
+		})
+	}
+
+	#finalize(
+		descriptor: number,
+		timer: ReturnType<typeof setInterval>,
+		exit: number | undefined,
+		error: string | undefined,
+		resolveFinish: (finish: Finish) => void,
+	): void {
+		if (this.#finalized) return
+		this.#finalized = true
+		clearInterval(timer)
+		this.#forwardStderr(this.#stderrDecoder.end(), true)
+		closeSync(descriptor)
+		const durationMs = Date.now() - this.#started
+		const codeLabel = exit === undefined ? 'none' : String(exit)
+		console.error(
+			`chain: ${this.#tag} exit=${codeLabel} durationMs=${String(durationMs)} bytes=${String(this.#bytes)}`,
+		)
+		if (exit === undefined || exit !== 0) {
+			const tail = readFailureTail(this.#output, FAILURE_TAIL_LINES)
+			if (tail.length > 0) {
+				console.error(
+					`chain: ${this.#step.name} failed; last ${String(tail.length)} line(s) of ${this.#output}`,
+				)
+				for (const line of tail) console.error(`chain:   ${line}`)
+			}
+		}
+		resolveFinish({ exit, error, durationMs })
+	}
+
+	#forwardStderr(chunk: string, final: boolean): void {
+		const combined = `${this.#stderrPartial}${chunk}`
+		const parts = combined.split(/\r\n|\n|\r/u)
+		const tail = final ? '' : (parts.pop() ?? '')
+		this.#stderrPartial = tail.length > 65_536 ? tail.slice(-65_536) : tail
+		for (const raw of parts) {
+			const clean = sanitizeOutputLine(raw)
+			if (clean !== '') console.error(`chain: [${this.#step.name}] ${clean}`)
+		}
+	}
+}
+
+/**
  * Runs one step with no shell, its output and errors written together to a file.
  *
  * @param step - The step to run.
  * @param output - The file that receives the step's standard output and standard error.
+ * @param index - Zero-based index of the step in the plan. Default: 0.
+ * @param total - Total step count in the plan. Default: 1.
  * @returns The exit code, or undefined with the reason when the command cannot start or a signal
  * ended it; and the duration.
  */
-export function runStep(step: Step, output: string): Finish {
-	const started = Date.now()
-	const descriptor = openSync(output, 'w')
-	try {
-		const result = spawnSync(step.command, step.args, {
-			cwd: step.cwd === undefined ? undefined : resolve(step.cwd),
-			env: mergeEnv(process.env, step.env),
-			stdio: ['ignore', descriptor, descriptor],
-			windowsHide: true,
-			shell: false,
-		})
-		const error =
-			result.error?.message ?? (result.signal === null ? undefined : `ended by ${result.signal}`)
-		return {
-			exit: error === undefined ? (result.status ?? undefined) : undefined,
-			error,
-			durationMs: Date.now() - started,
-		}
-	} finally {
-		closeSync(descriptor)
-	}
+export function runStep(step: Step, output: string, index = 0, total = 1): Promise<Finish> {
+	return new StepRunner(step, output, index, total).run()
 }
 
 /**
@@ -294,7 +436,7 @@ export function formatStep(step: Step, finish: Finish): string {
  * @returns The exit code: 0 when every step exited 0, the failing step's exit code, 2 when a step
  * cannot start, 64 on usage.
  */
-export function main(argv: readonly string[]): number {
+export async function main(argv: readonly string[]): Promise<number> {
 	const parsed = parseArguments(argv)
 	if (!parsed.success) {
 		console.error(`chain: ${parsed.error}; ${USAGE}`)
@@ -313,8 +455,8 @@ export function main(argv: readonly string[]): number {
 		return 64
 	}
 	mkdirSync(journal, { recursive: true })
-	for (const step of plan.steps) {
-		const finish = runStep(step, join(journal, `${step.name}.txt`))
+	for (const [index, step] of plan.steps.entries()) {
+		const finish = await runStep(step, join(journal, `${step.name}.txt`), index, plan.steps.length)
 		console.log(formatStep(step, finish))
 		if (finish.exit === undefined) return 2
 		if (finish.exit !== 0) return finish.exit
@@ -323,5 +465,7 @@ export function main(argv: readonly string[]): number {
 }
 
 if (process.argv[1] !== undefined && realpathSync(process.argv[1]) === import.meta.filename) {
-	process.exitCode = main(process.argv.slice(2))
+	main(process.argv.slice(2)).then((code) => {
+		process.exitCode = code
+	})
 }

@@ -661,6 +661,7 @@ export function runStep(
 		runner.steps.push({ step, command, exit: undefined, durationMs: 0, note: 'dry run' })
 		return undefined
 	}
+	console.error(`wave: [${step}] start ${command}`)
 	const started = Date.now()
 	const result = spawnSync(file, args, {
 		cwd,
@@ -671,6 +672,17 @@ export function runStep(
 	})
 	const durationMs = Date.now() - started
 	const verdict = judge(result)
+	console.error(
+		`wave: [${step}] exit=${verdict.exit === undefined ? 'none' : String(verdict.exit)} durationMs=${String(durationMs)}`,
+	)
+	if (verdict.exit !== undefined && verdict.exit !== 0) {
+		const raw = (result.stderr || result.stdout || '')
+			.split(/\r\n|\n/u)
+			.map((line) => line.trim())
+			.filter((line) => line !== '')
+			.slice(-20)
+		for (const line of raw) console.error(`wave: [${step}]   ${line}`)
+	}
 	appendResult(runner, step, command, result, durationMs, verdict)
 	return result
 }
@@ -765,9 +777,23 @@ export function runNpmStep(
 		})
 		return undefined
 	}
+	console.error(`wave: [${step}] start ${command}`)
 	const started = Date.now()
 	const result = runNpm(args, runner.target)
-	appendResult(runner, step, command, result, Date.now() - started, judge(result))
+	const durationMs = Date.now() - started
+	const verdict = judge(result)
+	console.error(
+		`wave: [${step}] exit=${verdict.exit === undefined ? 'none' : String(verdict.exit)} durationMs=${String(durationMs)}`,
+	)
+	if (verdict.exit !== undefined && verdict.exit !== 0) {
+		const raw = (result.stderr || result.stdout || '')
+			.split(/\r\n|\n/u)
+			.map((line) => line.trim())
+			.filter((line) => line !== '')
+			.slice(-20)
+		for (const line of raw) console.error(`wave: [${step}]   ${line}`)
+	}
+	appendResult(runner, step, command, result, durationMs, verdict)
 	return result
 }
 

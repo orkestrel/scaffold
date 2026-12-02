@@ -275,6 +275,97 @@ describe('result.ts', () => {
 		})
 	})
 
+	describe('the --summary and additive metrics output', () => {
+		it('reports additive telemetry and sanitized timeline when --summary is set', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-result-summary-' })
+			try {
+				scratch.write(
+					'tmp/claude/s.jsonl',
+					`${[
+						JSON.stringify({
+							type: 'system',
+							subtype: 'init',
+							session_id: 's-sum',
+							model: 'claude-fable-5-2',
+						}),
+						JSON.stringify({
+							type: 'assistant',
+							message: {
+								content: [
+									{
+										type: 'tool_use',
+										id: 't1',
+										name: 'Read',
+										input: {
+											file_path: 'src/core/index.ts?api_key=leak99',
+											content: 'SECRET_BODY',
+										},
+									},
+								],
+							},
+						}),
+						JSON.stringify({
+							type: 'result',
+							subtype: 'success',
+							result: 'READY',
+							num_turns: 2,
+							duration_ms: 85,
+							duration_api_ms: 60,
+							total_cost_usd: 0.025,
+							permission_denials: [
+								{
+									tool_name: 'Bash',
+									tool_use_id: 'd1',
+									tool_input: {
+										command: 'cat .env',
+										description: 'Inspect https://bob:secret@x.test?token=z',
+									},
+								},
+							],
+						}),
+					].join('\n')}\n`,
+				)
+				const run = runSkillScript(RESULT_SCRIPT, ['--claude', 'tmp/claude/s.jsonl', '--summary'], {
+					cwd: scratch.path,
+				})
+				expect(run.status).toBe(0)
+				expect(run.json).toMatchObject({
+					session: 's-sum',
+					model: 'claude-fable-5-2',
+					turns: 2,
+					tools: 1,
+					toolErrors: 0,
+					apiDurationMs: 60,
+					costUsd: 0.025,
+					denials: 1,
+					terminalReason: 'success',
+					permissionDenials: [
+						{
+							tool: 'Bash',
+							id: 'd1',
+							target: 'Inspect https://<redacted>@x.test?token=<redacted>',
+						},
+					],
+					timeline: [
+						{
+							id: 't1',
+							name: 'Read',
+							target: 'src/core/index.ts?api_key=<redacted>',
+							isError: false,
+						},
+					],
+				})
+				expect(run.stdout).not.toContain('SECRET_BODY')
+				expect(run.stdout).not.toContain('cat .env')
+				expect(run.stdout).not.toContain('leak99')
+				expect(run.stdout).not.toContain('hunter')
+				expect(run.stdout).not.toContain('bob:secret')
+			} finally {
+				scratch.destroy()
+			}
+		})
+	})
+
 	describe('the parseArgs refusals', () => {
 		it('names the flag parseArgs refuses through the source, a linked directory, and the built twin, and leaves the directory untouched', () => {
 			expect(runFlagRefusals(RESULT_SCRIPT, OPTIONS)).toStrictEqual([])

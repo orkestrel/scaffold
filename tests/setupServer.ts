@@ -5499,6 +5499,9 @@ export const PATCH_SCRIPT = '.agents/skills/orkestrel-dispatch/scripts/patch.ts'
 /** Names the checkout-relative path of the dispatch skill's `chain` script. */
 export const CHAIN_SCRIPT = '.agents/skills/orkestrel-dispatch/scripts/chain.ts'
 
+/** Names the checkout-relative path of the dispatch skill's `watch` script. */
+export const WATCH_SCRIPT = '.agents/skills/orkestrel-dispatch/scripts/watch.ts'
+
 /** Names the checkout-relative path of the publish skill's `compare` script. */
 export const COMPARE_SCRIPT = '.agents/skills/orkestrel-publish/scripts/compare.ts'
 
