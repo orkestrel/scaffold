@@ -2769,28 +2769,35 @@ export function completeCall(
  * Reads the reason a `delay-control:` comment admits a fixed-delay call under.
  *
  * @remarks
- * A comment line counts when it sits on the call's line or the line before it and its trimmed text
- * matches `DELAY_CONTROL_PATTERN` with a reason that is not empty. A string literal is no comment, so
- * it never counts.
+ * A comment line counts on the call's line, or on the immediately preceding line when nothing other
+ * than whitespace precedes that comment on its line, and its trimmed text matches
+ * `DELAY_CONTROL_PATTERN` with a non-empty reason. A trailing comment on a statement cannot admit
+ * an uncommented delay on the next line, and a string literal is no comment.
  *
  * @param lines - The offsets each line of the file starts at.
  * @param comments - Every comment in the file.
+ * @param text - The file's full source text.
  * @param start - The call's offset.
  * @returns The reason of the first such comment line, or undefined when none admits the call.
  */
 export function readDelayControl(
 	lines: readonly number[],
 	comments: readonly ReaderComment[],
+	text: string,
 	start: number,
 ): string | undefined {
 	const line = readPlace(lines, start).line
 	return comments
 		.flatMap((comment) => {
 			const first = readPlace(lines, comment.range[0]).line
-			return comment.value.split(/\r\n|\n/u).flatMap((text, index) => {
-				const reason = DELAY_CONTROL_PATTERN.exec(text.trim())?.[1]
+			return comment.value.split(/\r\n|\n/u).flatMap((part, index) => {
+				const reason = DELAY_CONTROL_PATTERN.exec(part.trim())?.[1]
 				const at = first + index
-				return reason !== undefined && (at === line || at === line - 1) ? [reason] : []
+				const standalone =
+					index > 0 || text.slice(lines[at - 1] ?? 0, comment.range[0]).trim() === ''
+				return reason !== undefined && (at === line || (at === line - 1 && standalone))
+					? [reason]
+					: []
 			})
 		})
 		.at(0)
@@ -2914,7 +2921,7 @@ export class CaseReader {
 		const lines = indexLines(sourceCode.text)
 		const comments = sourceCode.getAllComments()
 		const delays = this.#delays.map((delay) => {
-			const control = readDelayControl(lines, comments, delay.start)
+			const control = readDelayControl(lines, comments, sourceCode.text, delay.start)
 			return control === undefined ? delay : { ...delay, control }
 		})
 		const calls = this.#calls

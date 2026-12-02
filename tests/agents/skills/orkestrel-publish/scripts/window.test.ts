@@ -18,6 +18,7 @@ import {
 	readErrorCode,
 	readManifestName,
 	readString,
+	resolveWait,
 	readTarball,
 	resolveNpm,
 	runNpm,
@@ -237,9 +238,14 @@ describe('window.ts', () => {
 		}
 	})
 
-	it('waits 300 seconds by default, inside the longest wait the script admits', () => {
+	it('waits 300 seconds by default for login, publish, and confirm, and 0 for whoami', () => {
 		expect(DEFAULT_WAIT).toBe(300)
 		expect(DEFAULT_WAIT).toBeLessThanOrEqual(WAIT_LIMIT)
+		expect(resolveWait(undefined, 'login')).toBe(300)
+		expect(resolveWait(undefined, 'publish')).toBe(300)
+		expect(resolveWait(undefined, 'confirm')).toBe(300)
+		expect(resolveWait(undefined, 'whoami')).toBe(0)
+		expect(resolveWait('15', 'whoami')).toBe(15)
 	})
 
 	it('reads --publish A B --otp X as the directories A and B, and refuses a list without the mode that takes it', async () => {

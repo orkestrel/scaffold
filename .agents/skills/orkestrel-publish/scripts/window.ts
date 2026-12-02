@@ -44,8 +44,22 @@ export const POLL_MS = 5_000
 /** Holds the milliseconds one `npm view` read may run past the wait that remains before it is killed. */
 export const READ_MS = 10_000
 
-/** Holds the `--wait` in seconds a run takes when it gives none, long enough for a first publish to reach the registry's CDN. */
+/** Holds the `--wait` in seconds `--login`, `--publish`, and `--confirm` take when no flag is given, long enough for a first publish to reach the registry's CDN. */
 export const DEFAULT_WAIT = 300
+
+/**
+ * Resolves the effective wait window in seconds for a command mode.
+ *
+ * @param given - The raw `--wait` value, or undefined when omitted.
+ * @param mode - The selected mode; `--whoami` defaults to 0 seconds and all other modes default to {@link DEFAULT_WAIT}.
+ * @returns The parsed wait in seconds (which may be non-finite when `given` is malformed).
+ */
+export function resolveWait(
+	given: string | undefined,
+	mode: 'whoami' | 'login' | 'publish' | 'confirm',
+): number {
+	return Number(given ?? (mode === 'whoami' ? 0 : DEFAULT_WAIT))
+}
 
 /** Holds the longest delay in milliseconds a Node timer accepts; a longer one fires after 1 ms. */
 export const TIMER_MS = 2 ** 31 - 1
@@ -541,8 +555,16 @@ export async function main(argv: readonly string[]): Promise<number> {
 		console.error(USAGE)
 		return 64
 	}
+	const mode: 'whoami' | 'login' | 'publish' | 'confirm' =
+		values.whoami === true
+			? 'whoami'
+			: values.login === true
+				? 'login'
+				: values.publish === true
+					? 'publish'
+					: 'confirm'
 	const given = typeof values.wait === 'string' ? values.wait : undefined
-	const wait = Number(given ?? DEFAULT_WAIT)
+	const wait = resolveWait(given, mode)
 	if (given !== undefined && (given.trim() === '' || !Number.isFinite(wait) || wait < 0)) {
 		console.error(
 			`window: --wait takes a number of seconds from 0, not ${JSON.stringify(given)}; ${USAGE}`,
@@ -562,7 +584,7 @@ export async function main(argv: readonly string[]): Promise<number> {
 		return 64
 	}
 	if (values.whoami === true) {
-		const user = await pollWhoami(given === undefined ? 0 : wait)
+		const user = await pollWhoami(wait)
 		console.log(JSON.stringify({ mode: 'whoami', user, live: user !== undefined }))
 		return user === undefined ? 3 : 0
 	}
@@ -574,7 +596,7 @@ export async function main(argv: readonly string[]): Promise<number> {
 		console.error(
 			`window: run this in a real terminal, then approve the URL it prints on its first line: ${command}`,
 		)
-		const user = await pollWhoami(given === undefined ? 300 : wait)
+		const user = await pollWhoami(wait)
 		console.log(JSON.stringify({ mode: 'login', command, user, live: user !== undefined }))
 		return user === undefined ? 3 : 0
 	}

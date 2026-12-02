@@ -406,7 +406,8 @@ export function resolveCommand(
  * @param journal - The open journal file descriptor that receives stdout.
  * @param errors - The open errors file descriptor that receives stderr.
  * @param placement - The working directory and environment, each undefined to inherit. Default: both
- * inherited. A given environment's `PATH` resolves the executable.
+ * inherited. A given environment's `PATH` resolves the executable, apart from Windows `npm` and
+ * `npx` commands resolved through {@link resolveCommand}.
  * @returns The child process, or the failure when the spawn throws.
  */
 export function startCommand(
@@ -452,7 +453,9 @@ export function sanitizeStreamLine(text: string): string {
  * @param command - The executable.
  * @param args - The command's arguments, passed verbatim.
  * @param journal - Open journal file descriptor receiving stdout.
- * @param placement - Optional working directory and environment.
+ * @param placement - Optional working directory and environment. A given environment's `PATH`
+ * resolves the executable, apart from Windows `npm` and `npx` commands resolved through
+ * {@link resolveCommand}.
  * @returns The started child process, or an immediate launch failure.
  */
 export function startAttachedCommand(

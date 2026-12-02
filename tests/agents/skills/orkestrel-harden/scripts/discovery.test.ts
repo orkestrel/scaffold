@@ -2337,6 +2337,7 @@ export default ({ mode }) => {
 				'// delay-control: before',
 				'wait()',
 				'wait() // delay-control: same',
+				'wait()',
 				'// delay-control:   ',
 				'wait()',
 				'/* note',
@@ -2360,9 +2361,9 @@ export default ({ mode }) => {
 			})
 			const lines = indexLines(text)
 			const calls = [...text.matchAll(/^wait\(\)/gmu)].map((match) =>
-				readDelayControl(lines, comments, match.index),
+				readDelayControl(lines, comments, text, match.index),
 			)
-			expect(calls).toEqual(['before', 'same', undefined, 'inside block', undefined])
+			expect(calls).toEqual(['before', 'same', undefined, undefined, 'inside block', undefined])
 		})
 
 		it('renders one line per control and none for a row without controls', () => {
@@ -2690,6 +2691,11 @@ export default ({ mode }) => {
 						'\t\texpect(1).toBe(1)',
 						'\t\tawait new Promise((done) => setTimeout(done, 1))',
 						'\t})',
+						"\tit('keeps the next line flagged past a trailing comment', async () => {",
+						'\t\tawait new Promise((done) => setTimeout(done, 1)) // delay-control: first only',
+						'\t\tawait new Promise((done) => setTimeout(done, 1))',
+						'\t\texpect(1).toBe(1)',
+						'\t})',
 						'})',
 						'',
 					].join('\n'),
@@ -2702,6 +2708,11 @@ export default ({ mode }) => {
 					[8, undefined, [{ flag: 'delay', call: 'setTimeout', line: 10 }]],
 					[13, undefined, [{ flag: 'delay', call: 'setTimeout', line: 14 }]],
 					[17, undefined, [{ flag: 'delay', call: 'setTimeout', line: 20 }]],
+					[
+						22,
+						[{ call: 'setTimeout', line: 23, reason: 'first only' }],
+						[{ flag: 'delay', call: 'setTimeout', line: 24 }],
+					],
 				])
 			} finally {
 				scratch.destroy()
