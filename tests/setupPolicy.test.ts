@@ -181,7 +181,8 @@ describe('createPolicyScratch configuration infrastructure', () => {
 				// selection requires no alias, and the themes proof skips where it plans no themes target.
 				const aliased = options.src.length > 0 || options.styles === true
 				const passed = 2 + (aliased ? 1 : 0) + (options.themes === true ? 1 : 0)
-				expect(result.stdout).toMatch(new RegExp(`Tests\\s+${String(passed)} passed \\|`, 'u'))
+				expect(result.stdout).toBe('')
+				expect(result.stderr).toMatch(new RegExp(`\\(${String(passed)} passed,`, 'u'))
 				for (const mutation of control === undefined ? [] : [control]) {
 					const path = resolve(scratch.path, 'vite.config.ts')
 					const original = readFileSync(path)
@@ -212,7 +213,8 @@ describe('createPolicyScratch configuration infrastructure', () => {
 								{ workspace: scratch.path, timeout: 90_000, strict: false },
 							)
 							expect(measured.code).toBe(mutated ? 1 : 0)
-							expect(measured.stdout).toMatch(mutated ? /1 failed/u : /1 passed/u)
+							expect(measured.stdout).toBe('')
+							expect(measured.stderr).toMatch(mutated ? /1 failed/u : /1 passed/u)
 							expect(measured.stderr.includes(mutation.failure)).toBe(mutated)
 						}
 					} finally {

@@ -654,7 +654,7 @@ export function blueprintToScripts(blueprint: Blueprint): Readonly<Record<string
 	const runtime = blueprint.app.filter(
 		(environment) => environment !== 'core' && (environment !== 'browser' || base),
 	)
-	const vitest = 'vitest run --config vite.config.ts --no-cache --reporter=dot'
+	const vitest = 'vitest run --config vite.config.ts --no-cache'
 	// The barrel pass follows the server pass: it empties nothing, so `main.cjs` survives it.
 	const built = [...runtime, ...application].flatMap((environment) =>
 		environment === 'server' && matchesBarrel(blueprint) ? [environment, 'barrel'] : [environment],
@@ -665,7 +665,7 @@ export function blueprintToScripts(blueprint: Blueprint): Readonly<Record<string
 		...sheets,
 		...(blueprint.bin.length > 0 ? ['bin'] : []),
 	].map((name) => `npm run check:src:${name}`)
-	const journey = `vitest run --config ${JOURNEY_CONFIG_PATH} --no-cache --reporter=dot`
+	const journey = `vitest run --config ${JOURNEY_CONFIG_PATH} --no-cache`
 	const showcase = `vite --config ${SHOWCASE_CONFIG_PATH}`
 	const buildShowcase = `vite build --config ${SHOWCASE_CONFIG_PATH}`
 	return {
@@ -1537,6 +1537,9 @@ export function blueprintToRootVite(blueprint: Blueprint): string {
 	// A sheet project and a service project each read an optional setup module at load time.
 	const probed = styled || blueprint.services.length > 0
 	const imports = [
+		...(blueprint.name === 'test'
+			? []
+			: ["import { createProgressPlugin } from '@orkestrel/test/server'"]),
 		...(probed || machinery.showcase
 			? [
 					`import { ${[...(probed ? ['existsSync'] : []), ...(machinery.showcase ? ['renameSync'] : [])].join(', ')} } from 'node:fs'`,
@@ -1785,6 +1788,11 @@ ${projects.map((project) => `\t\t\t${project},`).join('\n')}
 	].filter((helper) => body.includes(helper))
 	const helperImport = `import { ${helpers.join(', ')} } from './configs/helpers.js'\n`
 	return fillTemplate(CONFIG_TEMPLATES.root.vite, {
+		plugins: blueprint.name === 'test' ? '' : '\tplugins: [createProgressPlugin()],\n',
+		console:
+			blueprint.name === 'test'
+				? "\t\tonConsoleLog(log) {\n\t\t\tif (\n\t\t\t\tlog\n\t\t\t\t\t.split(/\\r?\\n/u)\n\t\t\t\t\t.every((line) => line.length === 0 || line.startsWith('\\u0000orkestrel:trace:'))\n\t\t\t) {\n\t\t\t\treturn false\n\t\t\t}\n\t\t},\n"
+				: '',
 		journey: journeyed ? "import type { JourneyVariant } from '@orkestrel/test'\n" : '',
 		imports: imports.length === 0 ? '' : `${imports.join('\n')}\n`,
 		vitest: benches.length === 0 ? '' : 'defaultExclude, ',

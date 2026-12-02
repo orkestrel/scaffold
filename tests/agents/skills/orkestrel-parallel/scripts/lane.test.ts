@@ -1277,6 +1277,75 @@ describe('lane.ts', () => {
 			expect(run.stderr).toContain('two modes')
 			expect(existsSync(root)).toBe(false)
 		})
+
+		it('refuses --watch paired with --status or an unknown --watch mode with exit 64', async () => {
+			const bench = await startLaneBench()
+			onTestFinished(() => bench.destroy())
+			const paired = runSkillScript(LANE_SCRIPT, [
+				'--status',
+				'--watch',
+				'text',
+				'--root',
+				bench.root,
+			])
+			expect(paired.status).toBe(64)
+			expect(paired.stderr).toContain('two modes')
+			const invalid = runSkillScript(LANE_SCRIPT, [
+				'--label',
+				'bad-watch',
+				'--journal',
+				join(bench.journals, 'bad.log'),
+				'--errors',
+				join(bench.journals, 'bad.err'),
+				'--cap',
+				'10',
+				'--root',
+				bench.root,
+				'--watch',
+				'invalid',
+				'--',
+				process.execPath,
+				'-e',
+				'',
+			])
+			expect(invalid.status).toBe(64)
+			expect(invalid.stderr).toContain('--watch takes one of')
+		})
+
+		it('streams attached stderr live and forwards --watch mode to the launcher', async () => {
+			const bench = await startLaneBench()
+			onTestFinished(() => bench.destroy())
+			const script = bench.scratch.write(
+				'speak.cjs',
+				"process.stdout.write('journal-milestone\\n'); process.stderr.write('live-stderr-milestone\\n')\n",
+			)
+			const run = runSkillScript(LANE_SCRIPT, [
+				'--label',
+				'streamed',
+				'--journal',
+				join(bench.journals, 'streamed.log'),
+				'--errors',
+				join(bench.journals, 'streamed.err'),
+				'--cap',
+				'30',
+				'--root',
+				bench.root,
+				'--watch',
+				'text',
+				'--',
+				process.execPath,
+				script,
+			])
+			expect(run.status).toBe(0)
+			expect(run.stderr).toContain('live-stderr-milestone')
+			expect(run.stderr).toContain('journal-milestone')
+			const stdoutLines = run.stdout
+				.trim()
+				.split(/\r\n|\n/u)
+				.map((line) => JSON.parse(line))
+			expect(stdoutLines).toHaveLength(2)
+			expect(stdoutLines[1]).toMatchObject({ exit: 0, capped: false })
+		})
 	})
 
 	describe('the light reading', () => {

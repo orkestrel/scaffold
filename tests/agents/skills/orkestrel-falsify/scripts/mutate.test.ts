@@ -653,6 +653,7 @@ describe('mutate.ts', () => {
 			expect(restoredLog).not.toContain('FAILED')
 			expect(run.stderr).toContain('case-save: FAILED under the mutation')
 			expect(run.stderr).not.toContain('case-save: ok')
+			expect(run.stderr).toContain('mutate: case-save: FAILED under the mutation')
 			expect(scratch.read('target.txt')).toBe('GOOD\n')
 		} finally {
 			scratch.destroy()

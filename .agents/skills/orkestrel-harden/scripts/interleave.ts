@@ -412,9 +412,22 @@ export function runSample(side: Side): SampleResult {
  */
 export function runSchedule(sides: Sides, schedule: readonly Slot[]): Run {
 	const readings: Reading[] = []
-	for (const slot of schedule) {
+	for (const [index, slot] of schedule.entries()) {
+		console.error(
+			`interleave: [${String(index + 1)}/${String(schedule.length)}] round ${String(slot.round)} ${slot.side} start`,
+		)
+		const started = Date.now()
 		const sample = runSample(sides[slot.side])
-		if (!sample.success) return { readings, failure: { ...slot, problem: sample.error } }
+		const durationMs = Date.now() - started
+		if (!sample.success) {
+			console.error(
+				`interleave: [${String(index + 1)}/${String(schedule.length)}] round ${String(slot.round)} ${slot.side} failed durationMs=${String(durationMs)}`,
+			)
+			return { readings, failure: { ...slot, problem: sample.error } }
+		}
+		console.error(
+			`interleave: [${String(index + 1)}/${String(schedule.length)}] round ${String(slot.round)} ${slot.side} value=${String(sample.value)} durationMs=${String(durationMs)}`,
+		)
 		readings.push({ ...slot, reading: sample.value })
 	}
 	return { readings, failure: undefined }

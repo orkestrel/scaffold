@@ -370,13 +370,13 @@ export const TREE_EMISSION_CASES: ReadonlyArray<{
 }> = Object.freeze([
 	{
 		fields: { src: ['core'] },
-		vite: 'b571e6e76112dcdd94bc0bc0baed094ff3f761f6f396db3be5744e47a63280c3',
-		scripts: 'e6e0d719d0f349e3cbc49587e6843a28fe7a8e9e229ea12c542437b0e784d5c7',
+		vite: 'a56acffec8d0ae3747d800a4f4796b603fc20a3f4da1097f900751ab694b7fce',
+		scripts: 'f655921d5d9abee25b328576643b028887f1c45d0e0816d8ffe469039e4207f0',
 	},
 	{
 		fields: { src: [], app: ['server'] },
-		vite: 'cd20692902d2389a9e5ecfd43e10dcfbc8d2258f3417ede50d54a78ad81eda01',
-		scripts: '7751581f6d6f8190ebe6b80a9973eca22fed3e0bcb7d2572543d22df61e8666c',
+		vite: '060e5f16f79548895adc24749f5d94d584cabc31e2657c2d958153789ac263e8',
+		scripts: 'f554894bf2616e88b594b1463656fe8f760760bf16127e0357e207abf7e19e3b',
 	},
 	{
 		fields: {
@@ -394,8 +394,8 @@ export const TREE_EMISSION_CASES: ReadonlyArray<{
 			journey: true,
 			skills: true,
 		},
-		vite: 'e922845535161b0aafeb297ed03fa9fd7a1b3b54db1c6e2d556a2dec267b6c94',
-		scripts: 'cec5d8413135596442d56a9b0cbe809e38978c23f1d3e3fe0285764022b728e5',
+		vite: 'cb4deb9eef1fd098dc539ffe69a29798241f171127ceebc5efc0ac3d998e8eb7',
+		scripts: '221a79cbdd42bfac4ab3c69deae3ba979c5a221c7ecb730a42294083bfa9932b',
 	},
 ])
 

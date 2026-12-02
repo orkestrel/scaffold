@@ -214,7 +214,7 @@ describe('replaceManifestOverrides generated defect regressions', () => {
 				],
 			})
 			expect(JSON.parse(blueprintToManifest(blueprint))).toMatchObject({
-				devDependencies: { vite: '^8.4.0', 'vite-plugin-singlefile': '2.3.3' },
+				devDependencies: { vite: '^8.4.1', 'vite-plugin-singlefile': '2.3.3' },
 				overrides: { 'vite-plugin-singlefile@2.3.3': { micromatch: 'npm:picomatch@2.3.2' } },
 			})
 		}
@@ -362,7 +362,8 @@ describe('replaceManifestOverrides generated defect regressions', () => {
 				},
 			)
 			expect(execution.status, `${execution.stdout}${execution.stderr}`).toBe(0)
-			expect(execution.stdout).toContain('1 passed')
+			expect(execution.stdout).toBe('')
+			expect(execution.stderr).toContain('1 passed')
 			expect(scratch.names('temporary').filter((name) => name.startsWith('distribution-'))).toEqual(
 				[],
 			)
@@ -707,7 +708,7 @@ describe('blueprintToScripts application modes', () => {
 			'vite --config configs/app/vite.showcase.config.ts --mode vue',
 		)
 		expect(scripts['test:journey:vue']).toBe(
-			'vitest run --config configs/app/vite.journey.config.ts --no-cache --reporter=dot --mode vue',
+			'vitest run --config configs/app/vite.journey.config.ts --no-cache --mode vue',
 		)
 		expect(scripts.prepublishOnly).toContain(
 			'npm run build && npm run build:showcase && npm run build:showcase:vue && npm test',
@@ -1963,8 +1964,7 @@ describe('blueprintToWritableScripts', () => {
 			scripts: {
 				showcase: 'vite --config configs/app/vite.showcase.config.ts',
 				'build:showcase': 'vite build --config configs/app/vite.showcase.config.ts',
-				'test:journey':
-					'vitest run --config configs/app/vite.journey.config.ts --no-cache --reporter=dot',
+				'test:journey': 'vitest run --config configs/app/vite.journey.config.ts --no-cache',
 			},
 		})
 		expect(replaceManifestScripts(predecessor, region)).toContain('test:journey:vue')
@@ -2042,7 +2042,7 @@ describe('blueprintToWritableScripts', () => {
 		expect(prepublish?.command).toBe(`${gates} && npm test && ${RELEASE_PROOF_COMMAND}`)
 		expect(prepublish?.accepted).toEqual([`${gates} && npm test`])
 		expect(studied.find(({ name }) => name === 'test:studies')?.command).toBe(
-			'vitest run --config vite.config.ts --no-cache --reporter=dot --project studies',
+			'vitest run --config vite.config.ts --no-cache --project studies',
 		)
 
 		const plain = blueprintToWritableScripts(buildBlueprint())
@@ -2387,12 +2387,12 @@ describe('blueprintToDevDependencies capture runner', () => {
 	it('adds the capture seed to private and published browser application journeys', () => {
 		expect(
 			blueprintToDevDependencies(buildBlueprint({ src: [], app: ['browser'], journey: true })),
-		).toHaveProperty('@orkestrel/capture', '^0.0.13')
+		).toHaveProperty('@orkestrel/capture', '^0.0.16')
 		expect(
 			blueprintToDevDependencies(
 				buildBlueprint({ src: ['core'], app: ['browser'], journey: true }),
 			),
-		).toHaveProperty('@orkestrel/capture', '^0.0.13')
+		).toHaveProperty('@orkestrel/capture', '^0.0.16')
 	})
 
 	it('requires both the journey axis and a browser application', () => {
@@ -2424,7 +2424,7 @@ describe('blueprintToDevDependencies capture runner', () => {
 			blueprintToDevDependencies(
 				buildBlueprint({ name: 'inbox', src: ['core'], app: ['browser'], journey: true }),
 			),
-		).toHaveProperty('@orkestrel/capture', '^0.0.13')
+		).toHaveProperty('@orkestrel/capture', '^0.0.16')
 	})
 
 	it('keeps an unscoped application distinct from a fleet runtime dependency', () => {
@@ -2432,7 +2432,7 @@ describe('blueprintToDevDependencies capture runner', () => {
 			blueprintToDevDependencies(
 				buildBlueprint({ name: 'contract', src: [], app: ['browser'], journey: true }),
 			),
-		).toHaveProperty('@orkestrel/capture', '^0.0.13')
+		).toHaveProperty('@orkestrel/capture', '^0.0.16')
 	})
 
 	it('declares a capture runtime once', () => {
@@ -2614,7 +2614,7 @@ describe('blueprintToScripts config projects', () => {
 		expect(configuration).toContain("environment: 'node'")
 		expect(configuration).toContain('browser: { enabled: false }')
 		expect(scripts['test:setup']).toBe(
-			'vitest run --config vite.config.ts --no-cache --reporter=dot --project setup',
+			'vitest run --config vite.config.ts --no-cache --project setup',
 		)
 		expect(scripts.test).toContain('npm run test:setup')
 	})
@@ -2831,7 +2831,7 @@ describe('blueprintToScripts config projects', () => {
 	// The vendor list and the live-service axis are separate facts, so each is measured
 	// against the other's absence rather than only against its own presence.
 	it('gates each live service on its own suite rather than on a vendor list', () => {
-		const vitest = 'vitest run --config vite.config.ts --no-cache --reporter=dot'
+		const vitest = 'vitest run --config vite.config.ts --no-cache'
 		const live = blueprintToScripts(buildBlueprint({ services: ['ollama', 'search'] }))
 		const services = Object.entries(live).filter(([name]) => name.startsWith('test:service'))
 		expect(services).toStrictEqual([
@@ -2856,7 +2856,7 @@ describe('blueprintToScripts config projects', () => {
 	it('runs the conformance proof from the default gate and never from the publish gate alone', () => {
 		const measured = blueprintToScripts(buildBlueprint({ conformance: true }))
 		expect(measured['test:conformance']).toBe(
-			'vitest run --config vite.config.ts --no-cache --reporter=dot --project conformance',
+			'vitest run --config vite.config.ts --no-cache --project conformance',
 		)
 		expect(measured.test).toContain('npm run test:conformance')
 		expect(measured.prepublishOnly).toContain('npm test')
@@ -2871,7 +2871,7 @@ describe('blueprintToScripts config projects', () => {
 		const gates = 'npm run format:check && npm run lint:check && npm run check && npm run build'
 		const studied = blueprintToScripts(buildBlueprint({ studies: true }))
 		expect(studied['test:studies']).toBe(
-			'vitest run --config vite.config.ts --no-cache --reporter=dot --project studies',
+			'vitest run --config vite.config.ts --no-cache --project studies',
 		)
 		expect(studied.test).not.toContain('test:studies')
 		expect(studied.prepublishOnly).toBe(`${gates} && npm test && ${RELEASE_PROOF_COMMAND}`)
@@ -2892,7 +2892,7 @@ describe('blueprintToScripts config projects', () => {
 	it('emits studies on demand without a chain step in a private workspace', () => {
 		const studied = blueprintToScripts(buildBlueprint({ src: [], app: ['core'], studies: true }))
 		expect(studied['test:studies']).toBe(
-			'vitest run --config vite.config.ts --no-cache --reporter=dot --project studies',
+			'vitest run --config vite.config.ts --no-cache --project studies',
 		)
 		expect(studied).not.toHaveProperty('prepublishOnly')
 		expect(studied.test).toBe('npm run test:app && npm run test:policy && npm run test:config')
@@ -2939,7 +2939,7 @@ describe('blueprintToScripts config projects', () => {
 			'projects: [srcCore, policy, config, skills, distribution, probe]',
 		)
 		expect(scripts['test:skills']).toBe(
-			'vitest run --config vite.config.ts --no-cache --reporter=dot --project skills',
+			'vitest run --config vite.config.ts --no-cache --project skills',
 		)
 		expect(scripts.test).toContain('npm run test:config && npm run test:skills')
 		expect(scripts['check:skills']).toBe('tsc --noEmit -p configs/agents/tsconfig.skills.json')
@@ -3008,6 +3008,21 @@ describe('blueprintToScripts config projects', () => {
 		expect(configuration).toContain('\t\tfsModuleCache: false,\n\t\tprojects: [')
 	})
 
+	it('wires createProgressPlugin from the package entry, and filters traces inline for test itself', () => {
+		const consumer = blueprintToRootVite(buildBlueprint({ src: ['core'] }))
+		const selfTest = blueprintToRootVite(
+			createBlueprint('test', { src: ['core', 'browser', 'server'] }),
+		)
+
+		expect(consumer).toContain("import { createProgressPlugin } from '@orkestrel/test/server'\n")
+		expect(consumer).toContain('\tplugins: [createProgressPlugin()],\n')
+		expect(consumer).not.toContain('onConsoleLog(')
+		expect(selfTest).not.toContain('createProgressPlugin')
+		expect(selfTest).not.toContain('./src/server/index.js')
+		expect(selfTest).toContain('\t\tonConsoleLog(log) {\n')
+		expect(selfTest).toContain('\\u0000orkestrel:trace:')
+	})
+
 	it('registers the distribution proof only in the release-mode publish gate', () => {
 		const blueprint = buildBlueprint({ src: ['core'] })
 		const configuration = blueprintToRootVite(blueprint)
@@ -3019,7 +3034,7 @@ describe('blueprintToScripts config projects', () => {
 		expect(configuration).toContain("include: ['tests/distribution.test.ts']")
 		expect(configuration).toContain('projects: [srcCore, policy, config, distribution, probe]')
 		expect(scripts['test:distribution']).toBe(
-			'vitest run --config vite.config.ts --no-cache --reporter=dot --project distribution',
+			'vitest run --config vite.config.ts --no-cache --project distribution',
 		)
 		expect(scripts.test).not.toContain('test:distribution')
 		expect(scripts.prepublishOnly).toContain('npm run test:distribution -- --mode release')
@@ -3036,7 +3051,7 @@ describe('blueprintToScripts config projects', () => {
 		expect(scripts).not.toHaveProperty('test:distribution')
 		expect(scripts.test?.split(' && ').at(-1)).toBe('npm run test:service:ollama')
 		expect(scripts['test:service:ollama']).toBe(
-			'vitest run --config vite.config.ts --no-cache --reporter=dot --project service:ollama',
+			'vitest run --config vite.config.ts --no-cache --project service:ollama',
 		)
 	})
 
@@ -3252,7 +3267,7 @@ describe('blueprintToScripts config projects', () => {
 		expect(integration?.content).not.toContain('install')
 		expect(integration?.content).not.toContain('tarball')
 		expect(scripts['test:integration']).toBe(
-			'vitest run --config vite.config.ts --no-cache --reporter=dot --project integration',
+			'vitest run --config vite.config.ts --no-cache --project integration',
 		)
 		expect(scripts.test).toContain('npm run test:integration')
 		expect(scripts).not.toHaveProperty('prepublishOnly')
@@ -3269,7 +3284,7 @@ describe('blueprintToScripts config projects', () => {
 			'projects: [srcCore, policy, config, distribution, integration, probe]',
 		)
 		expect(scripts['test:integration']).toBe(
-			'vitest run --config vite.config.ts --no-cache --reporter=dot --project integration',
+			'vitest run --config vite.config.ts --no-cache --project integration',
 		)
 		expect(scripts.test).toContain('npm run test:integration')
 		expect(scripts.prepublishOnly).not.toContain('npm run test:integration')
@@ -3318,7 +3333,7 @@ describe('blueprintToScripts config projects', () => {
 			"exclude: ['tests/app/browser/integration.test.ts']",
 		)
 		expect(blueprintToScripts(enabled)['test:journey']).toBe(
-			'vitest run --config configs/app/vite.journey.config.ts --no-cache --reporter=dot',
+			'vitest run --config configs/app/vite.journey.config.ts --no-cache',
 		)
 		expect(blueprintToScripts(enabled).test).toContain('npm run test:app && npm run test:journey')
 		expect(blueprintToScripts(enabled)).toMatchObject({
@@ -3950,7 +3965,7 @@ describe('blueprintToScripts config projects', () => {
 		expect(integration?.content).not.toContain('@app/browser')
 		expect(integration?.content).not.toContain('@app/server')
 		expect(scripts['test:integration']).toBe(
-			'vitest run --config vite.config.ts --no-cache --reporter=dot --project integration',
+			'vitest run --config vite.config.ts --no-cache --project integration',
 		)
 		expect(scripts.test).toContain('npm run test:integration')
 		expect(scripts).not.toHaveProperty('prepublishOnly')
@@ -4326,7 +4341,7 @@ describe('blueprintToRootVite fixed proofs', () => {
 			expect(factory).not.toContain('globalSetup')
 			const scripts = blueprintToScripts(blueprint)
 			expect(scripts['test:tree']).toBe(
-				'vitest run --config vite.config.ts --no-cache --reporter=dot --project tree',
+				'vitest run --config vite.config.ts --no-cache --project tree',
 			)
 			expect(scripts.test?.split(' && ')).toContain('npm run test:tree')
 			expect(scripts.prepublishOnly?.includes('npm run test:tree') ?? false).toBe(false)
@@ -4605,7 +4620,7 @@ describe('blueprintToRootVite fixed proofs', () => {
 		// for every selection and names `PluginOption` and `mergeConfig`, so both reach
 		// a workspace that selects no showcase.
 		expect(blueprintToRootVite(buildBlueprint({ src: ['core'] }))).toContain(
-			"import type { PluginOption, UserConfig } from 'vite'\nimport { mergeConfig } from 'vite'\nimport { defineConfig } from 'vitest/config'\nimport manifest from './package.json' with { type: 'json' }\nimport tsconfig from './tsconfig.json' with { type: 'json' }\nimport { enforceBuildLog } from './configs/helpers.js'\nimport { fileURLToPath, URL } from 'node:url'",
+			"import type { PluginOption, UserConfig } from 'vite'\nimport { mergeConfig } from 'vite'\nimport { createProgressPlugin } from '@orkestrel/test/server'\nimport { defineConfig } from 'vitest/config'\nimport manifest from './package.json' with { type: 'json' }\nimport tsconfig from './tsconfig.json' with { type: 'json' }\nimport { enforceBuildLog } from './configs/helpers.js'\nimport { fileURLToPath, URL } from 'node:url'",
 		)
 	})
 
@@ -7268,8 +7283,7 @@ describe('blueprintToQuestions src/bin modules', () => {
 		expect(blueprintToScripts(solo)).toMatchObject({
 			'check:src:bin': 'tsc --noEmit -p configs/src/tsconfig.bin.json',
 			'build:src:bin': 'vite build --config configs/src/vite.bin.config.ts',
-			'test:src:bin':
-				'vitest run --config vite.config.ts --no-cache --reporter=dot --project src:bin',
+			'test:src:bin': 'vitest run --config vite.config.ts --no-cache --project src:bin',
 		})
 		expect(Object.keys(blueprintToScripts(present))).toStrictEqual(
 			Object.keys(blueprintToScripts(executable)),

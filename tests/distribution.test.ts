@@ -345,6 +345,7 @@ describe('installed package consumer', () => {
 			'.agents/skills/orkestrel-dispatch/scripts/patch.ts',
 			'.agents/skills/orkestrel-dispatch/scripts/result.ts',
 			'.agents/skills/orkestrel-dispatch/scripts/sweep.ts',
+			'.agents/skills/orkestrel-dispatch/scripts/watch.ts',
 			'.agents/skills/orkestrel-falsify/SKILL.md',
 			'.agents/skills/orkestrel-falsify/agents/openai.yaml',
 			'.agents/skills/orkestrel-falsify/references/brief.md',

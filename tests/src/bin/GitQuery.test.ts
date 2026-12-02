@@ -42,6 +42,11 @@ describe('GitQuery', () => {
 					{ strict: false },
 				)
 				expect(initialized.failed).toBe(false)
+				const configured = executeSync(
+					{ file: 'git', arguments: ['-C', repository, 'config', 'core.autocrlf', 'false'] },
+					{ strict: false },
+				)
+				expect(configured.failed).toBe(false)
 				const hashed = executeSync(
 					{ file: 'git', arguments: ['-C', repository, 'hash-object', '-w', '--stdin'] },
 					{ input: 'inventory fixture\n', strict: false },
@@ -83,6 +88,11 @@ describe('GitQuery', () => {
 					{ strict: false },
 				)
 				expect(initialized.failed).toBe(false)
+				const configured = executeSync(
+					{ file: 'git', arguments: ['-C', repository, 'config', 'core.autocrlf', 'false'] },
+					{ strict: false },
+				)
+				expect(configured.failed).toBe(false)
 				const hashed = executeSync(
 					{ file: 'git', arguments: ['-C', repository, 'hash-object', '-w', '--stdin'] },
 					{ input: 'bom fixture\n', strict: false },
@@ -121,6 +131,11 @@ describe('GitQuery', () => {
 					{ strict: false },
 				)
 				expect(initialized.failed).toBe(false)
+				const configured = executeSync(
+					{ file: 'git', arguments: ['-C', workspace.path, 'config', 'core.autocrlf', 'false'] },
+					{ strict: false },
+				)
+				expect(configured.failed).toBe(false)
 				await expect(
 					new GitQuery(workspace.path, ['unknown-scaffold-query']).read(),
 				).rejects.toMatchObject({

@@ -33,7 +33,7 @@
 // flags with `parseArgs` in strict mode.
 import type { ParseArgsOptionsConfig } from 'node:util'
 import type { SpawnSyncReturns } from 'node:child_process'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
 	copyFileSync,
@@ -48,8 +48,9 @@ import {
 	writeFileSync,
 } from 'node:fs'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { StringDecoder } from 'node:string_decoder'
 import { fileURLToPath } from 'node:url'
-import { parseArgs } from 'node:util'
+import { parseArgs, stripVTControlCharacters } from 'node:util'
 
 /** Lists the steps of a visit in the order they run. */
 export const STEPS: readonly string[] = Object.freeze([
@@ -117,6 +118,12 @@ export const COMPARE = fileURLToPath(new URL(`./compare${EXTENSION}`, import.met
 
 /** Holds the path of the sibling `pins` script. */
 export const PINS = fileURLToPath(new URL(`./pins${EXTENSION}`, import.meta.url))
+
+/** Holds the default quiet heartbeat interval in milliseconds for a running wave step. */
+export const HEARTBEAT_MS = 15_000
+
+/** Caps captured stdout and stderr per child invocation to 64 MiB. */
+export const MAX_BUFFER = 64 * 1024 * 1024
 
 /**
  * Matches one entry of `git status --porcelain=v1 -z` output.
@@ -632,6 +639,167 @@ export function readVerdict(result: SpawnSyncReturns<string>): Verdict {
 }
 
 /**
+ * Sanitizes one child output line into single-line plain ASCII.
+ *
+ * @param text - Raw output text.
+ * @returns Sanitized single-line plain ASCII string.
+ */
+export function sanitizeStreamLine(text: string): string {
+	return stripVTControlCharacters(text)
+		.replace(/[\r\n\t]+/gu, ' ')
+		.replace(/[^\x20-\x7e]/gu, '?')
+		.trim()
+}
+
+/** Runs one step child asynchronously while streaming sanitized stderr lines live to `stderr`. */
+export class WaveStepProcess {
+	readonly #step: string
+	readonly #file: string
+	readonly #args: readonly string[]
+	readonly #cwd: string
+	readonly #shell: boolean
+	readonly #input: string | undefined
+	readonly #started = Date.now()
+	readonly #stderrDecoder = new StringDecoder('utf8')
+	readonly #stdoutChunks: Buffer[] = []
+	readonly #stderrChunks: Buffer[] = []
+	#stdoutBytes = 0
+	#stderrBytes = 0
+	#bytes = 0
+	#partial = ''
+	#overflow = false
+	#lastActivityAt = Date.now()
+	#timer: ReturnType<typeof setInterval> | undefined
+	#finalized = false
+
+	constructor(
+		step: string,
+		file: string,
+		args: readonly string[],
+		cwd: string,
+		shell: boolean,
+		input?: string,
+	) {
+		this.#step = step
+		this.#file = file
+		this.#args = args
+		this.#cwd = cwd
+		this.#shell = shell
+		this.#input = input
+	}
+
+	/** Executes the child command and returns a `SpawnSyncReturns<string>`-compatible outcome. */
+	run(): Promise<SpawnSyncReturns<string>> {
+		return new Promise((resolveRun) => {
+			try {
+				const child = spawn(this.#file, [...this.#args], {
+					cwd: this.#cwd,
+					windowsHide: true,
+					shell: this.#shell,
+					stdio: [this.#input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
+				})
+				if (this.#input !== undefined && child.stdin !== null) {
+					child.stdin.on('error', () => undefined)
+					child.stdin.end(this.#input)
+				}
+				const timer = setInterval(() => {
+					this.#pulse()
+				}, HEARTBEAT_MS)
+				timer.unref()
+				this.#timer = timer
+				child.stdout?.on('data', (chunk: Buffer) => {
+					this.#bytes += chunk.length
+					this.#lastActivityAt = Date.now()
+					if (this.#stdoutBytes + chunk.length > MAX_BUFFER) {
+						this.#overflow = true
+						child.kill()
+						return
+					}
+					this.#stdoutBytes += chunk.length
+					this.#stdoutChunks.push(chunk)
+				})
+				child.stderr?.on('data', (chunk: Buffer) => {
+					this.#bytes += chunk.length
+					this.#lastActivityAt = Date.now()
+					if (this.#stderrBytes + chunk.length > MAX_BUFFER) {
+						this.#overflow = true
+						child.kill()
+						return
+					}
+					this.#stderrBytes += chunk.length
+					this.#stderrChunks.push(chunk)
+					this.#forwardStderr(this.#stderrDecoder.write(chunk), false)
+				})
+				child.once('error', (error) => {
+					this.#finalize(child.pid ?? 0, null, null, error, resolveRun)
+				})
+				child.once('close', (code, signal) => {
+					this.#finalize(
+						child.pid ?? 0,
+						code,
+						signal,
+						this.#overflow ? new Error('spawn ENOBUFS') : undefined,
+						resolveRun,
+					)
+				})
+			} catch (error) {
+				const normalized = error instanceof Error ? error : new Error(String(error))
+				this.#finalize(0, null, null, normalized, resolveRun)
+			}
+		})
+	}
+
+	#forwardStderr(text: string, final: boolean): void {
+		const combined = `${this.#partial}${text}`
+		const parts = combined.split(/\r\n|\n|\r/u)
+		const tail = final ? '' : (parts.pop() ?? '')
+		this.#partial = tail.length > 65_536 ? tail.slice(-65_536) : tail
+		for (const raw of parts) {
+			const clean = sanitizeStreamLine(raw)
+			if (clean !== '') process.stderr.write(`wave: [${this.#step}] ${clean}\n`)
+		}
+	}
+
+	#pulse(): void {
+		if (this.#finalized) return
+		const now = Date.now()
+		if (now - this.#lastActivityAt < HEARTBEAT_MS) return
+		this.#lastActivityAt = now
+		const seconds = Math.round((now - this.#started) / 1000)
+		process.stderr.write(
+			`wave: [${this.#step}] quiet ${String(seconds)}s bytes=${String(this.#bytes)}\n`,
+		)
+	}
+
+	#finalize(
+		pid: number,
+		status: number | null,
+		signal: NodeJS.Signals | null,
+		error: Error | undefined,
+		resolveRun: (result: SpawnSyncReturns<string>) => void,
+	): void {
+		if (this.#finalized) return
+		this.#finalized = true
+		if (this.#timer !== undefined) {
+			clearInterval(this.#timer)
+			this.#timer = undefined
+		}
+		this.#forwardStderr(this.#stderrDecoder.end(), true)
+		const stdout = Buffer.concat(this.#stdoutChunks).toString('utf8')
+		const stderr = Buffer.concat(this.#stderrChunks).toString('utf8')
+		resolveRun({
+			pid,
+			output: [null, stdout, stderr],
+			stdout,
+			stderr,
+			status,
+			signal,
+			...(error === undefined ? {} : { error }),
+		})
+	}
+}
+
+/**
  * Runs a command as one step of the visit and logs its row.
  *
  * @remarks
@@ -647,7 +815,7 @@ export function readVerdict(result: SpawnSyncReturns<string>): Verdict {
  * @param input - Standard input for the command. Default: none.
  * @returns The finished command, or undefined under --dry-run.
  */
-export function runStep(
+export async function runStep(
 	runner: Runner,
 	step: string,
 	file: string,
@@ -655,7 +823,7 @@ export function runStep(
 	cwd: string,
 	judge: (result: SpawnSyncReturns<string>) => Verdict = readVerdict,
 	input?: string,
-): SpawnSyncReturns<string> | undefined {
+): Promise<SpawnSyncReturns<string> | undefined> {
 	const command = renderCommand(file, args)
 	if (runner.dry) {
 		runner.steps.push({ step, command, exit: undefined, durationMs: 0, note: 'dry run' })
@@ -663,22 +831,16 @@ export function runStep(
 	}
 	console.error(`wave: [${step}] start ${command}`)
 	const started = Date.now()
-	const result = spawnSync(file, args, {
-		cwd,
-		encoding: 'utf8',
-		windowsHide: true,
-		maxBuffer: 64 * 1024 * 1024,
-		...(input === undefined ? {} : { input }),
-	})
+	const result = await new WaveStepProcess(step, file, args, cwd, false, input).run()
 	const durationMs = Date.now() - started
 	const verdict = judge(result)
 	console.error(
 		`wave: [${step}] exit=${verdict.exit === undefined ? 'none' : String(verdict.exit)} durationMs=${String(durationMs)}`,
 	)
-	if (verdict.exit !== undefined && verdict.exit !== 0) {
-		const raw = (result.stderr || result.stdout || '')
+	if (verdict.exit !== undefined && verdict.exit !== 0 && result.stderr.trim() === '') {
+		const raw = result.stdout
 			.split(/\r\n|\n/u)
-			.map((line) => line.trim())
+			.map((line) => sanitizeStreamLine(line))
 			.filter((line) => line !== '')
 			.slice(-20)
 		for (const line of raw) console.error(`wave: [${step}]   ${line}`)
@@ -757,12 +919,12 @@ export function judgeVerify(result: SpawnSyncReturns<string>, own: boolean): Ver
  * @param judge - Reads the exit and note from the result. Default: {@link readVerdict}.
  * @returns The finished command, or undefined under --dry-run.
  */
-export function runNpmStep(
+export async function runNpmStep(
 	runner: Runner,
 	step: string,
 	args: readonly string[],
 	judge: (result: SpawnSyncReturns<string>) => Verdict = readVerdict,
-): SpawnSyncReturns<string> | undefined {
+): Promise<SpawnSyncReturns<string> | undefined> {
 	const command = `npm ${args.join(' ')}`
 	if (runner.dry) {
 		runner.steps.push({
@@ -779,16 +941,23 @@ export function runNpmStep(
 	}
 	console.error(`wave: [${step}] start ${command}`)
 	const started = Date.now()
-	const result = runNpm(args, runner.target)
+	const npm = resolveNpm()
+	const result = await new WaveStepProcess(
+		step,
+		npm.file,
+		[...npm.prefix, ...args],
+		runner.target,
+		npm.shell,
+	).run()
 	const durationMs = Date.now() - started
 	const verdict = judge(result)
 	console.error(
 		`wave: [${step}] exit=${verdict.exit === undefined ? 'none' : String(verdict.exit)} durationMs=${String(durationMs)}`,
 	)
-	if (verdict.exit !== undefined && verdict.exit !== 0) {
-		const raw = (result.stderr || result.stdout || '')
+	if (verdict.exit !== undefined && verdict.exit !== 0 && result.stderr.trim() === '') {
+		const raw = result.stdout
 			.split(/\r\n|\n/u)
-			.map((line) => line.trim())
+			.map((line) => sanitizeStreamLine(line))
 			.filter((line) => line !== '')
 			.slice(-20)
 		for (const line of raw) console.error(`wave: [${step}]   ${line}`)
@@ -954,7 +1123,7 @@ export function extractConflict(result: SpawnSyncReturns<string>): string | unde
  * @param step - The step the rows belong to.
  * @returns Nothing after the rows are appended.
  */
-export function runInstall(runner: Runner, step: string): void {
+export async function runInstall(runner: Runner, step: string): Promise<void> {
 	// npm can unlink a node_modules junction before reporting its resolution failure.
 	if (
 		!runner.dry &&
@@ -971,7 +1140,7 @@ export function runInstall(runner: Runner, step: string): void {
 		)
 		return
 	}
-	const installed = runNpmStep(runner, step, ['install'], (result) => {
+	const installed = await runNpmStep(runner, step, ['install'], (result) => {
 		const conflict = extractConflict(result)
 		return conflict === undefined || result.status === 0
 			? readVerdict(result)
@@ -987,7 +1156,7 @@ export function runInstall(runner: Runner, step: string): void {
 		extractConflict(installed) !== undefined &&
 		runner.regenerate
 	)
-		regenerateLock(runner, step, installed)
+		await regenerateLock(runner, step, installed)
 }
 
 /**
@@ -1018,18 +1187,20 @@ export function refuseLocalSpecs(runner: Runner, step: string): boolean {
  * local spec or workspace, `tmp/units/wave` crosses no link inside the target, `tmp/` is ignored,
  * and the target is its work tree's root.
  */
-export function readRegenerationRefusal(runner: Runner): string | undefined {
+export async function readRegenerationRefusal(runner: Runner): Promise<string | undefined> {
 	if (
-		runStep(
-			runner,
-			'regenerate',
-			'git',
-			['ls-files', '--error-unmatch', 'package-lock.json'],
-			runner.target,
+		(
+			await runStep(
+				runner,
+				'regenerate',
+				'git',
+				['ls-files', '--error-unmatch', 'package-lock.json'],
+				runner.target,
+			)
 		)?.status !== 0
 	)
 		return 'package-lock.json is untracked'
-	const status = runStep(
+	const status = await runStep(
 		runner,
 		'regenerate',
 		'git',
@@ -1050,16 +1221,24 @@ export function readRegenerationRefusal(runner: Runner): string | undefined {
 		return error instanceof Error ? error.message : String(error)
 	}
 	if (
-		runStep(
-			runner,
-			'regenerate',
-			'git',
-			['check-ignore', '-q', 'tmp/units/wave/probe'],
-			runner.target,
+		(
+			await runStep(
+				runner,
+				'regenerate',
+				'git',
+				['check-ignore', '-q', 'tmp/units/wave/probe'],
+				runner.target,
+			)
 		)?.status !== 0
 	)
 		return 'tmp/ is not git-ignored'
-	const root = runStep(runner, 'regenerate', 'git', ['rev-parse', '--show-toplevel'], runner.target)
+	const root = await runStep(
+		runner,
+		'regenerate',
+		'git',
+		['rev-parse', '--show-toplevel'],
+		runner.target,
+	)
 	if (
 		root?.status !== 0 ||
 		normalizeSlashes(resolve(root.stdout.trim())) !== normalizeSlashes(resolve(runner.target))
@@ -1107,12 +1286,12 @@ export function moveModules(source: string, target: string, attempt = 0): void {
  * @param conflict - The install that failed with ERESOLVE.
  * @returns Nothing after the rows are appended; a failed regeneration restores the tree and lock.
  */
-export function regenerateLock(
+export async function regenerateLock(
 	runner: Runner,
 	step: string,
 	conflict: SpawnSyncReturns<string>,
-): void {
-	const refusal = readRegenerationRefusal(runner)
+): Promise<void> {
+	const refusal = await readRegenerationRefusal(runner)
 	if (refusal !== undefined || runner.directory === undefined) {
 		appendStep(
 			runner,
@@ -1408,7 +1587,11 @@ export function readReceipt(target: string): OverwriteReceipt | undefined {
  * @returns Nothing after the rows are appended; each attributed group is committed separately when
  * every dirty path belongs to the overwrite or this invocation's formatter rewrites.
  */
-export function runRecord(runner: Runner, name: string | undefined, format?: FormatReceipt): void {
+export async function runRecord(
+	runner: Runner,
+	name: string | undefined,
+	format?: FormatReceipt,
+): Promise<void> {
 	if (name === SCAFFOLD) {
 		appendStep(runner, 'record', 'git commit', `skipped: ${SCAFFOLD}`)
 		return
@@ -1416,14 +1599,14 @@ export function runRecord(runner: Runner, name: string | undefined, format?: For
 	if (refuseLocalSpecs(runner, 'record')) return
 	if (runner.dry) {
 		for (const message of ['Overwrite with scaffold <version>', 'Format with oxfmt <version>']) {
-			runStep(
+			await runStep(
 				runner,
 				'record',
 				'git',
 				['--literal-pathspecs', 'add', '-A', '--pathspec-from-file=-', '--pathspec-file-nul'],
 				runner.target,
 			)
-			runStep(
+			await runStep(
 				runner,
 				'record',
 				'git',
@@ -1448,7 +1631,7 @@ export function runRecord(runner: Runner, name: string | undefined, format?: For
 			'attribute format paths',
 			'format evidence is absent in this run; only overwrite receipt paths and the manifest pair can be committed',
 		)
-	const status = runStep(
+	const status = await runStep(
 		runner,
 		'record',
 		'git',
@@ -1462,7 +1645,7 @@ export function runRecord(runner: Runner, name: string | undefined, format?: For
 		return
 	}
 	const receipt = readReceipt(runner.target)
-	const head = runStep(runner, 'record', 'git', ['rev-parse', 'HEAD'], runner.target)
+	const head = await runStep(runner, 'record', 'git', ['rev-parse', 'HEAD'], runner.target)
 	if (receipt === undefined || head?.status !== 0 || receipt.head !== head.stdout.trim()) {
 		appendStep(
 			runner,
@@ -1525,7 +1708,7 @@ export function runRecord(runner: Runner, name: string | undefined, format?: For
 	]) {
 		if (group.paths.length === 0) continue
 		const input = `${group.paths.join('\0')}\0`
-		runStep(
+		await runStep(
 			runner,
 			'record',
 			'git',
@@ -1535,7 +1718,7 @@ export function runRecord(runner: Runner, name: string | undefined, format?: For
 			input,
 		)
 		if (failed(runner.steps)) return
-		runStep(
+		await runStep(
 			runner,
 			'record',
 			'git',
@@ -1555,7 +1738,7 @@ export function runRecord(runner: Runner, name: string | undefined, format?: For
 		if (failed(runner.steps)) return
 	}
 	if (failed(runner.steps)) return
-	runStep(runner, 'record', 'git', ['status', '--porcelain'], runner.target, (result) =>
+	await runStep(runner, 'record', 'git', ['status', '--porcelain'], runner.target, (result) =>
 		result.status === 0 && result.stdout.trim() !== ''
 			? { exit: 1, note: `tree remains dirty: ${result.stdout}` }
 			: readVerdict(result),
@@ -1568,13 +1751,13 @@ export function runRecord(runner: Runner, name: string | undefined, format?: For
  * @param runner - The visit's state.
  * @returns This invocation's evidence, or undefined for a dry run or a failed step.
  */
-export function runFormat(runner: Runner): FormatReceipt | undefined {
+export async function runFormat(runner: Runner): Promise<FormatReceipt | undefined> {
 	if (runner.dry) {
-		runNpmStep(runner, 'format', ['run', 'format'])
+		await runNpmStep(runner, 'format', ['run', 'format'])
 		return undefined
 	}
 	const version = readString(readManifest(join(runner.target, 'node_modules', 'oxfmt')), 'version')
-	const before = runStep(
+	const before = await runStep(
 		runner,
 		'format',
 		'git',
@@ -1582,9 +1765,9 @@ export function runFormat(runner: Runner): FormatReceipt | undefined {
 		runner.target,
 	)
 	if (before?.status !== 0 || failed(runner.steps)) return undefined
-	runNpmStep(runner, 'format', ['run', 'format'])
+	await runNpmStep(runner, 'format', ['run', 'format'])
 	if (failed(runner.steps)) return undefined
-	const after = runStep(
+	const after = await runStep(
 		runner,
 		'format',
 		'git',
@@ -2008,13 +2191,13 @@ export function judgeLookup(result: SpawnSyncReturns<string>, bound: string): Ve
  * @param offline - The `--offline` argument, or none.
  * @returns Nothing after the rows are appended.
  */
-export function runPin(
+export async function runPin(
 	runner: Runner,
 	scaffoldFile: string,
 	scaffoldPrefix: readonly string[],
 	offline: readonly string[],
-): void {
-	const audit = runStep(
+): Promise<void> {
+	const audit = await runStep(
 		runner,
 		'pin',
 		scaffoldFile,
@@ -2033,8 +2216,9 @@ export function runPin(
 				'npm view',
 				`offline: no peer-only lookup for ${lookups.map((lookup) => lookup.name).join(', ')}`,
 			)
-		const readings = (runner.offline ? [] : lookups).map((lookup): Release | undefined => {
-			const view = runNpmStep(
+		const readings: Array<Release | undefined> = []
+		for (const lookup of runner.offline ? [] : lookups) {
+			const view = await runNpmStep(
 				runner,
 				'pin',
 				[
@@ -2047,10 +2231,13 @@ export function runPin(
 				],
 				(result) => judgeLookup(result, lookup.bound),
 			)
-			if (view?.status !== 0) return undefined
+			if (view?.status !== 0) {
+				readings.push(undefined)
+				continue
+			}
 			const latest = readServedVersion(view.stdout, lookup.bound)
-			return { name: lookup.name, range: lookup.bound, latest }
-		})
+			readings.push({ name: lookup.name, range: lookup.bound, latest })
+		}
 		if (readings.includes(undefined)) return
 		const { moved, kept } = writeRanges(
 			runner.target,
@@ -2066,7 +2253,7 @@ export function runPin(
 	} else {
 		appendStep(runner, 'pin', 'rewrite audit release ranges to the registry caret', 'dry run')
 	}
-	runInstall(runner, 'pin')
+	await runInstall(runner, 'pin')
 }
 
 /**
@@ -2075,9 +2262,9 @@ export function runPin(
  * @param runner - The visit's state.
  * @returns Nothing after the rows are appended.
  */
-export function runCommit(runner: Runner): void {
+export async function runCommit(runner: Runner): Promise<void> {
 	if (refuseLocalSpecs(runner, 'commit')) return
-	const status = runStep(
+	const status = await runStep(
 		runner,
 		'commit',
 		'git',
@@ -2085,7 +2272,7 @@ export function runCommit(runner: Runner): void {
 		runner.target,
 	)
 	if (status === undefined || status.stdout.trim() !== '') {
-		runStep(
+		await runStep(
 			runner,
 			'commit',
 			'git',
@@ -2114,13 +2301,13 @@ export function runCommit(runner: Runner): void {
  * @param offline - The `--offline` argument, or none.
  * @returns Nothing after the rows are appended and the receipt is written.
  */
-export function runOverwrite(
+export async function runOverwrite(
 	runner: Runner,
 	scaffoldFile: string,
 	scaffoldPrefix: readonly string[],
 	offline: readonly string[],
-): void {
-	const overwrite = runStep(
+): Promise<void> {
+	const overwrite = await runStep(
 		runner,
 		'overwrite',
 		scaffoldFile,
@@ -2130,7 +2317,7 @@ export function runOverwrite(
 	)
 	if (overwrite !== undefined && !failed(runner.steps) && runner.directory !== undefined) {
 		const receipt = parseJsonLine(overwrite.stdout)
-		const head = runStep(runner, 'overwrite', 'git', ['rev-parse', 'HEAD'], runner.target)
+		const head = await runStep(runner, 'overwrite', 'git', ['rev-parse', 'HEAD'], runner.target)
 		const installed = readManifest(join(runner.target, 'node_modules', '@orkestrel', 'scaffold'))
 		const version = readString(installed, 'version')
 		if (
@@ -2156,7 +2343,7 @@ export function runOverwrite(
 		}
 	}
 	if (!failed(runner.steps)) {
-		runStep(
+		await runStep(
 			runner,
 			'overwrite',
 			scaffoldFile,
@@ -2176,14 +2363,14 @@ export function runOverwrite(
  * @param own - If `true`, the target is scaffold's own checkout; if `false`, it is another package.
  * @returns Nothing after the rows are appended.
  */
-export function runVerify(
+export async function runVerify(
 	runner: Runner,
 	scaffoldFile: string,
 	scaffoldPrefix: readonly string[],
 	offline: readonly string[],
 	own: boolean,
-): void {
-	const audit = runStep(
+): Promise<void> {
+	const audit = await runStep(
 		runner,
 		'verify',
 		scaffoldFile,
@@ -2286,11 +2473,11 @@ export function collectPriorRanges(
  * @param version - The version to sweep for, or undefined when none is known.
  * @returns The number of hit lines, or undefined when the sweep did not run or exited other than 0 or 3.
  */
-export function runPins(
+export async function runPins(
 	runner: Runner,
 	before: ReadonlyMap<string, string>,
 	version: string | undefined,
-): number | undefined {
+): Promise<number | undefined> {
 	if (version === undefined) {
 		appendStep(runner, 'pins', basename(PINS), 'no prior version to sweep for; pass --prior')
 		return undefined
@@ -2302,7 +2489,7 @@ export function runPins(
 		released === undefined
 			? `no "Release ${version}" commit touched package.json; swept the ranges this visit moved`
 			: `swept the ranges moved since the "Release ${version}" commit and by this visit`
-	const swept = runStep(
+	const swept = await runStep(
 		runner,
 		'pins',
 		process.execPath,
@@ -2328,8 +2515,14 @@ export function runPins(
  * @param name - The package name the manifest declares.
  * @returns The bump ruling the two readings reach.
  */
-export function runCompare(runner: Runner, name: string | undefined): Ruling {
-	const compared = runStep(runner, 'compare', process.execPath, [COMPARE, '--json'], runner.target)
+export async function runCompare(runner: Runner, name: string | undefined): Promise<Ruling> {
+	const compared = await runStep(
+		runner,
+		'compare',
+		process.execPath,
+		[COMPARE, '--json'],
+		runner.target,
+	)
 	const distMoved =
 		compared === undefined
 			? undefined
@@ -2342,7 +2535,7 @@ export function runCompare(runner: Runner, name: string | undefined): Ruling {
 		appendStep(runner, 'compare', 'npm view', 'the manifest names no package to read')
 		return { distMoved, rangesMoved: undefined, ranges: undefined, hits: undefined }
 	}
-	const view = runNpmStep(runner, 'compare', ['view', name, '--json'])
+	const view = await runNpmStep(runner, 'compare', ['view', name, '--json'])
 	const published =
 		view === undefined || view.status !== 0 ? undefined : parseJsonRecord(view.stdout)
 	if (published === undefined) {
@@ -2378,7 +2571,7 @@ export function describeChange(
  * @returns The finished visit, or undefined when the target carries no readable manifest or no
  * scaffold executable.
  */
-export function runVisit(values: Arguments['values']): Visit | undefined {
+export async function runVisit(values: Arguments['values']): Promise<Visit | undefined> {
 	const target = typeof values.target === 'string' ? values.target : process.cwd()
 	if (!existsSync(join(target, 'package.json'))) {
 		console.error(`wave: ${target} carries no package.json`)
@@ -2430,8 +2623,8 @@ export function runVisit(values: Arguments['values']): Visit | undefined {
 	const before = readRanges(manifest, RANGE_FIELDS)
 	const offline = runner.offline ? ['--offline'] : []
 	if (selected.has('pin') && !failed(runner.steps))
-		runPin(runner, scaffoldFile, scaffoldPrefix, offline)
-	if (selected.has('commit') && !failed(runner.steps)) runCommit(runner)
+		await runPin(runner, scaffoldFile, scaffoldPrefix, offline)
+	if (selected.has('commit') && !failed(runner.steps)) await runCommit(runner)
 	if (selected.has('overwrite') && !failed(runner.steps)) {
 		if (name === SCAFFOLD) {
 			appendStep(
@@ -2440,27 +2633,28 @@ export function runVisit(values: Arguments['values']): Visit | undefined {
 				renderCommand(scaffoldFile, [...scaffoldPrefix, 'overwrite', '--json', ...offline]),
 				`skipped with its audit: ${SCAFFOLD} is the package whose checkout the vendored host is staged from`,
 			)
-		} else runOverwrite(runner, scaffoldFile, scaffoldPrefix, offline)
+		} else await runOverwrite(runner, scaffoldFile, scaffoldPrefix, offline)
 	}
 	if (selected.has('verify') && !failed(runner.steps)) {
-		runVerify(runner, scaffoldFile, scaffoldPrefix, offline, name === SCAFFOLD)
+		await runVerify(runner, scaffoldFile, scaffoldPrefix, offline, name === SCAFFOLD)
 	}
-	if (selected.has('install') && !failed(runner.steps)) runInstall(runner, 'install')
+	if (selected.has('install') && !failed(runner.steps)) await runInstall(runner, 'install')
 	const hits =
 		selected.has('pins') && !failed(runner.steps)
-			? runPins(runner, before, typeof values.prior === 'string' ? values.prior : version)
+			? await runPins(runner, before, typeof values.prior === 'string' ? values.prior : version)
 			: undefined
-	const format = selected.has('format') && !failed(runner.steps) ? runFormat(runner) : undefined
-	if (selected.has('record') && !failed(runner.steps)) runRecord(runner, name, format)
+	const format =
+		selected.has('format') && !failed(runner.steps) ? await runFormat(runner) : undefined
+	if (selected.has('record') && !failed(runner.steps)) await runRecord(runner, name, format)
 	if (selected.has('gates') && !failed(runner.steps)) {
 		for (const gate of GATES) {
 			if (failed(runner.steps)) break
-			runNpmStep(runner, 'gates', ['run', gate])
+			await runNpmStep(runner, 'gates', ['run', gate])
 		}
 	}
 	const compared: Ruling =
 		selected.has('compare') && !failed(runner.steps)
-			? runCompare(runner, name)
+			? await runCompare(runner, name)
 			: { distMoved: undefined, rangesMoved: undefined, ranges: undefined, hits: undefined }
 	const ruling: Ruling = { ...compared, hits }
 	const bump =
@@ -2575,7 +2769,7 @@ export function renderVisit(visit: Visit): string {
  * @returns The exit code: 0 when every step passed, 1 when one failed, 2 when a reading failed, 64
  * on usage.
  */
-export function main(argv: readonly string[]): number {
+export async function main(argv: readonly string[]): Promise<number> {
 	const parsed = parseArguments(argv)
 	if (!parsed.success) {
 		console.error(`wave: ${parsed.error}; ${USAGE}`)
@@ -2621,7 +2815,7 @@ export function main(argv: readonly string[]): number {
 		)
 		return 64
 	}
-	const visit = runVisit(values)
+	const visit = await runVisit(values)
 	if (visit === undefined) return 2
 	const output = values.json === true ? `${JSON.stringify(visit)}\n` : renderVisit(visit)
 	const out = typeof values.out === 'string' ? values.out : undefined
@@ -2635,5 +2829,7 @@ export function main(argv: readonly string[]): number {
 }
 
 if (process.argv[1] !== undefined && realpathSync(process.argv[1]) === import.meta.filename) {
-	process.exitCode = main(process.argv.slice(2))
+	main(process.argv.slice(2)).then((code) => {
+		process.exitCode = code
+	})
 }

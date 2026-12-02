@@ -118,9 +118,14 @@ describe('watch.ts', () => {
 			child.stdout.on('data', (chunk: Buffer) => {
 				chunks.push(chunk.toString('utf8'))
 			})
-			await new Promise((resolvePromise) => setTimeout(resolvePromise, 250))
+			const deadline = AbortSignal.timeout(10_000)
+			while (!chunks.join('').includes('booting')) {
+				await once(child.stdout, 'data', { signal: deadline })
+			}
 			appendFileSync(journal, 'second milestone\n')
-			await new Promise((resolvePromise) => setTimeout(resolvePromise, 150))
+			while (!chunks.join('').includes('quiet bytes=')) {
+				await once(child.stdout, 'data', { signal: deadline })
+			}
 			appendFileSync(errors, '\nexit=0 signal=none capped=false duration_ms=300\n')
 			const closedResult: readonly unknown[] = await closed
 			const output = chunks.join('')
@@ -132,7 +137,7 @@ describe('watch.ts', () => {
 		} finally {
 			scratch.destroy()
 		}
-	})
+	}, 15_000)
 
 	it('refuses missing journals, two modes, and out-of-range intervals with exit 64', async () => {
 		const scratch = createScratch({ prefix: 'orkestrel-watch-usage-' })

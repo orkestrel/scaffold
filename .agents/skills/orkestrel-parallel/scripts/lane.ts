@@ -1,17 +1,18 @@
 // Run process-running commands on this host in one heavy lane and several light lanes, in arrival
 // order, across every checkout and shell of one user account. Run from the checkout root:
-//   node .agents/skills/orkestrel-parallel/scripts/lane.ts --label NAME --journal PATH --errors PATH --cap SECONDS [--root DIR] [--solo] -- COMMAND [ARGS...]
+//   node .agents/skills/orkestrel-parallel/scripts/lane.ts --label NAME --journal PATH --errors PATH --cap SECONDS [--root DIR] [--solo] [--watch MODE] -- COMMAND [ARGS...]
 //   node .agents/skills/orkestrel-parallel/scripts/lane.ts --status [--root DIR] [--json]
 // A run takes a ticket, waits for its turn, runs the command through the dispatch skill's `launch`
 // script, reads the process tree, and releases. The launcher owns the cap, the journal, and the
-// errors file; its stdout lines pass through verbatim, and the cap must be above 0. The launcher and
+// errors file; its stdout lines pass through verbatim, attached runs mirror sanitized child stderr
+// lines live to stderr (`--watch MODE` forwards to the launcher), and the cap must be above 0. The launcher and
 // the command read `ORKESTREL_LANE` set to the run's label, so the launcher's `--detach` refuses a
 // run inside a ticket; a detached run takes no ticket, and
 // `.agents/skills/orkestrel-dispatch/references/launch.md` § Launch ownership states which runs to
 // detach. The script reads
 // its flags before the first bare `--` with `parseArgs` in strict mode, and passes every argument
 // after it to the command. The two forms are two operation modes, so `--status` with a run's flag
-// (`--solo` included) or a bare `--` is refused, and `--json` belongs to `--status` alone. A run
+// (`--solo` and `--watch` included) or a bare `--` is refused, and `--json` belongs to `--status` alone. A run
 // therefore cannot ask the launcher for its own `--status` files.
 // Lanes: a ticket is heavy unless its arrival reads it light, and the reading is frozen in the
 // ticket. A heavy ticket holds when it is the earliest live non-light ticket; a `--solo` ticket is
@@ -224,11 +225,14 @@ export const PROTOCOL = 1
 export const LANE_VARIABLE = 'ORKESTREL_LANE'
 
 /** Lists the flags only a run reads, which `--status` refuses, by the name `parseArgs` reads them under. */
-export const RUN_OPTIONS: readonly string[] = ['label', 'journal', 'errors', 'cap', 'solo']
+export const RUN_OPTIONS: readonly string[] = ['label', 'journal', 'errors', 'cap', 'solo', 'watch']
+
+/** Lists the live journal watch modes admitted by `--watch`. */
+export const WATCH_MODES: readonly string[] = Object.freeze(['claude', 'cursor', 'codex', 'text'])
 
 /** Holds the usage line printed on a usage refusal. */
 export const USAGE =
-	'usage: lane.ts --label NAME --journal PATH --errors PATH --cap SECONDS [--root DIR] [--solo] -- COMMAND [ARGS...] | lane.ts --status [--root DIR] [--json]; the journal and the errors file differ, and the cap is a number of seconds above 0 up to 2147483'
+	'usage: lane.ts --label NAME --journal PATH --errors PATH --cap SECONDS [--root DIR] [--solo] [--watch MODE] -- COMMAND [ARGS...] | lane.ts --status [--root DIR] [--json]; the journal and the errors file differ, and the cap is a number of seconds above 0 up to 2147483'
 
 /** Declares every flag the script reads, for `parseArgs`. */
 export const OPTIONS: ParseArgsOptionsConfig = Object.freeze({
@@ -240,6 +244,7 @@ export const OPTIONS: ParseArgsOptionsConfig = Object.freeze({
 	status: Object.freeze({ type: 'boolean' }),
 	json: Object.freeze({ type: 'boolean' }),
 	solo: Object.freeze({ type: 'boolean' }),
+	watch: Object.freeze({ type: 'string' }),
 })
 
 /** Describes the arguments `parseArgs` read: each flag's value by name, and the positionals. */
@@ -793,6 +798,7 @@ export interface LaneOptions {
 	readonly errors: string
 	readonly cap: number
 	readonly solo: boolean
+	readonly watch?: string
 	readonly command: readonly string[]
 }
 
@@ -2963,6 +2969,7 @@ export function startLauncher(launcher: string, options: LaneOptions): ChildProc
 			options.errors,
 			'--cap',
 			String(options.cap),
+			...(options.watch === undefined ? [] : ['--watch', options.watch]),
 			'--',
 			...options.command,
 		],
@@ -3942,6 +3949,8 @@ export function readLaneOptions(
 	const journal = typeof values.journal === 'string' ? values.journal : undefined
 	const errors = typeof values.errors === 'string' ? values.errors : undefined
 	const cap = parseCap(typeof values.cap === 'string' ? values.cap : undefined)
+	const watchMode = typeof values.watch === 'string' ? values.watch : undefined
+	if (watchMode !== undefined && !WATCH_MODES.includes(watchMode)) return undefined
 	if (
 		label === undefined ||
 		label === '' ||
@@ -3961,6 +3970,7 @@ export function readLaneOptions(
 		errors,
 		cap,
 		solo: values.solo === true,
+		...(watchMode === undefined ? {} : { watch: watchMode }),
 		command,
 	}
 }
@@ -3995,6 +4005,13 @@ export async function main(argv: readonly string[]): Promise<number> {
 	if (cap !== undefined && parseCap(cap) === undefined) {
 		console.error(
 			`lane: --cap takes a number of seconds above 0 up to ${String(MAX_CAP_SECONDS)}, not ${quote(cap)}; ${USAGE}`,
+		)
+		return 64
+	}
+	const watchMode = typeof values.watch === 'string' ? values.watch : undefined
+	if (watchMode !== undefined && !WATCH_MODES.includes(watchMode)) {
+		console.error(
+			`lane: --watch takes one of ${WATCH_MODES.join(', ')}, not ${quote(watchMode)}; ${USAGE}`,
 		)
 		return 64
 	}

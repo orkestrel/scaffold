@@ -579,7 +579,7 @@ describe('wave.ts', () => {
 
 	it.skipIf(!supportsDirectoryLinks())(
 		'refuses to regenerate the lock of a target whose units directory is a junction',
-		() => {
+		async () => {
 			const scratch = createScratch({ prefix: 'orkestrel-wave-regeneration-link-' })
 			const target = scratch.ensure('target')
 			const link = join(target, 'tmp', 'units')
@@ -600,9 +600,9 @@ describe('wave.ts', () => {
 					steps: [],
 				}
 				// The control: the same target without the junction reaches no wave-path refusal.
-				expect(readRegenerationRefusal(runner) ?? '').not.toContain('unsafe wave path')
+				expect((await readRegenerationRefusal(runner)) ?? '').not.toContain('unsafe wave path')
 				symlinkSync(scratch.ensure('outside-target'), link, 'junction')
-				expect(readRegenerationRefusal(runner)).toContain('unsafe wave path')
+				expect(await readRegenerationRefusal(runner)).toContain('unsafe wave path')
 			} finally {
 				// A non-recursive removal unlinks the junction itself and never walks into its target.
 				rmSync(link, { force: true })
@@ -1494,6 +1494,8 @@ describe('wave.ts', () => {
 				{ cwd: fixture.target, env: fixture.environment },
 			)
 			expect(run.status).toBe(1)
+			expect(run.stderr).toContain('wave: [gates] gate line 0')
+			expect(run.stderr).toContain('wave: [gates] gate line 9')
 			if (!isArray(run.json?.steps)) throw new Error('No gate rows')
 			const row = run.json.steps.find((entry) => isRecord(entry) && entry.step === 'gates')
 			if (!isRecord(row) || !isString(row.journal)) throw new Error('No gate journal')

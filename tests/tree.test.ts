@@ -260,7 +260,7 @@ describe('decision matrices under tests/fixtures/matrices', () => {
 		expect(scanMatrixCases(matrix, filterMatrixDistinct(observed), 'today')).toStrictEqual([])
 	}, 30_000)
 
-	it('proves wave.md step progression and record handling against real wave.ts functions', () => {
+	it('proves wave.md step progression and record handling against real wave.ts functions', async () => {
 		const matrix = readMatrix(MATRIX_ROOT, 'wave')
 		expect(
 			scanMatrixTransitions(matrix, {
@@ -296,7 +296,7 @@ describe('decision matrices under tests/fixtures/matrices', () => {
 			]),
 		).toStrictEqual([])
 
-		const observed = observeWaveCases()
+		const observed = await observeWaveCases()
 		expect(scanMatrixCases(matrix, filterMatrixDistinct(observed), 'today')).toStrictEqual([])
 	}, 30_000)
 

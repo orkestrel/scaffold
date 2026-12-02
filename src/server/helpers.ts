@@ -1955,7 +1955,7 @@ export function stageHost(
 	})
 	const spent = transfers
 		.filter(({ claimed, givers }) => claimed && givers.length === 0)
-		.map(({ name, keeper, item }) => `${name} to ${keeper} under item ${item}`)
+		.map(({ name, keeper, roadmap }) => `${name} to ${keeper} under item ${roadmap}`)
 	if (spent.length > 0) {
 		throw new ScaffoldError(
 			'TARGET',

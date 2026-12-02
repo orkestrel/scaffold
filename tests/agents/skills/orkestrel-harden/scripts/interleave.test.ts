@@ -446,6 +446,7 @@ describe('interleave.ts', () => {
 				{ cwd: scratch.path },
 			)
 			expect(run.status).toBe(2)
+			expect(run.stderr).toContain('interleave: [1/8] round 1 baseline start')
 			expect(run.stderr).toContain('baseline round 2: exited 3: "sample failed"')
 			expect(run.stdout).toBe('')
 			expect(readInterleaveLog(scratch.read('run.txt'))).toHaveLength(4)

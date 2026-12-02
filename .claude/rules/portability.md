@@ -41,6 +41,7 @@ and the form of a conditional skip.
 - Frame a named protocol — HTTP, LSP, RFC 6455, NDJSON — with the terminator that protocol fixes,
   and leave that terminator alone.
 - Emit `\n` from code this package owns. Never emit `os.EOL`.
+- Set `core.autocrlf` to `false` (`git config core.autocrlf false`) inside every temporary `git init` repository a test or script creates, so hosts with system `core.autocrlf=true` neither convert fixture line endings nor emit CRLF warnings.
 
 ## Paths
 

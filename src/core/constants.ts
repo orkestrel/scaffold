@@ -856,11 +856,11 @@ export const BROWSE_DEV_DEPENDENCIES: Readonly<Record<string, string>> = Object.
  * ```ts
  * import { CAPTURE_DEV_DEPENDENCIES } from '@orkestrel/scaffold'
  *
- * CAPTURE_DEV_DEPENDENCIES['@orkestrel/capture'] // '^0.0.13'
+ * CAPTURE_DEV_DEPENDENCIES['@orkestrel/capture'] // '^0.0.16'
  * ```
  */
 export const CAPTURE_DEV_DEPENDENCIES: Readonly<Record<string, string>> = Object.freeze({
-	'@orkestrel/capture': '^0.0.13',
+	'@orkestrel/capture': '^0.0.16',
 })
 
 /**
@@ -909,8 +909,12 @@ export const BROWSER_ENTRIES: readonly string[] = Object.freeze([
  */
 export const CAPTURE_UPSTREAM: readonly string[] = Object.freeze([
 	'@orkestrel/capture',
+	'@orkestrel/console',
 	'@orkestrel/contract',
 	'@orkestrel/emitter',
+	'@orkestrel/html',
+	'@orkestrel/markdown',
+	'@orkestrel/ndjson',
 	'@orkestrel/process',
 	'@orkestrel/test',
 	'@orkestrel/timeout',
@@ -977,7 +981,7 @@ export const SHOWCASE_OVERRIDES: Readonly<Record<string, Readonly<Record<string,
 /** Lists the development dependencies a private server application adds. */
 export const APP_SERVER_DEV_DEPENDENCIES: Readonly<Record<string, string>> = Object.freeze({
 	'@orkestrel/emitter': manifest.dependencies['@orkestrel/emitter'],
-	'@orkestrel/middleware': '^0.0.38',
+	'@orkestrel/middleware': '^0.0.39',
 	'@orkestrel/router': '^0.0.26',
 	'@orkestrel/server': '^0.0.32',
 })

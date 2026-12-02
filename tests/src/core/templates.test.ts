@@ -783,7 +783,8 @@ describe('CONFIG_TEMPLATES emitted workspaces under their own gates', () => {
 				)
 				if (result.failed) throw new Error(result.stdout + result.stderr)
 				expect(result.code).toBe(0)
-				expect(result.stdout).toMatch(/2 passed/u)
+				expect(result.stdout).toBe('')
+				expect(result.stderr).toMatch(/2 passed/u)
 			}
 		} finally {
 			workspace.destroy()
@@ -1866,7 +1867,7 @@ export default appServer(override)
 					},
 				],
 				code: 1,
-				text: 'bare: false',
+				text: '"bare": false',
 			},
 		]
 		const workspace = createScratch({

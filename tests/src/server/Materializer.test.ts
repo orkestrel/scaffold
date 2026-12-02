@@ -1776,7 +1776,7 @@ describe('Materializer declare scripts', () => {
 						// last declared `test:` key rather than closing the section.
 						.replace(
 							/(\t\t"test:bench": ".*",)\n/u,
-							'$1\n\t\t"test:distribution": "vitest run --config vite.config.ts --no-cache --reporter=dot --project distribution",\n',
+							'$1\n\t\t"test:distribution": "vitest run --config vite.config.ts --no-cache --project distribution",\n',
 						),
 				)
 			} finally {
@@ -1815,7 +1815,7 @@ describe('Materializer declare scripts', () => {
 				// author left it while the absent distribution script appends among the
 				// `test:` keys it belongs to, and the range moves.
 				const appended =
-					'"test:distribution": "vitest run --config vite.config.ts --no-cache --reporter=dot --project distribution"'
+					'"test:distribution": "vitest run --config vite.config.ts --no-cache --project distribution"'
 				expect(workspace.read('project/package.json')).toBe(
 					customized
 						.replace('"@orkestrel/emitter": "^0.0.5"', '"@orkestrel/emitter": "^0.0.9"')

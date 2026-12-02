@@ -108,6 +108,7 @@
 // earlier run left, or a `--sweep` path the locator does not read, 128 plus the number of a signal
 // that ended the run after a proven restore.
 import type { ChildProcess } from 'node:child_process'
+import type { Readable } from 'node:stream'
 import type { ParseArgsOptionsConfig } from 'node:util'
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -123,11 +124,16 @@ import {
 	rmSync,
 	statSync,
 	writeFileSync,
+	writeSync,
 } from 'node:fs'
 import { constants } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { StringDecoder } from 'node:string_decoder'
 import { pathToFileURL } from 'node:url'
-import { parseArgs } from 'node:util'
+import { parseArgs, stripVTControlCharacters } from 'node:util'
+
+/** Holds the default quiet heartbeat interval in milliseconds for a running mutation command. */
+export const QUIET_HEARTBEAT_MS = 15_000
 
 /** Holds the usage line printed when a call names no edit file or no command. */
 export const USAGE =
@@ -496,6 +502,83 @@ export function openLog(log: string): number | string {
 }
 
 /**
+ * Sanitizes one child output line into single-line plain ASCII.
+ *
+ * @param text - Raw output text.
+ * @returns Sanitized single-line plain ASCII string.
+ */
+export function sanitizeStreamLine(text: string): string {
+	return stripVTControlCharacters(text)
+		.replace(/[\r\n\t]+/gu, ' ')
+		.replace(/[^\x20-\x7e]/gu, '?')
+		.trim()
+}
+
+/** Mirrors piped child stderr raw bytes to a log descriptor while streaming sanitized lines to `stderr`. */
+export class MutateErrorsMirror {
+	readonly #descriptor: number
+	readonly #started = Date.now()
+	readonly #decoder = new StringDecoder('utf8')
+	#partial = ''
+	#bytes = 0
+	#lastActivityAt = Date.now()
+	#timer: ReturnType<typeof setInterval> | undefined
+	#finished = false
+
+	constructor(stderr: Readable | null, descriptor: number) {
+		this.#descriptor = descriptor
+		if (stderr !== null) {
+			stderr.on('data', (chunk: Buffer) => {
+				this.#onData(chunk)
+			})
+		}
+		const timer = setInterval(() => {
+			this.#pulse()
+		}, QUIET_HEARTBEAT_MS)
+		timer.unref()
+		this.#timer = timer
+	}
+
+	/** Stops the quiet heartbeat timer and flushes remaining decoded bytes to `stderr`. */
+	finish(): void {
+		if (this.#finished) return
+		this.#finished = true
+		if (this.#timer !== undefined) {
+			clearInterval(this.#timer)
+			this.#timer = undefined
+		}
+		this.#forward(this.#decoder.end(), true)
+	}
+
+	#onData(chunk: Buffer): void {
+		writeSync(this.#descriptor, chunk)
+		this.#bytes += chunk.length
+		this.#lastActivityAt = Date.now()
+		this.#forward(this.#decoder.write(chunk), false)
+	}
+
+	#forward(text: string, final: boolean): void {
+		const combined = `${this.#partial}${text}`
+		const parts = combined.split(/\r\n|\n|\r/u)
+		const tail = final ? '' : (parts.pop() ?? '')
+		this.#partial = tail.length > 65_536 ? tail.slice(-65_536) : tail
+		for (const raw of parts) {
+			const clean = sanitizeStreamLine(raw)
+			if (clean !== '') process.stderr.write(`mutate: ${clean}\n`)
+		}
+	}
+
+	#pulse(): void {
+		if (this.#finished) return
+		const now = Date.now()
+		if (now - this.#lastActivityAt < QUIET_HEARTBEAT_MS) return
+		this.#lastActivityAt = now
+		const seconds = Math.round((now - this.#started) / 1000)
+		process.stderr.write(`mutate: quiet ${String(seconds)}s bytes=${String(this.#bytes)}\n`)
+	}
+}
+
+/**
  * Runs the command with no shell, its standard output and standard error written together, in
  * order, to a log file that the run creates or overwrites.
  *
@@ -526,18 +609,23 @@ export async function runCommand(
 	const start = performance.now()
 	try {
 		const child = spawn(command, args, {
-			stdio: ['ignore', descriptor, descriptor],
+			stdio: ['ignore', descriptor, 'pipe'],
 			windowsHide: true,
 			shell: false,
 		})
+		const mirror = new MutateErrorsMirror(child.stderr, descriptor)
 		const timer = budget === undefined ? undefined : setTimeout(() => endTree(child, ended), budget)
-		const finish = await waitForChild(child)
-		clearTimeout(timer)
-		return {
-			...finish,
-			started: child.pid !== undefined,
-			timeout: ended.signal.aborted,
-			duration: Math.round(performance.now() - start),
+		try {
+			const finish = await waitForChild(child)
+			return {
+				...finish,
+				started: child.pid !== undefined,
+				timeout: ended.signal.aborted,
+				duration: Math.round(performance.now() - start),
+			}
+		} finally {
+			clearTimeout(timer)
+			mirror.finish()
 		}
 	} finally {
 		closeSync(descriptor)

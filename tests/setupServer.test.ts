@@ -2580,11 +2580,11 @@ describe('buildAlignedManifest the command fixtures served from a registry', () 
 	it('aligns the target manifest to the registry and keeps every other section the base builds', () => {
 		const aligned: unknown = JSON.parse(buildAlignedManifest())
 		expect(aligned).toMatchObject({
-			dependencies: { '@orkestrel/emitter': '^0.0.5', vite: '~8.4.0' },
+			dependencies: { '@orkestrel/emitter': '^0.0.5', vite: '~8.4.1' },
 			devDependencies: { '@orkestrel/guide': '^0.0.9' },
 			scripts: expect.any(Object),
 		})
-		expect(ALIGNED_MANIFEST_TEXT).toContain('"vite": "~8.4.0"')
+		expect(ALIGNED_MANIFEST_TEXT).toContain('"vite": "~8.4.1"')
 		expect(ALIGNED_MANIFEST_TEXT).not.toContain('~8.2.0')
 		expect(buildAlignedManifest(undefined, { custom: '1.0.0' })).toContain('"custom": "1.0.0"')
 		expect(buildAlignedManifest(undefined, undefined, 'not a record')).toContain(
@@ -3301,7 +3301,7 @@ describe('remaining server setup exports', () => {
 		expect((await observeGitQueryCases()).lifecycle.length).toBeGreaterThan(0)
 		expect(observeMaterializerCases().repair.length).toBeGreaterThan(0)
 		expect((await observeCliOverwriteCases()).length).toBeGreaterThan(0)
-		expect(observeWaveCases().length).toBeGreaterThan(0)
+		expect((await observeWaveCases()).length).toBeGreaterThan(0)
 		expect((await observeSkillsCases()).swap.length).toBeGreaterThan(0)
 	}, 120_000)
 })

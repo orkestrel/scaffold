@@ -1310,7 +1310,7 @@ describe('manifestToWritableScripts', () => {
 			{ 'check:src': `${requireValue(before['check:src'])} && npm run lint:check` },
 			{ 'build:src': 'npm run build:src:server && npm run build:src:core' },
 			// A run naming no project runs every project, so it is no predecessor.
-			{ 'test:src': 'vitest run --config vite.config.ts --no-cache --reporter=dot' },
+			{ 'test:src': 'vitest run --config vite.config.ts --no-cache' },
 			// The planned value and a respaced copy of it leave nothing to write.
 			{ 'check:src': requireValue(after['check:src']) },
 			{ 'build:src': requireValue(after['build:src']).replaceAll(' && ', '&&') },

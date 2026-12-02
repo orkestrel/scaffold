@@ -56,8 +56,12 @@ describe('CAPTURE_UPSTREAM capture upstream', () => {
 	it('freezes the sorted fleet closure and the capture package itself', () => {
 		expect(CAPTURE_UPSTREAM).toStrictEqual([
 			'@orkestrel/capture',
+			'@orkestrel/console',
 			'@orkestrel/contract',
 			'@orkestrel/emitter',
+			'@orkestrel/html',
+			'@orkestrel/markdown',
+			'@orkestrel/ndjson',
 			'@orkestrel/process',
 			'@orkestrel/test',
 			'@orkestrel/timeout',
@@ -96,7 +100,7 @@ describe('SEED_GUIDE_PATHS seed guide paths', () => {
 
 describe('BASE_DEV_DEPENDENCIES shared dependency tables', () => {
 	it('keeps the capture seed frozen at the release whose wrapper factory the journey calls', () => {
-		expect(CAPTURE_DEV_DEPENDENCIES).toStrictEqual({ '@orkestrel/capture': '^0.0.13' })
+		expect(CAPTURE_DEV_DEPENDENCIES).toStrictEqual({ '@orkestrel/capture': '^0.0.16' })
 		expect(Object.isFrozen(CAPTURE_DEV_DEPENDENCIES)).toBe(true)
 	})
 

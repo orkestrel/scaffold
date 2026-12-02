@@ -2298,6 +2298,11 @@ export const HOSTILE_BYTES: readonly string[] = ['\u001b', '\u0007', '\u007f', '
  */
 export function createRepository(path: string): void {
 	execFileSync('git', ['init', '--quiet'], { cwd: path, windowsHide: true, stdio: 'ignore' })
+	execFileSync('git', ['config', 'core.autocrlf', 'false'], {
+		cwd: path,
+		windowsHide: true,
+		stdio: 'ignore',
+	})
 }
 
 /**
@@ -2531,8 +2536,8 @@ export const STAGE_SURFACE_FILES: Snapshot = Object.freeze({
 
 /** Supplies fictional declared transfers for the stage's transfer cases. */
 export const STAGE_TRANSFERS: readonly SurfaceTransfer[] = Object.freeze([
-	Object.freeze({ name: 'Waybill', keeper: 'freight', item: 7 }),
-	Object.freeze({ name: 'formatTariff', keeper: 'customs', item: 8 }),
+	Object.freeze({ name: 'Waybill', keeper: 'freight', roadmap: 7 }),
+	Object.freeze({ name: 'formatTariff', keeper: 'customs', roadmap: 8 }),
 ])
 
 /**
@@ -5152,7 +5157,7 @@ export function buildAlignedManifest(
 	scripts?: unknown,
 ): string {
 	const dependenciesAligned =
-		dependencies === undefined ? { '@orkestrel/emitter': '^0.0.5', vite: '~8.4.0' } : dependencies
+		dependencies === undefined ? { '@orkestrel/emitter': '^0.0.5', vite: '~8.4.1' } : dependencies
 	const declared = development === undefined ? blueprintToDevDependencies(blueprint) : development
 	const aligned =
 		typeof declared === 'object' && declared !== null && !Array.isArray(declared)
@@ -5162,7 +5167,7 @@ export function buildAlignedManifest(
 }
 
 /** Holds the target manifest text with its toolchain range already aligned to the registry. */
-export const ALIGNED_MANIFEST_TEXT = TARGET_MANIFEST_TEXT.replace('~8.2.0', '~8.4.0')
+export const ALIGNED_MANIFEST_TEXT = TARGET_MANIFEST_TEXT.replace('~8.2.0', '~8.4.1')
 
 /**
  * Maps each registry path the audit fixture answers to the packument it serves.
@@ -10203,6 +10208,25 @@ function withEnvironment<TResult>(
 	}
 }
 
+async function withEnvironmentAsync<TResult>(
+	overrides: Readonly<Record<string, string | undefined>>,
+	action: () => Promise<TResult>,
+): Promise<TResult> {
+	const prior = Object.fromEntries(Object.keys(overrides).map((key) => [key, process.env[key]]))
+	for (const [key, value] of Object.entries(overrides)) {
+		if (value === undefined) delete process.env[key]
+		else process.env[key] = value
+	}
+	try {
+		return await action()
+	} finally {
+		for (const [key, value] of Object.entries(prior)) {
+			if (value === undefined) delete process.env[key]
+			else process.env[key] = value
+		}
+	}
+}
+
 function createWaveMatrixTarget(
 	scratch: ScratchInterface,
 	name: string,
@@ -10325,8 +10349,8 @@ function createWaveMatrixTarget(
 	return target
 }
 
-function runWaveVisitFixture(values: WaveArguments['values']): WaveVisit {
-	const visit = withEnvironment(
+async function runWaveVisitFixture(values: WaveArguments['values']): Promise<WaveVisit> {
+	const visit = await withEnvironmentAsync(
 		{
 			npm_config_offline: 'true',
 			npm_config_registry: 'http://127.0.0.1:1',
@@ -10379,13 +10403,13 @@ function deriveWaveOutcome(visit: WaveVisit, step: string, offline: boolean): st
  *
  * @returns Observed cases matching `wave.md`.
  */
-export function observeWaveCases(): readonly MatrixCase[] {
+export async function observeWaveCases(): Promise<readonly MatrixCase[]> {
 	const scratch = createScratch({ prefix: SCRATCH_PREFIX })
 	try {
 		const onlineCleanTarget = createWaveMatrixTarget(scratch, 'wave-online-clean', {
 			overwriteMode: 'clean',
 		})
-		const onlineCleanVisit = runWaveVisitFixture({
+		const onlineCleanVisit = await runWaveVisitFixture({
 			target: onlineCleanTarget,
 			offline: false,
 		})
@@ -10393,7 +10417,7 @@ export function observeWaveCases(): readonly MatrixCase[] {
 		const offlineAttributedTarget = createWaveMatrixTarget(scratch, 'wave-offline-attributed', {
 			overwriteMode: 'attributed',
 		})
-		const offlineAttributedVisit = runWaveVisitFixture({
+		const offlineAttributedVisit = await runWaveVisitFixture({
 			target: offlineAttributedTarget,
 			offline: true,
 			from: 'overwrite',
@@ -10404,7 +10428,7 @@ export function observeWaveCases(): readonly MatrixCase[] {
 			overwriteMode: 'attributed',
 			formatWrites: true,
 		})
-		const onlineAttributedVisit = runWaveVisitFixture({
+		const onlineAttributedVisit = await runWaveVisitFixture({
 			target: onlineAttributedTarget,
 			offline: false,
 			from: 'overwrite',
@@ -10415,7 +10439,7 @@ export function observeWaveCases(): readonly MatrixCase[] {
 			overwriteMode: 'clean',
 		})
 		scratch.write('wave-unattributed/stray.txt', 'dirty\n')
-		const unattributedVisit = runWaveVisitFixture({
+		const unattributedVisit = await runWaveVisitFixture({
 			target: unattributedTarget,
 			offline: false,
 			from: 'record',
@@ -10425,7 +10449,7 @@ export function observeWaveCases(): readonly MatrixCase[] {
 		const onlineOutsideTarget = createWaveMatrixTarget(scratch, 'wave-online-outside', {
 			overwriteMode: 'outside',
 		})
-		const onlineOutsideVisit = runWaveVisitFixture({
+		const onlineOutsideVisit = await runWaveVisitFixture({
 			target: onlineOutsideTarget,
 			offline: false,
 			from: 'overwrite',
@@ -10436,7 +10460,7 @@ export function observeWaveCases(): readonly MatrixCase[] {
 			overwriteMode: 'clean',
 			failGate: true,
 		})
-		const haltedGateVisit = runWaveVisitFixture({
+		const haltedGateVisit = await runWaveVisitFixture({
 			target: haltedGateTarget,
 			offline: false,
 			from: 'gates',

@@ -84,7 +84,7 @@ await new GuideCommand({
 			const manifest = blueprintToManifest(blueprint)
 			expect(replaceManifestOverrides(manifest, overrides)).toBe(manifest)
 			expect(JSON.parse(manifest)).toMatchObject({
-				devDependencies: { vite: '^8.4.0', 'vite-plugin-singlefile': '2.3.3' },
+				devDependencies: { vite: '^8.4.1', 'vite-plugin-singlefile': '2.3.3' },
 				overrides,
 			})
 		})
@@ -615,7 +615,7 @@ await new GuideCommand({
 				themes: true,
 				extensions: [{ surface: 'styles', name: 'print' }],
 			})
-			const vitest = 'vitest run --config vite.config.ts --no-cache --reporter=dot'
+			const vitest = 'vitest run --config vite.config.ts --no-cache'
 			const project = `${vitest} --project src:print`
 			const styled = 'vite build --config configs/src/vite.styles.config.ts'
 			const themed = 'vite build --config configs/src/vite.themes.config.ts'
@@ -944,7 +944,7 @@ await new GuideCommand({
 			const wrapper = requireValue(contents['configs/src/vite.vue.config.ts'])
 			expect(wrapper).toContain('rewriteBrowserSpecifier(rewriteCoreSpecifier(content))')
 			expect(wrapper).toContain("refused: ['vue', '@vue/'],")
-			const vitest = 'vitest run --config vite.config.ts --no-cache --reporter=dot'
+			const vitest = 'vitest run --config vite.config.ts --no-cache'
 			const scripts = blueprintToScripts(blueprint)
 			expect(scripts.check?.startsWith('vue-tsc --noEmit --project tsconfig.json')).toBe(true)
 			expect(scripts['check:src']).toContain('npm run check:src:vue')
@@ -1148,8 +1148,7 @@ await new GuideCommand({
 				journey: true,
 				extensions: [{ surface: 'browser', name: 'vue', axes: ['app'] }],
 			})
-			const command =
-				'vitest run --config configs/app/vite.journey.config.ts --no-cache --reporter=dot'
+			const command = 'vitest run --config configs/app/vite.journey.config.ts --no-cache'
 			const scripts = blueprintToScripts(blueprint)
 			expect(scripts['test:journey']).toBe(command)
 			expect(scripts['test:journey:vue']).toBe(`${command} --mode vue`)
@@ -1275,7 +1274,7 @@ await new GuideCommand({
 				"import { adoptSheet, readLayerNames } from '@orkestrel/test/browser'",
 			)
 			const scripts = blueprintToScripts(blueprint)
-			const vitest = 'vitest run --config vite.config.ts --no-cache --reporter=dot'
+			const vitest = 'vitest run --config vite.config.ts --no-cache'
 			expect(scripts['test:setup']).toBe(`${vitest} --project setup`)
 			expect(scripts.test).toContain('npm run test:setup')
 		})

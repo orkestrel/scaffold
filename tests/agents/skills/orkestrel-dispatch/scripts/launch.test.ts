@@ -1558,6 +1558,45 @@ describe('launch.ts', () => {
 		}
 	})
 
+	it('streams attached child stderr lines live to stderr while writing raw bytes to --errors and keeping stdout JSON-only', () => {
+		const scratch = createScratch({ prefix: 'orkestrel-launch-stderr-mirror-' })
+		try {
+			scratch.write(
+				'noisy.cjs',
+				"process.stdout.write('stdout-line\\n'); process.stderr.write('\\u001b[33mstderr-alpha\\u001b[0m\\nstderr-beta\\n')\n",
+			)
+			const run = runSkillScript(
+				LAUNCH_SCRIPT,
+				[
+					'--journal',
+					'tmp/units/mirror.jsonl',
+					'--errors',
+					'tmp/units/mirror.err',
+					'--cap',
+					'30',
+					'--',
+					process.execPath,
+					'noisy.cjs',
+				],
+				{ cwd: scratch.path },
+			)
+			expect(run.status).toBe(0)
+			expect(run.stderr).toContain('stderr-alpha')
+			expect(run.stderr).toContain('stderr-beta')
+			const stdoutLines = run.stdout
+				.trim()
+				.split(/\r\n|\n/u)
+				.map((line) => JSON.parse(line))
+			expect(stdoutLines).toHaveLength(2)
+			expect(stdoutLines[1]).toMatchObject({ exit: 0, capped: false })
+			const errorsText = scratch.read('tmp/units/mirror.err')
+			expect(errorsText).toContain('\u001b[33mstderr-alpha\u001b[0m\nstderr-beta\n')
+			expect(errorsText).toMatch(/exit=0 signal=none capped=false duration_ms=\d+/u)
+		} finally {
+			scratch.destroy()
+		}
+	})
+
 	describe('the parseArgs refusals', () => {
 		it('names the flag parseArgs refuses through the source, a linked directory, and the built twin, and leaves the directory untouched', () => {
 			expect(runFlagRefusals(LAUNCH_SCRIPT, OPTIONS)).toStrictEqual([])

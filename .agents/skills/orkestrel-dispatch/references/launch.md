@@ -22,7 +22,7 @@ Apply these rules to every command that outlives the turn that starts it: a benc
 
 ## Watch
 
-- Watch each long exec through `scripts/watch.ts` (`--claude`, `--cursor`, `--codex`, or `--text`) or pass `--watch <mode>` on an attached `launch.ts` command, which forwards plain LF-terminated milestones onto `stderr` and exits on the terminal event or `.err` trailer; on a harness with a native watcher, wait for its completion notice and read live progress from the task buffer. Never stream the raw journal.
+- Watch each long exec through `scripts/watch.ts` (`--claude`, `--cursor`, `--codex`, or `--text`) or pass `--watch <mode>` on an attached `launch.ts` (or `lane.ts`) command, which mirrors child `stderr` live and forwards plain LF-terminated `--journal` milestones onto `stderr` until the terminal event or `.err` trailer arrives; on a harness with a native watcher, wait for its completion notice and read live progress from the task buffer. Never stream the raw journal.
 - Read a harness fan-out run's liveness and recover it per its page under `.agents/skills/orkestrel-parallel/references/`.
 - Read a detached run's end from the `exit=` line its errors file ends with and its summary from `<journal>.summary.json`. A harness watcher stops at the harness's background cap, which a detached run can outlive; read the files again rather than the watcher's stop.
 - Judge a unit by the tree it changes: owned-file mtimes, suite counts, its report file. Check before killing anything; a unit killed on a false signal loses unwritten work.

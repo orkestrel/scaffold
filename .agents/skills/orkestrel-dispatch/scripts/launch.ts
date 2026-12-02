@@ -1,7 +1,9 @@
 // Journaled launch of a bench exec or any command that outlives a turn. Run from the checkout root:
-//   node .agents/skills/orkestrel-dispatch/scripts/launch.ts --journal tmp/codex/UNIT.jsonl --errors tmp/codex/UNIT.err --cap 1500 [--status] [--detach [--env NAME]...] -- codex exec --json ...
+//   node .agents/skills/orkestrel-dispatch/scripts/launch.ts --journal tmp/codex/UNIT.jsonl --errors tmp/codex/UNIT.err --cap 1500 [--status] [--watch MODE] [--detach [--env NAME]...] -- codex exec --json ...
 //   node .agents/skills/orkestrel-dispatch/scripts/launch.ts --handoff tmp/codex/UNIT.jsonl.handoff.json
-// The command's stdout goes to --journal and its stderr to --errors; stdin is closed. Arguments after
+// The command's stdout goes to --journal and its stderr to --errors; attached runs also mirror
+// sanitized child stderr lines live to stderr (and emit 15 s quiet pulses when --watch is absent);
+// stdin is closed. Arguments after
 // `--` pass to the command verbatim, so no shell quoting is involved. --cap is in seconds: when it
 // expires the process tree is killed and the errors file records `capped=true`; a command that had
 // already exited when the cap expired is not capped. A fractional cap
@@ -44,6 +46,7 @@
 // no journal.
 import type { ParseArgsOptionsConfig } from 'node:util'
 import type { ChildProcess } from 'node:child_process'
+import type { Readable } from 'node:stream'
 import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
 import {
@@ -54,12 +57,15 @@ import {
 	readFileSync,
 	realpathSync,
 	rmSync,
+	statSync,
 	watch,
 	writeFileSync,
+	writeSync,
 } from 'node:fs'
 import { dirname, extname, isAbsolute, resolve as resolvePath } from 'node:path'
+import { StringDecoder } from 'node:string_decoder'
 import { fileURLToPath } from 'node:url'
-import { parseArgs } from 'node:util'
+import { parseArgs, stripVTControlCharacters } from 'node:util'
 
 /**
  * Holds the longest cap in whole seconds.
@@ -76,6 +82,9 @@ export const USAGE =
 
 /** Lists the live journal watch modes admitted by `--watch`. */
 export const WATCH_MODES: readonly string[] = Object.freeze(['claude', 'cursor', 'codex', 'text'])
+
+/** Holds the default quiet heartbeat interval in milliseconds for attached runs without `--watch`. */
+export const QUIET_HEARTBEAT_MS = 15_000
 
 /** Declares every flag the script reads, for `parseArgs`. */
 export const OPTIONS: ParseArgsOptionsConfig = Object.freeze({
@@ -378,6 +387,121 @@ export function startCommand(
 			signal: null,
 			error: error instanceof Error ? error.message : String(error),
 		}
+	}
+}
+
+/**
+ * Sanitizes one child output line into single-line plain ASCII.
+ *
+ * @param text - Raw output text.
+ * @returns Sanitized single-line plain ASCII string.
+ */
+export function sanitizeStreamLine(text: string): string {
+	return stripVTControlCharacters(text)
+		.replace(/[\r\n\t]+/gu, ' ')
+		.replace(/[^\x20-\x7e]/gu, '?')
+		.trim()
+}
+
+/**
+ * Starts an attached command sending stdout directly to `--journal` and piping stderr for live mirroring.
+ *
+ * @param command - The executable.
+ * @param args - The command's arguments, passed verbatim.
+ * @param journal - Open journal file descriptor receiving stdout.
+ * @param placement - Optional working directory and environment.
+ * @returns The started child process, or an immediate launch failure.
+ */
+export function startAttachedCommand(
+	command: string,
+	args: readonly string[],
+	journal: number,
+	placement?: Placement,
+): ChildProcess | Exit {
+	try {
+		return spawn(command, args, {
+			stdio: ['ignore', journal, 'pipe'],
+			windowsHide: true,
+			...(placement?.cwd === undefined ? {} : { cwd: placement.cwd }),
+			...(placement?.env === undefined ? {} : { env: placement.env }),
+		})
+	} catch (error) {
+		return {
+			code: null,
+			signal: null,
+			error: error instanceof Error ? error.message : String(error),
+		}
+	}
+}
+
+/** Mirrors piped child stderr raw chunks to `--errors`, streams sanitized lines to `stderr`, and emits quiet pulses. */
+export class ErrorsMirror {
+	readonly #errorsFd: number
+	readonly #journal: string
+	readonly #started = Date.now()
+	readonly #decoder = new StringDecoder('utf8')
+	#partial = ''
+	#errorsBytes = 0
+	#lastActivityAt = Date.now()
+	#timer: ReturnType<typeof setInterval> | undefined
+	#finished = false
+
+	constructor(stderr: Readable | null, errorsFd: number, journal: string, heartbeat: boolean) {
+		this.#errorsFd = errorsFd
+		this.#journal = journal
+		if (stderr !== null) {
+			stderr.on('data', (chunk: Buffer) => {
+				this.#onData(chunk)
+			})
+		}
+		if (heartbeat) {
+			const timer = setInterval(() => {
+				this.#pulse()
+			}, QUIET_HEARTBEAT_MS)
+			timer.unref()
+			this.#timer = timer
+		}
+	}
+
+	/** Stops the quiet heartbeat timer and flushes any remaining decoded bytes to `stderr`. */
+	finish(): void {
+		if (this.#finished) return
+		this.#finished = true
+		if (this.#timer !== undefined) {
+			clearInterval(this.#timer)
+			this.#timer = undefined
+		}
+		this.#forward(this.#decoder.end(), true)
+	}
+
+	#onData(chunk: Buffer): void {
+		writeSync(this.#errorsFd, chunk)
+		this.#errorsBytes += chunk.length
+		this.#lastActivityAt = Date.now()
+		this.#forward(this.#decoder.write(chunk), false)
+	}
+
+	#forward(text: string, final: boolean): void {
+		const combined = `${this.#partial}${text}`
+		const parts = combined.split(/\r\n|\n|\r/u)
+		const tail = final ? '' : (parts.pop() ?? '')
+		this.#partial = tail.length > 65_536 ? tail.slice(-65_536) : tail
+		for (const raw of parts) {
+			const clean = sanitizeStreamLine(raw)
+			if (clean !== '') process.stderr.write(`${clean}\n`)
+		}
+	}
+
+	#pulse(): void {
+		if (this.#finished) return
+		const now = Date.now()
+		if (now - this.#lastActivityAt < QUIET_HEARTBEAT_MS) return
+		this.#lastActivityAt = now
+		const seconds = Math.round((now - this.#started) / 1000)
+		const journalBytes = statSync(this.#journal, { throwIfNoEntry: false })?.size ?? 0
+		process.stderr.write(
+			`launch: quiet ${String(seconds)}s journalBytes=${String(journalBytes)} errorsBytes=${String(this.#errorsBytes)}\n`,
+		)
 	}
 }
 
@@ -858,8 +982,14 @@ export async function runLaunch(launch: Launch): Promise<number> {
 	rmSync(`${journal}.pid`, { force: true })
 	if (launch.detached) rmSync(`${journal}.summary.json`, { force: true })
 	const started = Date.now()
-	const launched = startCommand(launch.command, launch.args, journalFd, errorsFd, placement)
+	const launched = launch.detached
+		? startCommand(launch.command, launch.args, journalFd, errorsFd, placement)
+		: startAttachedCommand(launch.command, launch.args, journalFd, placement)
 	const child = 'error' in launched ? undefined : launched
+	const mirror =
+		!launch.detached && child !== undefined
+			? new ErrorsMirror(child.stderr, errorsFd, journal, launch.watch === undefined)
+			: undefined
 	const watcher =
 		!launch.detached && child !== undefined
 			? startWatcher(launch.watch, journal, errors)
@@ -883,6 +1013,7 @@ export async function runLaunch(launch: Launch): Promise<number> {
 		{ once: true },
 	)
 	const exit = 'error' in launched ? launched : await waitForExit(launched)
+	mirror?.finish()
 	const capped = ended.signal.aborted
 	closeSync(journalFd)
 	closeSync(errorsFd)
