@@ -9,7 +9,7 @@ import {
 	isStringRecord,
 	mergeEnv,
 	parseArguments,
-	parseJson,
+	parseJSON,
 	parsePlan,
 	readStep,
 	readStepProblems,
@@ -63,8 +63,8 @@ describe('chain.ts', () => {
 		expect(isStringRecord({ a: 'x' })).toBe(true)
 		expect(isStringRecord({ a: 1 })).toBe(false)
 		expect(isStringRecord(['x'])).toBe(false)
-		expect(parseJson('[1]')).toStrictEqual([1])
-		expect(parseJson('[')).toBeUndefined()
+		expect(parseJSON('[1]')).toStrictEqual([1])
+		expect(parseJSON('[')).toBeUndefined()
 	})
 
 	it('formats a finished step with its exit and duration, or with the reason it never exited', () => {

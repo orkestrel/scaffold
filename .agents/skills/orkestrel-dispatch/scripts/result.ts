@@ -85,7 +85,7 @@ export interface Errors {
  * @param text - Text whose last line is JSON, such as one journal line.
  * @returns The parsed object, or undefined when the last line is not a JSON object.
  */
-export function parseJsonLine(text: string): Record<string, unknown> | undefined {
+export function parseJSONLine(text: string): Record<string, unknown> | undefined {
 	const line = text
 		.split(/\r\n|\n/)
 		.filter((candidate) => candidate.trim() !== '')
@@ -140,7 +140,7 @@ export function readEvents(path: string): ReadonlyArray<Record<string, unknown>>
 	return readFileSync(path, 'utf8')
 		.split(/\r\n|\n/)
 		.flatMap((line) => {
-			const event = parseJsonLine(line)
+			const event = parseJSONLine(line)
 			return event === undefined ? [] : [event]
 		})
 }

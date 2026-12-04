@@ -21,7 +21,7 @@ import {
 	nameProbe,
 	namesRule,
 	normalizeSlashes,
-	parseJson,
+	parseJSON,
 	quote,
 	readCodeScopes,
 	readHits,
@@ -39,8 +39,8 @@ describe('measure.ts', () => {
 		expect(isRecord([])).toBe(false)
 		expect(isRecord(null)).toBe(false)
 		expect(isRecord({})).toBe(true)
-		expect(parseJson('{"a":1}')).toStrictEqual({ a: 1 })
-		expect(parseJson('{')).toBeUndefined()
+		expect(parseJSON('{"a":1}')).toStrictEqual({ a: 1 })
+		expect(parseJSON('{')).toBeUndefined()
 	})
 
 	it('makes a relative plugin specifier absolute with forward slashes and leaves the rest alone', () => {

@@ -466,7 +466,7 @@ export function normalizeSlashes(path: string): string {
  * @param text - A JSON document, formatted or not, such as a manifest.
  * @returns The parsed object, or undefined when the text is not a JSON object.
  */
-export function parseJsonRecord(text: string): Record<string, unknown> | undefined {
+export function parseJSONRecord(text: string): Record<string, unknown> | undefined {
 	try {
 		const parsed: unknown = JSON.parse(text)
 		if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
@@ -1324,7 +1324,7 @@ export function computeHash(value: Uint8Array): string {
  * @returns The record, or undefined when the file is absent or not a JSON object.
  */
 export function loadJSONRecord(path: string): Record<string, unknown> | undefined {
-	return existsSync(path) ? parseJsonRecord(readFileSync(path, 'utf8')) : undefined
+	return existsSync(path) ? parseJSONRecord(readFileSync(path, 'utf8')) : undefined
 }
 
 /**
@@ -1705,7 +1705,7 @@ export function classifyRegistry(consumer: string, name: string): 'served' | 'ab
 	const result = runNpm(['view', name, 'name', '--json'], consumer)
 	if (result.error !== undefined) return undefined
 	if (result.status === 0) return 'served'
-	const error = parseJsonRecord(result.stdout.trim())?.error
+	const error = parseJSONRecord(result.stdout.trim())?.error
 	return isRecord(error) && error.code === 'E404' ? 'absent' : undefined
 }
 
@@ -2069,7 +2069,7 @@ export function executePin(command: Command): number {
 	const manifestPath = join(command.consumer, 'package.json')
 	if (!existsSync(manifestPath)) return reportUsage(`${command.consumer} has no package.json`)
 	const text = readFileSync(manifestPath, 'utf8')
-	const manifest = parseJsonRecord(text)
+	const manifest = parseJSONRecord(text)
 	if (manifest === undefined) return reportUsage(`${manifestPath} is not a JSON object`)
 	const ledger = readLedger(command.consumer)
 	const sources = command.sources.map((directory) => loadSource(directory))
@@ -2206,7 +2206,7 @@ export function buildRepin(consumer: string, plan: RestorePlan): readonly string
 export function removePinnedInstalls(consumer: string, names: readonly string[]): void {
 	const path = join(consumer, 'package-lock.json')
 	const text = existsSync(path) ? readFileSync(path, 'utf8') : undefined
-	const lock = text === undefined ? undefined : parseJsonRecord(text)
+	const lock = text === undefined ? undefined : parseJSONRecord(text)
 	if (text !== undefined && lock !== undefined && isRecord(lock.packages)) {
 		const kept = Object.entries(lock.packages).filter(
 			([key]) => !names.some((name) => key === `node_modules/${name}`),
@@ -2318,7 +2318,7 @@ export function executeRestore(command: Command): number {
 	const manifestPath = join(command.consumer, 'package.json')
 	if (!existsSync(manifestPath)) return reportUsage(`${command.consumer} has no package.json`)
 	const text = readFileSync(manifestPath, 'utf8')
-	const manifest = parseJsonRecord(text)
+	const manifest = parseJSONRecord(text)
 	if (manifest === undefined) return reportUsage(`${manifestPath} is not a JSON object`)
 	if (serializeJSON(manifest) !== text) return reportUsage(FORMAT_PROBLEM)
 	const ledger = readLedger(command.consumer)

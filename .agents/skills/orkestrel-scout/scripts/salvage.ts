@@ -226,14 +226,14 @@ export function extractClaudeText(
 /**
  * Extracts readable text from a T3 message payload JSON string.
  *
- * @param payloadJson - Serialized JSON string or raw text stored in `payload_json`.
+ * @param payloadJSON - Serialized JSON string or raw text stored in `payload_json`.
  * @returns Plain text extracted from `text`, `content`, or text block arrays.
  */
-export function extractT3PayloadText(payloadJson: string): string {
+export function extractT3PayloadText(payloadJSON: string): string {
 	try {
-		const parsed: unknown = JSON.parse(payloadJson)
+		const parsed: unknown = JSON.parse(payloadJSON)
 		if (typeof parsed === 'string') return parsed.trim()
-		if (!isPlainRecord(parsed)) return payloadJson.trim()
+		if (!isPlainRecord(parsed)) return payloadJSON.trim()
 		const direct = typeof parsed.text === 'string' ? parsed.text : parsed.content
 		if (typeof direct === 'string') return direct.trim()
 		if (Array.isArray(direct)) {
@@ -248,7 +248,7 @@ export function extractT3PayloadText(payloadJson: string): string {
 		}
 		return ''
 	} catch {
-		return payloadJson.trim()
+		return payloadJSON.trim()
 	}
 }
 
@@ -279,7 +279,7 @@ export function queryT3Store(
 	const db = new DatabaseSync(dbPath, { readOnly: true })
 	try {
 		const statement = db.prepare(
-			`SELECT m.role AS role, m.created_at AS createdAt, m.payload_json AS payloadJson,
+			`SELECT m.role AS role, m.created_at AS createdAt, m.payload_json AS payloadJSON,
 			        COALESCE(t.title, m.thread_id) AS threadTitle,
 			        COALESCE(p.title, p.workspace_root, '') AS projectTitle
 			 FROM orchestration_v2_message_search s
@@ -299,7 +299,7 @@ export function queryT3Store(
 			if (roleFilter !== 'all' && role !== roleFilter) continue
 			const project = typeof row.projectTitle === 'string' ? row.projectTitle : ''
 			if (projectBranches.length > 0 && !matchesBranches(project, projectBranches)) continue
-			const rawPayload = typeof row.payloadJson === 'string' ? row.payloadJson : ''
+			const rawPayload = typeof row.payloadJSON === 'string' ? row.payloadJSON : ''
 			const extracted = extractT3PayloadText(rawPayload)
 			if (extracted === '') continue
 			if (!includeDelegated && isDelegatedNoise(extracted)) continue
@@ -356,7 +356,7 @@ export function queryClaudeStore(
 				if (line.trim() === '') continue
 				const lowered = line.toLowerCase()
 				if (!branches.some((terms) => terms.every((term) => lowered.includes(term)))) continue
-				const parsed = parseJsonSafe(line)
+				const parsed = parseJSON(line)
 				const extracted = extractClaudeText(parsed)
 				if (extracted === undefined) continue
 				if (roleFilter !== 'all' && extracted.role !== roleFilter) continue
@@ -384,7 +384,7 @@ export function queryClaudeStore(
  * @param line - Raw JSONL line.
  * @returns Parsed JSON value or `undefined`.
  */
-export function parseJsonSafe(line: string): unknown {
+export function parseJSON(line: string): unknown {
 	try {
 		return JSON.parse(line)
 	} catch {

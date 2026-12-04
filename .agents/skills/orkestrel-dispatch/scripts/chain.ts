@@ -181,7 +181,7 @@ export function readStepProblems(entry: unknown, position: number): readonly str
  * array, empty, a malformed step, or a name used twice.
  */
 export function parsePlan(text: string): Plan {
-	const parsed = parseJson(text)
+	const parsed = parseJSON(text)
 	if (!Array.isArray(parsed))
 		return { steps: [], problems: ['the plan is not a JSON array of steps'] }
 	if (parsed.length === 0) return { steps: [], problems: ['the plan holds no step'] }
@@ -204,7 +204,7 @@ export function parsePlan(text: string): Plan {
  * @param text - The text to parse.
  * @returns The parsed value, or undefined when the text is not JSON.
  */
-export function parseJson(text: string): unknown {
+export function parseJSON(text: string): unknown {
 	try {
 		return JSON.parse(text)
 	} catch {

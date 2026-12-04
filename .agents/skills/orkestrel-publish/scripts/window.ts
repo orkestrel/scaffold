@@ -173,7 +173,7 @@ export interface Published {
  * @param text - A JSON document, formatted or not, such as a manifest.
  * @returns The parsed object, or undefined when the text is not a JSON object.
  */
-export function parseJsonRecord(text: string): Record<string, unknown> | undefined {
+export function parseJSONRecord(text: string): Record<string, unknown> | undefined {
 	try {
 		const parsed: unknown = JSON.parse(text)
 		if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
@@ -283,7 +283,7 @@ export async function pollWhoami(
  * @returns Listed when the printed version equals the target's, with the tarball URL when one is named.
  */
 export function parseListing(text: string, version: string): Listing {
-	const record = parseJsonRecord(text)
+	const record = parseJSONRecord(text)
 	if (record === undefined) {
 		return { listed: text.replace(/["\s]/gu, '') === version, url: undefined }
 	}
@@ -449,7 +449,7 @@ export function readManifestName(directory: string): ManifestName {
 	const path = join(directory, 'package.json')
 	if (!existsSync(path)) return { name: undefined, version: undefined }
 	try {
-		const record = parseJsonRecord(readFileSync(path, 'utf8'))
+		const record = parseJSONRecord(readFileSync(path, 'utf8'))
 		return { name: readString(record, 'name'), version: readString(record, 'version') }
 	} catch {
 		return { name: undefined, version: undefined }

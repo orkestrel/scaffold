@@ -18,7 +18,7 @@ import {
 	formatSegment,
 	mergeEnv,
 	OPENERS,
-	parseJson,
+	parseJSON,
 	parseOmission,
 	parseSegment,
 	quote,
@@ -72,7 +72,7 @@ describe('steps.ts', () => {
 			'--no-ci',
 		])
 		expect(run.status).toBe(0)
-		const value = parseJson(run.stdout)
+		const value = parseJSON(run.stdout)
 		expect(value).toMatchObject({ omitted: [{ name: 'ci', reason: '--no-ci' }] })
 		expect(run.stdout.match(/"name":"[^"]+","command"/gu)).toStrictEqual(
 			[
@@ -335,7 +335,7 @@ describe('steps.ts', () => {
 			const lines = run.stdout.split(/\r\n|\n/u)
 			expect(lines).toContain('omitted ci: --no-ci')
 			expect(lines).toContain('omitted test-distribution: this host refuses the registry')
-			const plan = parseJson(scratch.read('j/plan.json') ?? '')
+			const plan = parseJSON(scratch.read('j/plan.json') ?? '')
 			expect(plan).toMatchObject([{ name: 'clean' }, { name: 'one' }])
 			expect(plan).toHaveLength(2)
 			expect(scratch.read('j/omitted.txt')).toBe(
@@ -384,7 +384,7 @@ describe('steps.ts', () => {
 			expect(scratch.read('tmp/j/one.txt')).toContain('ran one')
 			expect(scratch.read('tmp/j/two.txt')).toContain('ran two')
 			expect(scratch.read('tmp/j/omitted.txt')).toBe('')
-			expect(parseJson(scratch.read('tmp/j/plan.json') ?? '')).toMatchObject(
+			expect(parseJSON(scratch.read('tmp/j/plan.json') ?? '')).toMatchObject(
 				['ci', 'clean', 'one', 'two'].map((name) => ({ name })),
 			)
 		} finally {
@@ -531,7 +531,7 @@ describe('steps.ts', () => {
 			const green = runSkillScript(script, ['--journal', 'green', '--no-ci'], cwd)
 			expect(green.status).toBe(0)
 			const entry = readEntry(resolveNpm())
-			const record = parseJson(scratch.read('green/result.json') ?? '')
+			const record = parseJSON(scratch.read('green/result.json') ?? '')
 			expect(record).toMatchObject({
 				exit: 0,
 				node: process.version,
@@ -552,7 +552,7 @@ describe('steps.ts', () => {
 			)
 			const red = runSkillScript(script, ['--journal', 'red', '--no-ci'], cwd)
 			expect(red.status).toBe(7)
-			expect(parseJson(scratch.read('red/result.json') ?? '')).toMatchObject({ exit: 7 })
+			expect(parseJSON(scratch.read('red/result.json') ?? '')).toMatchObject({ exit: 7 })
 		} finally {
 			scratch.destroy()
 		}
@@ -584,7 +584,7 @@ describe('steps.ts', () => {
 			})
 			expect(run.status).toBe(7)
 			expect(scratch.read('seen.txt')).toBe('false')
-			const record = parseJson(scratch.read('j/result.json') ?? '')
+			const record = parseJSON(scratch.read('j/result.json') ?? '')
 			expect(record).toMatchObject({ exit: 7, binary: process.execPath })
 			expect(record).not.toMatchObject({ node: 'v0.0.0' })
 		} finally {
@@ -619,7 +619,7 @@ describe('steps.ts', () => {
 					cli: 'npm',
 				}),
 			).toBeUndefined()
-			const record = parseJson(scratch.read('result.json') ?? '')
+			const record = parseJSON(scratch.read('result.json') ?? '')
 			expect(record).toStrictEqual({
 				exit: 0,
 				node: process.version,
@@ -740,7 +740,7 @@ describe('steps.ts', () => {
 			])
 			const json = runSkillScript(script, [...args, '--json'], { cwd: scratch.path, env })
 			expect(json.status).toBe(0)
-			expect(parseJson(json.stdout)).toMatchObject({
+			expect(parseJSON(json.stdout)).toMatchObject({
 				steps: [{ name: 'ci' }, { name: 'clean' }, { name: 'two' }],
 				omitted: [{ name: 'one', reason: 'why' }],
 			})

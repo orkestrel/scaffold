@@ -170,7 +170,7 @@ export function isRecord(value: unknown): value is Readonly<Record<string, unkno
  * @param text - The text to parse.
  * @returns The parsed value, or undefined when the text is not JSON.
  */
-export function parseJson(text: string): unknown {
+export function parseJSON(text: string): unknown {
 	try {
 		return JSON.parse(text)
 	} catch {
@@ -392,7 +392,7 @@ export function readBytes(path: string): ReadResult<Buffer> {
  * @returns The report's integer `startTime`, or the refusal naming each part the report lacks.
  */
 export function readStart(text: string): ReadResult<number> {
-	const value = parseJson(text)
+	const value = parseJSON(text)
 	if (!isRecord(value)) {
 		return {
 			success: false,

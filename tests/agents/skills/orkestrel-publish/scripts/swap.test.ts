@@ -38,7 +38,7 @@ import {
 	OVERRIDE_PRECEDERS,
 	parseCommand,
 	parseComparators,
-	parseJsonRecord,
+	parseJSONRecord,
 	parseLedger,
 	parseVersion,
 	placeBlock,
@@ -2101,10 +2101,10 @@ describe('swap.ts', () => {
 		it('normalizes slashes, parses a whole document as one record, and reads its string members', () => {
 			expect(normalizeSlashes('a\\b\\c.ts')).toBe('a/b/c.ts')
 			expect(normalizeSlashes('a/b')).toBe('a/b')
-			expect(parseJsonRecord('{\n\t"name": "@fixture/pkg"\n}\n')).toEqual({ name: '@fixture/pkg' })
-			expect(parseJsonRecord('[1]')).toBeUndefined()
-			expect(parseJsonRecord('not json')).toBeUndefined()
-			expect(parseJsonRecord('')).toBeUndefined()
+			expect(parseJSONRecord('{\n\t"name": "@fixture/pkg"\n}\n')).toEqual({ name: '@fixture/pkg' })
+			expect(parseJSONRecord('[1]')).toBeUndefined()
+			expect(parseJSONRecord('not json')).toBeUndefined()
+			expect(parseJSONRecord('')).toBeUndefined()
 			expect(readString({ b: 'x' }, 'b')).toBe('x')
 			expect(readString({ b: 1 }, 'b')).toBeUndefined()
 			expect(readString(undefined, 'b')).toBeUndefined()

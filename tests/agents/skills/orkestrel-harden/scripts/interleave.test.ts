@@ -23,7 +23,7 @@ import {
 	isStringRecord,
 	mergeEnv,
 	parseArguments,
-	parseJson,
+	parseJSON,
 	parsePlan,
 	parseReading,
 	parseRounds,
@@ -261,8 +261,8 @@ describe('interleave.ts', () => {
 		expect(isStringArray('a')).toBe(false)
 		expect(isStringRecord({ a: 'b' })).toBe(true)
 		expect(isStringRecord({ a: 1 })).toBe(false)
-		expect(parseJson('{"a":1}')).toStrictEqual({ a: 1 })
-		expect(parseJson('{')).toBeUndefined()
+		expect(parseJSON('{"a":1}')).toStrictEqual({ a: 1 })
+		expect(parseJSON('{')).toBeUndefined()
 		expect(quote('a"b')).toBe('"a\\"b"')
 		expect(quote('x'.repeat(QUOTE_LIMIT + 1))).toBe(`"${'x'.repeat(QUOTE_LIMIT)}…"`)
 		expect(
@@ -543,7 +543,7 @@ describe('interleave.ts', () => {
 			)
 			expect(text.status).toBe(0)
 			expect(text.stdout.split(/\r\n|\n/u).filter((line) => line !== '')).toStrictEqual(lines)
-			const written = parseJson(scratch.read('reports/deep/run.json') ?? '')
+			const written = parseJSON(scratch.read('reports/deep/run.json') ?? '')
 			expect(isRecord(written) && written.difference).toBe(1)
 			const json = runSkillScript(
 				INTERLEAVE_SCRIPT,

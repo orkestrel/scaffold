@@ -11,7 +11,7 @@ import {
 	OPTIONS,
 	describeEvent,
 	parseArguments,
-	parseJsonLine,
+	parseJSONLine,
 	readAnswer,
 	readCodex,
 	readErrors,
@@ -260,11 +260,11 @@ describe('result.ts', () => {
 
 	describe('the record readers', () => {
 		it('reads the last JSON object line and typed members', () => {
-			expect(parseJsonLine('noise\n{"a":1,"b":"x"}\n\n')).toEqual({ a: 1, b: 'x' })
-			expect(parseJsonLine('{"a":1}\r\n{"a":2}\r\n')).toEqual({ a: 2 })
-			expect(parseJsonLine('{"a":1}\n[1]\n')).toBeUndefined()
-			expect(parseJsonLine('{"a":1}\nnot json\n')).toBeUndefined()
-			expect(parseJsonLine('')).toBeUndefined()
+			expect(parseJSONLine('noise\n{"a":1,"b":"x"}\n\n')).toEqual({ a: 1, b: 'x' })
+			expect(parseJSONLine('{"a":1}\r\n{"a":2}\r\n')).toEqual({ a: 2 })
+			expect(parseJSONLine('{"a":1}\n[1]\n')).toBeUndefined()
+			expect(parseJSONLine('{"a":1}\nnot json\n')).toBeUndefined()
+			expect(parseJSONLine('')).toBeUndefined()
 			expect(readString({ b: 'x' }, 'b')).toBe('x')
 			expect(readString({ b: 1 }, 'b')).toBeUndefined()
 			expect(readString(undefined, 'b')).toBeUndefined()

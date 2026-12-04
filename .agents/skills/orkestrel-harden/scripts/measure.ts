@@ -122,7 +122,7 @@ export function quote(text: string): string {
  * @param text - The text to parse.
  * @returns The parsed value, or undefined when the text is not JSON.
  */
-export function parseJson(text: string): unknown {
+export function parseJSON(text: string): unknown {
 	try {
 		return JSON.parse(text)
 	} catch {
@@ -207,7 +207,7 @@ export function buildVariant(
  */
 export function readRuleOptions(text: string | undefined): readonly unknown[] | undefined {
 	if (text === undefined) return []
-	const parsed = parseJson(text)
+	const parsed = parseJSON(text)
 	if (parsed === undefined) return undefined
 	return Array.isArray(parsed) ? parsed : [parsed]
 }
@@ -275,7 +275,7 @@ export function describeDiagnostic(diagnostic: Record<string, unknown>): string 
  * diagnostic described once; undefined when the output is not a report with a `diagnostics` array.
  */
 export function readHits(output: string, rule: string): Hits | undefined {
-	const report = parseJson(output)
+	const report = parseJSON(output)
 	if (!isRecord(report) || !Array.isArray(report.diagnostics)) return undefined
 	const records = report.diagnostics.filter(isRecord)
 	const names = records.flatMap((diagnostic): readonly string[] =>
@@ -344,7 +344,7 @@ export function main(argv: readonly string[]): number {
 	const root = process.cwd()
 	const configPath = join(root, '.oxlintrc.json')
 	const linter = join(root, LINTER_ENTRY)
-	const workspace = existsSync(configPath) ? parseJson(readFileSync(configPath, 'utf8')) : undefined
+	const workspace = existsSync(configPath) ? parseJSON(readFileSync(configPath, 'utf8')) : undefined
 	if (!isRecord(workspace) || !existsSync(linter)) {
 		console.error(
 			`measure: needs ${quote('.oxlintrc.json')} as JSON and ${quote(LINTER_ENTRY)} under ${quote(root)}; run from the checkout root after npm ci`,

@@ -143,7 +143,7 @@ export function quote(text: string): string {
  * @param text - Text whose last line a script printed as JSON.
  * @returns The parsed object, or undefined when the last line is not a JSON object.
  */
-export function parseJsonLine(text: string): Record<string, unknown> | undefined {
+export function parseJSONLine(text: string): Record<string, unknown> | undefined {
 	const line = text
 		.split(/\r\n|\n/)
 		.filter((candidate) => candidate.trim() !== '')
@@ -279,13 +279,13 @@ export function runRoundTrip(
 		],
 		{ cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], windowsHide: true },
 	)
-	const launched = parseJsonLine(launch.stdout)
+	const launched = parseJSONLine(launch.stdout)
 	const result = spawnSync(
 		process.execPath,
 		[join(SCRIPTS, `result${EXTENSION}`), `--${bench}`, journal, '--out', answer],
 		{ cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], windowsHide: true },
 	)
-	const read = parseJsonLine(result.stdout)
+	const read = parseJSONLine(result.stdout)
 	const answerPath = join(root, answer)
 	return {
 		session: readString(read, 'session'),

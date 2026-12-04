@@ -162,7 +162,7 @@ export function listFiles(
  * @param text - A JSON document, formatted or not, such as a manifest.
  * @returns The parsed object, or undefined when the text is not a JSON object.
  */
-export function parseJsonRecord(text: string): Record<string, unknown> | undefined {
+export function parseJSONRecord(text: string): Record<string, unknown> | undefined {
 	try {
 		const parsed: unknown = JSON.parse(text)
 		if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
@@ -230,7 +230,7 @@ export function readManifest(directory: string): Manifest {
 	const path = join(directory, 'package.json')
 	if (!existsSync(path)) return { name: undefined, version: undefined }
 	try {
-		const record = parseJsonRecord(readFileSync(path, 'utf8'))
+		const record = parseJSONRecord(readFileSync(path, 'utf8'))
 		return { name: readString(record, 'name'), version: readString(record, 'version') }
 	} catch {
 		return { name: undefined, version: undefined }

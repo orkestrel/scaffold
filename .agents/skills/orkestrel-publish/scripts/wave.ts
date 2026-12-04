@@ -415,7 +415,7 @@ export function normalizeSlashes(path: string): string {
  * @param text - Text whose last line a script printed as JSON.
  * @returns The parsed object, or undefined when the last line is not a JSON object.
  */
-export function parseJsonLine(text: string): Record<string, unknown> | undefined {
+export function parseJSONLine(text: string): Record<string, unknown> | undefined {
 	const line = text
 		.split(/\r\n|\n/)
 		.filter((candidate) => candidate.trim() !== '')
@@ -436,7 +436,7 @@ export function parseJsonLine(text: string): Record<string, unknown> | undefined
  * @param text - A JSON document, formatted or not, such as a manifest or `npm view --json` output.
  * @returns The parsed object, or undefined when the text is not a JSON object.
  */
-export function parseJsonRecord(text: string): Record<string, unknown> | undefined {
+export function parseJSONRecord(text: string): Record<string, unknown> | undefined {
 	try {
 		const parsed: unknown = JSON.parse(text)
 		if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
@@ -502,7 +502,7 @@ export function runNpm(args: readonly string[], cwd?: string): SpawnSyncReturns<
  */
 export function readManifest(target: string): Record<string, unknown> | undefined {
 	try {
-		return parseJsonRecord(readFileSync(join(target, 'package.json'), 'utf8'))
+		return parseJSONRecord(readFileSync(join(target, 'package.json'), 'utf8'))
 	} catch {
 		return undefined
 	}
@@ -576,7 +576,7 @@ export function resolveScaffold(target: string): readonly string[] {
  * envelope carries no `releases` list.
  */
 export function readReleases(text: string): readonly Release[] | undefined {
-	const releases = parseJsonLine(text)?.releases
+	const releases = parseJSONLine(text)?.releases
 	if (!Array.isArray(releases)) return undefined
 	return releases.flatMap((entry) => {
 		if (typeof entry !== 'object' || entry === null) return []
@@ -611,7 +611,7 @@ export function renderCommand(file: string, args: readonly string[]): string {
  */
 export function describeFailure(result: SpawnSyncReturns<string>): string | undefined {
 	if (result.status === 0) return undefined
-	const value = parseJsonLine(result.stdout)
+	const value = parseJSONLine(result.stdout)
 	const error = value?.error
 	if (typeof error === 'object' && error !== null && !Array.isArray(error)) {
 		const envelope = Object.fromEntries(Object.entries(error))
@@ -881,7 +881,7 @@ export function judgePin(result: SpawnSyncReturns<string>): Verdict {
  */
 export function judgeOverwrite(result: SpawnSyncReturns<string>, offline: boolean): Verdict {
 	if (!offline || result.status !== 1) return readVerdict(result)
-	const note = readString(parseJsonLine(result.stdout), 'note')
+	const note = readString(parseJSONLine(result.stdout), 'note')
 	return note !== undefined && OFFLINE_NOTES.some((text) => note.includes(text))
 		? { exit: 0, note: 'offline overwrite skipped the catalog step by design' }
 		: { exit: 1, note: describeFailure(result) }
@@ -1551,7 +1551,7 @@ export function readDirtyPaths(text: string): readonly string[] {
  */
 export function readReceipt(target: string): OverwriteReceipt | undefined {
 	try {
-		const value = parseJsonRecord(
+		const value = parseJSONRecord(
 			readFileSync(join(target, 'tmp', 'units', 'wave', 'overwrite.json'), 'utf8'),
 		)
 		if (
@@ -1789,7 +1789,7 @@ export async function runFormat(runner: Runner): Promise<FormatReceipt | undefin
  * record for one match and a list for several.
  * @returns Each object the document carries, or none when the text is not JSON.
  */
-export function parseJsonRecords(text: string): ReadonlyArray<Record<string, unknown>> {
+export function parseJSONRecords(text: string): ReadonlyArray<Record<string, unknown>> {
 	try {
 		const parsed: unknown = JSON.parse(text)
 		return (Array.isArray(parsed) ? parsed : [parsed])
@@ -2007,7 +2007,7 @@ export function collectPeerLookups(
  * ```
  */
 export function readServedVersion(text: string, bound: string): string | undefined {
-	const eligible = parseJsonRecords(text).flatMap((entry) => {
+	const eligible = parseJSONRecords(text).flatMap((entry) => {
 		const version = readString(entry, 'version') ?? ''
 		const plain = parseVersion(version)
 		const deprecated = readString(entry, 'deprecated') ?? ''
@@ -2316,7 +2316,7 @@ export async function runOverwrite(
 		(result) => judgeOverwrite(result, runner.offline),
 	)
 	if (overwrite !== undefined && !failed(runner.steps) && runner.directory !== undefined) {
-		const receipt = parseJsonLine(overwrite.stdout)
+		const receipt = parseJSONLine(overwrite.stdout)
 		const head = await runStep(runner, 'overwrite', 'git', ['rev-parse', 'HEAD'], runner.target)
 		const installed = readManifest(join(runner.target, 'node_modules', '@orkestrel', 'scaffold'))
 		const version = readString(installed, 'version')
@@ -2433,7 +2433,7 @@ export function readReleasedRanges(
 		windowsHide: true,
 		maxBuffer: 64 * 1024 * 1024,
 	})
-	const manifest = shown.status === 0 ? parseJsonRecord(shown.stdout) : undefined
+	const manifest = shown.status === 0 ? parseJSONRecord(shown.stdout) : undefined
 	return manifest === undefined ? undefined : readRanges(manifest, RANGE_FIELDS)
 }
 
@@ -2537,7 +2537,7 @@ export async function runCompare(runner: Runner, name: string | undefined): Prom
 	}
 	const view = await runNpmStep(runner, 'compare', ['view', name, '--json'])
 	const published =
-		view === undefined || view.status !== 0 ? undefined : parseJsonRecord(view.stdout)
+		view === undefined || view.status !== 0 ? undefined : parseJSONRecord(view.stdout)
 	if (published === undefined) {
 		return { distMoved, rangesMoved: undefined, ranges: undefined, hits: undefined }
 	}

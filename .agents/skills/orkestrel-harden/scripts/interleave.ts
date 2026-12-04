@@ -197,7 +197,7 @@ export function quote(text: string): string {
  * @param text - The text to parse.
  * @returns The parsed value, or undefined when the text is not JSON.
  */
-export function parseJson(text: string): unknown {
+export function parseJSON(text: string): unknown {
 	try {
 		return JSON.parse(text)
 	} catch {
@@ -258,7 +258,7 @@ export function readSide(entry: unknown): Side | undefined {
  * unexpected key, a missing side, or a malformed side.
  */
 export function parsePlan(text: string): Plan {
-	const parsed = parseJson(text)
+	const parsed = parseJSON(text)
 	if (!isRecord(parsed))
 		return {
 			sides: undefined,

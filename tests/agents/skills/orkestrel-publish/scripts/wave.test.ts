@@ -41,13 +41,13 @@ import {
 	judgeVerify,
 	matchesLocalSpec,
 	normalizeSlashes,
-	parseJsonRecord,
-	parseJsonRecords,
+	parseJSONRecord,
+	parseJSONRecords,
 	parseRange,
 	parseVersion,
 	raisePeer,
 	readDirtyPaths,
-	parseJsonLine,
+	parseJSONLine,
 	readLayers,
 	readManifest,
 	readRanges,
@@ -2678,8 +2678,8 @@ describe('wave.ts', () => {
 			expect(
 				readServedVersion(JSON.stringify({ version: '1.0.0', deprecated: 'gone' }), '*'),
 			).toBeUndefined()
-			expect(parseJsonRecords('{ not json')).toEqual([])
-			expect(parseJsonRecords('[1, {"a": 2}]')).toEqual([{ a: 2 }])
+			expect(parseJSONRecords('{ not json')).toEqual([])
+			expect(parseJSONRecords('[1, {"a": 2}]')).toEqual([{ a: 2 }])
 		})
 
 		it('passes a peer lookup that exited 0, naming the served release or that none is eligible', () => {
@@ -2973,15 +2973,15 @@ describe('wave.ts', () => {
 
 	describe('the copied helpers', () => {
 		it('reads the last JSON object line and a whole document, and typed members', () => {
-			expect(parseJsonLine('noise\n{"a":1,"b":"x"}\n\n')).toEqual({ a: 1, b: 'x' })
-			expect(parseJsonLine('{"a":1}\n[1]\n')).toBeUndefined()
-			expect(parseJsonLine('')).toBeUndefined()
+			expect(parseJSONLine('noise\n{"a":1,"b":"x"}\n\n')).toEqual({ a: 1, b: 'x' })
+			expect(parseJSONLine('{"a":1}\n[1]\n')).toBeUndefined()
+			expect(parseJSONLine('')).toBeUndefined()
 			const formatted = '{\n\t"name": "@fixture/pkg",\n\t"version": "1.0.0"\n}\n'
-			expect(parseJsonRecord(formatted)).toEqual({ name: '@fixture/pkg', version: '1.0.0' })
-			expect(parseJsonLine(formatted)).toBeUndefined()
-			expect(parseJsonRecord('[1]')).toBeUndefined()
-			expect(parseJsonRecord('not json')).toBeUndefined()
-			expect(parseJsonRecord('')).toBeUndefined()
+			expect(parseJSONRecord(formatted)).toEqual({ name: '@fixture/pkg', version: '1.0.0' })
+			expect(parseJSONLine(formatted)).toBeUndefined()
+			expect(parseJSONRecord('[1]')).toBeUndefined()
+			expect(parseJSONRecord('not json')).toBeUndefined()
+			expect(parseJSONRecord('')).toBeUndefined()
 			expect(readString({ b: 'x' }, 'b')).toBe('x')
 			expect(readString({ b: 1 }, 'b')).toBeUndefined()
 			expect(readString(undefined, 'b')).toBeUndefined()

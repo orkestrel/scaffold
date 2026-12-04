@@ -44,8 +44,8 @@
 // Windows; 75 when --detach finds `<journal>.launcher.pid` naming a live process, when PowerShell
 // or `Create` fails or outlasts its bound, when the launcher refuses the record, or when the
 // confirmation wait ends, and when --handoff refuses its record (a path without the record's name
-// ending, a missing or malformed record, or one it cannot delete), which runs nothing and creates
-// no journal.
+// ending, a missing or malformed record, or one it cannot delete or whose launcher pid file it
+// cannot write), which runs nothing and creates no journal.
 import type { ParseArgsOptionsConfig } from 'node:util'
 import type { ChildProcess } from 'node:child_process'
 import type { Readable } from 'node:stream'

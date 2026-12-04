@@ -199,7 +199,7 @@ export function quote(text: string): string {
  * @param text - The text to parse.
  * @returns The parsed value, or undefined when the text is not JSON.
  */
-export function parseJson(text: string): unknown {
+export function parseJSON(text: string): unknown {
 	try {
 		return JSON.parse(text)
 	} catch {
@@ -337,7 +337,7 @@ export function deriveSegments(script: string): Derivation {
 export function readDerivation(root: string): Derivation {
 	const path = join(root, 'package.json')
 	if (!existsSync(path)) return { segments: [], problems: [`no package.json in ${quote(root)}`] }
-	const manifest = parseJson(readFileSync(path, 'utf8'))
+	const manifest = parseJSON(readFileSync(path, 'utf8'))
 	const scripts = isRecord(manifest) ? manifest.scripts : undefined
 	const script = isRecord(scripts) ? scripts.prepublishOnly : undefined
 	return typeof script === 'string'

@@ -2367,7 +2367,7 @@ export function isRecord(value: unknown): value is Readonly<Record<string, unkno
  * @param text - The text to parse.
  * @returns The parsed value, or undefined when the text is not JSON.
  */
-export function parseJson(text: string): unknown {
+export function parseJSON(text: string): unknown {
 	try {
 		return JSON.parse(text)
 	} catch {
@@ -3722,7 +3722,7 @@ export function readReportFile(path: string): TestReport | undefined {
 		console.error(`discovery: --report ${describeName(path)} does not exist`)
 		return undefined
 	}
-	const result = readReport(parseJson(readFileSync(path, 'utf8')))
+	const result = readReport(parseJSON(readFileSync(path, 'utf8')))
 	if (!result.success) {
 		console.error(
 			`discovery: --report ${describeName(path)} is no Vitest JSON report: ${result.error}`,
@@ -3740,7 +3740,7 @@ export function readReportFile(path: string): TestReport | undefined {
  * no `dirty` boolean.
  */
 export function readSidecar(text: string): Sidecar | undefined {
-	const value = parseJson(text)
+	const value = parseJSON(text)
 	return isRecord(value) && typeof value.commit === 'string' && typeof value.dirty === 'boolean'
 		? { commit: value.commit, dirty: value.dirty }
 		: undefined
@@ -3790,7 +3790,7 @@ export function readKeptFile(path: string): KeptReport | undefined {
 	const tree = join(dirname(path), `${basename(path, '.json')}.tree.json`)
 	const key = basename(dirname(path))
 	const named = JSON.stringify(normalizeSlashes(path))
-	const read = readReport(parseJson(readFileSync(path, 'utf8')))
+	const read = readReport(parseJSON(readFileSync(path, 'utf8')))
 	if (!read.success) {
 		console.error(
 			`discovery: --history kept report ${named} is no Vitest JSON report: ${read.error}`,
@@ -4277,7 +4277,7 @@ export function chunkPaths(
  * undefined when the output is no report with a `diagnostics` array.
  */
 export function readDiagnostics(output: string): readonly LintDiagnostic[] | undefined {
-	const report = parseJson(output)
+	const report = parseJSON(output)
 	if (!isRecord(report) || !Array.isArray(report.diagnostics)) return undefined
 	return report.diagnostics.filter(isRecord).map((diagnostic) => {
 		const label: unknown = Array.isArray(diagnostic.labels) ? diagnostic.labels[0] : undefined
@@ -4417,7 +4417,7 @@ export function lintCases(paths: readonly string[]): LintReading | undefined {
 	const root = process.cwd()
 	const configPath = join(root, '.oxlintrc.json')
 	const linter = join(root, LINTER)
-	const workspace = existsSync(configPath) ? parseJson(readFileSync(configPath, 'utf8')) : undefined
+	const workspace = existsSync(configPath) ? parseJSON(readFileSync(configPath, 'utf8')) : undefined
 	if (!isRecord(workspace) || !existsSync(linter)) {
 		console.error(
 			`discovery: --cases needs ${describeName('.oxlintrc.json')} as JSON and ${describeName(LINTER)} in the working directory; run from the checkout root after npm ci`,
@@ -4451,7 +4451,7 @@ export function lintCases(paths: readonly string[]): LintReading | undefined {
 	}
 	const parsed = diagnostics
 		.filter((diagnostic) => diagnostic.code === READER_CODE)
-		.map((diagnostic) => ({ file: diagnostic.file, record: parseJson(diagnostic.message) }))
+		.map((diagnostic) => ({ file: diagnostic.file, record: parseJSON(diagnostic.message) }))
 	const malformed = parsed.find((entry) => !isReaderRecord(entry.record))
 	if (malformed !== undefined) {
 		console.error(

@@ -197,7 +197,7 @@ export function formatElapsed(elapsedMs: number): string {
  * @param line - Trimmed line from a journal.
  * @returns Parsed record, or undefined for empty or non-object lines.
  */
-export function parseJsonObject(line: string): Record<string, unknown> | undefined {
+export function parseJSONObject(line: string): Record<string, unknown> | undefined {
 	const trimmed = line.trim()
 	if (trimmed === '') return undefined
 	try {
@@ -444,7 +444,7 @@ export class JournalWatcher {
 			}
 			return
 		}
-		const record = parseJsonObject(line)
+		const record = parseJSONObject(line)
 		if (record === undefined) return
 		if (this.#mode === 'codex') {
 			this.#handleCodexRecord(record)

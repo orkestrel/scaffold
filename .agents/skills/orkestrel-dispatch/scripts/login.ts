@@ -216,20 +216,20 @@ export async function pollLogin(
 	if (Date.now() >= deadline) return { url, code, live: false }
 	await setTimeout(flow.intervalMs)
 	const text = existsSync(flow.journal) ? readFileSync(flow.journal, 'utf8') : ''
-	const nextUrl = url ?? text.match(URL_PATTERN)?.[0]
-	if (url === undefined && nextUrl !== undefined) announce(`login: open ${nextUrl}`)
+	const nextURL = url ?? text.match(URL_PATTERN)?.[0]
+	if (url === undefined && nextURL !== undefined) announce(`login: open ${nextURL}`)
 	const nextCode = code ?? text.match(CODE_PATTERN)?.[1]
 	if (code === undefined && nextCode !== undefined) announce(`login: enter the code ${nextCode}`)
 	const remaining = Math.max(deadline - Date.now(), STATUS_GRACE_MS)
 	if (readLoginStatus(flow.status.command, flow.status.args, remaining).live) {
-		return { url: nextUrl, code: nextCode, live: true }
+		return { url: nextURL, code: nextCode, live: true }
 	}
 	const nextAttempts = attempts + 1
 	if (nextAttempts % 3 === 0) {
 		const elapsed = Math.round((Date.now() - started) / 1000)
 		announce(`login: +${String(elapsed)}s/${String(capSeconds)}s awaiting confirmation`)
 	}
-	return pollLogin(started, capSeconds, flow, announce, nextUrl, nextCode, nextAttempts)
+	return pollLogin(started, capSeconds, flow, announce, nextURL, nextCode, nextAttempts)
 }
 
 /**
