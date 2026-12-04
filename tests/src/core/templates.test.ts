@@ -567,6 +567,7 @@ describe('templates live browser factory names', () => {
 					'--run',
 					'--reporter=verbose',
 				],
+				environment: { NO_COLOR: '1' },
 			},
 			{ workspace: join(scratch.path, 'selected'), strict: false, timeout: 120_000 },
 		)
@@ -714,6 +715,7 @@ describe('CONFIG_TEMPLATES emitted workspaces under their own gates', () => {
 				{
 					file: process.execPath,
 					arguments: [vitest, ...parameters, '--run', '--reporter=verbose'],
+					environment: { NO_COLOR: '1' },
 				},
 				options,
 			)
