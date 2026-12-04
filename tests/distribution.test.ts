@@ -558,6 +558,7 @@ describe('installed package consumer', () => {
 			'guides/toolbox.md',
 			'guides/train.md',
 			'guides/websocket.md',
+			'guides/wgsl.md',
 			'guides/worker.md',
 			'guides/workflow.md',
 			'guides/workspace.md',

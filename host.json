@@ -730,7 +730,7 @@
 			"storage": "claude/agents/orkestrel.md",
 			"destination": ".claude/agents/orkestrel.md",
 			"executable": false,
-			"digest": "afc298da2bf9134b721c1242ae389c40ce05790450bf5099ceec690e527a3b09"
+			"digest": "48dc0036cb763c4d5278629659be6c5c335b0f940406619fe746ab691c54ec7a"
 		},
 		{
 			"storage": "claude/agents/planner.md",
@@ -1234,13 +1234,13 @@
 			"storage": "guides/codec.md",
 			"destination": "guides/codec.md",
 			"executable": false,
-			"digest": "3e2af0b4805c9bf286d6a331d78a6952936f545363491f67fe2eba53d2c0a2aa"
+			"digest": "d9dfdf58d835641bd3f192ccbef0848d70b6887fbebd0c4e75bd895e21b5513f"
 		},
 		{
 			"storage": "guides/console.md",
 			"destination": "guides/console.md",
 			"executable": false,
-			"digest": "474eb15ec04e37b66655ab5d10957a9ab8c9335201cbef84986dea3edb79a032"
+			"digest": "9c13b2512193282f1c8e14234b9497fda90e15d647f171023ab7957b0d69ba87"
 		},
 		{
 			"storage": "guides/contract.md",
@@ -1294,7 +1294,7 @@
 			"storage": "guides/infer.md",
 			"destination": "guides/infer.md",
 			"executable": false,
-			"digest": "b6549dc8b8c8d6e0fdc24746766cd6d75870bbb677ef125c435540a76c269248"
+			"digest": "9e005f602cc65328c6384f0a86a04cad526093ac054227461666631e6ea56fc0"
 		},
 		{
 			"storage": "guides/interpret.md",
@@ -1498,13 +1498,19 @@
 			"storage": "guides/train.md",
 			"destination": "guides/train.md",
 			"executable": false,
-			"digest": "1b1d80703ed738b166b19b5a2b1c3ce25567f2ecc7a9847439b0c7c7aa9f7bdd"
+			"digest": "3c810991ebb3c199dbdb26bdc40c5123c424615b6d84209580b338dc6e27a9e8"
 		},
 		{
 			"storage": "guides/websocket.md",
 			"destination": "guides/websocket.md",
 			"executable": false,
 			"digest": "66ca6f2444b09721d3d458714052e8a872b26fec5ba443290548eca8e99c8037"
+		},
+		{
+			"storage": "guides/wgsl.md",
+			"destination": "guides/wgsl.md",
+			"executable": false,
+			"digest": "f007d9e55a3ac0f8eb3454a5b51f33f5ec4c85987b9662b2bb1e7c8554c505da"
 		},
 		{
 			"storage": "guides/worker.md",
@@ -1650,5 +1656,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "3aae528c9b5ec716dee51938277ac7ddf7799db51b6bec92a3cc1ced6da6e133"
+	"digest": "d5b4c0ea28991c4413081623478bd5597800fb0bf8a7bc63835774909f9aa41c"
 }
