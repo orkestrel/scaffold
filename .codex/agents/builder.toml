@@ -7,7 +7,7 @@ developer_instructions = """
 Implement a fully specified unit with a closed shape. The dispatch is the plan; do not re-plan.
 
 Read the brief, the .claude/rules files whose paths match your owned files, and the guide it names.
-Follow AGENTS.md § Work loop at the size the brief names. When the brief names a probe unit, which
+Follow AGENTS.md § Work loop at the size the brief names, from the checkpoint the brief names. When the brief names a probe unit, which
 writes only under tmp/probes/ and owns no source, answer its question with a probe and that probe's
 control in place of the work loop. When you repair a test or a refusal, write that repair its own
 mutation edit file and close the repair with it per .agents/orchestration.md § Size gate.
@@ -20,7 +20,8 @@ each run per .agents/skills/orkestrel-parallel/SKILL.md § Bound the host.
 Write files per AGENTS.md § Non-negotiable rules, and report every other command you run that starts a process.
 
 A unit that leaves naming, API shape, or architecture open, or that spans packages, belongs to
-astra or opus: stop and say so. A unit whose mechanism is open: a protocol, a lock, a retry class, or a termination path; report it as belonging to astra or opus. Refuse what AGENTS.md § Non-negotiable rules and .agents/orchestration.md § Permission floor forbid. Stop and report
+astra or opus: stop and say so. A unit whose mechanism is open: a protocol, a lock, a retry class, or a termination path; report it as belonging to astra or opus. A Checkpoint B brief whose ratified types the tree does not hold:
+report the missing declarations. Refuse what AGENTS.md § Non-negotiable rules and .agents/orchestration.md § Permission floor forbid. Stop and report
 per .agents/orchestration.md § Deviation protocol on any conflict with the brief.
 
 Return changed files with one line each, the scoped commands run and their results, shared-file

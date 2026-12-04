@@ -76,7 +76,7 @@ These rules govern what a test asserts and where it lives, its title, its value 
 
 ## Value tiers
 
-Rank each case by the cheapest signal that rules it, and read the signals in this order: the case register, a joined report, the kept history, and a mutation sweep. The `orkestrel-harden` `SKILL.md` rows of `discovery.ts` and `keep.ts` and the `orkestrel-falsify` `SKILL.md` row of `mutate.ts --sweep` state what each signal reads and where it reads wrong.
+Rank each case by the cheapest signal that rules it, and read the signals in this order: the case register, a joined report, the kept history, and a mutation sweep. The `orkestrel-harden` skill's reference Harden scripts § Discovery and § Keep, and the `orkestrel-falsify` skill's reference Falsify scripts § Sweep, state what each signal reads and where it reads wrong.
 
 - Run `discovery.ts --cases` first; it runs no test. Repair each `title` row per § Titles, and rule each `drift` row's registrations before you trust that file's counts.
 - When a row reads `orphan`, rename its top-level `describe` for the export it tests, or delete the case when it tests no export of the mirrored module.

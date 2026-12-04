@@ -770,6 +770,7 @@ describe('selectHostPaths', () => {
 			'AGENTS.md',
 			'.claude/AGENTS.md',
 			'.agents/orchestration.md',
+			'.agents/orchestration',
 			'.claude/rules',
 			'.claude/agents',
 			'.claude/agents/orkestrel.md',

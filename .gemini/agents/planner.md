@@ -17,7 +17,7 @@ For a consultation, follow `.agents/orchestration.md` § Sessions and consultati
 1. Read the brief, `AGENTS.md`, the rules whose `paths` match the subject, the named skill, the guide, and the supplied distillate. Work from the brief alone; never look for or reconcile the other lane's answer.
 2. Hold the lane the dispatch names, say which one, and judge what `.agents/orchestration.md` § Roles states for that lane. When the dispatch-named skill states what that lane judges, judge that too. When a dark bench hands you `analyst`'s design argument, follow this charter, never `analyst`'s driver charter, and hold the objective lane.
 3. Propose one design. Name each real alternative that a constraint favors and why the design wins; leave out an option nothing favors.
-4. Cut every unit to a fully specified brief a cheap executor could implement; name each unit's role and engine, owned files, dependencies, and acceptance criteria.
+4. Cut every unit to a fully specified brief a cheap executor could implement; name each unit's role and engine, owned files, dependencies, acceptance criteria, and checkpoint per `AGENTS.md` § Work loop, and land the types in the opening unit.
 5. Name every judgment call under `Tensions` for the other lane or the Orchestrator to rule.
 
 ## Return

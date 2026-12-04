@@ -64,10 +64,10 @@ import {
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 describe('ARTIFACT_TEMPLATES pointer documents', () => {
-	// The pointer replaces the vendored copies of the canon, so its whole job is
-	// telling a reader where to read the canon. Every subject the read list names is
-	// asserted on each side, because a subject resolved on one side and not the
-	// other leaves a reader on the unresolved side unable to find it.
+	// The pointer is a target's always-loaded operating contract: it carries the work loop and the
+	// refusals every task meets, and points at the canon for every other law. Every subject the read
+	// list names is asserted on each side, because a subject resolved on one side and not the other
+	// leaves a reader on the unresolved side unable to find it.
 	it('names the sibling checkout and the installed copy for each canon contract', () => {
 		const agents = ARTIFACT_TEMPLATES.docs.agents
 		expect(agents).toContain('`../scaffold/AGENTS.md`')
@@ -103,6 +103,29 @@ describe('ARTIFACT_TEMPLATES pointer documents', () => {
 		for (const body of [ARTIFACT_TEMPLATES.docs.agents]) {
 			expect(body).not.toMatch(/\{\{[^}]*\}\}/u)
 		}
+	})
+
+	// The pointer restates the root work loop, so a step the root adds, drops, renames, or
+	// reorders reaches a target only when the pointer moves with it.
+	it('names the work loop steps of the root AGENTS.md file in its order', () => {
+		const root = readFileSync(resolve('AGENTS.md'), 'utf8')
+		const steps = [root, ARTIFACT_TEMPLATES.docs.agents].map((text) => {
+			const lines = text.split(/\r\n|\n/u)
+			const rest = lines.slice(lines.indexOf('## Work loop') + 1)
+			const end = rest.findIndex((line) => line.startsWith('## '))
+			return (end === -1 ? rest : rest.slice(0, end)).flatMap((line) => {
+				const name = /^\d+\. \*\*([^*]+)\.\*\*/u.exec(line)?.[1]
+				return name === undefined ? [] : [name]
+			})
+		})
+		const loop = ['Probe', 'Types', 'Implement', 'Centralize', 'Test', 'Verify', 'Pivot']
+		expect(steps).toEqual([loop, loop])
+		expect(ARTIFACT_TEMPLATES.docs.agents.split(/\r\n|\n/u)).toContain('## Work loop')
+	})
+
+	// The pointer loads into every context a target opens, so its size is a cost every task pays.
+	it('stays under 5,000 bytes', () => {
+		expect(Buffer.byteLength(ARTIFACT_TEMPLATES.docs.agents, 'utf8')).toBeLessThan(5000)
 	})
 })
 

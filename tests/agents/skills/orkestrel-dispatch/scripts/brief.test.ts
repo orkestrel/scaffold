@@ -12,8 +12,12 @@ import {
 import {
 	CANON,
 	CHARTER,
+	CHECKPOINT_LABEL,
+	CONTRACT_TOKEN,
 	EXECUTORS,
 	OPTIONS,
+	extractAcceptanceItems,
+	extractCheckpoint,
 	extractDeclared,
 	extractItem,
 	extractPaths,
@@ -24,6 +28,7 @@ import {
 	LINT,
 	MARKER,
 	matchesCanon,
+	matchesSource,
 	parseArguments,
 	parseConfig,
 	readCanon,
@@ -34,19 +39,45 @@ import {
 	resolveBriefPath,
 	resolveLaw,
 	scanCharter,
+	scanCheckpoint,
+	scanContract,
 	scanExecutor,
+	scanLadder,
 	scanOmissions,
+	SCOPED_PROOF,
+	SOURCE_PATTERN,
 	TEMPLATE,
+	TYPECHECK_PROOF,
+	WIDE_GATE,
 } from '../../../../../.agents/skills/orkestrel-dispatch/scripts/brief.ts'
 
-const SECTIONS =
+const ROLE =
 	'## Role and engine\n\n`opus` on Opus 5.5. Executor: NATIVE_SUBAGENT.\n\n## Execution\n\nPerform the assignment yourself and spawn nothing.\n'
 
+const SECTIONS = `${ROLE}\n## Acceptance criteria\n\n**Checkpoint.** none.\n`
+
 const CHARTERED =
-	'## Role and engine\n\n`reviewer` on Sonnet 5.5. Executor: CHILD_TASK.\n\n**Charter.** `.claude/agents/reviewer.md`.\n\n## Execution\n\nPerform the assignment yourself and spawn nothing.\n'
+	'## Role and engine\n\n`reviewer` on Sonnet 5.5. Executor: CHILD_TASK.\n\n**Charter.** `.claude/agents/reviewer.md`.\n\n## Execution\n\nPerform the assignment yourself and spawn nothing.\n\n## Acceptance criteria\n\n**Checkpoint.** none.\n'
 
 const DECLARED =
-	'## Scope\n\n- **Owned.**\n  - `src/created.ts`.\n  - `src/present.ts`.\n- **Off-limits.** `src/forbidden.ts`.\n\n## Output\n\nWrite `tmp/units/demo-report.md`.\n'
+	'## Context\n\n- **Law.** `src/types.ts`.\n\n## Scope\n\n- **Owned.**\n  - `src/created.ts`.\n  - `src/present.ts`.\n- **Off-limits.** `src/forbidden.ts`.\n\n## Output\n\nWrite `tmp/units/demo-report.md`.\n\n## Acceptance criteria\n\n1. `npx vitest run --project src:core tests/src/created.test.ts` exits 0.\n'
+
+const IMPLEMENTATION =
+	'## Context\n\n- **Law.** `src/types.ts`.\n\n## Scope\n\n- **Owned.** `src/greeter.ts`.\n\n## Acceptance criteria\n\n1. `npx vitest run --project src:core tests/src/greeter.test.ts` exits 0.\n2. `npm test` exits 0.\n\n**Checkpoint.** B after the ratification recorded in tmp/units/greeter-ratified.md.\n'
+
+const RATIFYING =
+	'## Context\n\n- **Law.** `src/types.ts`.\n\n## Scope\n\n- **Owned.** `src/types.ts` and `src/greeter.ts`.\n\n## Acceptance criteria\n\n1. `npx tsc --noEmit -p configs/src/tsconfig.core.json` and `scaffold surface` report no diagnostic.\n\n**Checkpoint.** A. The unit stops after Types.\n'
+
+const CHECKPOINT_ABSENT = 'a "**Checkpoint.**" line: A, B after <ratification record>, or none'
+
+const CONTRACT_ABSENT =
+	'a types.ts contract path for a brief whose Owned item names src/ or app/ source'
+
+const SCOPED_ABSENT =
+	'a scoped proof in the numbered "## Acceptance criteria" items of a brief whose Owned item names src/ or app/ source: vitest run, a .test.ts file, or npm run test:<project>'
+
+const TYPECHECK_ABSENT =
+	'a type check in the numbered "## Acceptance criteria" items of a Checkpoint A brief whose Owned item names src/ or app/ source: scaffold surface, tsc, or npm run check'
 
 describe('brief.ts', () => {
 	it('refuses an unknown flag with the parseArgs message before it writes or reads anything, and reads the --flag=value form', () => {
@@ -139,12 +170,13 @@ describe('brief.ts', () => {
 				omitted: [
 					'the "## Role and engine" section',
 					'the "## Execution" section with the sentence "Perform the assignment yourself and spawn nothing."',
+					CHECKPOINT_ABSENT,
 				],
 			})
 			expect(bare.stderr).toContain('omits the "## Role and engine" section')
 			scratch.write(
 				'spawn.md',
-				'## Role and engine\n\n`opus`. Executor: BENCH_ENGINE.\n\n## Execution\n\nDelegate the work.\n\n## Output\n\nPerform the assignment yourself and spawn nothing.\n',
+				'## Role and engine\n\n`opus`. Executor: BENCH_ENGINE.\n\n## Execution\n\nDelegate the work.\n\n## Output\n\nPerform the assignment yourself and spawn nothing.\n\n**Checkpoint.** none.\n',
 			)
 			const spawn = runSkillScript(BRIEF_SCRIPT, ['--check', 'spawn.md'], { cwd: scratch.path })
 			expect(spawn.status).toBe(3)
@@ -319,25 +351,31 @@ describe('brief.ts', () => {
 		const scratch = createScratch({ prefix: 'orkestrel-brief-declared-' })
 		try {
 			scratch.write('src/present.ts', '')
-			scratch.write('b.md', `${SECTIONS}\n${DECLARED}`)
+			scratch.write('src/types.ts', '')
+			scratch.write('b.md', `${ROLE}\n${DECLARED}\n**Checkpoint.** none.\n`)
 			const check = runSkillScript(BRIEF_SCRIPT, ['--check', 'b.md'], { cwd: scratch.path })
 			expect(check.status).toBe(3)
 			expect(check.json).toMatchObject({
-				checked: 4,
+				checked: 5,
 				missing: ['src/forbidden.ts'],
 				declared: ['src/created.ts', 'tmp/units/demo-report.md'],
+				omitted: [],
 			})
 			scratch.write('src/forbidden.ts', '')
 			scratch.write('src/created.ts', '')
 			const later = runSkillScript(BRIEF_SCRIPT, ['--check', 'b.md'], { cwd: scratch.path })
 			expect(later.status).toBe(0)
-			expect(later.json).toMatchObject({ missing: [], declared: ['tmp/units/demo-report.md'] })
+			expect(later.json).toMatchObject({
+				missing: [],
+				declared: ['tmp/units/demo-report.md'],
+				omitted: [],
+			})
 		} finally {
 			scratch.destroy()
 		}
 	})
 
-	it('accepts a brief written from the template on its sections once one executor is chosen', () => {
+	it('accepts a brief written from the template on its sections after one executor and one checkpoint are chosen', () => {
 		const scratch = createScratch({ prefix: 'orkestrel-brief-template-' })
 		try {
 			expect(
@@ -351,6 +389,7 @@ describe('brief.ts', () => {
 			expect(unchosen.json).toMatchObject({
 				omitted: [
 					'one executor under "## Role and engine", not NATIVE_SUBAGENT, CHILD_TASK, BENCH_ENGINE, BRIDGE_DRIVER',
+					'one checkpoint after "**Checkpoint.**": A, B after <ratification record>, or none, not "A | B after RATIFICATION | none"',
 				],
 			})
 			const written = scratch.read('tmp/units/demo-brief.md') ?? ''
@@ -358,11 +397,189 @@ describe('brief.ts', () => {
 				'tmp/units/demo-brief.md',
 				written.replace(/Executor: [A-Z_ |]+\./u, 'Executor: CHILD_TASK.'),
 			)
+			const executor = runSkillScript(BRIEF_SCRIPT, ['--check', 'tmp/units/demo-brief.md'], {
+				cwd: scratch.path,
+			})
+			expect(executor.status).toBe(3)
+			expect(executor.json).toMatchObject({
+				omitted: [
+					'one checkpoint after "**Checkpoint.**": A, B after <ratification record>, or none, not "A | B after RATIFICATION | none"',
+				],
+			})
+			scratch.write(
+				'tmp/units/demo-brief.md',
+				(scratch.read('tmp/units/demo-brief.md') ?? '').replace(
+					'**Checkpoint.** A | B after RATIFICATION | none.',
+					'**Checkpoint.** none.',
+				),
+			)
 			const check = runSkillScript(BRIEF_SCRIPT, ['--check', 'tmp/units/demo-brief.md'], {
 				cwd: scratch.path,
 			})
 			expect(check.json).toMatchObject({ omitted: [] })
 			expect(check.stdout).toContain('.claude/agents/ROLE.md')
+		} finally {
+			scratch.destroy()
+		}
+	})
+
+	it('refuses a brief with no checkpoint line or with the template placeholder, and accepts each chosen checkpoint', () => {
+		const scratch = createScratch({ prefix: 'orkestrel-brief-checkpoint-' })
+		try {
+			scratch.write('absent.md', ROLE)
+			const absent = runSkillScript(BRIEF_SCRIPT, ['--check', 'absent.md'], { cwd: scratch.path })
+			expect(absent.status).toBe(3)
+			expect(absent.json).toMatchObject({ missing: [], omitted: [CHECKPOINT_ABSENT] })
+			expect(absent.stderr).toContain('omits a "**Checkpoint.**" line')
+			for (const choice of [
+				'A | B after RATIFICATION | none.',
+				'B after RATIFICATION.',
+				'B.',
+				'B after .',
+				'Undecided.',
+			]) {
+				scratch.write('unchosen.md', `${ROLE}\n**Checkpoint.** ${choice}\n`)
+				const unchosen = runSkillScript(BRIEF_SCRIPT, ['--check', 'unchosen.md'], {
+					cwd: scratch.path,
+				})
+				expect({ choice, status: unchosen.status }).toEqual({ choice, status: 3 })
+			}
+			for (const choice of ['A.', 'none.', 'B after the round log.']) {
+				scratch.write('chosen.md', `${ROLE}\n**Checkpoint.** ${choice}\n`)
+				const chosen = runSkillScript(BRIEF_SCRIPT, ['--check', 'chosen.md'], {
+					cwd: scratch.path,
+				})
+				expect({ choice, status: chosen.status, json: chosen.json }).toMatchObject({
+					choice,
+					status: 0,
+					json: { omitted: [] },
+				})
+			}
+		} finally {
+			scratch.destroy()
+		}
+	})
+
+	it('refuses an implementation brief with no contract path, no scoped proof, or a tree-wide gate before its scoped proof', () => {
+		const scratch = createScratch({ prefix: 'orkestrel-brief-ladder-' })
+		try {
+			scratch.write('src/types.ts', '')
+			scratch.write('whole.md', `${ROLE}\n${IMPLEMENTATION}`)
+			const whole = runSkillScript(BRIEF_SCRIPT, ['--check', 'whole.md'], { cwd: scratch.path })
+			expect(whole.status).toBe(0)
+			expect(whole.json).toMatchObject({
+				missing: [],
+				declared: ['src/greeter.ts'],
+				omitted: [],
+			})
+			scratch.write(
+				'contract.md',
+				ROLE + IMPLEMENTATION.replace('- **Law.** `src/types.ts`.', '- **Law.** `AGENTS.md`.'),
+			)
+			const contract = runSkillScript(BRIEF_SCRIPT, ['--check', 'contract.md'], {
+				cwd: scratch.path,
+			})
+			expect(contract.status).toBe(3)
+			expect(contract.json).toMatchObject({ missing: [], omitted: [CONTRACT_ABSENT] })
+			expect(contract.stderr).toContain('omits a types.ts contract path')
+			scratch.write('unscoped.md', ROLE + IMPLEMENTATION.replace(/^1\. `npx vitest[^\n]*\n/mu, ''))
+			const unscoped = runSkillScript(BRIEF_SCRIPT, ['--check', 'unscoped.md'], {
+				cwd: scratch.path,
+			})
+			expect(unscoped.status).toBe(3)
+			expect(unscoped.json).toMatchObject({ missing: [], omitted: [SCOPED_ABSENT] })
+			scratch.write(
+				'wide.md',
+				ROLE + IMPLEMENTATION.replace('1. `npx', '0. `npm test` exits 0.\n1. `npx'),
+			)
+			const wide = runSkillScript(BRIEF_SCRIPT, ['--check', 'wide.md'], { cwd: scratch.path })
+			expect(wide.status).toBe(3)
+			expect(wide.json).toMatchObject({
+				missing: [],
+				omitted: ['a scoped proof before the tree-wide gate "npm test"'],
+			})
+			scratch.write(
+				'build.md',
+				ROLE + IMPLEMENTATION.replace('1. `npx', '0. `npm run build` exits 0.\n1. `npx'),
+			)
+			const build = runSkillScript(BRIEF_SCRIPT, ['--check', 'build.md'], { cwd: scratch.path })
+			expect(build.status).toBe(3)
+			expect(build.json).toMatchObject({
+				omitted: ['a scoped proof before the tree-wide gate "npm run build"'],
+			})
+		} finally {
+			scratch.destroy()
+		}
+	})
+
+	it('reads the proofs from the numbered acceptance criteria alone, past template boilerplate, an owned test path, and a Context mention', () => {
+		const scratch = createScratch({ prefix: 'orkestrel-brief-items-' })
+		try {
+			scratch.write('src/types.ts', '')
+			const line = readFileSync(TEMPLATE, 'utf8')
+				.split(/\r\n|\n/u)
+				.find((entry) => entry.startsWith(CHECKPOINT_LABEL))
+			const boilerplate = (line ?? '').replace('A | B after RATIFICATION | none.', 'A.')
+			expect(boilerplate).toMatch(/^\*\*Checkpoint\.\*\* A\. .*`scaffold surface`/u)
+			const ratify = `${ROLE}\n## Context\n\n- **Law.** \`src/types.ts\`.\n\n## Scope\n\n- **Owned.** \`src/core/Greeter.ts\`.\n\n## Acceptance criteria\n\n1. \`npx vitest run tests/a.test.ts\` exits 0.\n\n${boilerplate}\n`
+			scratch.write('ratify.md', ratify)
+			const unchecked = runSkillScript(BRIEF_SCRIPT, ['--check', 'ratify.md'], {
+				cwd: scratch.path,
+			})
+			expect(unchecked.status).toBe(3)
+			expect(unchecked.json).toMatchObject({ missing: [], omitted: [TYPECHECK_ABSENT] })
+			scratch.write('checked.md', ratify.replace('npx vitest run tests/a.test.ts', 'npx tsc'))
+			const checked = runSkillScript(BRIEF_SCRIPT, ['--check', 'checked.md'], { cwd: scratch.path })
+			expect(checked.status).toBe(0)
+			const owned =
+				'## Context\n\n- **Law.** `src/types.ts`.\n\n## Scope\n\n- **Owned.** `src/core/Greeter.ts` and `tests/src/core/Greeter.test.ts`.\n\n## Acceptance criteria\n\n'
+			scratch.write(
+				'wide.md',
+				`${ROLE}\n${owned}1. \`npm test\` exits 0.\n\n**Checkpoint.** none.\n`,
+			)
+			const wide = runSkillScript(BRIEF_SCRIPT, ['--check', 'wide.md'], { cwd: scratch.path })
+			expect(wide.status).toBe(3)
+			expect(wide.json).toMatchObject({ missing: [], omitted: [SCOPED_ABSENT] })
+			scratch.write(
+				'ordered.md',
+				`${ROLE}\n${owned.replace('- **Law.**', '- **Evidence.** `npm test` exits 1.\n- **Law.**')}1. \`npx vitest run --project src:core tests/src/core/Greeter.test.ts\` exits 0.\n2. \`npm test\` exits 0.\n\n**Checkpoint.** none.\n`,
+			)
+			const ordered = runSkillScript(BRIEF_SCRIPT, ['--check', 'ordered.md'], { cwd: scratch.path })
+			expect(ordered.status).toBe(0)
+			expect(ordered.json).toMatchObject({ missing: [], omitted: [] })
+		} finally {
+			scratch.destroy()
+		}
+	})
+
+	it('admits a Checkpoint A implementation brief that names a type check and no Vitest run, and refuses one that names no type check', () => {
+		const scratch = createScratch({ prefix: 'orkestrel-brief-ratify-' })
+		try {
+			scratch.write('ratify.md', `${ROLE}\n${RATIFYING}`)
+			const ratify = runSkillScript(BRIEF_SCRIPT, ['--check', 'ratify.md'], { cwd: scratch.path })
+			expect(ratify.status).toBe(0)
+			expect(ratify.json).toMatchObject({
+				missing: [],
+				declared: ['src/greeter.ts', 'src/types.ts'],
+				omitted: [],
+			})
+			expect(RATIFYING).not.toContain('vitest')
+			scratch.write(
+				'unchecked.md',
+				ROLE + RATIFYING.replace(/`npx tsc[^\n]*report/u, 'The contract reports'),
+			)
+			const unchecked = runSkillScript(BRIEF_SCRIPT, ['--check', 'unchecked.md'], {
+				cwd: scratch.path,
+			})
+			expect(unchecked.status).toBe(3)
+			expect(unchecked.json).toMatchObject({ omitted: [TYPECHECK_ABSENT] })
+			scratch.write(
+				'guide.md',
+				`${SECTIONS}\n## Scope\n\n- **Owned.** \`guides/greeter.md\` and \`tests/src/greeter.test.ts\`.\n`,
+			)
+			const guide = runSkillScript(BRIEF_SCRIPT, ['--check', 'guide.md'], { cwd: scratch.path })
+			expect(guide.status).toBe(0)
+			expect(guide.json).toMatchObject({ omitted: [] })
 		} finally {
 			scratch.destroy()
 		}
@@ -481,6 +698,10 @@ describe('brief.ts', () => {
 				'.gemini/agents/ROLE.md',
 			])
 			expect(scanCharter(template)).toEqual([])
+			expect(extractCheckpoint(template)).toBe('A | B after RATIFICATION | none')
+			expect(scanCheckpoint(template)).toEqual([
+				'one checkpoint after "**Checkpoint.**": A, B after <ratification record>, or none, not "A | B after RATIFICATION | none"',
+			])
 		})
 
 		it('reads an executor value as a whole word inside the role section alone', () => {
@@ -594,6 +815,155 @@ describe('brief.ts', () => {
 			expect(extractItem(`${owned}\nlazy \`src/d.ts\`.`, '**Owned.**')).toBe(
 				`${owned}\nlazy \`src/d.ts\`.`,
 			)
+		})
+	})
+
+	describe('the checkpoint and proof readers', () => {
+		it('reads the first sentence after the first checkpoint label, across line endings, and nothing without a label', () => {
+			expect(extractCheckpoint('**Checkpoint.** A. Under `A`, stop.\n')).toBe('A')
+			expect(extractCheckpoint('x\r\n  **Checkpoint.** none.\r\n**Checkpoint.** A.\r\n')).toBe(
+				'none',
+			)
+			expect(extractCheckpoint('**Checkpoint.** B after `tmp/x.md`. Start at Implement.')).toBe(
+				'B after `tmp/x.md`',
+			)
+			expect(extractCheckpoint('**Checkpoint.**\n')).toBe('')
+			expect(extractCheckpoint('Checkpoint: A.\n')).toBeUndefined()
+			expect(extractCheckpoint('')).toBeUndefined()
+		})
+
+		it('admits A, none, and B after a ratification record, and refuses every other choice', () => {
+			for (const line of [
+				'**Checkpoint.** A.',
+				'**Checkpoint.** none.',
+				'**Checkpoint.** B after the record in tmp/units/x-ratified.md.',
+			]) {
+				expect({ line, omitted: scanCheckpoint(line) }).toEqual({ line, omitted: [] })
+			}
+			expect(scanCheckpoint('Executor: CHILD_TASK.\n')).toEqual([CHECKPOINT_ABSENT])
+			for (const [line, choice] of [
+				['**Checkpoint.** A | B after RATIFICATION | none.', 'A | B after RATIFICATION | none'],
+				['**Checkpoint.** B after RATIFICATION.', 'B after RATIFICATION'],
+				['**Checkpoint.** B after the record | none.', 'B after the record | none'],
+				['**Checkpoint.** B.', 'B'],
+				['**Checkpoint.** a.', 'a'],
+				['**Checkpoint.** None.', 'None'],
+				['**Checkpoint.**', ''],
+			] as const) {
+				expect({ line, omitted: scanCheckpoint(line) }).toEqual({
+					line,
+					omitted: [
+						`one checkpoint after "**Checkpoint.**": A, B after <ratification record>, or none, not ${JSON.stringify(choice)}`,
+					],
+				})
+			}
+		})
+
+		it('reads implementation source from the Owned item alone', () => {
+			for (const path of [
+				'src/core/types.ts',
+				'src/a.tsx',
+				'src/a.mts',
+				'src/a.cts',
+				'app/vue/App.vue',
+			]) {
+				expect({ path, source: SOURCE_PATTERN.test(path) }).toEqual({ path, source: true })
+			}
+			for (const path of [
+				'tests/src/a.test.ts',
+				'src/styles/index.scss',
+				'guides/a.md',
+				'configs/policy.ts',
+				'.agents/skills/x/scripts/a.ts',
+				'srcs/a.ts',
+			]) {
+				expect({ path, source: SOURCE_PATTERN.test(path) }).toEqual({ path, source: false })
+			}
+			expect(matchesSource(IMPLEMENTATION)).toBe(true)
+			expect(matchesSource(DECLARED)).toBe(true)
+			expect(matchesSource(DECLARED.replace('- **Owned.**', '- **Shared (report-only).**'))).toBe(
+				false,
+			)
+			expect(matchesSource('## Context\n\n- **Law.** `src/a.ts`.\n')).toBe(false)
+		})
+
+		it('requires a types.ts contract path of an implementation brief alone', () => {
+			expect(scanContract(IMPLEMENTATION, extractPaths(IMPLEMENTATION))).toEqual([])
+			const owned = ['src/greeter.ts']
+			expect(scanContract(IMPLEMENTATION, owned)).toEqual([CONTRACT_ABSENT])
+			expect(scanContract(`${IMPLEMENTATION}\`types.ts:4\``, owned)).toEqual([])
+			expect(scanContract(`${IMPLEMENTATION}\`src/types.tsx\``, owned)).toEqual([CONTRACT_ABSENT])
+			expect(scanContract(SECTIONS, [])).toEqual([])
+			for (const text of ['`types.ts`', '`types.ts:4`', '`types.ts:4-9`', '`types.ts:4–9`']) {
+				expect({ text, token: CONTRACT_TOKEN.test(text) }).toEqual({ text, token: true })
+			}
+			for (const text of ['types.ts', '`src/types.tsx`', '`types.ts:`', '`types.tsx`']) {
+				expect({ text, token: CONTRACT_TOKEN.test(text) }).toEqual({ text, token: false })
+			}
+		})
+
+		it('extracts the numbered acceptance criteria and their continuations, and nothing after them', () => {
+			expect(extractAcceptanceItems(IMPLEMENTATION)).toBe(
+				'1. `npx vitest run --project src:core tests/src/greeter.test.ts` exits 0.\n2. `npm test` exits 0.',
+			)
+			expect(
+				extractAcceptanceItems(
+					'## Acceptance criteria\r\n\r\nRun these.\r\n\r\n1. First\r\n   indented `npm test`\r\nlazy line\r\n\r\n2. Second\r\n\r\n**Observations, not criteria.** `npm test`.\r\n\r\n**Checkpoint.** A.\r\n',
+				),
+			).toBe('1. First\n   indented `npm test`\nlazy line\n\n2. Second')
+			expect(
+				extractAcceptanceItems(
+					'## Acceptance criteria\n\n1. One\n\n## Review evidence\n\n2. Two\n',
+				),
+			).toBe('1. One')
+			expect(extractAcceptanceItems(SECTIONS)).toBe('')
+			expect(extractAcceptanceItems('## Context\n\n1. `npm test` exits 0.\n')).toBe('')
+			expect(extractAcceptanceItems('')).toBe('')
+		})
+
+		it('requires a type check under Checkpoint A and a scoped proof before any tree-wide gate otherwise', () => {
+			expect(scanLadder(RATIFYING, 'A')).toEqual([])
+			expect(scanLadder(RATIFYING, 'none')).toEqual([SCOPED_ABSENT])
+			expect(scanLadder(IMPLEMENTATION, 'A')).toEqual([TYPECHECK_ABSENT])
+			expect(scanLadder(IMPLEMENTATION, undefined)).toEqual([])
+			expect(scanLadder(`${IMPLEMENTATION}Run \`npm run test:src:core\`.\n`, 'none')).toEqual([])
+			expect(
+				scanLadder(IMPLEMENTATION.replace('## Scope', 'Run `npm test`.\n\n## Scope'), 'none'),
+			).toEqual([])
+			expect(
+				scanLadder(IMPLEMENTATION.replace('1. `npx', '0. `npm test` exits 0.\n1. `npx'), 'none'),
+			).toEqual(['a scoped proof before the tree-wide gate "npm test"'])
+			expect(
+				scanLadder(IMPLEMENTATION.replace(/^1\. `npx[^\n]*\n/mu, ''), 'B after the record'),
+			).toEqual([SCOPED_ABSENT])
+			expect(
+				scanLadder(RATIFYING.replace(/`npx tsc[^\n]*report/u, 'The contract reports'), 'A'),
+			).toEqual([TYPECHECK_ABSENT])
+			expect(scanLadder(SECTIONS, 'none')).toEqual([])
+			expect(scanLadder(SECTIONS, 'A')).toEqual([])
+			for (const text of [
+				'npx tsc --noEmit',
+				'npm run check',
+				'npm run check:skills',
+				'scaffold surface',
+			]) {
+				expect({ text, check: TYPECHECK_PROOF.test(text) }).toEqual({ text, check: true })
+			}
+			for (const text of ['tsconfig.json', 'npm run checkout', 'scaffold surfaces']) {
+				expect({ text, check: TYPECHECK_PROOF.test(text) }).toEqual({ text, check: false })
+			}
+			for (const text of ['npx vitest run', 'tests/a.test.ts', 'npm run test:src:core']) {
+				expect({ text, scoped: SCOPED_PROOF.test(text) }).toEqual({ text, scoped: true })
+			}
+			for (const text of ['npx vitest', 'tests/a.spec.ts', 'npm test', 'a.test.js']) {
+				expect({ text, scoped: SCOPED_PROOF.test(text) }).toEqual({ text, scoped: false })
+			}
+			for (const text of ['npm test', 'npm run build', '`npm test`', 'npm test -- --run']) {
+				expect({ text, wide: WIDE_GATE.test(text) }).toEqual({ text, wide: true })
+			}
+			for (const text of ['npm run test:src', 'npm run build:skills', 'npm tests', 'pnpm test']) {
+				expect({ text, wide: WIDE_GATE.test(text) }).toEqual({ text, wide: false })
+			}
 		})
 	})
 

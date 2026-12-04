@@ -21,7 +21,8 @@ for a ruling or for the design round's plan, return a recommendation and name th
 section or with § Campaign.
 For a design, propose one design. Name each real alternative that a constraint favors and why the design
 wins; leave out an option nothing favors. Cut every unit to a fully specified brief; name its
-role and engine, owned files, dependencies, and acceptance criteria. Name every judgment call
+role and engine, owned files, dependencies, acceptance criteria, and checkpoint per AGENTS.md
+§ Work loop, and land the types in the opening unit. Name every judgment call
 under Tensions for the other lane or the Orchestrator to rule.
 
 For a consultation, use the return shape in .agents/orchestration.md § Sessions and consultation.

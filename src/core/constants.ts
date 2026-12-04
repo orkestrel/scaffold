@@ -274,10 +274,11 @@ export const HOST_PATHS: readonly string[] = Object.freeze([
  *
  * @remarks
  * The root instruction documents, the orchestration contract every harness
- * bridge points at, the rule map's rules, the skills, the templates, the
- * transport contracts, the agent roles each harness dispatches, the bench
- * configuration, and the MCP registrations. A directory entry covers everything
- * beneath it.
+ * bridge points at (`.agents/orchestration.md` and the split orchestration
+ * directory `.agents/orchestration` beside it), the rule map's rules, the
+ * skills, the templates, the transport contracts, the agent roles each harness
+ * dispatches, the bench configuration, and the MCP registrations. A directory
+ * entry covers everything beneath it.
  *
  * Staging walks these beside {@link HOST_PATHS}, so a release ships them and a
  * reader reaches them two ways: a scaffold checkout sitting beside the
@@ -310,6 +311,7 @@ export const CANON_PATHS: readonly string[] = Object.freeze([
 	'.claude/AGENTS.md',
 	'.mcp.json',
 	'.agents/orchestration.md',
+	'.agents/orchestration',
 	'.agents/platforms',
 	'.agents/skills',
 	'.agents/templates',

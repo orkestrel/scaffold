@@ -1,4 +1,6 @@
 import type { ScratchInterface } from '@orkestrel/test/server'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
 	appendMatrixConflict,
@@ -41,6 +43,7 @@ import {
 	WAVE_ATTRIBUTIONS,
 	WAVE_EVENTS,
 	WAVE_STATES,
+	WORKSPACE_ROOT,
 	WRITE_PATH_OPERATIONS,
 	WRITE_TRANSACTION_EVENTS,
 	buildWriteTransactionScenarios,
@@ -497,5 +500,58 @@ describe('decision matrices under tests/fixtures/matrices', () => {
 				(finding) => finding.id,
 			),
 		).toContain('phantom')
+	})
+})
+
+describe('the always-loaded orchestration canon', () => {
+	// Cross-references cite these sections by heading, so the root page keeps each one in order.
+	it('keeps every level-two heading of .agents/orchestration.md in order', () => {
+		const headings = readFileSync(join(WORKSPACE_ROOT, '.agents', 'orchestration.md'), 'utf8')
+			.split(/\r\n|\n/u)
+			.filter((line) => line.startsWith('## '))
+			.map((line) => line.slice(3).trim())
+		expect(headings).toEqual([
+			'Authority',
+			'Engines',
+			'Roles',
+			'Routing',
+			'Sessions and consultation',
+			'Memory',
+			'Pace',
+			'Hold the plan',
+			'Depth, breadth, and machinery',
+			'Size gate',
+			'Campaign',
+			'Parallelism',
+			'Permission floor',
+			'tmp layout',
+			'.orkestrel layout',
+			'Dispatch',
+			'Deviation protocol',
+			'Benches',
+			'Cleanup',
+			'Cache',
+			'Acceptance',
+		])
+	})
+
+	// A harness loads these files whole, so each byte is a cost every session pays.
+	it('holds each canon page within 24,000 bytes and .agents/orchestration.md under 20,000 bytes', () => {
+		const pages = readdirSync(join(WORKSPACE_ROOT, '.agents', 'orchestration'))
+			.filter((name) => name.endsWith('.md'))
+			.sort()
+		expect(pages).toEqual(['engines.md', 'plan.md', 'rounds.md', 'sessions.md', 'workspace.md'])
+		const sizes = [
+			'AGENTS.md',
+			'.gemini/GEMINI.md',
+			'.agents/orchestration.md',
+			...pages.map((name) => `.agents/orchestration/${name}`),
+		].map((path) => ({
+			path,
+			bytes: Buffer.byteLength(readFileSync(join(WORKSPACE_ROOT, path), 'utf8'), 'utf8'),
+		}))
+		expect(sizes.filter((size) => size.bytes > 24_000)).toEqual([])
+		const root = sizes.find((size) => size.path === '.agents/orchestration.md')
+		expect(root?.bytes).toBeLessThan(20_000)
 	})
 })

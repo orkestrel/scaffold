@@ -8,7 +8,7 @@ import {
 	writeFileSync,
 } from 'node:fs'
 import { userInfo } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join, matchesGlob, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { createRecorder, requireValue } from '@orkestrel/test'
@@ -38,6 +38,21 @@ import {
 	SHEET_POLICY_ORDER_PATTERN,
 	readImportDiagnostics,
 	collectPolicyDeclarations,
+	CONTRACT_POLICY_CONTROLS,
+	describePolicyContract,
+	extractPolicyClassHeader,
+	extractPolicyInterfaces,
+	inspectPolicyCampaignPaths,
+	inspectPolicyContractSources,
+	inspectPolicyContracts,
+	matchesPolicyBody,
+	pathToPolicyContractTypes,
+	stripPolicyTypeArguments,
+	POLICY_CAMPAIGN_GLOB,
+	POLICY_CAMPAIGN_MESSAGE,
+	POLICY_CAMPAIGN_PATTERN,
+	POLICY_CONTRACT_FILE_PATTERN,
+	POLICY_CONTRACT_GLOB,
 	createPolicyLazyCase,
 	createPolicyReads,
 	createPolicyScratch,
@@ -51,6 +66,7 @@ import {
 	inspectPolicyConfiguration,
 	inspectPolicyFilenamePaths,
 	inspectPolicyMirrorPaths,
+	inspectPolicyMirrors,
 	inspectPolicyWiring,
 	inspectSkill,
 	inspectSkillBridges,
@@ -110,6 +126,7 @@ import {
 	SKILL_REFUSAL_CASES,
 	SETUP_POLICY_CONTROLS,
 	INFRASTRUCTURE_POLICY_CONTROLS,
+	CAMPAIGN_POLICY_CONTROLS,
 	inspectPolicyInfrastructure,
 	SHEET_POLICY_SELECTIONS,
 	TEXT_POLICY_MESSAGE,
@@ -647,6 +664,18 @@ describe('inspectPolicySetup', () => {
 			try {
 				for (const file of control.files) scratch.write(file.path, file.content)
 				expect(inspectPolicyInfrastructure(scratch.path)).toEqual(control.violations)
+			} finally {
+				scratch.destroy()
+			}
+		},
+	)
+	it.each(CAMPAIGN_POLICY_CONTROLS)(
+		'passes the control that $label through the mirror inspector',
+		(control) => {
+			const scratch = createPolicyScratch({ prefix: 'scaffold-campaign-control-' })
+			try {
+				for (const file of control.files) scratch.write(file.path, file.content)
+				expect(inspectPolicyMirrors(scratch.path)).toEqual(control.violations)
 			} finally {
 				scratch.destroy()
 			}
@@ -1657,6 +1686,377 @@ describe('normalizePolicyPath', () => {
 			'src/parent/../literal%20#雪.ts',
 		)
 	})
+})
+
+describe('inspectPolicyCampaignPaths', () => {
+	it('reports each test or bench whose file name opens with a campaign stage name', () => {
+		expect(
+			inspectPolicyCampaignPaths([
+				'tests/src/core/phase2.test.ts',
+				'tests/src/core/Step3.bench.ts',
+				'tests\\src\\core\\wave1.test.ts',
+				'tests/src/core/milestone4.test.ts',
+				'tests/src/core/m3.test.ts',
+				'tests/src/core/m12-cache.test.ts',
+				'tests/src/core/phase2_cache.test.ts',
+			]),
+		).toEqual(
+			[
+				'tests/src/core/phase2.test.ts',
+				'tests/src/core/Step3.bench.ts',
+				'tests/src/core/wave1.test.ts',
+				'tests/src/core/milestone4.test.ts',
+				'tests/src/core/m3.test.ts',
+				'tests/src/core/m12-cache.test.ts',
+				'tests/src/core/phase2_cache.test.ts',
+			].map((path) => ({ rule: 'mirror', path, message: POLICY_CAMPAIGN_MESSAGE })),
+		)
+	})
+
+	it('admits a name that only resembles a stage and a stage name in a directory', () => {
+		expect(
+			inspectPolicyCampaignPaths([
+				'tests/src/core/M3UParser.test.ts',
+				'tests/src/core/mp3.test.ts',
+				'tests/src/core/phases.test.ts',
+				'tests/src/core/stepper.test.ts',
+				'tests/src/core/legacyPhase2.test.ts',
+				'tests/src/core/Wave2D.test.ts',
+				'tests/src/core/Step3Reader.test.ts',
+				'tests/src/core/Phase1Commit.test.ts',
+				'tests/phase2/helpers.test.ts',
+			]),
+		).toEqual([])
+	})
+
+	it('returns no violation for an empty population', () => {
+		expect(inspectPolicyCampaignPaths([])).toEqual([])
+	})
+})
+
+describe('POLICY_CAMPAIGN_PATTERN', () => {
+	it('matches a stage name only where it opens the file name', () => {
+		expect(POLICY_CAMPAIGN_PATTERN.test('Phase2.test.ts')).toBe(true)
+		expect(POLICY_CAMPAIGN_PATTERN.test('m3')).toBe(true)
+		expect(POLICY_CAMPAIGN_PATTERN.test('m4_cache.test.ts')).toBe(true)
+		expect(POLICY_CAMPAIGN_PATTERN.test('phase2_cache.test.ts')).toBe(true)
+		expect(POLICY_CAMPAIGN_PATTERN.test('wave3-cache.test.ts')).toBe(true)
+		expect(POLICY_CAMPAIGN_PATTERN.test('Wave2D.test.ts')).toBe(false)
+		expect(POLICY_CAMPAIGN_PATTERN.test('Step3Reader.test.ts')).toBe(false)
+		expect(POLICY_CAMPAIGN_PATTERN.test('Phase1Commit.test.ts')).toBe(false)
+		expect(POLICY_CAMPAIGN_PATTERN.test('phase2Cache.test.ts')).toBe(false)
+		expect(POLICY_CAMPAIGN_PATTERN.test('legacyPhase2.test.ts')).toBe(false)
+		expect(POLICY_CAMPAIGN_PATTERN.test('M3UParser.test.ts')).toBe(false)
+		expect(POLICY_CAMPAIGN_PATTERN.test('phase.test.ts')).toBe(false)
+	})
+})
+
+describe('POLICY_CAMPAIGN_GLOB', () => {
+	it('reaches every test and bench file under the tests tree and nothing else', () => {
+		expect(matchesGlob('tests/src/core/phase2.test.ts', POLICY_CAMPAIGN_GLOB)).toBe(true)
+		expect(matchesGlob('tests/phase2.bench.ts', POLICY_CAMPAIGN_GLOB)).toBe(true)
+		expect(matchesGlob('tests/agents/a/m3.test.ts', POLICY_CAMPAIGN_GLOB)).toBe(true)
+		expect(matchesGlob('tests/src/core/phase2.ts', POLICY_CAMPAIGN_GLOB)).toBe(false)
+		expect(matchesGlob('src/core/phase2.test.ts', POLICY_CAMPAIGN_GLOB)).toBe(false)
+	})
+})
+
+describe('extractPolicyClassHeader', () => {
+	it('returns the header up to the body brace past type arguments, arrows, and parameters', () => {
+		const text = [
+			'export class Cache<T extends { read: () => string }>',
+			'\textends Base<(value: T) => void>',
+			'\timplements CacheInterface<T> {',
+			'\treadonly value = 1',
+			'}',
+		].join('\n')
+		expect(extractPolicyClassHeader(text, 0)).toBe(
+			[
+				'export class Cache<T extends { read: () => string }>',
+				'\textends Base<(value: T) => void>',
+				'\timplements CacheInterface<T> ',
+			].join('\n'),
+		)
+	})
+
+	it('skips a brace inside a string or a comment', () => {
+		const text = "export class Mixed extends mixin('{') /* { */ // {\n{\n}"
+		expect(extractPolicyClassHeader(text, 0)).toBe(
+			"export class Mixed extends mixin('{') /* { */ // {\n",
+		)
+	})
+
+	it('starts at the given offset and returns the rest where no body opens', () => {
+		const text = 'const READY = 1\nexport class Open extends Base<string>'
+		expect(extractPolicyClassHeader(text, 16)).toBe('export class Open extends Base<string>')
+	})
+})
+
+describe('matchesPolicyBody', () => {
+	it('reports true only for a brace that every earlier token balances', () => {
+		expect(matchesPolicyBody(['{'])).toBe(true)
+		expect(matchesPolicyBody(['<', '>', '{'])).toBe(true)
+		expect(matchesPolicyBody(['<', '(', ')', '=>', '>', '{'])).toBe(true)
+		expect(matchesPolicyBody(['<', '{'])).toBe(false)
+		expect(matchesPolicyBody(['('])).toBe(false)
+		expect(matchesPolicyBody([])).toBe(false)
+	})
+})
+
+describe('stripPolicyTypeArguments', () => {
+	it('removes nested angle-bracket spans and reads an arrow as no bracket', () => {
+		expect(stripPolicyTypeArguments('implements Base<A<B<C>>>, SessionInterface<T>')).toBe(
+			'implements Base, SessionInterface',
+		)
+		expect(stripPolicyTypeArguments('Cache<T extends Readonly<{ read: () => string }>>')).toBe(
+			'Cache',
+		)
+	})
+
+	it('returns code with no angle bracket or an unbalanced one unchanged', () => {
+		expect(stripPolicyTypeArguments('implements SessionInterface')).toBe(
+			'implements SessionInterface',
+		)
+		expect(stripPolicyTypeArguments('Base<A')).toBe('Base<A')
+		expect(stripPolicyTypeArguments('')).toBe('')
+	})
+})
+
+describe('extractPolicyInterfaces', () => {
+	it('lists each top-level implemented entry by its trailing identifier', () => {
+		expect(
+			extractPolicyInterfaces('export class Session implements Base<A<B>>, SessionInterface<T> '),
+		).toEqual(['Base', 'SessionInterface'])
+		expect(
+			extractPolicyInterfaces(
+				'export class Session<T extends Map<K, T>>\n\timplements Reader,\n\tSessionInterface ',
+			),
+		).toEqual(['Reader', 'SessionInterface'])
+		expect(
+			extractPolicyInterfaces(
+				'export class Session implements contract.SessionInterface, a.b.Reader<T> ',
+			),
+		).toEqual(['SessionInterface', 'Reader'])
+	})
+
+	it('omits a name that sits inside a type argument, an extends clause, or a comment', () => {
+		expect(
+			extractPolicyInterfaces('export class Session implements Box<contract.SessionInterface> '),
+		).toEqual(['Box'])
+		expect(
+			extractPolicyInterfaces(
+				'export class Session implements Map<string, contract.SessionInterface> ',
+			),
+		).toEqual(['Map'])
+		expect(
+			extractPolicyInterfaces(
+				'export class Session extends Box<SessionInterface> implements FooInterface ',
+			),
+		).toEqual(['FooInterface'])
+		expect(
+			extractPolicyInterfaces('export class Session /* implements SessionInterface */ '),
+		).toEqual([])
+		expect(extractPolicyInterfaces('export class Session extends Base ')).toEqual([])
+	})
+})
+
+describe('pathToPolicyContractTypes', () => {
+	it('lists the types files up to the environment root, nearest first', () => {
+		expect(pathToPolicyContractTypes('src/server/stores/memory/Ledger.ts')).toEqual([
+			'src/server/stores/memory/types.ts',
+			'src/server/stores/types.ts',
+			'src/server/types.ts',
+		])
+		expect(pathToPolicyContractTypes('app\\core\\Session.ts')).toEqual(['app/core/types.ts'])
+	})
+
+	it('returns no types file for a path under no environment root', () => {
+		expect(pathToPolicyContractTypes('src/Session.ts')).toEqual([])
+		expect(pathToPolicyContractTypes('Session.ts')).toEqual([])
+	})
+})
+
+describe('describePolicyContract', () => {
+	it('names the class, its paired interface, and the types file that declares it', () => {
+		expect(describePolicyContract('Session', 'src/core/types.ts')).toBe(
+			'exported class Session implements no SessionInterface, which src/core/types.ts declares: add implements SessionInterface to the class header',
+		)
+	})
+})
+
+describe('inspectPolicyContractSources', () => {
+	it('reports each exported class that omits its paired interface, with its line', () => {
+		expect(
+			inspectPolicyContractSources([
+				{
+					path: 'src/core/types.ts',
+					content: [
+						'export interface SessionInterface {}',
+						'export interface QueueInterface {}',
+						'export interface LedgerInterface {}',
+					].join('\n'),
+				},
+				{
+					path: 'src/core/Session.ts',
+					content: '// A session.\r\nexport abstract class Session implements Reader {}\r\n',
+				},
+				{
+					path: 'src/core/Queue.ts',
+					content: 'export class Queue /* implements QueueInterface */ {}\n',
+				},
+				{ path: 'src/core/sessions/Ledger.ts', content: 'export class Ledger {}\n' },
+			]),
+		).toEqual([
+			{
+				rule: 'contract',
+				path: 'src/core/Session.ts',
+				line: 2,
+				message: describePolicyContract('Session', 'src/core/types.ts'),
+			},
+			{
+				rule: 'contract',
+				path: 'src/core/Queue.ts',
+				line: 1,
+				message: describePolicyContract('Queue', 'src/core/types.ts'),
+			},
+			{
+				rule: 'contract',
+				path: 'src/core/sessions/Ledger.ts',
+				line: 1,
+				message: describePolicyContract('Ledger', 'src/core/types.ts'),
+			},
+		])
+	})
+
+	it('reports a class whose paired interface sits only inside a type argument', () => {
+		const types = {
+			path: 'src/core/types.ts',
+			content: 'export interface SessionInterface {}\nexport interface FooInterface {}\n',
+		}
+		expect(
+			inspectPolicyContractSources([
+				types,
+				{
+					path: 'src/core/Session.ts',
+					content: 'export class Session implements Box<SessionInterface> {}\n',
+				},
+			]),
+		).toEqual([
+			{
+				rule: 'contract',
+				path: 'src/core/Session.ts',
+				line: 1,
+				message: describePolicyContract('Session', 'src/core/types.ts'),
+			},
+		])
+		expect(
+			inspectPolicyContractSources([
+				types,
+				{
+					path: 'src/core/Session.ts',
+					content:
+						'export class Session extends Box<SessionInterface> implements FooInterface {}\n',
+				},
+			]),
+		).toEqual([
+			{
+				rule: 'contract',
+				path: 'src/core/Session.ts',
+				line: 1,
+				message: describePolicyContract('Session', 'src/core/types.ts'),
+			},
+		])
+		// The control: the same header names the interface as a top-level entry and reads clean.
+		expect(
+			inspectPolicyContractSources([
+				types,
+				{
+					path: 'src/core/Session.ts',
+					content: 'export class Session implements Box<Base<A>>, SessionInterface<T> {}\n',
+				},
+			]),
+		).toEqual([])
+	})
+
+	it('names the nearest types file that pairs the interface', () => {
+		expect(
+			inspectPolicyContractSources([
+				{ path: 'src/server/types.ts', content: 'export interface LedgerInterface {}\n' },
+				{
+					path: 'src/server/stores/types.ts',
+					content: 'export interface LedgerInterface {}\n',
+				},
+				{ path: 'src/server/stores/Ledger.ts', content: 'export class Ledger {}\n' },
+			]),
+		).toEqual([
+			{
+				rule: 'contract',
+				path: 'src/server/stores/Ledger.ts',
+				line: 1,
+				message: describePolicyContract('Ledger', 'src/server/stores/types.ts'),
+			},
+		])
+	})
+
+	it('admits an implemented, an unpaired, and an unreached class', () => {
+		expect(
+			inspectPolicyContractSources([
+				{
+					path: 'src/core/types.ts',
+					content: 'export interface SessionInterface {}\n',
+				},
+				{
+					path: 'src/core/Session.ts',
+					content: 'export class Session implements Reader, SessionInterface {}\n',
+				},
+				{ path: 'src/core/Queue.ts', content: 'export class Queue {}\n' },
+				{ path: 'src/core/helpers.ts', content: 'export class Session {}\n' },
+				{ path: 'src/Session.ts', content: 'export class Session {}\n' },
+				{ path: 'src/server/Session.ts', content: 'export class Session {}\n' },
+				{ path: 'tests/src/core/Session.ts', content: 'export class Session {}\n' },
+			]),
+		).toEqual([])
+	})
+
+	it('returns no violation for an empty population', () => {
+		expect(inspectPolicyContractSources([])).toEqual([])
+	})
+})
+
+describe('inspectPolicyContracts', () => {
+	it('reads the implementation and types files of a workspace from disk', () => {
+		const scratch = createPolicyScratch({ prefix: 'orkestrel-policy-contract-' })
+		try {
+			scratch.write('src/core/types.ts', 'export interface SessionInterface {}\n')
+			scratch.write('src/core/Session.ts', 'export class Session {}\n')
+			scratch.write('src/core/Session.d.ts', 'export declare class Session {}\n')
+			scratch.write('tests/src/core/Session.ts', 'export class Session {}\n')
+			expect(matchesGlob('src/core/Session.ts', POLICY_CONTRACT_GLOB)).toBe(true)
+			expect(POLICY_CONTRACT_FILE_PATTERN.test('src/core/Session.d.ts')).toBe(false)
+			expect(inspectPolicyContracts(scratch.path)).toEqual([
+				{
+					rule: 'contract',
+					path: 'src/core/Session.ts',
+					line: 1,
+					message: describePolicyContract('Session', 'src/core/types.ts'),
+				},
+			])
+			// The control: the class takes its interface and the same workspace reads clean.
+			scratch.write('src/core/Session.ts', 'export class Session implements SessionInterface {}\n')
+			expect(inspectPolicyContracts(scratch.path)).toEqual([])
+		} finally {
+			scratch.destroy()
+		}
+	})
+})
+
+describe('CONTRACT_POLICY_CONTROLS', () => {
+	it.for(CONTRACT_POLICY_CONTROLS)(
+		'reads the control that $label in memory as the physical sweep expects',
+		(control) => {
+			expect(inspectPolicyContractSources(control.files)).toEqual(control.violations)
+		},
+	)
 })
 
 describe('inspectSkill', () => {

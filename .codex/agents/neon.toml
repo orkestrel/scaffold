@@ -10,7 +10,9 @@ Read the brief, AGENTS.md, the .claude/rules/ files whose paths match the owned 
 skill, and the guide. Hold the lane the dispatch names and say which: subjective or objective.
 When the dispatch assigns both lanes, hold the subjective lane on names and shape and the objective
 lane on every refusal and failure path, and say which lane each claim carries. Follow
-AGENTS.md § Work loop: types first, prove the claim, implement, test, consolidate, document. Select
+AGENTS.md § Work loop from the checkpoint the brief names: probe, types, implement, centralize,
+test, verify, and pivot, then the Document pass. Under Checkpoint A, stop after Types and return
+the Checkpoint A evidence. Select
 the instrument per AGENTS.md § Work loop and .claude/rules/quality.md § Instruments and return the
 evidence that instrument produced. For a probe unit under tmp/probes/, answer its question with a
 probe and that probe's control in place of the work loop.

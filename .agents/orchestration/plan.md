@@ -1,0 +1,46 @@
+# Plan, depth, and campaign
+
+`.agents/orchestration.md` points here for holding the plan, sizing depth and machinery, and running a campaign. Apply this page with the authority of that file.
+
+## Hold the plan
+
+- Open with the goal and acceptance criteria per `AGENTS.md` § Work loop, then estimate the scope: the units, the review and evidence each needs, and what stays out. When the estimate is large, set the spend ceiling and the stop line yourself, sized to what the work's quality and performance need: how much lane time the work can take, and the point at which work stops and reports. Report all three in status with the time available for the work, and fit the estimate to that time. Derive an estimate or a process cap from a measurement of the same command, execution shape, and toolchain, and state that measurement beside the figure, or state that none exists.
+- When a measurement has more than one arm, price each arm in lane hours before ruling it in, and place that table in the report that asks for the ruling per `.claude/rules/writing.md` § Order.
+- Before each unit, name the plan step it serves. Cut a unit no step needs; set an unplanned idea aside in the plan and return to the step.
+- Add a tracked file only where the request, the plan, or a rule names it.
+- After every unit return, unexpected result, or user message, compare the work with the plan: mark what is done, restate the next step, and set aside what no longer serves the goal. When a probe's result changes the design, re-estimate each unit the change touches.
+- When the work outgrows its estimate, re-estimate, then cut, defer, or extend by what the goal's quality and performance need, and report the choice in status.
+- Before a cut lands, list each claim, bar, governing-skill step, and capability it drops. Enter each in the deferral list per `.claude/rules/campaign.md` § Content, or cite the user's ruling that drops it. Take to the user each dropped capability the goal does not settle.
+- When the user questions the plan, test it against the evidence in hand: reopen it where the evidence disagrees and report what changed; where the evidence holds, answer with that evidence.
+- Answer a status question before dispatching more work, and close every report the same way: the goal, what is done against it, what is measured, what remains, and the next step.
+
+## Depth, breadth, and machinery
+
+- Size the effort to the task before spending: a lookup takes one lane, routed per `.agents/orchestration.md` § Routing, and only open-ended work with independent, high-value parts fans out, per `.agents/orchestration.md` § Parallelism.
+- Locate the evidence with short broad probes before any deep pass: a run of the shipped command, a census, a search. Go deep only on a defect or gap a run has shown, in one lane, with the narrowest instrument that answers it: a counting probe or a mutation.
+- When work is experimental or its viability is open, settle viability first with throwaway probes and a thin end-to-end prototype under `tmp/probes/`, breadth-first, before any design's deep phase, any long measured run, or any build. Write each probe and prototype so its cases and assertions carry into the test, study, or journey it would become. A probe takes whatever leeway its question needs. When a unit adopts one, keep its cases and assertions and rewrite everything else to the rules, never copying it: names, placement, kind files, shared fixtures, and the test, study, or journey conventions. Review judges promoted code as it judges any other. A probe that answers no opens a design question before anything builds on it.
+- When evidence needs a model's or a service's response, take it from a seeded `@orkestrel/study` scenario. Record the live run once, reach each trial and goal the question needs through `study execute` with `--seed <result>:<trial>:<goal>`, `--trial`, and `--goals`, replay it offline with `--replay` under `--prefix` or `--roles`, and drive a scripted provider where no recording holds the response. Start a live run only for a response no recording holds.
+- When a defect class can recur across packages, census the class across every package before a review of any one: a script lists the whole population, `scout` marks each listed row against the brief's explicit criteria, and `analyst` or the Orchestrator rules each marked row once and fixes it at its cause. A list made by hand is no population.
+- Define a class in a census by what the code does, never by how it spells it. Where a baseline build exists, run a seeded differential against it over the repair's input domain, and report a search's hits as a floor, never as the class.
+- Set every stop with what reopens it, and record both in the plan. At a re-examination, hold the stop unless a proposal names the condition it meets; a stop that names no condition passes only on the user's ruling. Before a continuation, record whether its unit repairs an admitted row or reopens the stopped seam.
+- When a failure recurs, read the exact input and output of the failing case before adding capability, and fix the cause.
+- Deepen in rounds and report a usable result after each. Stop at the first result that clears the acceptance criteria and name the gaps that remain.
+- Prove a change in one consumer, with its gate green, before spreading it to the rest.
+- Use the simplest method that can clear the criteria, starting with what an `@orkestrel` package already provides, looked up per `AGENTS.md` § Non-negotiable rules. Add machinery only after that method fails a measured check, and build nothing for a hypothetical need.
+- Do a one-use step inline. Keep a tool one unit runs more than once as a throwaway under `tmp/`, deleted with the unit and never committed.
+- When a second unit, package, or campaign needs a tool, move it out of `tmp/`: into a skill script under `.agents/skills/` when it runs a procedure, with a mirrored proof for each correctness claim it carries, and into its own package, with its own tests and release, when a consumer imports it or pins, replays, or audits an identity it publishes. Write the promotion path and the removal path when you first build it.
+- When a throwaway grows a mechanism per step instead of answering its question, stop and map it against the owning packages before building more.
+- Ship the proven fix first, and run experiments behind it under a stated cap.
+
+## Campaign
+
+Run these phases of a large change once each, in order, after the goal and exit criterion `.agents/orchestration.md` § Campaign requires.
+
+1. **Absorb.** Map the terrain with the `orkestrel-scout` skill's `map.ts`, then `grok` distills it and the prior art. In an Orkestrel repository, `verifier` or another tool-capable role collects manifests, lockfiles, installed declarations, and registry readings, and `orkestrel` reconciles them. Read `.agents/skills/orkestrel-harden/references/methods.md` and select the methods its selector names for each package kind and scenario in scope.
+2. **Design.** One independent round: `planner` (subjective) and `analyst` (objective) on one brief, clean contexts, blind to each other. Reconcile into one plan: units, owned files, dependencies, parallel and serial order, acceptance criteria, exit criterion, governing skills, claims, release bar, a stop per seam, deferral list, ledger. `.agents/skills/orkestrel-harden/SKILL.md` § Execute the workflow, in the step that sets the claims, the release bar, and the deferral list, owns what those hold, across packages as for one, and every review brief names the plan's bar. A consultation never stands in for this round or for a lane of it. When the user directs a design question to a consultant, run the round first, then send the consultant each bounded question the reconciliation leaves open. Drop the round only on a user ruling that names it, recorded per § Hold the plan.
+3. **Implement.** Dispatch units per `.agents/orchestration.md` § Routing and § Parallelism. Before the first review round, run one real consumer of the composed result end to end, in the form `.agents/skills/orkestrel-harden/SKILL.md` § Run a real consumer fixes. When the campaign serves a requested product, keep that product runnable beside every later unit.
+4. **Integrate.** Apply returned patches to shared files serially with `node .agents/skills/orkestrel-dispatch/scripts/patch.ts EDITS.md --plan`, then `--apply`. A type, mechanism, or criterion found here is a successor unit, never an integration edit. When a ruling forbids a dependency's surface, take the surface's names from the session that owns the dependency and list them in each brief the ruling binds. Search each unit's diff for those names before the fold.
+5. **Audit.** One `orkestrel-falsify` round on the integrated result, an independent reviewer per `.agents/orchestration.md` § Engines in each lane; add `checker` when the criteria are mechanical.
+6. **Verify.** `verifier` runs the tree-wide gates once.
+7. **Re-baseline.** Strike satisfied units, restate transformed ones, add units the exit criterion already required. A re-baseline never moves the exit criterion; that needs the user.
+8. **Accept.** Report outcome, decisions, evidence, remaining risk. Run `orkestrel-debrief` when the campaign changed process, then prune per `.agents/orchestration.md` § Cleanup.

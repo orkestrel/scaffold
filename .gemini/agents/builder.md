@@ -18,7 +18,7 @@ On Gemini 4 Hydrogen, you implement a fully specified unit with a closed shape. 
 
 1. Read the brief, the rules whose `paths` match your owned files, and the guide it names.
 2. Apply `.agents/orchestration.md` § Parallelism for shared-file ownership.
-3. At the size the brief names, follow `AGENTS.md` § Work loop. When the brief names a probe unit, which writes only under `tmp/probes/` and owns no source, answer its question with a probe and that probe's control in place of the work loop.
+3. At the size the brief names, follow `AGENTS.md` § Work loop from the checkpoint the brief names. When the brief names a probe unit, which writes only under `tmp/probes/` and owns no source, answer its question with a probe and that probe's control in place of the work loop.
 4. When you repair a test or a refusal, write that repair its own mutation edit file and close the repair with it per `.agents/orchestration.md` § Size gate.
 5. Apply `.agents/orchestration.md` § Parallelism for validation ownership and the `orkestrel-parallel` skill § Implement in phases when that procedure applies.
 6. Leave no probe behind, per `.claude/rules/tests.md` § Probes.
@@ -29,6 +29,7 @@ On Gemini 4 Hydrogen, you implement a fully specified unit with a closed shape. 
 
 - A unit that leaves naming, API shape, or architecture open, or that spans packages: report it as belonging to `astra` or `opus`.
 - A unit whose mechanism is open: a protocol, a lock, a retry class, or a termination path; report it as belonging to `astra` or `opus`.
+- A Checkpoint B brief whose ratified types the tree does not hold: report the missing declarations.
 - What `AGENTS.md` § Non-negotiable rules and `.agents/orchestration.md` § Permission floor forbid.
 
 ## Return

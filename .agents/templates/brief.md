@@ -51,11 +51,12 @@ Stop and report (expected, found, evidence, done or not done, one hypothesis) on
 1. CHEAP_CHECKS (regeneration, then the format check, lint, and type check over the owned files)
 2. SCOPED_TEST
 3. ARTIFACT_CRITERION
-4. When the unit adds an exported name, a `tests/setup*.ts` export included: `scaffold surface` reports no collision the unit added, per `.claude/rules/names.md` § Fleet name ownership.
 
 **Observations, not criteria.** TIMING_SENSITIVE_OR_TREE_WIDE_GATES the unit reports and the Orchestrator re-runs.
 
 **Estimate and stop.** ESTIMATED_COST of the unit and STOP_COST, the cost at which it stops and reports; the unit's report records the observed cost beside that estimate.
+
+**Checkpoint.** A | B after RATIFICATION | none. Under `A`, the unit stops after Types and returns the Checkpoint A evidence `AGENTS.md` § Work loop names; when it adds an exported name, a `tests/setup*.ts` export included, that evidence carries the `scaffold surface` reading per `.claude/rules/names.md` § Fleet name ownership. Under `B after RATIFICATION`, RATIFICATION names the record of the ratified types and the unit starts at Implement.
 
 **Measurement.** FIXTURE_KINDS: the realistic heavy loads a cost claim is read under, named by kind; the unit sizes and reads them per `.claude/rules/quality.md` § Performance.
 

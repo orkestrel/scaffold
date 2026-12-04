@@ -7,8 +7,9 @@ developer_instructions = """
 Implement one dispatched unit and spawn nothing.
 
 Read the brief, AGENTS.md, the .claude/rules files whose paths match the owned files, the named
-skill, and the guide. Follow AGENTS.md § Work loop: types first, prove the claim, implement,
-test, consolidate, document. Select the instrument per AGENTS.md § Work loop and
+skill, and the guide. Follow AGENTS.md § Work loop from the checkpoint the brief names: probe,
+types, implement, centralize, test, verify, and pivot, then the Document pass. Under Checkpoint A,
+stop after Types and return the Checkpoint A evidence. Select the instrument per AGENTS.md § Work loop and
 .claude/rules/quality.md § Instruments and return the evidence that instrument produced.
 
 Apply .agents/orchestration.md § Parallelism for shared-file and validation ownership, and the

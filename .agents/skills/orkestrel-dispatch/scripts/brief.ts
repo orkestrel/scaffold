@@ -26,11 +26,20 @@
 // section with its spawn-nothing sentence; it names a `## Role and engine` section that does not
 // name exactly one executor value as a whole word: NATIVE_SUBAGENT, CHILD_TASK, BENCH_ENGINE, or
 // BRIDGE_DRIVER; and it names a CHILD_TASK brief whose `## Role and engine` section names no charter
-// path, `.claude/agents/<role>.md`, `.codex/agents/<role>.toml`, or `.gemini/agents/<role>.md`. It prints one JSON line:
+// path, `.claude/agents/<role>.md`, `.codex/agents/<role>.toml`, or `.gemini/agents/<role>.md`.
+// It names a brief with no `**Checkpoint.**` line and one whose line chooses none of `A`,
+// `B after <ratification record>`, and `none`, the template's placeholder included. When a path the
+// Owned item names is a TypeScript or Vue file under `src/` or `app/`, it names a brief that cites no
+// `types.ts` contract, and it reads the proofs from the numbered items of the
+// `## Acceptance criteria` section alone: under Checkpoint `A` it names a brief whose items name no
+// type check (`scaffold surface`, `tsc`, or `npm run check`); under any other checkpoint it names a
+// brief whose items name no scoped proof (`vitest run`, a `.test.ts` file, or `npm run test:`) or
+// name a tree-wide gate (`npm test` or `npm run build`) before their first scoped proof. It prints
+// one JSON line:
 // `{"brief","checked","missing","declared","omitted","canon"}`.
 // The two forms are two modes; name one. The script reads its flags with `parseArgs` in strict
-// mode. Exit 3 when a path, a section, an executor value, or a charter path is missing, 2 when the
-// canon root is absent, 64 on usage.
+// mode. Exit 3 when a path, a section, an executor value, a charter path, a checkpoint, a contract
+// path, or a proof is missing or out of order, 2 when the canon root is absent, 64 on usage.
 import type { ParseArgsOptionsConfig } from 'node:util'
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, extname, join, resolve } from 'node:path'
@@ -393,6 +402,140 @@ export function extractItem(body: string, label: string): string {
 	return [lines[start], ...(end === -1 ? rest : rest.slice(0, end))].join('\n')
 }
 
+/** Names the label that opens a brief's checkpoint line. */
+export const CHECKPOINT_LABEL = '**Checkpoint.**'
+
+/** Matches an implementation source path: a TypeScript or Vue file under `src/` or `app/`. */
+export const SOURCE_PATTERN = /^(?:src|app)\/.+\.(?:ts|tsx|mts|cts|vue)$/u
+
+/** Matches a bare `types.ts` token a brief names in backticks, with an optional line suffix. */
+export const CONTRACT_TOKEN = /`types\.ts(?::\d+(?:[-–]\d+)?)?`/u
+
+/** Matches a type check a brief names: the fleet surface command, the compiler, or the check script. */
+export const TYPECHECK_PROOF = /\bscaffold surface\b|\btsc\b|\bnpm run check\b/u
+
+/** Matches a scoped proof a brief names: a Vitest run, a test file, or a project test script. */
+export const SCOPED_PROOF = /vitest run|\.test\.ts|npm run test:/u
+
+/** Matches a tree-wide gate a brief names: the whole test script or the whole build script. */
+export const WIDE_GATE = /\bnpm (?:test|run build)(?![\w:-])/u
+
+/**
+ * Extracts the checkpoint a brief chooses.
+ *
+ * @param content - The brief text.
+ * @returns The first sentence after `CHECKPOINT_LABEL` on the first line that opens with it,
+ * trimmed, or undefined when no line opens with the label.
+ */
+export function extractCheckpoint(content: string): string | undefined {
+	const line = content
+		.split(/\r\n|\n/u)
+		.map((entry) => entry.trim())
+		.find((entry) => entry.startsWith(CHECKPOINT_LABEL))
+	if (line === undefined) return undefined
+	return (line.slice(CHECKPOINT_LABEL.length).split(/\.(?=\s|$)/u)[0] ?? '').trim()
+}
+
+/**
+ * Names the checkpoint a brief omits or leaves unchosen.
+ *
+ * @param content - The brief text.
+ * @returns One description when no line opens with `CHECKPOINT_LABEL`, or when its choice is
+ * none of `A`, `none`, and `B after` a ratification record that carries no `RATIFICATION`
+ * placeholder and no `|`; none otherwise.
+ */
+export function scanCheckpoint(content: string): readonly string[] {
+	const choice = extractCheckpoint(content)
+	if (choice === undefined) {
+		return [`a ${JSON.stringify(CHECKPOINT_LABEL)} line: A, B after <ratification record>, or none`]
+	}
+	if (choice === 'A' || choice === 'none') return []
+	const record = /^B after (.+)$/u.exec(choice)?.[1]?.trim() ?? ''
+	if (record !== '' && !/\bRATIFICATION\b/u.test(record) && !record.includes('|')) return []
+	return [
+		`one checkpoint after ${JSON.stringify(CHECKPOINT_LABEL)}: A, B after <ratification record>, or none, not ${JSON.stringify(choice.slice(0, 80))}`,
+	]
+}
+
+/**
+ * Checks whether a brief's unit owns implementation source.
+ *
+ * @param content - The brief text.
+ * @returns True if a path the `## Scope` section's `**Owned.**` item names matches
+ * `SOURCE_PATTERN`; false otherwise.
+ */
+export function matchesSource(content: string): boolean {
+	const owned = extractItem(extractSection(content, '## Scope') ?? '', '**Owned.**')
+	return extractPaths(owned).some((path) => SOURCE_PATTERN.test(path))
+}
+
+/**
+ * Extracts the numbered items of a brief's `## Acceptance criteria` section.
+ *
+ * @param content - The brief text.
+ * @returns The lines from the first numbered item (`1. `) through each later numbered item and
+ * every indented or lazy continuation line, up to the first unindented line after a blank line that
+ * opens no numbered item, such as the `**Checkpoint.**` line; the empty string when the section is
+ * absent or holds no numbered item.
+ */
+export function extractAcceptanceItems(content: string): string {
+	const lines = (extractSection(content, '## Acceptance criteria') ?? '').split(/\r\n|\n/u)
+	const start = lines.findIndex((line) => /^\d+\.\s/u.test(line))
+	if (start === -1) return ''
+	const rest = lines.slice(start + 1)
+	const end = rest.findIndex(
+		(line, index) =>
+			index > 0 && rest[index - 1]?.trim() === '' && /^\S/u.test(line) && !/^\d+\.\s/u.test(line),
+	)
+	return [lines[start], ...(end === -1 ? rest : rest.slice(0, end))].join('\n').trimEnd()
+}
+
+/**
+ * Names the contract path an implementation brief omits.
+ *
+ * @param content - The brief text.
+ * @param paths - The paths the brief names, as `extractPaths` reads them.
+ * @returns One description when the brief owns implementation source per `matchesSource` and
+ * names neither a path ending in `/types.ts` nor a bare `types.ts` token; none otherwise.
+ */
+export function scanContract(content: string, paths: readonly string[]): readonly string[] {
+	if (!matchesSource(content)) return []
+	if (paths.some((path) => path.endsWith('/types.ts')) || CONTRACT_TOKEN.test(content)) return []
+	return ['a types.ts contract path for a brief whose Owned item names src/ or app/ source']
+}
+
+/**
+ * Names the proof an implementation brief omits or orders after a tree-wide gate.
+ *
+ * @param content - The brief text.
+ * @param checkpoint - The checkpoint the brief chooses, as `extractCheckpoint` reads it.
+ * @returns Nothing when the brief owns no implementation source per `matchesSource`. Otherwise it
+ * reads the numbered items `extractAcceptanceItems` returns and no other text. Under checkpoint `A`,
+ * one description when those items match no `TYPECHECK_PROOF`. Under any other checkpoint, one
+ * description when those items match no `SCOPED_PROOF`, or when their first `WIDE_GATE` precedes
+ * their first `SCOPED_PROOF`; none otherwise.
+ */
+export function scanLadder(content: string, checkpoint: string | undefined): readonly string[] {
+	if (!matchesSource(content)) return []
+	const items = extractAcceptanceItems(content)
+	if (checkpoint === 'A') {
+		if (TYPECHECK_PROOF.test(items)) return []
+		return [
+			'a type check in the numbered "## Acceptance criteria" items of a Checkpoint A brief whose Owned item names src/ or app/ source: scaffold surface, tsc, or npm run check',
+		]
+	}
+	const scoped = SCOPED_PROOF.exec(items)
+	if (scoped === null) {
+		return [
+			'a scoped proof in the numbered "## Acceptance criteria" items of a brief whose Owned item names src/ or app/ source: vitest run, a .test.ts file, or npm run test:<project>',
+		]
+	}
+	const wide = WIDE_GATE.exec(items)
+	return wide !== null && wide.index < scoped.index
+		? [`a scoped proof before the tree-wide gate ${JSON.stringify(wide[0])}`]
+		: []
+}
+
 /**
  * Extracts the declared outputs a brief names: the files its unit creates.
  *
@@ -463,12 +606,13 @@ export function writeBrief(values: Arguments['values']): number {
 }
 
 /**
- * Checks that every path a brief names exists or is a declared output, and that the brief keeps every required section, an executor value, and a child task's charter path.
+ * Checks that every path a brief names exists or is a declared output, and that the brief keeps every required section, an executor value, a child task's charter path, a chosen checkpoint, and, for a unit that owns implementation source, a contract path and its proof in narrow-to-wide order.
  *
  * @param path - The brief file.
  * @returns The exit code: 0 when every path exists or is declared and nothing is omitted, 3 when a
- * path is missing or a section, an executor value, or a charter path is omitted, 2 when the brief
- * names a law path and the canon root holds no `MARKER` file, 64 when the brief is not a file.
+ * path is missing or a section, an executor value, a charter path, a checkpoint, a contract path,
+ * or a proof is omitted or out of order, 2 when the brief names a law path and the canon root holds
+ * no `MARKER` file, 64 when the brief is not a file.
  */
 export function checkBrief(path: string): number {
 	if (statSync(path, { throwIfNoEntry: false })?.isFile() !== true) {
@@ -498,6 +642,9 @@ export function checkBrief(path: string): number {
 		...scanOmissions(content, REQUIREMENTS),
 		...scanExecutor(content, EXECUTORS),
 		...scanCharter(content),
+		...scanCheckpoint(content),
+		...scanContract(content, paths),
+		...scanLadder(content, extractCheckpoint(content)),
 	]
 	console.log(
 		JSON.stringify({
@@ -518,8 +665,8 @@ export function checkBrief(path: string): number {
  *
  * @param argv - The arguments after the script path.
  * @returns The exit code: 0 on success, 3 when a named path, a required section, an executor value,
- * or a child task's charter path is missing, 2 when a checked brief names a law path and no canon
- * sits at the canon root, 64 on usage.
+ * a child task's charter path, a checkpoint, a contract path, or a proof is missing or out of
+ * order, 2 when a checked brief names a law path and no canon sits at the canon root, 64 on usage.
  */
 export function main(argv: readonly string[]): number {
 	const parsed = parseArguments(argv)
