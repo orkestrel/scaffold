@@ -100,7 +100,7 @@ describe('SEED_GUIDE_PATHS seed guide paths', () => {
 
 describe('BASE_DEV_DEPENDENCIES shared dependency tables', () => {
 	it('keeps the capture seed frozen at the release whose wrapper factory the journey calls', () => {
-		expect(CAPTURE_DEV_DEPENDENCIES).toStrictEqual({ '@orkestrel/capture': '^0.0.16' })
+		expect(CAPTURE_DEV_DEPENDENCIES).toStrictEqual({ '@orkestrel/capture': '^0.0.17' })
 		expect(Object.isFrozen(CAPTURE_DEV_DEPENDENCIES)).toBe(true)
 	})
 
