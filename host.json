@@ -4,7 +4,7 @@
 			"storage": "AGENTS.md",
 			"destination": "AGENTS.md",
 			"executable": false,
-			"digest": "d0e310a469a31c9fe174472403c440f4a2207811c67a6714d0b1545df34193e3"
+			"digest": "9281498e73dd8b8738f3f7c9c6c95a1f26b08a1c6b22e610692d06a491a483e6"
 		},
 		{
 			"storage": "LICENSE",
@@ -730,7 +730,7 @@
 			"storage": "claude/agents/orkestrel.md",
 			"destination": ".claude/agents/orkestrel.md",
 			"executable": false,
-			"digest": "0dc5faab529e9aad47698ecdcfb69a53d09989d81cd8e36e5ebbaa128d7382d1"
+			"digest": "afc298da2bf9134b721c1242ae389c40ce05790450bf5099ceec690e527a3b09"
 		},
 		{
 			"storage": "claude/agents/planner.md",
@@ -802,7 +802,7 @@
 			"storage": "claude/rules/patterns.md",
 			"destination": ".claude/rules/patterns.md",
 			"executable": false,
-			"digest": "837c96ac4df18d9634b361a69706776e04b148e6b5bd464baf6ee78a875bb11c"
+			"digest": "7b71fd8853c0a0462b245ebb95e8cf3997fa376916a47d0bd081d7be4b5e354c"
 		},
 		{
 			"storage": "claude/rules/portability.md",
@@ -1246,7 +1246,7 @@
 			"storage": "guides/contract.md",
 			"destination": "guides/contract.md",
 			"executable": false,
-			"digest": "eae995f438cc95380c7370c764285c88be65ee6e064eba2252d0c0536b12cd6d"
+			"digest": "2d8953d83fa711ab334191c78e998a86c05990d0e2f0c1771a69b1b8303240b7"
 		},
 		{
 			"storage": "guides/csv.md",
@@ -1282,7 +1282,7 @@
 			"storage": "guides/html.md",
 			"destination": "guides/html.md",
 			"executable": false,
-			"digest": "b587b3cd424157fd72cf01b8f28a6ae8e0048a1d07d42a9cbfd76787a16b616e"
+			"digest": "9dc083fcb00241b36c1fff3f609c7d87028ec416827f38b61ab75efa7358bf02"
 		},
 		{
 			"storage": "guides/indexeddb.md",
@@ -1336,7 +1336,7 @@
 			"storage": "guides/msg.md",
 			"destination": "guides/msg.md",
 			"executable": false,
-			"digest": "e31a32b2380e0ce8491985a1e8375bce62f60307d08a8fea8fc723f3ca7fddd5"
+			"digest": "ab619f9a96f4b5745c2cf881561d7e5df76a1d7544dff094c02b7198fbdf502c"
 		},
 		{
 			"storage": "guides/ndjson.md",
@@ -1650,5 +1650,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "3591ec5f11c2e92b89d11ea9643e0a02c66b2421f086f80c398c62b6acf34f6a"
+	"digest": "3aae528c9b5ec716dee51938277ac7ddf7799db51b6bec92a3cc1ced6da6e133"
 }

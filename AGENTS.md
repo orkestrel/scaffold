@@ -52,6 +52,7 @@ configs/  thin target wrappers around root Vite/TypeScript configuration
 
 - **Types first.** Public contracts precede implementation.
 - **Single-word entity APIs.** Properties, methods, option keys, and events use one word. When one word cannot carry it, change the shape: group options, extract a sub-entity, or split behaviors.
+- **Declarative option resolution.** When `@orkestrel/contract` is declared, resolve constructor and factory option bags with `resolveOptions`, option field builders, and `pickDefined` per `.claude/rules/patterns.md` § Options; write no custom per-class option defaulting or key-checking loops.
 - **Self-describing helpers.** Module-scope helpers use `{verb}{Noun}`.
 - **One concept, one term.** Lifecycle verbs have fixed meanings.
 - **Boolean behavior.** A binary behavioral switch is a boolean.

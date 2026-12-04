@@ -31,6 +31,7 @@ These rules govern the shape of options, managers, emitters, and contracts, and 
 - Give a value class built over one input that input alone, as a parsed document takes its source text.
 - Give a `create{Entity}` factory the constructor's parameters when it passes them through. When it reads or derives the constructor's options first, give it the constructor shape over its own input: that input, then one options object, an `AbortSignal` included as its `signal` option. Keep the `create` verb either way; `.claude/rules/architecture.md` § Kind purity places every function returning a live entity in `factories.ts`.
 - Give an error class its message first, then one options object carrying its `code` and `context`.
+- When `@orkestrel/contract` `0.0.29` or later is declared, resolve constructor and factory option bags through `resolveOptions` (or `resolveOptionFields` when no cross-field `check` or `compute` runs) with `requiredOption`, `optionalOption`, `defaultOption`, `lazyOption`, `groupOption`, and `optionalGroupOption`, map refusals through `refuse` or `optionFaultToError`, and forward defined-only optional keys through `pickDefined` instead of writing per-implementation key-checking, defaulting, or `undefined`-stripping loops.
 
 ```ts
 interface ServerOptions {
@@ -125,7 +126,7 @@ Use these orthogonal contract mechanisms:
 
 - Use plain guards/parsers for small contracts.
 - Use the shape DSL only when validation, serialization, and generation parity earns its complexity.
-- When `@orkestrel/contract` is declared, use its exact installed guards, parsers, combinators, outcomes, `attempt` boundary, and shape DSL wherever their semantics match.
+- When `@orkestrel/contract` is declared, use its exact installed guards, parsers, combinators, outcomes, `attempt` boundary, constructor option resolvers (`resolveOptions`, `pickDefined`, and option field builders), and shape DSL wherever their semantics match.
 - A guard never throws for any input, including cycles, deep nesting, revoked proxies, throwing accessors, or exotic prototypes; return false.
 - Recursive guards track ancestors and cap depth.
 - Recursion enters only through an explicit lazy gate.

@@ -101,7 +101,7 @@
 	},
 	"dependencies": {
 		"@orkestrel/console": "^0.0.25",
-		"@orkestrel/contract": "^0.0.28",
+		"@orkestrel/contract": "^0.0.29",
 		"@orkestrel/emitter": "^0.0.20",
 		"@orkestrel/markdown": "^0.0.26",
 		"@orkestrel/process": "^0.0.24",
@@ -111,7 +111,7 @@
 		"@microsoft/api-extractor": "^7.60.2",
 		"@orkestrel/browser": "^0.0.38",
 		"@orkestrel/guide": "^0.0.36",
-		"@orkestrel/html": "^0.0.22",
+		"@orkestrel/html": "^0.0.23",
 		"@orkestrel/probe": "^0.0.34",
 		"@orkestrel/test": "^0.0.54",
 		"@types/node": "^24.19.4",

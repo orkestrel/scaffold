@@ -4099,6 +4099,7 @@ Refuse each on sight; the scaffold \`AGENTS.md\` file states the whole list.
 - A synonym for a lifecycle verb the \`.claude/rules/names.md\` file fixes, such as \`cancel\`.
 - A type, constant, or helper outside its kind file, and a function nested inside another.
 - An npm package the user did not request, and logic an \`@orkestrel\` package provides.
+- Per-class constructor option defaulting or key checking where \`@orkestrel/contract\`'s \`resolveOptions\`, option field builders, and \`pickDefined\` apply.
 - A bash, PowerShell, or Python script, and a file written through a shell redirection; write a
   script as TypeScript run by \`node\`.
 
