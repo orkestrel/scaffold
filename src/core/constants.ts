@@ -988,6 +988,6 @@ export const SHOWCASE_OVERRIDES: Readonly<Record<string, Readonly<Record<string,
 export const APP_SERVER_DEV_DEPENDENCIES: Readonly<Record<string, string>> = Object.freeze({
 	'@orkestrel/emitter': manifest.dependencies['@orkestrel/emitter'],
 	'@orkestrel/middleware': '^0.0.39',
-	'@orkestrel/router': '^0.0.26',
-	'@orkestrel/server': '^0.0.32',
+	'@orkestrel/router': '^0.0.27',
+	'@orkestrel/server': '^0.0.33',
 })
