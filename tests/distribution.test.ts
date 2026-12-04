@@ -532,6 +532,7 @@ describe('installed package consumer', () => {
 			'guides/msg.md',
 			'guides/ndjson.md',
 			'guides/ollama.md',
+			'guides/pdf.md',
 			'guides/pool.md',
 			'guides/probe.md',
 			'guides/process.md',

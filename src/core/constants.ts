@@ -887,10 +887,12 @@ export const BROWSER_ENTRIES: readonly string[] = Object.freeze([
 	'@orkestrel/form',
 	'@orkestrel/infer',
 	'@orkestrel/mcp',
+	'@orkestrel/pdf',
 	'@orkestrel/router',
 	'@orkestrel/table',
 	'@orkestrel/test',
 	'@orkestrel/train',
+	'@orkestrel/worker',
 	'@orkestrel/workflow',
 ])
 

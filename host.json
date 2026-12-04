@@ -730,7 +730,7 @@
 			"storage": "claude/agents/orkestrel.md",
 			"destination": ".claude/agents/orkestrel.md",
 			"executable": false,
-			"digest": "a505a9acf5259c340e1dcc08e2ffd4e15c4ec4284ea76c7bb8d6d58ee057a479"
+			"digest": "0dc5faab529e9aad47698ecdcfb69a53d09989d81cd8e36e5ebbaa128d7382d1"
 		},
 		{
 			"storage": "claude/agents/planner.md",
@@ -1228,7 +1228,7 @@
 			"storage": "guides/capture.md",
 			"destination": "guides/capture.md",
 			"executable": false,
-			"digest": "12cd3d72fcf86d725dddd2073f51b599b6500910fc27b303710687c3581000da"
+			"digest": "277906e4221b80bcc7bc59870e3667e469ec13e434510cd23089cff66e9202db"
 		},
 		{
 			"storage": "guides/codec.md",
@@ -1294,7 +1294,7 @@
 			"storage": "guides/infer.md",
 			"destination": "guides/infer.md",
 			"executable": false,
-			"digest": "eefd7ec0c0c7abe097ecebfca2c01719e9c2abaee71b7864f7416066db4aeb81"
+			"digest": "b6549dc8b8c8d6e0fdc24746766cd6d75870bbb677ef125c435540a76c269248"
 		},
 		{
 			"storage": "guides/interpret.md",
@@ -1349,6 +1349,12 @@
 			"destination": "guides/ollama.md",
 			"executable": false,
 			"digest": "dbde6c248025cbb2ee41f41b6061d349ba972ddb74b4ac208abbb088cb4a4d3f"
+		},
+		{
+			"storage": "guides/pdf.md",
+			"destination": "guides/pdf.md",
+			"executable": false,
+			"digest": "9091d5a5cbf9e8da1da2efa7dff25855d297530e2b36e8ebb7c37324bd727ade"
 		},
 		{
 			"storage": "guides/pool.md",
@@ -1468,7 +1474,7 @@
 			"storage": "guides/test.md",
 			"destination": "guides/test.md",
 			"executable": false,
-			"digest": "ab36038ee9179f421f560a24acbfbf7ace600145d6da4ab9502946eed2c0fc2d"
+			"digest": "431b57dfc1dec1d6b4cfb21a7f456934f11e5598317d19b5bc5f92846e8bd6e6"
 		},
 		{
 			"storage": "guides/timeout.md",
@@ -1492,7 +1498,7 @@
 			"storage": "guides/train.md",
 			"destination": "guides/train.md",
 			"executable": false,
-			"digest": "550a550e731119767476c08f154b45a34ef4f4ffa0932e1f8ecf75263ef8cf89"
+			"digest": "1b1d80703ed738b166b19b5a2b1c3ce25567f2ecc7a9847439b0c7c7aa9f7bdd"
 		},
 		{
 			"storage": "guides/websocket.md",
@@ -1504,7 +1510,7 @@
 			"storage": "guides/worker.md",
 			"destination": "guides/worker.md",
 			"executable": false,
-			"digest": "9c72d4495e243e592727f7dd2facb970b9dcb16c16bc3d30a17050c911af10fd"
+			"digest": "983d8b8314a19ae48bc20d0a7c333c53ee597721c0e3827fcabe17af8260e4a6"
 		},
 		{
 			"storage": "guides/workflow.md",
@@ -1644,5 +1650,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "a84844ec2a3e2ddb7bb9046b704ebf2d37517b55821adea2f72ec184887f2c5e"
+	"digest": "3591ec5f11c2e92b89d11ea9643e0a02c66b2421f086f80c398c62b6acf34f6a"
 }
