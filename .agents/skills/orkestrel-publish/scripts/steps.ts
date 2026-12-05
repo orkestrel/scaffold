@@ -1,27 +1,35 @@
 // Derive a release chain from the manifest's `prepublishOnly` script and run it, so a release names
 // every step it leaves out. Run from the package root:
-//   node .agents/skills/orkestrel-publish/scripts/steps.ts --journal DIR [--omit NAME=REASON ...] [--no-ci] [--dry-run] [--json]
+//   node .agents/skills/orkestrel-publish/scripts/steps.ts --journal DIR [--omit NAME=REASON ...] [--no-ci] [--receipts] [--dry-run] [--json]
 // The script splits `prepublishOnly` on `&&` and reads each segment as `npm test`, `npm run NAME`, or
 // `npm run NAME -- ARGS...`; any other segment or shell operator is refused by name, because the
 // script can then state no complete step list. The plan opens with `ci` (`npm ci --ignore-scripts`)
 // and `clean` (`npm run clean`), then the derived steps in script order, each named from its script
-// with every character `chain.ts` refuses in a step name replaced by `-`. A name that repeats, or the
-// name `omitted`, whose journal would overwrite `omitted.txt`, is refused, case-folded because a
-// journal file name folds on Windows. `--omit`, which repeats, leaves one derived step out for a
-// non-empty one-line reason; `ci` and `clean` are not omittable through it. On Windows `ci` is left
-// out when a `.node`, `.dll`, or `.exe` file under `node_modules` refuses a write-mode open at chain start,
-// and `--no-ci` leaves `ci` out with the reason `--no-ci`. The script writes the plan to
-// `DIR/plan.json` and every omitted step to `DIR/omitted.txt`, prints each omitted step on its own
-// line, and runs the sibling `chain.ts` with stdio inherited. The chain's environment leads `PATH`
-// with the directory of the Node binary that runs this script, whatever the inherited `PATH` leads
-// with, and sets `npm_config_prefer_online=true`, each merged by case-folded name. After the chain
-// returns, the script writes `DIR/result.json` as `{ exit, node, npm, binary, cli }`: the chain's
-// code, `process.version`, the version `npm --version` reports through the plan's npm entry
-// (absent when that command fails), `process.execPath`, and the npm entry the plan resolved. A
-// missing `result.json` means the chain did not finish or its record could not be written. A run removes an earlier `result.json` from the journal before the chain starts. `--dry-run` prints the steps and omissions,
-// writes nothing, and runs
-// nothing; `--json`, which `--dry-run` must accompany, prints them as one JSON value. The script
-// reads its flags with `parseArgs` in strict mode.
+// with every character `chain.ts` refuses in a step name replaced by `-`. A name that repeats, or a
+// reserved name (`ci`, `clean`, `omitted`, `reused`), whose journal would collide with journal files,
+// is refused, case-folded because a journal file name folds on Windows. `--omit`, which repeats,
+// leaves one derived step out for a non-empty one-line reason; `ci` and `clean` are not omittable
+// through it. On Windows `ci` is left out when a `.node`, `.dll`, or `.exe` file under `node_modules`
+// refuses a write-mode open at chain start, and `--no-ci` leaves `ci` out with the reason `--no-ci`.
+// Default mode runs every step fresh as a direct npm command. With `--receipts`, eligible read-only
+// derived steps (`format-check`, `lint-check`, `check`, `check-*`, `test`, `test-*` excluding
+// `test-distribution` and `test-service-*`) run through the sibling `receipt` script with sidecar
+// reports written under `DIR/.receipts/`, while `ci`, `clean`, `build`, `build-*`, `test-distribution`,
+// and `test-service-*` stay unwrapped direct npm steps. The script writes the plan to `DIR/plan.json`
+// and every omitted step to `DIR/omitted.txt`, prints each omitted step on its own line, and runs
+// the sibling `chain.ts` with stdio inherited. The chain's environment leads `PATH` with the
+// directory of the Node binary that runs this script, whatever the inherited `PATH` leads with, and
+// sets `npm_config_prefer_online=true`, each merged by case-folded name. After the chain returns, in
+// `--receipts` mode the script reads `.receipts/*.json` sidecars, writes single-segment or per-segment
+// leaf hits to `DIR/reused.txt` (removed when empty), prints reused summaries (rendering
+// `commit=dirty` when dirty), and includes `receipts` and `reused` in `DIR/result.json`. Otherwise `DIR/result.json` holds `{ exit, node, npm, binary, cli }`:
+// the chain's code, `process.version`, the version `npm --version` reports through the plan's npm
+// entry (absent when that command fails), `process.execPath`, and the npm entry the plan resolved. A
+// missing `result.json` means the chain did not finish or its record could not be written. A run
+// removes an earlier `result.json`, `reused.txt`, and `.receipts` directory from the journal before
+// the chain starts. `--dry-run` prints the steps and omissions, writes nothing, and runs nothing;
+// `--json`, which `--dry-run` must accompany, prints them as one JSON value. The script reads its
+// flags with `parseArgs` in strict mode.
 // Exit with the chain's code: 0 when every step exited 0, the failing step's code when one did not,
 // 2 when a step or the chain cannot start. Exit 2 when the journal cannot be written, 64 on usage,
 // and 65 when no complete step list can be derived or an `--omit` names no derived step. A step
@@ -45,13 +53,14 @@ import { parseArgs } from 'node:util'
 
 /** Holds the usage line printed when a call names no journal or gives a malformed flag. */
 export const USAGE =
-	'usage: steps.ts --journal DIR [--omit NAME=REASON ...] [--no-ci] [--dry-run] [--json]'
+	'usage: steps.ts --journal DIR [--omit NAME=REASON ...] [--no-ci] [--receipts] [--dry-run] [--json]'
 
 /** Declares every flag the script reads, for `parseArgs`. */
 export const OPTIONS: ParseArgsOptionsConfig = Object.freeze({
 	journal: Object.freeze({ type: 'string' }),
 	omit: Object.freeze({ type: 'string', multiple: true }),
 	'no-ci': Object.freeze({ type: 'boolean' }),
+	receipts: Object.freeze({ type: 'boolean' }),
 	'dry-run': Object.freeze({ type: 'boolean' }),
 	json: Object.freeze({ type: 'boolean' }),
 })
@@ -115,6 +124,11 @@ export const CHAIN = fileURLToPath(
 	new URL(`../../orkestrel-dispatch/scripts/chain${EXTENSION}`, import.meta.url),
 )
 
+/** Holds the path of the sibling `receipt` script of the `orkestrel-dispatch` skill. */
+export const RECEIPT = fileURLToPath(
+	new URL(`../../orkestrel-dispatch/scripts/receipt${EXTENSION}`, import.meta.url),
+)
+
 /** Lists the steps every plan opens with, per the layer preparation `wave.md` fixes. */
 export const OPENERS: readonly Segment[] = [
 	{ name: 'ci', args: ['ci', '--ignore-scripts'] },
@@ -122,7 +136,7 @@ export const OPENERS: readonly Segment[] = [
 ]
 
 /** Lists the case-folded names no derived step can take. */
-export const RESERVED: readonly string[] = ['ci', 'clean', 'omitted']
+export const RESERVED: readonly string[] = ['ci', 'clean', 'omitted', 'reused']
 
 /** Describes one step before npm is resolved: its name and npm's arguments. */
 export interface Segment {
@@ -161,6 +175,15 @@ export interface Step {
 	readonly args: readonly string[]
 }
 
+/** Describes one reused gate receipt entry recorded from `--receipts` execution. */
+export interface ReusedReceipt {
+	readonly step: string
+	readonly key: string
+	readonly commit: string | undefined
+	readonly dirty?: boolean
+	readonly recorded: number | undefined
+}
+
 /** Describes `result.json`: the chain's code and the toolchain that ran it. */
 export interface ResultRecord {
 	readonly exit: number
@@ -168,6 +191,8 @@ export interface ResultRecord {
 	readonly npm: string | undefined
 	readonly binary: string
 	readonly cli: string
+	readonly receipts?: boolean
+	readonly reused?: readonly ReusedReceipt[]
 }
 
 /** Describes a function that throws when a file refuses a write-mode open. */
@@ -482,18 +507,61 @@ export function resolveNpm(
 }
 
 /**
+ * Checks whether a step name is eligible for `--receipts` wrapping.
+ *
+ * @param name - The step name.
+ * @returns True if the step is a read-only derived check or test step other than `test-distribution` or `test-service-*`; false otherwise.
+ */
+export function matchesReceiptStep(name: string): boolean {
+	if (name === 'ci' || name === 'clean') return false
+	if (name === 'build' || name.startsWith('build-')) return false
+	if (name === 'test-distribution' || name.startsWith('test-service-')) return false
+	return (
+		name === 'format-check' ||
+		name === 'lint-check' ||
+		name === 'check' ||
+		name.startsWith('check-') ||
+		name === 'test' ||
+		name.startsWith('test-')
+	)
+}
+
+/**
  * Builds the plan `chain.ts` reads.
  *
  * @param segments - The steps to run, in order.
  * @param npm - How the plan starts npm.
+ * @param journal - The journal directory whose `.receipts` subdirectory holds sidecar reports.
+ * @param receipts - If `true`, wrap eligible read-only derived steps through the sibling `receipt` script; if `false`, run every step directly through npm.
  * @returns One plan entry per step.
  */
-export function buildPlan(segments: readonly Segment[], npm: NpmCommand): readonly Step[] {
-	return segments.map((segment) => ({
-		name: segment.name,
-		command: npm.file,
-		args: [...npm.prefix, ...segment.args],
-	}))
+export function buildPlan(
+	segments: readonly Segment[],
+	npm: NpmCommand,
+	journal?: string,
+	receipts = false,
+): readonly Step[] {
+	return segments.map((segment) =>
+		receipts && journal !== undefined && matchesReceiptStep(segment.name)
+			? {
+					name: segment.name,
+					command: process.execPath,
+					args: [
+						RECEIPT,
+						'--out',
+						join(journal, '.receipts', `${segment.name}.json`),
+						'--',
+						npm.file,
+						...npm.prefix,
+						...segment.args,
+					],
+				}
+			: {
+					name: segment.name,
+					command: npm.file,
+					args: [...npm.prefix, ...segment.args],
+				},
+	)
 }
 
 /**
@@ -510,30 +578,43 @@ export function formatOmission(omission: Omission): string {
  * Formats the line a dry run prints for one step.
  *
  * @param segment - The step.
- * @returns `step NAME: npm ARGS`.
+ * @param receipts - If `true`, show receipt wrapping for eligible read-only derived steps; if `false`, show direct npm arguments.
+ * @returns `step NAME: npm ARGS` or `step NAME: receipt -- npm ARGS`.
  */
-export function formatSegment(segment: Segment): string {
-	return `step ${segment.name}: npm ${segment.args.join(' ')}`
+export function formatSegment(segment: Segment, receipts = false): string {
+	return receipts && matchesReceiptStep(segment.name)
+		? `step ${segment.name}: receipt -- npm ${segment.args.join(' ')}`
+		: `step ${segment.name}: npm ${segment.args.join(' ')}`
 }
 
 /**
- * Writes the plan and the omissions into the journal directory and removes an earlier run's
- * `result.json`.
+ * Writes the plan and the omissions into the journal directory and removes stale run outputs.
  *
  * @param journal - The journal directory, created when absent.
  * @param plan - The plan entries.
  * @param omitted - The omitted steps; an empty list writes an empty file, so no earlier run's list
  * stays behind.
+ * @param receipts - If `true`, creates the `.receipts` subdirectory for receipt sidecar reports; if
+ * `false`, leaves it absent. Default: `false`.
  * @returns The reason the write failed, or undefined when it succeeded.
  */
 export function writeJournal(
 	journal: string,
 	plan: readonly Step[],
 	omitted: readonly Omission[],
+	receipts = false,
 ): string | undefined {
 	try {
 		mkdirSync(journal, { recursive: true })
 		rmSync(join(journal, 'result.json'), { force: true })
+		rmSync(join(journal, 'reused.txt'), { force: true })
+		rmSync(join(journal, '.receipts'), {
+			recursive: true,
+			force: true,
+			maxRetries: 5,
+			retryDelay: 100,
+		})
+		if (receipts) mkdirSync(join(journal, '.receipts'), { recursive: true })
 		writeFileSync(join(journal, 'plan.json'), `${JSON.stringify(plan, null, '\t')}\n`)
 		writeFileSync(
 			join(journal, 'omitted.txt'),
@@ -628,6 +709,149 @@ export function readNpmVersion(
 }
 
 /**
+ * Extracts reused receipt records from one parsed `ReceiptReport` sidecar value.
+ *
+ * @param step - The chain step name owning the sidecar.
+ * @param value - The parsed JSON value read from the sidecar file.
+ * @returns Zero, one single-segment hit, or per-segment leaf hits matching the `ReceiptReport` contract.
+ */
+export function extractReusedFromReport(step: string, value: unknown): readonly ReusedReceipt[] {
+	if (!isRecord(value)) return []
+	const topCommit = typeof value.commit === 'string' ? value.commit : undefined
+	const topDirty = typeof value.dirty === 'boolean' ? value.dirty : undefined
+	const topRecorded =
+		typeof value.recorded === 'number' && Number.isFinite(value.recorded)
+			? value.recorded
+			: undefined
+	const segments = Array.isArray(value.segments) ? value.segments : []
+	if (segments.length <= 1) {
+		if (value.reused === true && typeof value.key === 'string') {
+			return [
+				{
+					step,
+					key: value.key,
+					commit: topCommit,
+					...(topDirty === undefined ? {} : { dirty: topDirty }),
+					recorded: topRecorded,
+				},
+			]
+		}
+		return []
+	}
+	return segments.flatMap((segment): readonly ReusedReceipt[] => {
+		if (!isRecord(segment) || segment.outcome !== 'hit' || typeof segment.key !== 'string') {
+			return []
+		}
+		const receipt = isRecord(segment.receipt) ? segment.receipt : undefined
+		const commit =
+			receipt !== undefined
+				? typeof receipt.commit === 'string'
+					? receipt.commit
+					: undefined
+				: topCommit
+		const dirty =
+			receipt !== undefined
+				? typeof receipt.dirty === 'boolean'
+					? receipt.dirty
+					: undefined
+				: topDirty
+		const recorded =
+			receipt !== undefined
+				? typeof receipt.recorded === 'number' && Number.isFinite(receipt.recorded)
+					? receipt.recorded
+					: undefined
+				: topRecorded
+		const gate = typeof segment.gate === 'string' && segment.gate !== '' ? segment.gate : undefined
+		const name = gate === undefined || gate === step ? step : `${step}:${gate}`
+		return [
+			{
+				step: name,
+				key: segment.key,
+				commit,
+				...(dirty === undefined ? {} : { dirty }),
+				recorded,
+			},
+		]
+	})
+}
+
+/**
+ * Reads reused receipt entries from `.receipts/*.json` sidecars inside a journal directory.
+ *
+ * @param journal - The journal directory.
+ * @param steps - Optional ordered step names to inspect; when omitted, inspects all sorted `.json`
+ * files inside `.receipts`.
+ * @returns Each reused entry in step order.
+ */
+export function readReusedReceipts(
+	journal: string,
+	steps?: readonly string[],
+): readonly ReusedReceipt[] {
+	const directory = join(journal, '.receipts')
+	if (!existsSync(directory)) return []
+	const names =
+		steps !== undefined
+			? steps
+			: readdirSync(directory, { withFileTypes: true })
+					.filter((entry) => entry.isFile() && entry.name.endsWith('.json'))
+					.map((entry) => entry.name.slice(0, -'.json'.length))
+					.toSorted()
+	return names.flatMap((step) => {
+		const path = join(directory, `${step}.json`)
+		if (!existsSync(path)) return []
+		try {
+			return extractReusedFromReport(step, parseJSON(readFileSync(path, 'utf8')))
+		} catch {
+			return []
+		}
+	})
+}
+
+/**
+ * Formats one line written to `reused.txt`.
+ *
+ * @param entry - The reused receipt entry.
+ * @returns `<step>\t<key>\t<commit label ('dirty', commit, or 'none')>\t<recorded ?? ''>`.
+ */
+export function formatReusedLine(entry: ReusedReceipt): string {
+	const commit = entry.dirty === true ? 'dirty' : (entry.commit ?? 'none')
+	return `${entry.step}\t${entry.key}\t${commit}\t${entry.recorded === undefined ? '' : String(entry.recorded)}`
+}
+
+/**
+ * Formats the summary line printed when a step reuses a receipt.
+ *
+ * @param entry - The reused receipt entry.
+ * @returns `reused STEP: key=KEY12 commit=LABEL`, where `LABEL` is `dirty`, `COMMIT12`, or `none`.
+ */
+export function formatReusedSummary(entry: ReusedReceipt): string {
+	const commit =
+		entry.dirty === true ? 'dirty' : entry.commit === undefined ? 'none' : entry.commit.slice(0, 12)
+	return `reused ${entry.step}: key=${entry.key.slice(0, 12)} commit=${commit}`
+}
+
+/**
+ * Writes `reused.txt` in the journal directory, or removes it when no receipt was reused.
+ *
+ * @param journal - The journal directory.
+ * @param reused - The reused entries recorded from `.receipts` sidecars.
+ * @returns The reason the write or removal failed, or undefined when it succeeded.
+ */
+export function writeReused(journal: string, reused: readonly ReusedReceipt[]): string | undefined {
+	const path = join(journal, 'reused.txt')
+	try {
+		if (reused.length === 0) {
+			if (existsSync(path)) rmSync(path, { force: true })
+			return undefined
+		}
+		writeFileSync(path, reused.map((entry) => `${formatReusedLine(entry)}\n`).join(''))
+		return undefined
+	} catch (error) {
+		return error instanceof Error ? error.message : String(error)
+	}
+}
+
+/**
  * Writes the outcome of a chain into the journal directory.
  *
  * @param journal - The journal directory.
@@ -706,19 +930,22 @@ export function main(argv: readonly string[]): number {
 		...readCiOmissions(values['no-ci'] === true, () => readHolders('node_modules')),
 		...omissions,
 	]
+	const receipts = values.receipts === true
 	const selected = selectSegments(derivation.segments, omitted)
 	const npm = resolveNpm()
-	const plan = buildPlan(selected, npm)
+	const plan = buildPlan(selected, npm, journal, receipts)
 	if (values.json === true) {
 		console.log(JSON.stringify({ steps: plan, omitted }))
 		return 0
 	}
 	const lines = omitted.map((omission) => formatOmission(omission))
 	if (values['dry-run'] === true) {
-		console.log([...selected.map((segment) => formatSegment(segment)), ...lines].join('\n'))
+		console.log(
+			[...selected.map((segment) => formatSegment(segment, receipts)), ...lines].join('\n'),
+		)
 		return 0
 	}
-	const failure = writeJournal(journal, plan, omitted)
+	const failure = writeJournal(journal, plan, omitted, receipts)
 	if (failure !== undefined) {
 		console.error(`steps: cannot write the journal ${quote(journal)}: ${failure}`)
 		return 2
@@ -727,12 +954,29 @@ export function main(argv: readonly string[]): number {
 	console.error(`steps: plan (${String(plan.length)}): ${plan.map((step) => step.name).join(', ')}`)
 	const env = buildEnvironment()
 	const exit = runChain(journal, env)
-	const record = {
+	const reused = receipts
+		? readReusedReceipts(
+				journal,
+				selected
+					.filter((segment) => matchesReceiptStep(segment.name))
+					.map((segment) => segment.name),
+			)
+		: []
+	if (receipts) {
+		const reusedFailure = writeReused(journal, reused)
+		if (reusedFailure !== undefined) {
+			console.error(`steps: cannot write reused.txt in ${quote(journal)}: ${reusedFailure}`)
+			return 2
+		}
+		for (const entry of reused) console.log(formatReusedSummary(entry))
+	}
+	const record: ResultRecord = {
 		exit,
 		node: process.version,
 		npm: readNpmVersion(npm, env),
 		binary: process.execPath,
 		cli: readEntry(npm),
+		...(receipts ? { receipts: true, reused } : {}),
 	}
 	const unwritten = writeResult(journal, record)
 	if (unwritten === undefined) return exit

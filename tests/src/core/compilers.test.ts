@@ -3004,7 +3004,9 @@ describe('blueprintToScripts config projects', () => {
 	it('turns off the file-system module cache in the root test configuration', () => {
 		const configuration = blueprintToRootVite(buildBlueprint({ src: ['core', 'browser'] }))
 
-		expect(configuration).toContain('\ttest: {\n\t\t// Vitest 5.0.5')
+		expect(configuration).toContain(
+			'\ttest: {\n\t\t// Keep off: Vitest fsModuleCache misses --no-save installs',
+		)
 		expect(configuration).toContain('\t\tfsModuleCache: false,\n\t\tprojects: [')
 	})
 

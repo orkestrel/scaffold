@@ -12,7 +12,7 @@ import {
 	unlinkSync,
 	writeFileSync,
 } from 'node:fs'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { isArray, isRecord, isString } from '@orkestrel/contract'
@@ -47,6 +47,8 @@ import {
 	parseVersion,
 	raisePeer,
 	readDirtyPaths,
+	readGateReport,
+	readGateVerdict,
 	parseJSONLine,
 	readLayers,
 	readManifest,
@@ -58,11 +60,13 @@ import {
 	readServedVersion,
 	readString,
 	readVerdict,
+	RECEIPT,
 	removeTree,
 	renderCommand,
 	renderVisit,
 	resolveNpm,
 	resolveScaffold,
+	runGate,
 	runNpm,
 	scanLocalSpecs,
 	validateWavePath,
@@ -71,6 +75,7 @@ import {
 } from '../../../../../.agents/skills/orkestrel-publish/scripts/wave.ts'
 import type {
 	Release,
+	Runner,
 	StepResult,
 	Visit,
 } from '../../../../../.agents/skills/orkestrel-publish/scripts/wave.ts'
@@ -499,7 +504,7 @@ describe('wave.ts', () => {
 					'consumer/hook.ts',
 					[
 						"import { readdirSync, mkdirSync } from 'node:fs'",
-						"import { join } from 'node:path'",
+						"import { basename, dirname, join } from 'node:path'",
 						"for (const name of readdirSync('tmp/units/wave')) mkdirSync(join('tmp/units/wave', name, '08-pin.log'))",
 						`process.exitCode = ${restored ? 1 : 0}`,
 					].join('\n'),
@@ -646,7 +651,7 @@ describe('wave.ts', () => {
 				'consumer/hook.ts',
 				[
 					"import { readdirSync, renameSync } from 'node:fs'",
-					"import { join } from 'node:path'",
+					"import { basename, dirname, join } from 'node:path'",
 					"for (const name of readdirSync('tmp/units/wave')) renameSync(join('tmp/units/wave', name, 'node_modules.before'), join('tmp/units/wave', name, 'node_modules.saved'))",
 					'process.exitCode = 1',
 				].join('\n'),
@@ -3055,6 +3060,668 @@ describe('wave.ts', () => {
 			expect(result.status).toBe(0)
 			expect(/^\d+\.\d+\.\d+/u.test(result.stdout.trim())).toBe(true)
 		})
+	})
+
+	describe('the gate receipt integration', () => {
+		it('resolves the sibling receipt script and interprets hit, dirty, partial, and failure sidecars', () => {
+			expect(basename(RECEIPT)).toBe('receipt.ts')
+			expect(existsSync(RECEIPT)).toBe(true)
+			const scratch = createScratch({ prefix: 'orkestrel-wave-verdict-' })
+			try {
+				const target = scratch.ensure('repo')
+				const key = 'a'.repeat(64)
+				const commit = 'b'.repeat(40)
+				const cleanSidecar = scratch.write(
+					'repo/tmp/clean.json',
+					JSON.stringify({ reused: true, key, commit, dirty: false, segments: [] }),
+				)
+				expect(readGateVerdict(buildSpawnResult(0), cleanSidecar, target)).toStrictEqual({
+					exit: 0,
+					note: `reused receipt ${key.slice(0, 12)} (commit ${commit.slice(0, 12)})`,
+					reused: true,
+					keys: [key],
+				})
+				const dirtySidecar = scratch.write(
+					'repo/tmp/dirty.json',
+					JSON.stringify({ reused: true, key, commit, dirty: true, segments: [] }),
+				)
+				expect(readGateVerdict(buildSpawnResult(0), dirtySidecar, target)).toStrictEqual({
+					exit: 0,
+					note: `reused receipt ${key.slice(0, 12)} (commit dirty)`,
+					reused: true,
+					keys: [key],
+				})
+				const unbornSidecar = scratch.write(
+					'repo/tmp/unborn.json',
+					JSON.stringify({ reused: true, key, dirty: false, segments: [] }),
+				)
+				expect(readGateVerdict(buildSpawnResult(0), unbornSidecar, target)).toStrictEqual({
+					exit: 0,
+					note: `reused receipt ${key.slice(0, 12)} (commit none)`,
+					reused: true,
+					keys: [key],
+				})
+				const keyOne = '1'.repeat(64)
+				const keyTwo = '2'.repeat(64)
+				const keyThree = '3'.repeat(64)
+				const commitA = '4'.repeat(40)
+				const commitB = '5'.repeat(40)
+				const singleLeafSidecar = scratch.write(
+					'repo/tmp/single-leaf.json',
+					JSON.stringify({
+						reused: true,
+						key: '0'.repeat(64),
+						commit: commitB,
+						dirty: true,
+						segments: [
+							{
+								gate: 'check',
+								outcome: 'hit',
+								key: keyOne,
+								receipt: { commit: commitA, dirty: false },
+							},
+						],
+					}),
+				)
+				expect(readGateVerdict(buildSpawnResult(0), singleLeafSidecar, target)).toStrictEqual({
+					exit: 0,
+					note: `reused receipt ${keyOne.slice(0, 12)} (commit ${commitA.slice(0, 12)})`,
+					reused: true,
+					keys: [keyOne],
+				})
+				const compositeSameSidecar = scratch.write(
+					'repo/tmp/composite-same.json',
+					JSON.stringify({
+						reused: true,
+						key: '0'.repeat(64),
+						commit: commitB,
+						dirty: true,
+						segments: [
+							{
+								gate: 'check:root',
+								outcome: 'hit',
+								key: keyOne,
+								receipt: { commit: commitA, dirty: false },
+							},
+							{
+								gate: 'check:skills',
+								outcome: 'hit',
+								key: keyTwo,
+								receipt: { commit: commitA, dirty: false },
+							},
+						],
+					}),
+				)
+				expect(readGateVerdict(buildSpawnResult(0), compositeSameSidecar, target)).toStrictEqual({
+					exit: 0,
+					note: `reused 2 receipts (commit ${commitA.slice(0, 12)})`,
+					reused: true,
+					keys: [keyOne, keyTwo],
+				})
+				const compositeDirtySidecar = scratch.write(
+					'repo/tmp/composite-dirty.json',
+					JSON.stringify({
+						reused: true,
+						key: '0'.repeat(64),
+						commit: commitA,
+						dirty: false,
+						segments: [
+							{
+								gate: 'check:root',
+								outcome: 'hit',
+								key: keyOne,
+								receipt: { commit: commitA, dirty: true },
+							},
+							{
+								gate: 'check:skills',
+								outcome: 'hit',
+								key: keyTwo,
+								receipt: { commit: commitB, dirty: true },
+							},
+						],
+					}),
+				)
+				expect(readGateVerdict(buildSpawnResult(0), compositeDirtySidecar, target)).toStrictEqual({
+					exit: 0,
+					note: 'reused 2 receipts (commit dirty)',
+					reused: true,
+					keys: [keyOne, keyTwo],
+				})
+				const compositeMixedSidecar = scratch.write(
+					'repo/tmp/composite-mixed.json',
+					JSON.stringify({
+						reused: true,
+						key: '0'.repeat(64),
+						segments: [
+							{
+								gate: 'check:root',
+								outcome: 'hit',
+								key: keyOne,
+								receipt: { commit: commitA, dirty: false },
+							},
+							{
+								gate: 'check:src',
+								outcome: 'hit',
+								key: keyTwo,
+								receipt: { commit: commitB, dirty: true },
+							},
+							{
+								gate: 'check:skills',
+								outcome: 'hit',
+								key: keyThree,
+								receipt: { dirty: false },
+							},
+						],
+					}),
+				)
+				expect(readGateVerdict(buildSpawnResult(0), compositeMixedSidecar, target)).toStrictEqual({
+					exit: 0,
+					note: `reused 3 receipts (commits ${commitA.slice(0, 12)}, dirty, none)`,
+					reused: true,
+					keys: [keyOne, keyTwo, keyThree],
+				})
+				const nonEmptyNoHitKeySidecar = scratch.write(
+					'repo/tmp/non-empty-no-keys.json',
+					JSON.stringify({
+						reused: true,
+						key: '0'.repeat(64),
+						segments: [{ gate: 'check', outcome: 'hit' }],
+					}),
+				)
+				expect(readGateVerdict(buildSpawnResult(0), nonEmptyNoHitKeySidecar, target)).toStrictEqual(
+					{
+						exit: 0,
+						note: undefined,
+					},
+				)
+				const partialSidecar = scratch.write(
+					'repo/tmp/partial.json',
+					JSON.stringify({
+						reused: false,
+						key,
+						segments: [
+							{ gate: 'test:a', outcome: 'hit' },
+							{ gate: 'test:b', outcome: 'hit' },
+							{ gate: 'test:c', outcome: 'miss' },
+						],
+					}),
+				)
+				expect(readGateVerdict(buildSpawnResult(0), partialSidecar, target)).toStrictEqual({
+					exit: 0,
+					note: 'reused 2/3 segments',
+				})
+				expect(
+					readGateVerdict(buildSpawnResult(1, '', 'boom\n'), partialSidecar, target),
+				).toStrictEqual({
+					exit: 1,
+					note: 'boom; reused 2/3 segments',
+				})
+				const missSidecar = scratch.write(
+					'repo/tmp/miss.json',
+					JSON.stringify({ reused: false, segments: [{ gate: 'check', outcome: 'miss' }] }),
+				)
+				expect(readGateVerdict(buildSpawnResult(0), missSidecar, target)).toStrictEqual({
+					exit: 0,
+					note: undefined,
+				})
+				expect(
+					readGateVerdict(buildSpawnResult(0), join(target, 'tmp', 'absent.json'), target),
+				).toStrictEqual({ exit: 0, note: undefined })
+				const outside = scratch.write('outside.json', JSON.stringify({ reused: true, key }))
+				expect(readGateReport(outside, target).error).toContain('unsafe wave path')
+				expect(readGateVerdict(buildSpawnResult(0), outside, target).exit).toBe(1)
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('refuses --plan with --fresh and exits 64', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-wave-plan-fresh-' })
+			try {
+				const refused = runSkillScript(WAVE_SCRIPT, ['--plan', '--fresh'], { cwd: scratch.path })
+				expect(refused.status).toBe(64)
+				expect(refused.stderr).toContain('--fresh requires --visit, not --plan')
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('marks non-build gates as fresh in --visit --dry-run --fresh --json', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-wave-dry-fresh-' })
+			try {
+				scratch.write('package.json', '{"name":"@fixture/pkg","version":"1.0.0"}')
+				scratch.write('node_modules/@orkestrel/scaffold/dist/bin/main.js', '')
+				const run = runSkillScript(
+					WAVE_SCRIPT,
+					['--visit', '--dry-run', '--fresh', '--from', 'gates', '--to', 'gates', '--json'],
+					{ cwd: scratch.path },
+				)
+				expect(run.status).toBe(0)
+				const steps = run.json?.steps
+				if (!isArray(steps)) throw new Error('Expected gate steps in dry-run JSON')
+				expect(
+					steps.map((entry) =>
+						isRecord(entry) ? [entry.command, entry.note] : [undefined, undefined],
+					),
+				).toStrictEqual([
+					['npm run format:check', 'dry run (fresh)'],
+					['npm run lint:check', 'dry run (fresh)'],
+					['npm run check', 'dry run (fresh)'],
+					['npm run build', 'dry run'],
+					['npm run test', 'dry run (fresh)'],
+				])
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('reuses non-build receipts, keeps build fresh, preserves pins, honors --fresh, and invalidates on mid-visit edits', async () => {
+			mkdirSync(join(WORKSPACE_ROOT, 'tmp', 'units'), { recursive: true })
+			const scratch = createScratch({
+				parent: join(WORKSPACE_ROOT, 'tmp', 'units'),
+				prefix: 'orkestrel-wave-receipts-',
+			})
+			try {
+				scratch.write('.gitignore', 'tmp/\nnode_modules/\ndist/\n')
+				scratch.write('node_modules/@orkestrel/scaffold/dist/bin/main.js', '')
+				scratch.write(
+					'node_modules/.package-lock.json',
+					JSON.stringify({ lockfileVersion: 3, packages: {} }),
+				)
+				scratch.write('src/input.txt', 'initial\n')
+				scratch.write(
+					'tests/guides.test.ts',
+					[
+						"const fs = require('node:fs')",
+						"const val = fs.readFileSync('src/input.txt', 'utf8').trim()",
+						"fs.appendFileSync('tmp/guide-runs.log', val + '\\n')",
+						"process.stderr.write('guide stderr line\\n')",
+					].join('\n'),
+				)
+				scratch.write(
+					'lint.js',
+					"process.stderr.write('lint stderr line\\n')\nrequire('node:fs').appendFileSync('tmp/lint-runs.log', 'lint\\n')\n",
+				)
+				scratch.write(
+					'build.js',
+					[
+						"const fs = require('node:fs')",
+						"fs.mkdirSync('dist', { recursive: true })",
+						"fs.writeFileSync('dist/out.txt', 'built:artifact\\n')",
+						"fs.appendFileSync('tmp/build-runs.log', 'build\\n')",
+					].join('\n'),
+				)
+				scratch.write(
+					'test-two.js',
+					"require('node:fs').appendFileSync('tmp/test-two-runs.log', 'two\\n')\n",
+				)
+				scratch.write(
+					'package.json',
+					renderPackageManifest({
+						name: '@fixture/wave-receipts',
+						version: '1.0.0',
+						scripts: {
+							'format:check': 'node tests/guides.test.ts',
+							'lint:check': 'node lint.js',
+							check: 'node tests/guides.test.ts',
+							build: 'node build.js',
+							test: 'npm run test:one && npm run test:two',
+							'test:one': 'node tests/guides.test.ts',
+							'test:two': 'node test-two.js',
+						},
+					}),
+				)
+				createRepository(scratch.path)
+				trackFiles(scratch.path)
+				commitFiles(scratch.path)
+				const head = spawnSync('git', ['rev-parse', 'HEAD'], {
+					cwd: scratch.path,
+					encoding: 'utf8',
+				}).stdout.trim()
+				// Seed dist/out.txt matching build.js so build output stays constant across gate visits.
+				scratch.write('dist/out.txt', 'built:artifact\n')
+				const env = { ...WAVE_IDENTITY, ORKESTREL_RECEIPT_CACHE: 'on' }
+
+				// Visit 1: warms receipts for format:check, check, and test:one; build runs directly.
+				const first = await spawnSkillScript(
+					WAVE_SCRIPT,
+					['--visit', '--from', 'gates', '--to', 'gates', '--json'],
+					{ cwd: scratch.path, env },
+				)
+				expect({ status: first.status, stderr: first.stderr }).toMatchObject({ status: 0 })
+				expect(first.stderr).toContain('wave: [gates] guide stderr line')
+				expect(first.stderr).toContain('wave: [gates] lint stderr line')
+				expect(scratch.read('tmp/guide-runs.log')).toBe('initial\ninitial\ninitial\n')
+				expect(scratch.read('tmp/lint-runs.log')).toBe('lint\n')
+				expect(scratch.read('tmp/build-runs.log')).toBe('build\n')
+				expect(scratch.read('tmp/test-two-runs.log')).toBe('two\n')
+				if (!isArray(first.json?.steps)) throw new Error('Expected Visit 1 steps')
+				expect(
+					first.json.steps.map((row) => (isRecord(row) ? row.command : undefined)),
+				).toStrictEqual([
+					'npm run format:check',
+					'npm run lint:check',
+					'npm run check',
+					'npm run build',
+					'npm run test',
+				])
+
+				// Visit 2: reuses format:check and check receipts, keeps build fresh directly, and reports partial hit on test.
+				const second = await spawnSkillScript(
+					WAVE_SCRIPT,
+					['--visit', '--from', 'gates', '--to', 'gates', '--json'],
+					{ cwd: scratch.path, env },
+				)
+				expect({ status: second.status, stderr: second.stderr }).toMatchObject({ status: 0 })
+				// Only test:two ran for test, and lint:check ran uncacheable; tests/guides.test.ts stayed cached across all 3 gates.
+				expect(scratch.read('tmp/guide-runs.log')).toBe('initial\ninitial\ninitial\n')
+				expect(scratch.read('tmp/lint-runs.log')).toBe('lint\nlint\n')
+				expect(scratch.read('tmp/build-runs.log')).toBe('build\nbuild\n')
+				expect(scratch.read('tmp/test-two-runs.log')).toBe('two\ntwo\n')
+				expect(second.stderr).toContain('wave: [gates] lint stderr line')
+				if (!isArray(second.json?.steps)) throw new Error('Expected Visit 2 steps')
+				const secondRows = second.json.steps
+				const formatRow = secondRows[0]
+				const checkRow = secondRows[2]
+				const buildRow = secondRows[3]
+				const testRow = secondRows[4]
+				if (
+					!isRecord(formatRow) ||
+					!isRecord(checkRow) ||
+					!isRecord(buildRow) ||
+					!isRecord(testRow) ||
+					!isString(formatRow.journal) ||
+					!isString(buildRow.journal)
+				) {
+					throw new Error('Expected structured Visit 2 gate rows')
+				}
+				expect(formatRow.command).toBe('npm run format:check')
+				expect(formatRow.reused).toBe(true)
+				const formatKeys = formatRow.keys
+				if (!isArray(formatKeys) || !isString(formatKeys[0])) {
+					throw new Error('Expected Visit 2 formatRow keys')
+				}
+				expect(formatKeys).toHaveLength(1)
+				expect(formatKeys[0]).toMatch(/^[0-9a-f]{64}$/u)
+				expect(formatRow.note).toBe(
+					`reused receipt ${formatKeys[0].slice(0, 12)} (commit ${head.slice(0, 12)})`,
+				)
+				expect(readFileSync(formatRow.journal, 'utf8')).toContain(
+					'command: npm run format:check\nexit: 0\nstdout:',
+				)
+				expect(checkRow.reused).toBe(true)
+				expect(buildRow.command).toBe('npm run build')
+				expect(buildRow.reused).toBeUndefined()
+				expect(buildRow.keys).toBeUndefined()
+				expect(existsSync(join(dirname(buildRow.journal), '.receipts', 'build.json'))).toBe(false)
+				expect(testRow.reused).toBeUndefined()
+				expect(testRow.note).toBe('reused 1/2 segments')
+
+				// Visit 3: --fresh skips stored receipts and runs every gate live.
+				const freshVisit = await spawnSkillScript(
+					WAVE_SCRIPT,
+					['--visit', '--fresh', '--from', 'gates', '--to', 'gates', '--json'],
+					{ cwd: scratch.path, env },
+				)
+				expect({ status: freshVisit.status, stderr: freshVisit.stderr }).toMatchObject({
+					status: 0,
+				})
+				expect(scratch.read('tmp/guide-runs.log')).toBe(
+					'initial\ninitial\ninitial\ninitial\ninitial\ninitial\n',
+				)
+				expect(scratch.read('tmp/build-runs.log')).toBe('build\nbuild\nbuild\n')
+				if (!isArray(freshVisit.json?.steps)) throw new Error('Expected Visit 3 steps')
+				for (const row of freshVisit.json.steps) {
+					expect(isRecord(row) ? row.reused : 'unexpected').toBeUndefined()
+				}
+
+				// Visit 4: mid-visit edit invalidates stored receipts, then Visit 5 reuses the dirty receipt.
+				scratch.write('src/input.txt', 'edited\n')
+				const invalidated = await spawnSkillScript(
+					WAVE_SCRIPT,
+					['--visit', '--from', 'gates', '--to', 'gates', '--json'],
+					{ cwd: scratch.path, env },
+				)
+				expect({ status: invalidated.status, stderr: invalidated.stderr }).toMatchObject({
+					status: 0,
+				})
+				expect(scratch.read('tmp/guide-runs.log')).toBe(
+					'initial\ninitial\ninitial\ninitial\ninitial\ninitial\nedited\nedited\nedited\n',
+				)
+				if (!isArray(invalidated.json?.steps)) throw new Error('Expected Visit 4 steps')
+				expect(
+					isRecord(invalidated.json.steps[0]) ? invalidated.json.steps[0].reused : 'unexpected',
+				).toBeUndefined()
+
+				const dirtyReuse = await spawnSkillScript(
+					WAVE_SCRIPT,
+					['--visit', '--from', 'gates', '--to', 'gates', '--json'],
+					{ cwd: scratch.path, env },
+				)
+				expect({ status: dirtyReuse.status, stderr: dirtyReuse.stderr }).toMatchObject({
+					status: 0,
+				})
+				expect(scratch.read('tmp/guide-runs.log')).toBe(
+					'initial\ninitial\ninitial\ninitial\ninitial\ninitial\nedited\nedited\nedited\n',
+				)
+				if (!isArray(dirtyReuse.json?.steps)) throw new Error('Expected Visit 5 steps')
+				const dirtyFormatRow = dirtyReuse.json.steps[0]
+				if (!isRecord(dirtyFormatRow)) throw new Error('Expected Visit 5 format row')
+				expect(dirtyFormatRow.reused).toBe(true)
+				const dirtyKeys = dirtyFormatRow.keys
+				if (!isArray(dirtyKeys) || !isString(dirtyKeys[0])) {
+					throw new Error('Expected Visit 5 dirtyFormatRow keys')
+				}
+				expect(dirtyKeys).toHaveLength(1)
+				expect(dirtyFormatRow.note).toBe(
+					`reused receipt ${dirtyKeys[0].slice(0, 12)} (commit dirty)`,
+				)
+			} finally {
+				scratch.destroy()
+			}
+		}, 90_000)
+
+		it('reports real stored leaf keys and clean commit provenance for composite full hits across doc commits and dirty trees', async () => {
+			mkdirSync(join(WORKSPACE_ROOT, 'tmp', 'units'), { recursive: true })
+			const scratch = createScratch({
+				parent: join(WORKSPACE_ROOT, 'tmp', 'units'),
+				prefix: 'orkestrel-wave-composite-',
+			})
+			try {
+				scratch.write('.gitignore', 'tmp/\nnode_modules/\ndist/\n')
+				scratch.write('node_modules/@orkestrel/scaffold/dist/bin/main.js', '')
+				scratch.write(
+					'node_modules/.package-lock.json',
+					JSON.stringify({
+						lockfileVersion: 3,
+						packages: { '': { version: '1.0.0' }, 'node_modules/typescript': { version: '1.0.0' } },
+					}),
+				)
+				scratch.write(
+					'node_modules/typescript/package.json',
+					JSON.stringify({
+						name: 'typescript',
+						version: '1.0.0',
+						type: 'module',
+						bin: { tsc: 'bin/tsc.mjs' },
+					}),
+				)
+				scratch.write(
+					'node_modules/typescript/bin/tsc.mjs',
+					"import { appendFileSync, mkdirSync } from 'node:fs'\nmkdirSync('tmp', { recursive: true })\nappendFileSync('tmp/tsc-runs.log', `${process.argv.slice(2).join(' ')}\\n`)\n",
+				)
+				scratch.write('tsconfig.json', JSON.stringify({ compilerOptions: { strict: true } }))
+				scratch.write(
+					'configs/agents/tsconfig.skills.json',
+					JSON.stringify({ extends: '../../tsconfig.json' }),
+				)
+				scratch.write('src/index.ts', 'export const value = 1\n')
+				scratch.write('.agents/skills/demo/scripts/helper.ts', 'export const helper = 1\n')
+				scratch.write('guides/intro.md', '# Guide\n')
+				scratch.write('noop.js', 'process.exitCode = 0\n')
+				scratch.write(
+					'package.json',
+					renderPackageManifest({
+						name: '@fixture/wave-composite',
+						version: '1.0.0',
+						scripts: {
+							'format:check': 'node noop.js',
+							'lint:check': 'node noop.js',
+							check: 'npm run check:root && npm run check:skills',
+							'check:root': 'tsc --noEmit --project tsconfig.json',
+							'check:skills': 'tsc --noEmit --project configs/agents/tsconfig.skills.json',
+							build: 'node noop.js',
+							test: 'node noop.js',
+						},
+					}),
+				)
+				createRepository(scratch.path)
+				trackFiles(scratch.path)
+				commitFiles(scratch.path)
+				const commitA = spawnSync('git', ['rev-parse', 'HEAD'], {
+					cwd: scratch.path,
+					encoding: 'utf8',
+				}).stdout.trim()
+				const env = { ...WAVE_IDENTITY, ORKESTREL_RECEIPT_CACHE: 'on' }
+
+				const first = await spawnSkillScript(
+					WAVE_SCRIPT,
+					['--visit', '--from', 'gates', '--to', 'gates', '--json'],
+					{ cwd: scratch.path, env },
+				)
+				expect({ status: first.status, stderr: first.stderr }).toMatchObject({ status: 0 })
+				expect((scratch.read('tmp/tsc-runs.log') ?? '').trim().split(/\r?\n/u)).toHaveLength(2)
+
+				// Commit an excluded guide edit at B and add an uncommitted guide edit to dirty the tree.
+				scratch.write('guides/intro.md', '# Commit B guide\n')
+				trackFiles(scratch.path)
+				commitFiles(scratch.path)
+				const commitB = spawnSync('git', ['rev-parse', 'HEAD'], {
+					cwd: scratch.path,
+					encoding: 'utf8',
+				}).stdout.trim()
+				expect(commitB).not.toBe(commitA)
+				scratch.write('guides/intro.md', '# Dirty guide\n')
+
+				const second = await spawnSkillScript(
+					WAVE_SCRIPT,
+					['--visit', '--from', 'gates', '--to', 'gates', '--json'],
+					{ cwd: scratch.path, env },
+				)
+				expect({ status: second.status, stderr: second.stderr }).toMatchObject({ status: 0 })
+				expect((scratch.read('tmp/tsc-runs.log') ?? '').trim().split(/\r?\n/u)).toHaveLength(2)
+				if (!isArray(second.json?.steps)) throw new Error('Expected Visit 2 steps')
+				const checkRow = second.json.steps[2]
+				if (!isRecord(checkRow) || !isString(checkRow.journal) || !isArray(checkRow.keys)) {
+					throw new Error('Expected structured composite checkRow')
+				}
+				const sidecar = parseJSONRecord(
+					readFileSync(join(dirname(checkRow.journal), '.receipts', 'check.json'), 'utf8'),
+				)
+				const syntheticKey = readString(sidecar, 'key')
+				expect(syntheticKey).toMatch(/^[0-9a-f]{64}$/u)
+				expect(
+					existsSync(join(scratch.path, 'tmp', 'receipts', 'v1', `${String(syntheticKey)}.json`)),
+				).toBe(false)
+				expect(checkRow.reused).toBe(true)
+				expect(checkRow.keys).toHaveLength(2)
+				for (const leafKey of checkRow.keys) {
+					if (!isString(leafKey)) throw new Error('Expected string leaf key')
+					expect(leafKey).not.toBe(syntheticKey)
+					expect(existsSync(join(scratch.path, 'tmp', 'receipts', 'v1', `${leafKey}.json`))).toBe(
+						true,
+					)
+				}
+				expect(checkRow.note).toBe(`reused 2 receipts (commit ${commitA.slice(0, 12)})`)
+
+				// Dirty src/index.ts so check:root stores a dirty leaf while check:skills keeps clean A.
+				scratch.write('src/index.ts', 'export const value = 2\n')
+				const third = await spawnSkillScript(
+					WAVE_SCRIPT,
+					['--visit', '--from', 'gates', '--to', 'gates', '--json'],
+					{ cwd: scratch.path, env },
+				)
+				expect(third.status).toBe(0)
+				expect((scratch.read('tmp/tsc-runs.log') ?? '').trim().split(/\r?\n/u)).toHaveLength(3)
+
+				const fourth = await spawnSkillScript(
+					WAVE_SCRIPT,
+					['--visit', '--from', 'gates', '--to', 'gates', '--json'],
+					{ cwd: scratch.path, env },
+				)
+				expect(fourth.status).toBe(0)
+				expect((scratch.read('tmp/tsc-runs.log') ?? '').trim().split(/\r?\n/u)).toHaveLength(3)
+				if (!isArray(fourth.json?.steps)) throw new Error('Expected Visit 4 steps')
+				const mixedRow = fourth.json.steps[2]
+				if (!isRecord(mixedRow) || !isArray(mixedRow.keys)) {
+					throw new Error('Expected structured mixed checkRow')
+				}
+				expect(mixedRow.reused).toBe(true)
+				expect(mixedRow.keys).toHaveLength(2)
+				for (const leafKey of mixedRow.keys) {
+					if (!isString(leafKey)) throw new Error('Expected string leaf key')
+					expect(existsSync(join(scratch.path, 'tmp', 'receipts', 'v1', `${leafKey}.json`))).toBe(
+						true,
+					)
+				}
+				expect(mixedRow.note).toBe(`reused 2 receipts (commits dirty, ${commitA.slice(0, 12)})`)
+			} finally {
+				scratch.destroy()
+			}
+		}, 90_000)
+
+		it('executes gates directly without receipt wrapping when runner npm requires a shell', async () => {
+			mkdirSync(join(WORKSPACE_ROOT, 'tmp', 'units'), { recursive: true })
+			const scratch = createScratch({
+				parent: join(WORKSPACE_ROOT, 'tmp', 'units'),
+				prefix: 'orkestrel-wave-shell-fallback-',
+			})
+			try {
+				scratch.write('.gitignore', 'tmp/\n')
+				scratch.write(
+					'check.js',
+					"const fs = require('node:fs'); fs.mkdirSync('tmp', { recursive: true }); fs.appendFileSync('tmp/shell-gate.log', 'ran\\n');\n",
+				)
+				scratch.write(
+					'package.json',
+					renderPackageManifest({
+						name: '@fixture/wave-shell',
+						version: '1.0.0',
+						scripts: { check: 'node check.js' },
+					}),
+				)
+				createRepository(scratch.path)
+				trackFiles(scratch.path)
+				commitFiles(scratch.path)
+				const journalDirectory = join(scratch.path, 'tmp', 'units', 'wave', 'shell-fallback')
+				const runner: Runner = {
+					target: scratch.path,
+					dry: false,
+					offline: false,
+					regenerate: false,
+					fresh: false,
+					npm: { file: 'npm', prefix: [], shell: true },
+					directory: journalDirectory,
+					steps: [],
+				}
+				const first = await runGate(runner, 'check')
+				const second = await runGate(runner, 'check')
+				expect(first?.status).toBe(0)
+				expect(second?.status).toBe(0)
+				expect(scratch.read('tmp/shell-gate.log')).toBe('ran\nran\n')
+				expect(existsSync(join(journalDirectory, '.receipts'))).toBe(false)
+				expect(runner.steps).toHaveLength(2)
+				expect(runner.steps[0]).toMatchObject({
+					step: 'gates',
+					command: 'npm run check',
+					exit: 0,
+				})
+				expect(runner.steps[0]?.reused).toBeUndefined()
+				expect(runner.steps[0]?.keys).toBeUndefined()
+			} finally {
+				scratch.destroy()
+			}
+		}, 60_000)
 	})
 
 	describe('the parseArgs refusals', () => {

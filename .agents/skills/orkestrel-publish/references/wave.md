@@ -100,7 +100,14 @@ overwrite receipts are written only where the work tree ignores `tmp/`.
    `Format with oxfmt <version>`. Then resume with `--from gates`.
    Treat the receipt as stale after any intervening commit; never use that receipt to authorize
    another `record` commit. Skip this step for an offline overwrite and the `@orkestrel/scaffold` package.
-9. Run the quality gates.
+9. Run the quality gates. `scripts/wave.ts --visit` runs `build` directly and fresh on every visit,
+   and runs non-`build` gates (`format:check`, `lint:check`, `check`, `test`) through
+   `.agents/skills/orkestrel-dispatch/scripts/receipt.ts` when journaling under `tmp/units/wave/` and
+   npm runs without a shell (`shell: false`), so identical verified checks reuse passing receipts
+   from `tmp/receipts/` with real stored leaf `keys` and leaf commit provenance recorded on the
+   step row; when npm falls back to `shell: true`, gates execute directly without receipt lookup.
+   Pass `--fresh` with `--visit` to skip stored receipts and refresh them on pass (`--plan --fresh`
+   exits `64`).
 10. Run `node .agents/skills/orkestrel-publish/scripts/compare.ts` to compare the rebuilt `dist/`
     against the published tarball for material content. An exit of 2 is an unanswered comparison,
     never a moved dist: fetch and re-run rather than ruling a bump owed.
@@ -204,8 +211,8 @@ registry copy over any staged tip, so every consumer stays red until that tip is
 - In scaffold's own layer, run `scaffold catalog --all`; track each mirror it adds with `git add`; add each added mirror's path to the declared vendored inventory in `tests/distribution.test.ts`; then run `npm run build`, so `host.json` records the refreshed files' digests, and then `scaffold surface --from .`.
 - In the scaffold release that opens a transfer under `.claude/rules/names.md` § Fleet name ownership rule 5, declare it in `SURFACE_TRANSFERS` before `npm run build`. In the scaffold visit that closes it, remove the declaration before the build and confirm `host.json` no longer records the name.
 - When `scaffold surface` prints an advisory, rule it under `.claude/rules/names.md` § Fleet name ownership before the upload; an advisory never stops the upload.
-- Run each release chain through `node .agents/skills/orkestrel-publish/scripts/steps.ts --journal <dir>`, whether it runs in a clone or the checkout, and write no plan by hand. It derives the steps from `prepublishOnly`, opens with the clean reinstall and the clean, and leaves out `npm ci` when a native file under `node_modules` is held when the chain starts.
-- Name a step a host cannot run with `--omit <name>=<reason>`, and quote every line of `<dir>/omitted.txt` in the release commit.
+- Run each release chain through `node .agents/skills/orkestrel-publish/scripts/steps.ts --journal <dir>`, whether it runs in a clone or the checkout, and write no plan by hand. It derives the steps from `prepublishOnly`, opens with the clean reinstall and the clean, and leaves out `npm ci` when a native file under `node_modules` is held when the chain starts. By default it executes every step fresh as a direct npm invocation; pass `--receipts` when re-running a chain to wrap eligible read-only derived checks (`format-check`, `lint-check`, `check`, `check-*`, `test`, `test-*` excluding `test-distribution` and `test-service-*`) through `.agents/skills/orkestrel-dispatch/scripts/receipt.ts` while keeping `ci`, `clean`, `build`, `build-*`, `test-distribution`, and `test-service-*` fresh.
+- Name a step a host cannot run with `--omit <name>=<reason>`, and quote every line of `<dir>/omitted.txt` in the release commit; when `--receipts` reused any step, quote `<dir>/reused.txt` and record `result.json` (`reused`), which carry the stored single-segment or per-segment leaf receipt keys and commit/`dirty` provenance, alongside it.
 - Before writing a release commit, read the package's previous `Release` commit for the version stamps and host readings it carries.
 - When a writer owns a script the preparation needs, run its installed built twin and record the executable's identity.
 - Derive each release row's ruling from the measured distribution comparison and final runtime-range result under § Rule on the bump.
@@ -234,7 +241,9 @@ Prepare a published package's layer in this order, after the visit has ruled the
    scripts spawn the npm CLI beside the running Node binary when one is there, whatever `PATH`
    holds, and `steps.ts` leads the `PATH` of every chain step with that binary's directory and
    writes the chain's outcome to `result.json` in its journal; a journal with no `result.json` holds
-   a chain that did not finish or whose record could not be written.
+   a chain that did not finish or whose record could not be written, and a `--receipts` run writes
+   single-segment or per-segment leaf receipt hits (rendering `dirty` commit labels when dirty) to
+   `reused.txt` (removed when empty) and adds `receipts` and `reused` to `result.json`.
 5. **Write the release commit before the window opens. Push it only after the registry serves its version.**
    While a release commit waits for its upload, dispatch no writer into that checkout. When one
    ran, upload from a `git archive` export of the release commit, installed with `npm ci`, built,

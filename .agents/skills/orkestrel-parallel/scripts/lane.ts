@@ -35,7 +35,7 @@
 // names an earlier ticket, so no cycle of waits forms, and each process derives from the earlier
 // tickets alone which light tickets the rule blocks.
 // Light reading: `<root>/limits.json` holds `slots`, the `budget` and the per-run `threshold`; while
-// it is absent or malformed, or on a host other than Windows and Linux, every ticket is heavy, no
+// it is absent, invalid, or exceeds a budget, or on a host other than Windows and Linux, every ticket is heavy, no
 // sampler runs, and no record is written. Otherwise each Windows run starts one PowerShell sampler at
 // arrival, which readies while the ticket waits, with no timer until its first sample, and exits when
 // its stdin closes; a Linux run reads the process table at `/proc` inside the lane process, each
@@ -50,7 +50,7 @@
 // holder writes one record per run under `<root>/history/<key>/`, keyed by the working directory and
 // the command, keeping the latest runs. A record that opens a key prunes the history after the
 // release, keeping only the keys written inside `HISTORY_AGE_MS` (7 days), and of those at most the
-// `HISTORY_KEYS` (512) written last; a
+// `HISTORY_KEYS` (2048) written last; a
 // name it cannot list or remove stays, one stderr line names it, and the exit stays the run's. The
 // command's kind seeds the reading: a format check, a lint check, a type check, and a scoped test run
 // read light until a record breaches; a full suite, a run of several projects, an install, a
@@ -405,7 +405,7 @@ export const RECENT_RUNS = 3
 export const HISTORY_AGE_MS = 7 * 24 * 60 * 60 * 1000
 
 /** Holds the count of history keys kept, the latest by their newest record. */
-export const HISTORY_KEYS = 512
+export const HISTORY_KEYS = 2048
 
 /** Holds the name of the directory under the root that holds each command family's run records. */
 export const FAMILIES_DIRECTORY = 'families'
@@ -568,8 +568,8 @@ export const HEAVY_SCRIPTS: readonly string[] = [
  */
 export const HEAVY_PROJECTS: readonly string[] = ['distribution', 'service:']
 
-/** Matches a browser face's Vitest project, whose whole run a seed reads heavy: `src:browser`, `app:vue`. */
-export const BROWSER_PROJECT = /(?:^|:)(?:browser|vue)$/u
+/** Matches a browser or styles face's Vitest project, whose whole run a seed reads heavy: `src:browser`, `app:vue`, `src:styles`. */
+export const BROWSER_PROJECT = /(?:^|:)(?:browser|vue|styles)$/u
 
 /** Matches a named test file, which a Vitest seed and family read as a run of files. */
 export const TEST_FILE = /\.(?:test|spec)\./u
@@ -626,6 +626,135 @@ export const MUTATION_FLAG = '--edits'
 /** Holds the `mutate` flag that writes saved originals back, which edits source and wraps no command. */
 export const RESTORE_FLAG = '--restore'
 
+/** Holds the step-runner flag that names a journal directory, which a run's key leaves out. */
+export const JOURNAL_FLAG = '--journal'
+
+/** Holds the skill-script flag that names an output file, which a run's key leaves out. */
+export const OUT_FLAG = '--out'
+
+/** Holds the Vitest flag that names an output file, which a run's key leaves out. */
+export const OUTPUT_FILE_FLAG = '--outputFile'
+
+/** Matches a Vitest output-file flag in bare or dotted form, before any equals separator. */
+export const OUTPUT_FILE_PATTERN = /^--outputFile(?:\.[^=]+)?$/u
+
+/** Lists the skill scripts whose transient `--out` flag is stripped before keying a command. */
+export const OUT_TOOLS: readonly string[] = Object.freeze([
+	'wave',
+	'discovery',
+	'titles',
+	'census',
+	'interleave',
+	'result',
+	'receipt',
+])
+
+/** Maps each tool whose `--flag=value` options split into separate tokens to those flags. */
+export const SPLIT_FLAGS: Readonly<Record<string, readonly string[]>> = Object.freeze({
+	vitest: Object.freeze(['--project', '--config', '--reporter']),
+	tsc: Object.freeze(['--project']),
+	'vue-tsc': Object.freeze(['--project']),
+})
+
+/** Lists the Vitest pattern flags whose following regex value keeps backslashes untouched. */
+export const REGEX_FLAGS: readonly string[] = Object.freeze([
+	'-t',
+	'--testNamePattern',
+	'--tags-filter',
+])
+
+/** Lists the shell tools whose inline script arguments stay untouched during path normalization. */
+export const SHELL_TOOLS: readonly string[] = Object.freeze([
+	'sh',
+	'bash',
+	'zsh',
+	'pwsh',
+	'powershell',
+])
+
+/** Maps each canonical tool name to the direct executable names and entry paths normalized to it. */
+export const CANONICAL_TOOLS: Readonly<
+	Record<string, { readonly direct: readonly string[]; readonly entry: RegExp }>
+> = Object.freeze({
+	npm: Object.freeze({
+		direct: Object.freeze([
+			'npm',
+			'npm.cmd',
+			'npm.exe',
+			'npm.bat',
+			'npm-cli.js',
+			'npm-cli.mjs',
+			'npm-cli.cjs',
+		]),
+		entry: /(?:^|\/)(?:npm-cli\.[cm]?js|\.bin\/npm(?:\.(?:cmd|exe|bat|ps1))?)$/iu,
+	}),
+	npx: Object.freeze({
+		direct: Object.freeze([
+			'npx',
+			'npx.cmd',
+			'npx.exe',
+			'npx.bat',
+			'npx-cli.js',
+			'npx-cli.mjs',
+			'npx-cli.cjs',
+		]),
+		entry: /(?:^|\/)(?:npx-cli\.[cm]?js|\.bin\/npx(?:\.(?:cmd|exe|bat|ps1))?)$/iu,
+	}),
+	vitest: Object.freeze({
+		direct: Object.freeze([
+			'vitest',
+			'vitest.cmd',
+			'vitest.exe',
+			'vitest.mjs',
+			'vitest.js',
+			'vitest.cjs',
+		]),
+		entry:
+			/(?:^|\/)(?:vitest\.mjs|\.bin\/vitest(?:\.(?:cmd|exe|ps1))?|vitest\/bin\/vitest(?:\.[cm]?js)?)$/iu,
+	}),
+	oxlint: Object.freeze({
+		direct: Object.freeze([
+			'oxlint',
+			'oxlint.cmd',
+			'oxlint.exe',
+			'oxlint.js',
+			'oxlint.mjs',
+			'oxlint.cjs',
+		]),
+		entry:
+			/(?:^|\/)(?:\.bin\/oxlint(?:\.(?:cmd|exe|ps1))?|oxlint\/bin\/oxlint(?:\.[cm]?js)?|oxlint\/dist\/cli\.[cm]?js)$/iu,
+	}),
+	oxfmt: Object.freeze({
+		direct: Object.freeze([
+			'oxfmt',
+			'oxfmt.cmd',
+			'oxfmt.exe',
+			'oxfmt.js',
+			'oxfmt.mjs',
+			'oxfmt.cjs',
+		]),
+		entry:
+			/(?:^|\/)(?:\.bin\/oxfmt(?:\.(?:cmd|exe|ps1))?|oxfmt\/bin\/oxfmt(?:\.[cm]?js)?|oxfmt\/dist\/cli\.[cm]?js)$/iu,
+	}),
+	tsc: Object.freeze({
+		direct: Object.freeze(['tsc', 'tsc.cmd', 'tsc.exe', 'tsc.js', 'tsc.mjs', 'tsc.cjs']),
+		entry:
+			/(?:^|\/)(?:\.bin\/tsc(?:\.(?:cmd|exe|ps1))?|typescript\/bin\/tsc(?:\.[cm]?js)?|typescript\/lib\/tsc(?:\.[cm]?js)?)$/iu,
+	}),
+	'vue-tsc': Object.freeze({
+		direct: Object.freeze([
+			'vue-tsc',
+			'vue-tsc.cmd',
+			'vue-tsc.exe',
+			'vue-tsc.js',
+			'vue-tsc.mjs',
+			'vue-tsc.cjs',
+		]),
+		entry:
+			/(?:^|\/)(?:\.bin\/vue-tsc(?:\.(?:cmd|exe|ps1))?|vue-tsc\/bin\/vue-tsc(?:\.[cm]?js)?)$/iu,
+	}),
+})
+
 /** Lists the tools a seed reads heavy by name: the release chain's step runner. */
 export const HEAVY_TOOLS: readonly string[] = ['steps']
 
@@ -633,6 +762,7 @@ export const HEAVY_TOOLS: readonly string[] = ['steps']
 export const VITEST_VALUE_FLAGS: readonly string[] = [
 	'--config',
 	'-c',
+	'--configLoader',
 	'--project',
 	'--reporter',
 	'--mode',
@@ -643,6 +773,7 @@ export const VITEST_VALUE_FLAGS: readonly string[] = [
 	'--pool',
 	'--environment',
 	'--shard',
+	'--tags-filter',
 	'--testNamePattern',
 	'-t',
 	'--bail',
@@ -1237,27 +1368,142 @@ export function isAmount(value: unknown): value is number {
 }
 
 /**
+ * Scans a parsed `limits` structure for structural and budget-order problems.
+ *
+ * @param value - The parsed JSON value.
+ * @returns Each structural or `threshold > budget` diagnostic, or `limits cannot be inspected`
+ * when property inspection throws; empty when valid.
+ */
+export function scanLimitsProblems(value: unknown): readonly string[] {
+	try {
+		if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+			return ['limits must be a JSON object']
+		}
+		const slotsValid =
+			'slots' in value &&
+			typeof value.slots === 'number' &&
+			Number.isSafeInteger(value.slots) &&
+			value.slots >= 1
+		const budgetRecord =
+			'budget' in value &&
+			typeof value.budget === 'object' &&
+			value.budget !== null &&
+			!Array.isArray(value.budget)
+				? value.budget
+				: undefined
+		const thresholdRecord =
+			'threshold' in value &&
+			typeof value.threshold === 'object' &&
+			value.threshold !== null &&
+			!Array.isArray(value.threshold)
+				? value.threshold
+				: undefined
+		const budgetCores =
+			budgetRecord !== undefined && 'cores' in budgetRecord && isAmount(budgetRecord.cores)
+				? budgetRecord.cores
+				: undefined
+		const budgetMemory =
+			budgetRecord !== undefined && 'memory' in budgetRecord && isAmount(budgetRecord.memory)
+				? budgetRecord.memory
+				: undefined
+		const budgetProcesses =
+			budgetRecord !== undefined && 'processes' in budgetRecord && isAmount(budgetRecord.processes)
+				? budgetRecord.processes
+				: undefined
+		const thresholdDuration =
+			thresholdRecord !== undefined &&
+			'duration' in thresholdRecord &&
+			isAmount(thresholdRecord.duration)
+				? thresholdRecord.duration
+				: undefined
+		const thresholdCores =
+			thresholdRecord !== undefined && 'cores' in thresholdRecord && isAmount(thresholdRecord.cores)
+				? thresholdRecord.cores
+				: undefined
+		const thresholdMemory =
+			thresholdRecord !== undefined &&
+			'memory' in thresholdRecord &&
+			isAmount(thresholdRecord.memory)
+				? thresholdRecord.memory
+				: undefined
+		const thresholdProcesses =
+			thresholdRecord !== undefined &&
+			'processes' in thresholdRecord &&
+			isAmount(thresholdRecord.processes)
+				? thresholdRecord.processes
+				: undefined
+		const budgetProblems =
+			budgetRecord === undefined
+				? ['budget must be a usage object']
+				: [
+						...(budgetCores === undefined
+							? ['budget.cores must be a finite number of at least 0']
+							: []),
+						...(budgetMemory === undefined
+							? ['budget.memory must be a finite number of at least 0']
+							: []),
+						...(budgetProcesses === undefined
+							? ['budget.processes must be a finite number of at least 0']
+							: []),
+					]
+		const thresholdProblems =
+			thresholdRecord === undefined
+				? ['threshold must be a threshold object']
+				: [
+						...(thresholdDuration === undefined
+							? ['threshold.duration must be a finite number of at least 0']
+							: []),
+						...(thresholdCores === undefined
+							? ['threshold.cores must be a finite number of at least 0']
+							: []),
+						...(thresholdMemory === undefined
+							? ['threshold.memory must be a finite number of at least 0']
+							: []),
+						...(thresholdProcesses === undefined
+							? ['threshold.processes must be a finite number of at least 0']
+							: []),
+					]
+		const orderProblems = [
+			...(thresholdCores !== undefined && budgetCores !== undefined && thresholdCores > budgetCores
+				? [
+						`threshold.cores (${String(thresholdCores)}) exceeds budget.cores (${String(budgetCores)})`,
+					]
+				: []),
+			...(thresholdMemory !== undefined &&
+			budgetMemory !== undefined &&
+			thresholdMemory > budgetMemory
+				? [
+						`threshold.memory (${String(thresholdMemory)}) exceeds budget.memory (${String(budgetMemory)})`,
+					]
+				: []),
+			...(thresholdProcesses !== undefined &&
+			budgetProcesses !== undefined &&
+			thresholdProcesses > budgetProcesses
+				? [
+						`threshold.processes (${String(thresholdProcesses)}) exceeds budget.processes (${String(budgetProcesses)})`,
+					]
+				: []),
+		]
+		return [
+			...(slotsValid ? [] : ['slots must be an integer of at least 1']),
+			...budgetProblems,
+			...thresholdProblems,
+			...orderProblems,
+		]
+	} catch {
+		return ['limits cannot be inspected']
+	}
+}
+
+/**
  * Checks whether a value is the content of `limits.json`.
  *
  * @param value - The parsed JSON value.
- * @returns True when `slots` is an integer of at least 1, `budget` is a footprint, and `threshold` is
- * a footprint with a `duration`; false otherwise.
+ * @returns True when {@link scanLimitsProblems} finds no structural or budget-order diagnostic;
+ * false otherwise.
  */
 export function isLimits(value: unknown): value is Limits {
-	return (
-		typeof value === 'object' &&
-		value !== null &&
-		'slots' in value &&
-		Number.isSafeInteger(value.slots) &&
-		typeof value.slots === 'number' &&
-		value.slots >= 1 &&
-		'budget' in value &&
-		isUsage(value.budget) &&
-		'threshold' in value &&
-		isUsage(value.threshold) &&
-		'duration' in value.threshold &&
-		isAmount(value.threshold.duration)
-	)
+	return scanLimitsProblems(value).length === 0
 }
 
 /**
@@ -1457,8 +1703,8 @@ export function buildTicket(
  * Reads `limits.json` under the root.
  *
  * @param root - The queue root.
- * @returns The limits; `absent` when the file does not exist; `unread` when it cannot be read as
- * limits.
+ * @returns The limits; `absent` when the file does not exist; `unread` when it cannot be read or
+ * {@link scanLimitsProblems} reports diagnostics.
  */
 export function readLimits(root: string): Limits | 'absent' | 'unread' {
 	try {
@@ -1673,7 +1919,7 @@ export function removeKey(
 
 /**
  * Prunes the history to the keys written inside {@link HISTORY_AGE_MS}, at most the
- * {@link HISTORY_KEYS} written last.
+ * latest `limit` keys written last.
  *
  * @remarks
  * The prune throws nothing, so it never changes the lane's exit: a name the host refuses to list or
@@ -1683,12 +1929,14 @@ export function removeKey(
  * @param now - The current time in epoch milliseconds.
  * @param directory - The directory under the root to prune: {@link HISTORY_DIRECTORY} or
  * {@link FAMILIES_DIRECTORY}. Default: {@link HISTORY_DIRECTORY}.
+ * @param limit - The count of latest keys to keep. Default: {@link HISTORY_KEYS}.
  * @returns The keys removed, and the names skipped: the directory itself when it cannot be listed.
  */
 export function pruneHistory(
 	root: string,
 	now: number,
 	directory: string = HISTORY_DIRECTORY,
+	limit: number = HISTORY_KEYS,
 ): Prune {
 	const names = readHistoryNames(root, directory)
 	if (names === undefined) return { removed: [], skipped: [directory] }
@@ -1697,7 +1945,7 @@ export function pruneHistory(
 	const results = times
 		.flatMap((item) => (typeof item.time === 'number' ? [{ key: item.key, time: item.time }] : []))
 		.toSorted((left, right) => right.time - left.time)
-		.filter((item, index) => index >= HISTORY_KEYS || item.time < now - HISTORY_AGE_MS)
+		.filter((item, index) => index >= limit || item.time < now - HISTORY_AGE_MS)
 		.map((item) => ({ key: item.key, removed: removeKey(root, item.key, directory) }))
 	return {
 		removed: results.flatMap((item) => (item.removed ? [item.key] : [])),
@@ -2035,31 +2283,286 @@ export function extractMutation(command: readonly string[]): readonly string[] |
 }
 
 /**
+ * Checks whether an executable path names Node.
+ *
+ * @param executable - The executable path or command token.
+ * @returns True when the executable is `process.execPath`, `node`, or `node.exe`; false otherwise.
+ */
+export function isNodeExecutable(executable: string): boolean {
+	if (executable === process.execPath) return true
+	const base = basename(executable.replaceAll('\\', '/')).toLowerCase()
+	return base === 'node' || base === 'node.exe'
+}
+
+/**
+ * Resolves a wrapper executable or package entry path to its canonical tool name.
+ *
+ * @param path - The executable or script path.
+ * @param viaNode - If `true`, matches only package-entry and `.bin` paths; if `false`, matches direct
+ * binary names as well.
+ * @returns The canonical tool name, or undefined when the path is not a listed wrapper.
+ */
+export function resolveCanonicalTool(path: string, viaNode: boolean): string | undefined {
+	const normalized = path.replaceAll('\\', '/')
+	const base = basename(normalized).toLowerCase()
+	for (const [tool, spec] of Object.entries(CANONICAL_TOOLS)) {
+		if (spec.entry.test(normalized) || (!viaNode && spec.direct.includes(base))) return tool
+	}
+	return undefined
+}
+
+/**
+ * Strips matching value flags and their equals or separate values from an argument list.
+ *
+ * @param args - The arguments to filter.
+ * @param matchesBare - Tests whether an argument is a matching flag without `=`.
+ * @param matchesEquals - Tests whether an argument is a matching flag in `--flag=value` form.
+ * @param index - The current position in `args`.
+ * @param acc - The kept arguments accumulated so far.
+ * @returns The arguments with every matching flag and its value removed.
+ */
+export function stripFlagList(
+	args: readonly string[],
+	matchesBare: (flag: string) => boolean,
+	matchesEquals: (flag: string) => boolean,
+	index = 0,
+	acc: readonly string[] = [],
+): readonly string[] {
+	if (index >= args.length) return acc
+	const arg = args[index]
+	if (arg === undefined) return acc
+	if (matchesEquals(arg)) return stripFlagList(args, matchesBare, matchesEquals, index + 1, acc)
+	if (matchesBare(arg)) {
+		const next = args[index + 1]
+		const step = next !== undefined && (!next.startsWith('-') || next === '-') ? 2 : 1
+		return stripFlagList(args, matchesBare, matchesEquals, index + step, acc)
+	}
+	return stripFlagList(args, matchesBare, matchesEquals, index + 1, [...acc, arg])
+}
+
+/**
+ * Splits listed `--flag=value` arguments into separate flag and value tokens outside regex flags.
+ *
+ * @param args - The arguments.
+ * @param flags - The flags whose equals form splits.
+ * @returns The arguments with each listed `--flag=value` outside {@link REGEX_FLAGS} values
+ * split into `['--flag', 'value']`.
+ */
+export function splitEqualsFlags(
+	args: readonly string[],
+	flags: readonly string[],
+): readonly string[] {
+	return args.flatMap((arg, index) => {
+		const previous = args[index - 1]
+		if (previous !== undefined && REGEX_FLAGS.includes(previous)) return [arg]
+		const flag = flags.find((name) => arg.startsWith(`${name}=`))
+		return flag === undefined ? [arg] : [flag, arg.slice(flag.length + 1)]
+	})
+}
+
+/**
+ * Normalizes Windows backslashes to forward slashes in positional path arguments outside regex flags.
+ *
+ * @remarks
+ * Slash rewriting runs only when `process.platform === 'win32'`, leaving regex values immediately
+ * following `-t`, `--testNamePattern`, and `--tags-filter` untouched.
+ *
+ * @param args - The tool arguments.
+ * @returns The arguments with Windows positional path separators normalized to `/`.
+ */
+export function normalizeCommandPaths(args: readonly string[]): readonly string[] {
+	if (process.platform !== 'win32') return [...args]
+	return args.map((arg, index) => {
+		const previous = args[index - 1]
+		if (arg.startsWith('-') || (previous !== undefined && REGEX_FLAGS.includes(previous))) {
+			return arg
+		}
+		return arg.replaceAll('\\', '/')
+	})
+}
+
+/**
+ * Normalizes the wrapped tool command inside an `npx` or package-manager exec invocation.
+ *
+ * @param args - The arguments after `npx` or after the exec verb.
+ * @param valueFlags - The flags that take a separate value before the wrapped tool.
+ * @returns The arguments with the wrapped command normalized; unchanged for inline shell text.
+ */
+export function normalizeExecArguments(
+	args: readonly string[],
+	valueFlags: readonly string[] = [],
+): readonly string[] {
+	const end = args.indexOf('--')
+	const named = args.findIndex(
+		(argument, index) =>
+			(end === -1 || index < end) &&
+			!argument.startsWith('-') &&
+			!valueFlags.includes(args[index - 1] ?? ''),
+	)
+	const start = named !== -1 ? named : end === -1 ? -1 : end + 1
+	if (start === -1 || start >= args.length) return [...args]
+	const inline = args
+		.slice(0, start)
+		.some(
+			(flag) =>
+				EXEC_INLINE_FLAGS.includes(flag) ||
+				EXEC_INLINE_FLAGS.some((name) => flag.startsWith(`${name}=`)),
+		)
+	return inline ? [...args] : [...args.slice(0, start), ...normalizeCommand(args.slice(start))]
+}
+
+/**
+ * Normalizes the arguments of a single resolved tool for history keying.
+ *
+ * @param tool - The resolved tool name.
+ * @param args - The arguments after the tool or script path.
+ * @returns The normalized argument list.
+ */
+export function normalizeToolArguments(tool: string, args: readonly string[]): readonly string[] {
+	if (NPX_TOOLS.includes(tool)) {
+		return normalizeExecArguments(args, EXEC_VALUE_FLAGS[tool])
+	}
+	if (MANAGERS.includes(tool)) {
+		const flags = MANAGER_VALUE_FLAGS[tool] ?? []
+		const verb = args.findIndex(
+			(argument, index) => !argument.startsWith('-') && !flags.includes(args[index - 1] ?? ''),
+		)
+		if (verb !== -1 && EXEC_VERBS.includes(args[verb] ?? '')) {
+			return [
+				...args.slice(0, verb + 1),
+				...normalizeExecArguments(args.slice(verb + 1), EXEC_VALUE_FLAGS[tool]),
+			]
+		}
+		return normalizeCommandPaths(args)
+	}
+	if (tool === MUTATION_TOOL) {
+		const end = args.indexOf('--')
+		if (end === -1) return normalizeCommandPaths(args)
+		const own = stripFlagList(
+			args.slice(0, end),
+			(flag) => flag === MUTATION_FLAG,
+			(flag) => flag.startsWith(`${MUTATION_FLAG}=`),
+		)
+		return [...normalizeCommandPaths(own), '--', ...normalizeCommand(args.slice(end + 1))]
+	}
+	if (tool === 'vitest') {
+		const stripped = stripFlagList(
+			args,
+			(flag) => OUTPUT_FILE_PATTERN.test(flag),
+			(flag) => flag.startsWith(`${OUTPUT_FILE_FLAG}=`) || /^--outputFile\.[^=]+=/u.test(flag),
+		)
+		return normalizeCommandPaths(splitEqualsFlags(stripped, SPLIT_FLAGS['vitest'] ?? []))
+	}
+	if (tool === 'tsc' || tool === 'vue-tsc') {
+		return normalizeCommandPaths(splitEqualsFlags(args, SPLIT_FLAGS[tool] ?? []))
+	}
+	if (tool === 'steps') {
+		return normalizeCommandPaths(
+			stripFlagList(
+				args,
+				(flag) => flag === JOURNAL_FLAG,
+				(flag) => flag.startsWith(`${JOURNAL_FLAG}=`),
+			),
+		)
+	}
+	if (OUT_TOOLS.includes(tool)) {
+		const end = args.indexOf('--')
+		if (end !== -1 && tool === 'receipt') {
+			const own = stripFlagList(
+				args.slice(0, end),
+				(flag) => flag === OUT_FLAG,
+				(flag) => flag.startsWith(`${OUT_FLAG}=`),
+			)
+			return [...normalizeCommandPaths(own), '--', ...normalizeCommand(args.slice(end + 1))]
+		}
+		return normalizeCommandPaths(
+			stripFlagList(
+				args,
+				(flag) => flag === OUT_FLAG,
+				(flag) => flag.startsWith(`${OUT_FLAG}=`),
+			),
+		)
+	}
+	if (SHELL_TOOLS.includes(tool)) return [...args]
+	return normalizeCommandPaths(args)
+}
+
+/**
+ * Normalizes a command whose leading executable is not `node` or `cmd`.
+ *
+ * @param command - The command and its arguments.
+ * @returns The canonicalized command array.
+ */
+export function normalizeToolCommand(command: readonly string[]): readonly string[] {
+	const [executable, ...rest] = command
+	if (executable === undefined) return []
+	const canonical = resolveCanonicalTool(executable, false)
+	const tool = canonical ?? readToolName(executable)
+	return [canonical ?? executable, ...normalizeToolArguments(tool, rest)]
+}
+
+/**
  * Normalizes a command to the arguments its key hashes.
  *
  * @remarks
- * A `mutate` run names a fresh edits file each time, so its key leaves the edits flag and its value
- * out, and every run of one wrapped command from one directory shares a key. The cut reads only the
- * script's own flags, between the script and its own bare `--`, so a launcher's `--` before the
- * script moves nothing.
+ * Leading wrappers (`npm-cli.js`, `npm.cmd`, `npx-cli.js`, `npx.cmd`, `vitest.mjs`, `.bin` and
+ * package entries for `oxlint`, `oxfmt`, `tsc`, and `vue-tsc`, and `node.exe` or `process.execPath`
+ * with a non-`-e`/`-p` script) canonicalize to one invocation form while preserving inline Node and
+ * shell text, filter/selector flags, and script distinctness. Transient output flags (`--edits` on
+ * `mutate` before `--`, `--outputFile*` on `vitest`, `--journal` on `steps`, and `--out` on
+ * `wave`, `discovery`, `titles`, `census`, `interleave`, `result`, and `receipt`) are stripped,
+ * `--project`/`--config`/`--reporter` on `vitest` and `--project` on `tsc`/`vue-tsc` split their
+ * `=` form, and on `process.platform === 'win32'` positional paths outside regex flags (`-t`,
+ * `--testNamePattern`, `--tags-filter`) rewrite `\` to `/`.
  *
  * @param command - The command and its arguments.
- * @returns A `mutate` run without its edits flag and value; any other command unchanged.
+ * @returns The normalized command arguments; satisfies `readSeed(normalizeCommand(c)) === readSeed(c)`
+ * and `renderFamily(normalizeCommand(c)) === renderFamily(c)`.
  */
 export function normalizeCommand(command: readonly string[]): readonly string[] {
-	if (extractMutation(command) === undefined) return command
-	const start = command.length - readTool(command).length + 1
-	const end = command.indexOf('--', start)
-	return command.filter(
-		(argument, index) =>
-			index < start ||
-			index >= end ||
-			!(
-				argument === MUTATION_FLAG ||
-				argument.startsWith(`${MUTATION_FLAG}=`) ||
-				command[index - 1] === MUTATION_FLAG
-			),
-	)
+	const [executable, ...rest] = command
+	if (executable === undefined) return []
+	const name = readToolName(executable)
+	if (
+		name === 'cmd' &&
+		rest[0]?.toLowerCase() === '/c' &&
+		rest[1] !== undefined &&
+		!/\s/u.test(rest[1]) &&
+		!rest
+			.slice(1)
+			.some((argument) => SHELL_OPERATORS.some((operator) => argument.includes(operator)))
+	) {
+		return [executable, rest[0], ...normalizeCommand(rest.slice(1))]
+	}
+	if (isNodeExecutable(executable)) {
+		const script = rest.findIndex((argument) => !argument.startsWith('-'))
+		const flags = script === -1 ? rest : rest.slice(0, script)
+		if (
+			script === -1 ||
+			flags.some(
+				(flag) =>
+					['-e', '--eval', '-p', '--print'].includes(flag) ||
+					flag.startsWith('--eval=') ||
+					flag.startsWith('--print='),
+			)
+		) {
+			return [...command]
+		}
+		const target = rest[script]
+		if (target === undefined) return [...command]
+		if (script === 0) {
+			const canonical = resolveCanonicalTool(target, true)
+			if (canonical !== undefined) return normalizeToolCommand([canonical, ...rest.slice(1)])
+		}
+		const scriptPath = target.replaceAll('\\', '/')
+		return [
+			'node',
+			...flags,
+			scriptPath,
+			...normalizeToolArguments(readToolName(scriptPath), rest.slice(script + 1)),
+		]
+	}
+	return normalizeToolCommand(command)
 }
 
 /**
@@ -2149,9 +2652,9 @@ export function matchesHeavyName(name: string, names: readonly string[]): boolea
  *
  * @param name - The script's name.
  * @returns `heavy` for a script {@link HEAVY_SCRIPTS} names and a `test:` suite of a whole browser
- * face, such as `test:src:browser` or `test:app:vue`, as {@link readVitestSeed} reads its project;
- * `light` for a type, format, or lint check and any other `test:` suite; and undefined for any other
- * script.
+ * or styles face, such as `test:src:browser`, `test:app:vue`, or `test:src:styles`, as
+ * {@link readVitestSeed} reads its project; `light` for a type, format, or lint check and any other
+ * `test:` suite; and undefined for any other script.
  */
 export function readScriptSeed(name: string): Seed | undefined {
 	if (
@@ -2167,12 +2670,13 @@ export function readScriptSeed(name: string): Seed | undefined {
  * Reads the lane a Vitest command seeds.
  *
  * @param args - The arguments after `vitest`.
- * @returns `heavy` for a run of every project, of several projects, of a project
- * {@link HEAVY_PROJECTS} names, or of a whole browser project; `light` for a run of named test files
- * or one other project; undefined for any other run or mode.
+ * @returns `heavy` for `bench` mode, or a run of every project, of several projects, of a project
+ * {@link HEAVY_PROJECTS} names, or of a whole browser or styles project; `light` for a run of named
+ * test files or one other project; undefined for any other run or mode.
  */
 export function readVitestSeed(args: readonly string[]): Seed | undefined {
 	const [mode, ...operands] = readOperands(args, VITEST_VALUE_FLAGS)
+	if (mode === 'bench') return 'heavy'
 	if (mode !== 'run') return undefined
 	const projects = readProjects(args)
 	if (
@@ -2200,8 +2704,9 @@ export function readVitestSeed(args: readonly string[]): Seed | undefined {
  * @returns The seeded lane, or undefined when no kind names the command.
  */
 export function readSeed(command: readonly string[]): Seed | undefined {
-	if (readWords(command.slice(1)).some((word) => HEAVY_WORDS.includes(word))) return 'heavy'
-	const [tool, ...args] = readTool(command)
+	const normalized = normalizeCommand(command)
+	if (readWords(normalized.slice(1)).some((word) => HEAVY_WORDS.includes(word))) return 'heavy'
+	const [tool, ...args] = readTool(normalized)
 	if (tool === undefined) return undefined
 	if (HEAVY_TOOLS.includes(tool) || tool === MUTATION_TOOL) return 'heavy'
 	if (MANAGERS.includes(tool)) {
@@ -2222,15 +2727,18 @@ export function readSeed(command: readonly string[]): Seed | undefined {
 }
 
 /**
- * Reads the Vitest projects a command names, in both the separate and the equals form.
+ * Reads the Vitest projects a command names outside value-taking flags, in both the separate and
+ * the equals form.
  *
  * @param args - The arguments after `vitest`.
  * @returns Each `--project` value, in order.
  */
 export function readProjects(args: readonly string[]): readonly string[] {
 	return args.flatMap((argument, index) => {
-		if (argument.startsWith('--project=')) return [argument.slice('--project='.length)]
-		return args[index - 1] === '--project' ? [argument] : []
+		const previous = args[index - 1]
+		if (previous === '--project') return [argument]
+		if (previous !== undefined && VITEST_VALUE_FLAGS.includes(previous)) return []
+		return argument.startsWith('--project=') ? [argument.slice('--project='.length)] : []
 	})
 }
 
@@ -2259,7 +2767,7 @@ export function matchesEdits(command: readonly string[]): boolean {
  * @returns The family; undefined when the command names no tool, as inline Node code does.
  */
 export function renderFamily(command: readonly string[]): string | undefined {
-	const [tool, ...args] = readTool(command)
+	const [tool, ...args] = readTool(normalizeCommand(command))
 	if (tool === undefined) return undefined
 	if (MANAGERS.includes(tool)) {
 		const [verb, script] = readOperands(args, MANAGER_VALUE_FLAGS[tool] ?? [])
@@ -4413,8 +4921,13 @@ export function readMeasure(options: LaneOptions, token: string): Measure | unde
 	if (process.platform !== 'win32' && process.platform !== 'linux') return undefined
 	const limits = readLimits(options.root)
 	if (limits === 'unread') {
+		const text = readText(join(options.root, LIMITS_FILE))
+		const parsed = text === undefined ? undefined : parseText(text)
+		const problems = parsed === undefined ? [] : scanLimitsProblems(parsed)
 		console.error(
-			`lane: ${LIMITS_FILE} under ${options.root} cannot be read as limits; the ticket runs heavy`,
+			problems.length > 0
+				? `lane: ${LIMITS_FILE} under ${options.root} is invalid (${problems.join('; ')}); the ticket runs heavy`
+				: `lane: ${LIMITS_FILE} under ${options.root} cannot be read as limits; the ticket runs heavy`,
 		)
 	}
 	if (limits === 'absent' || limits === 'unread') return undefined

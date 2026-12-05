@@ -22,6 +22,7 @@ Read `references/scripts.md` for each script's arguments, behavior, and exit cod
 - `scripts/sweep.ts` lists leftovers under `tmp/` and `.orkestrel/`, and deletes stale launch files or one accepted unit's files.
 - `scripts/chain.ts` runs the steps of a JSON plan in order and stops at the first failure.
 - `scripts/patch.ts` applies an edit file of exact replacements, all or nothing.
+- `scripts/receipt.ts` runs or explains a command using a content-addressed gate receipt store under `tmp/receipts/` when `ORKESTREL_RECEIPT_CACHE` allows it, and inspects or prunes stored receipts.
 
 ## Write the brief
 

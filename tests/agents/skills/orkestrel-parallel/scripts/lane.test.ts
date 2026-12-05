@@ -96,6 +96,7 @@ import {
 	RECENT_RUNS,
 	RUN_SUFFIX,
 	SAMPLE_MS,
+	scanLimitsProblems,
 	quote,
 	READY_LINE,
 	READY_MS,
@@ -115,6 +116,7 @@ import {
 	readNames,
 	readOutcomeNames,
 	readOutcomes,
+	readProjects,
 	readRun,
 	readSeed,
 	readSequences,
@@ -129,6 +131,7 @@ import {
 	renderOutcomeName,
 	renderStatus,
 	renderName,
+	resolveCanonicalTool,
 	resolveLauncher,
 	resolveRoot,
 	runHolder,
@@ -137,6 +140,7 @@ import {
 	selectTree,
 	sharesDirectory,
 	selectMembers,
+	splitEqualsFlags,
 	sweepTree,
 	tallySample,
 	Token,
@@ -167,11 +171,11 @@ const LIMITS = {
 	threshold: { duration: 600_000, cores: 16, memory: 8 * GIB, processes: 100 },
 }
 const CLEAN = { duration: 1000, cpu: 100, memory: 50_000_000, processes: 3, code: 0 }
-// The live limits.json of 2026-11-12 holds a per-run memory threshold above the summed budget.
+// Calibrated limits where two family peaks fit the budget while two thresholds overrun it.
 const LIVE_LIMITS = {
 	slots: 3,
-	budget: { cores: 8, memory: 2.45 * GIB, processes: 200 },
-	threshold: { duration: 600_000, cores: 4, memory: 3.11 * GIB, processes: 80 },
+	budget: { cores: 8, memory: 2.5 * GIB, processes: 20 },
+	threshold: { duration: 600_000, cores: 4, memory: 2 * GIB, processes: 16 },
 }
 const UNSEEDED = { solo: false, edits: false, seed: undefined, outcomes: [], limits: LIMITS }
 const SEEDED = { ...UNSEEDED, seed: 'light' as const }
@@ -1486,8 +1490,23 @@ describe('lane.ts', () => {
 			['a bare live-service prefix project', [...VITEST, '--project', 'service:'], 'light'],
 			['a live-service project with no service', [...VITEST, '--project', 'service'], 'light'],
 			['the benchmark script', [...NPM, 'run', 'test:bench'], 'heavy'],
+			['a direct vitest bench run', ['vitest', 'bench'], 'heavy'],
+			[
+				'a scoped vitest bench project',
+				[...VITEST.slice(0, 2), 'bench', '--project', 'probe (bench)', '--mode', 'benchmark'],
+				'heavy',
+			],
+			['a vitest bench file run', ['npx', 'vitest', 'bench', 'tests/a.bench.ts'], 'heavy'],
+			['a vitest list run', ['npx', 'vitest', 'list', '--project', 'skills'], undefined],
 			['a whole browser project', [...VITEST, '--project', 'src:browser'], 'heavy'],
 			['a whole Vue project', [...VITEST, '--project', 'app:vue'], 'heavy'],
+			['a whole styles project', [...VITEST, '--project', 'src:styles'], 'heavy'],
+			['a whole styles project in the equals form', [...VITEST, '--project=app:styles'], 'heavy'],
+			[
+				'one styles test file',
+				[...VITEST, '--project', 'src:styles', 'tests/src/styles/tokens.test.ts'],
+				'light',
+			],
 			[
 				'one browser test file',
 				[...VITEST, '--project', 'src:browser', 'tests/src/browser/x.test.ts'],
@@ -1668,9 +1687,11 @@ describe('lane.ts', () => {
 			expect(outcome).toStrictEqual({ light: measurePeak([family]), basis: 'family' })
 			expect(fitsBudget([measurePeak([family]), measurePeak([family])], LIVE_LIMITS)).toBe(true)
 			const { cores, memory, processes } = LIVE_LIMITS.threshold
+			const thresholdUsage = { cores, memory, processes }
 			const threshold = classifyTicket({ ...SEEDED, limits: LIVE_LIMITS })
-			expect(threshold).toStrictEqual({ light: { cores, memory, processes }, basis: 'threshold' })
-			expect(fitsBudget([{ cores, memory, processes }], LIVE_LIMITS)).toBe(false)
+			expect(threshold).toStrictEqual({ light: thresholdUsage, basis: 'threshold' })
+			expect(fitsBudget([thresholdUsage, thresholdUsage], LIVE_LIMITS)).toBe(false)
+			expect(isLimits(LIVE_LIMITS)).toBe(true)
 			// The controls: an unseeded command and a family short of proof never read the family.
 			expect(
 				classifyTicket({
@@ -1779,10 +1800,13 @@ describe('lane.ts', () => {
 		it('seeds a whole browser face suite heavy through its script, as through its project', () => {
 			expect(readSeed([...NPM, 'run', 'test:src:browser'])).toBe('heavy')
 			expect(readSeed([...NPM, 'run', 'test:app:vue'])).toBe('heavy')
+			expect(readSeed([...NPM, 'run', 'test:src:styles'])).toBe('heavy')
 			expect(readSeed([...VITEST, '--project', 'src:browser'])).toBe('heavy')
-			// The controls: another project's suite and a browser scope's type check stay light.
+			expect(readSeed([...VITEST, '--project', 'src:styles'])).toBe('heavy')
+			// The controls: another project's suite and browser or styles type checks stay light.
 			expect(readSeed([...NPM, 'run', 'test:src:core'])).toBe('light')
 			expect(readSeed([...NPM, 'run', 'check:src:browser'])).toBe('light')
+			expect(readSeed([...NPM, 'run', 'check:src:styles'])).toBe('light')
 		})
 
 		it('reads through cmd /c to the tool it names, and refuses shell text', () => {
@@ -1831,6 +1855,21 @@ describe('lane.ts', () => {
 			['inline code', ['node', '-e', ''], undefined],
 		])('names the family of %s', (_name, command, expected) => {
 			expect(renderFamily(command)).toBe(expected)
+		})
+
+		it('normalizes wrapped oxlint and oxfmt CLI entry paths when naming the family', () => {
+			expect(renderFamily(['node', 'node_modules/oxlint/dist/cli.js', '.'])).toBe('oxlint:check')
+			expect(renderFamily(['node', 'node_modules/oxlint/dist/cli.js', '--fix', '.'])).toBe(
+				'oxlint:fix',
+			)
+			expect(renderFamily(['node', 'node_modules/oxfmt/dist/cli.js', '--check', '.'])).toBe(
+				'oxfmt:check',
+			)
+			expect(renderFamily(['node', 'node_modules/oxfmt/dist/cli.js', '.'])).toBe('oxfmt:write')
+			expect(resolveCanonicalTool('node_modules/oxlint/dist/cli.js', true)).toBe('oxlint')
+			expect(resolveCanonicalTool('node_modules/oxfmt/dist/cli.js', true)).toBe('oxfmt')
+			expect(resolveCanonicalTool('oxlint.cmd', true)).toBeUndefined()
+			expect(resolveCanonicalTool('oxlint.cmd', false)).toBe('oxlint')
 		})
 
 		it('keys a family apart from a command key, by directory and family', () => {
@@ -1973,7 +2012,7 @@ describe('lane.ts', () => {
 			expect(fitsBudget([usage, { ...usage, processes: 11 }], limits)).toBe(false)
 		})
 
-		it('reads limits.json as absent, unread, or limits', async () => {
+		it('reads limits.json as absent, unread, or limits and enforces threshold <= budget on every axis', async () => {
 			const bench = await startLaneBench()
 			onTestFinished(() => bench.destroy())
 			expect(readLimits(bench.root)).toBe('absent')
@@ -1984,6 +2023,68 @@ describe('lane.ts', () => {
 			bench.limit(LIMITS)
 			expect(readLimits(bench.root)).toStrictEqual(LIMITS)
 			expect(isLimits(LIMITS)).toBe(true)
+			expect(scanLimitsProblems(LIMITS)).toStrictEqual([])
+			const equal = {
+				slots: 2,
+				budget: { cores: 4.5, memory: 2 * GIB, processes: 12 },
+				threshold: { duration: 300_000, cores: 4.5, memory: 2 * GIB, processes: 12 },
+			}
+			expect(scanLimitsProblems(equal)).toStrictEqual([])
+			expect(isLimits(equal)).toBe(true)
+			bench.limit(equal)
+			expect(readLimits(bench.root)).toStrictEqual(equal)
+			const invertedCores = {
+				...equal,
+				threshold: { ...equal.threshold, cores: 4.6 },
+			}
+			expect(scanLimitsProblems(invertedCores)).toStrictEqual([
+				'threshold.cores (4.6) exceeds budget.cores (4.5)',
+			])
+			expect(isLimits(invertedCores)).toBe(false)
+			bench.limit(invertedCores)
+			expect(readLimits(bench.root)).toBe('unread')
+			const invertedMemory = {
+				...equal,
+				threshold: { ...equal.threshold, memory: 2 * GIB + 1 },
+			}
+			expect(scanLimitsProblems(invertedMemory)).toStrictEqual([
+				`threshold.memory (${String(2 * GIB + 1)}) exceeds budget.memory (${String(2 * GIB)})`,
+			])
+			expect(isLimits(invertedMemory)).toBe(false)
+			bench.limit(invertedMemory)
+			expect(readLimits(bench.root)).toBe('unread')
+			const invertedProcesses = {
+				...equal,
+				threshold: { ...equal.threshold, processes: 13 },
+			}
+			expect(scanLimitsProblems(invertedProcesses)).toStrictEqual([
+				'threshold.processes (13) exceeds budget.processes (12)',
+			])
+			expect(isLimits(invertedProcesses)).toBe(false)
+			bench.limit(invertedProcesses)
+			expect(readLimits(bench.root)).toBe('unread')
+			const multiInverted = {
+				slots: 2,
+				budget: { cores: 6.36, memory: 2_445_656_064, processes: 8 },
+				threshold: { duration: 396_388, cores: 3.18, memory: 3_110_184_960, processes: 35 },
+			}
+			expect(scanLimitsProblems(multiInverted)).toStrictEqual([
+				'threshold.memory (3110184960) exceeds budget.memory (2445656064)',
+				'threshold.processes (35) exceeds budget.processes (8)',
+			])
+			expect(isLimits(multiInverted)).toBe(false)
+			expect(scanLimitsProblems(null)).toStrictEqual(['limits must be a JSON object'])
+			expect(scanLimitsProblems([])).toStrictEqual(['limits must be a JSON object'])
+			const throwing = new Proxy(
+				{},
+				{
+					has() {
+						throw new Error('unreadable')
+					},
+				},
+			)
+			expect(isLimits(throwing)).toBe(false)
+			expect(scanLimitsProblems(throwing)).toStrictEqual(['limits cannot be inspected'])
 		})
 
 		it('keys a command by the real working directory and the arguments', async () => {
@@ -2111,10 +2212,329 @@ describe('lane.ts', () => {
 				'x',
 			])
 			const other = ['node', 'cases.ts', '--edits', 'a.md', '--', 'x']
-			expect(normalizeCommand(other)).toBe(other)
+			expect(normalizeCommand(other)).toStrictEqual(other)
 			expect(readExecTool(['--yes', '--', 'tsc', '--noEmit'])).toStrictEqual(['tsc', '--noEmit'])
 			expect(readExecTool(['--yes'])).toStrictEqual([])
 			expect(readExecTool(['--call=tsc'])).toStrictEqual([])
+		})
+
+		it('canonicalizes wrappers, strips transient output flags, splits equals flags, and preserves distinct invocations', () => {
+			expect(
+				normalizeCommand([
+					'node',
+					'C:/scoop/apps/nodejs22/node_modules/npm/bin/npm-cli.js',
+					'run',
+					'check',
+				]),
+			).toStrictEqual(['npm', 'run', 'check'])
+			expect(normalizeCommand(['C:\\nodejs\\npm.cmd', 'run', 'check'])).toStrictEqual([
+				'npm',
+				'run',
+				'check',
+			])
+			expect(
+				normalizeCommand([
+					'node',
+					'C:\\nodejs\\node_modules\\npm\\bin\\npx-cli.js',
+					'vitest',
+					'run',
+					'--project=skills',
+				]),
+			).toStrictEqual(['npx', 'vitest', 'run', '--project', 'skills'])
+			expect(normalizeCommand(['npx.cmd', 'oxlint', '.'])).toStrictEqual(['npx', 'oxlint', '.'])
+			expect(
+				normalizeCommand([
+					'node',
+					'node_modules/vitest/vitest.mjs',
+					'run',
+					'--project=skills',
+					'--config=vite.config.ts',
+					'--reporter=json',
+					'--outputFile.json=tmp/r.json',
+					'--outputFile.progress',
+					'tmp/p.jsonl',
+					'--outputFile',
+					'tmp/out.txt',
+					'--bail=1',
+					'--shard=1/2',
+					'--mode=custom',
+					'--no-cache',
+					'tests/a.test.ts',
+				]),
+			).toStrictEqual([
+				'vitest',
+				'run',
+				'--project',
+				'skills',
+				'--config',
+				'vite.config.ts',
+				'--reporter',
+				'json',
+				'--bail=1',
+				'--shard=1/2',
+				'--mode=custom',
+				'--no-cache',
+				'tests/a.test.ts',
+			])
+			expect(
+				normalizeCommand([
+					'node',
+					'node_modules/oxlint/bin/oxlint',
+					'--config',
+					'.oxlintrc.json',
+					'.',
+				]),
+			).toStrictEqual(['oxlint', '--config', '.oxlintrc.json', '.'])
+			expect(normalizeCommand(['node_modules/.bin/oxfmt.cmd', '--check', '.'])).toStrictEqual([
+				'oxfmt',
+				'--check',
+				'.',
+			])
+			expect(
+				normalizeCommand([
+					'node',
+					'node_modules/typescript/bin/tsc',
+					'--noEmit',
+					'--project=configs/agents/tsconfig.skills.json',
+				]),
+			).toStrictEqual(['tsc', '--noEmit', '--project', 'configs/agents/tsconfig.skills.json'])
+			expect(
+				normalizeCommand([
+					'node',
+					'node_modules/vue-tsc/bin/vue-tsc.js',
+					'--noEmit',
+					'--project=tsconfig.vue.json',
+				]),
+			).toStrictEqual(['vue-tsc', '--noEmit', '--project', 'tsconfig.vue.json'])
+			expect(
+				normalizeCommand([
+					process.execPath,
+					'--experimental-strip-types',
+					'.agents\\skills\\orkestrel-parallel\\scripts\\lane.ts',
+					'--status',
+				]),
+			).toStrictEqual([
+				'node',
+				'--experimental-strip-types',
+				'.agents/skills/orkestrel-parallel/scripts/lane.ts',
+				'--status',
+			])
+			const inline = [process.execPath, '-e', 'console.log("a\\\\b")']
+			expect(normalizeCommand(inline)).toStrictEqual(inline)
+			expect(normalizeCommand(['node', '-p', '1+1'])).toStrictEqual(['node', '-p', '1+1'])
+			expect(
+				normalizeCommand([
+					'node',
+					'.agents/skills/orkestrel-publish/scripts/steps.ts',
+					'--journal',
+					'tmp/j1',
+					'--no-ci',
+				]),
+			).toStrictEqual(['node', '.agents/skills/orkestrel-publish/scripts/steps.ts', '--no-ci'])
+			expect(
+				normalizeCommand([
+					'node',
+					'.agents/skills/orkestrel-publish/scripts/steps.ts',
+					'--journal=tmp/j2',
+					'--no-ci',
+				]),
+			).toStrictEqual(['node', '.agents/skills/orkestrel-publish/scripts/steps.ts', '--no-ci'])
+			for (const script of ['wave', 'discovery', 'titles', 'census', 'interleave', 'result']) {
+				expect(
+					normalizeCommand([
+						'node',
+						`.agents/skills/test/scripts/${script}.ts`,
+						'--fresh',
+						'--from',
+						'pin',
+						'--to',
+						'gates',
+						'--out',
+						'tmp/run1.json',
+					]),
+				).toStrictEqual([
+					'node',
+					`.agents/skills/test/scripts/${script}.ts`,
+					'--fresh',
+					'--from',
+					'pin',
+					'--to',
+					'gates',
+				])
+				expect(
+					normalizeCommand([
+						'node',
+						`.agents/skills/test/scripts/${script}.ts`,
+						'--out=tmp/run2.json',
+					]),
+				).toStrictEqual(['node', `.agents/skills/test/scripts/${script}.ts`])
+			}
+			expect(
+				normalizeCommand([
+					'node',
+					'.agents/skills/orkestrel-dispatch/scripts/receipt.ts',
+					'--out=tmp/r1.json',
+					'--fresh',
+					'--',
+					'node',
+					'node_modules/vitest/vitest.mjs',
+					'run',
+					'--project=skills',
+					'--outputFile.json=tmp/v.json',
+				]),
+			).toStrictEqual([
+				'node',
+				'.agents/skills/orkestrel-dispatch/scripts/receipt.ts',
+				'--fresh',
+				'--',
+				'vitest',
+				'run',
+				'--project',
+				'skills',
+			])
+			expect(normalizeCommand(['node', 'scripts/one.ts'])).not.toStrictEqual(
+				normalizeCommand(['node', 'scripts/two.ts']),
+			)
+		})
+
+		// Backslash rewriting in positional path arguments runs only when process.platform === 'win32'.
+		it.runIf(process.platform === 'win32')(
+			'normalizes Windows path separators in positional arguments while leaving regex flag values untouched',
+			() => {
+				expect(
+					normalizeCommand([
+						'vitest',
+						'run',
+						'--project',
+						'skills',
+						'-t',
+						'reads a\\b',
+						'--testNamePattern',
+						'matches\\d+',
+						'--tags-filter',
+						'smoke\\1',
+						'--config',
+						'configs\\vite.config.ts',
+						'tests\\agents\\skills\\orkestrel-parallel\\scripts\\lane.test.ts',
+					]),
+				).toStrictEqual([
+					'vitest',
+					'run',
+					'--project',
+					'skills',
+					'-t',
+					'reads a\\b',
+					'--testNamePattern',
+					'matches\\d+',
+					'--tags-filter',
+					'smoke\\1',
+					'--config',
+					'configs/vite.config.ts',
+					'tests/agents/skills/orkestrel-parallel/scripts/lane.test.ts',
+				])
+				expect(
+					normalizeCommand(['tsc', '--noEmit', '--project=configs\\agents\\tsconfig.skills.json']),
+				).toStrictEqual(['tsc', '--noEmit', '--project', 'configs/agents/tsconfig.skills.json'])
+			},
+		)
+
+		it('preserves regex flag arguments matching split flags without splitting equals tokens', () => {
+			expect(normalizeCommand(['vitest', 'run', '-t', '--project=foo'])).toStrictEqual([
+				'vitest',
+				'run',
+				'-t',
+				'--project=foo',
+			])
+			expect(
+				normalizeCommand([
+					'vitest',
+					'run',
+					'--testNamePattern',
+					'--config=vite.config.ts',
+					'--tags-filter',
+					'--reporter=json',
+					'--project=skills',
+				]),
+			).toStrictEqual([
+				'vitest',
+				'run',
+				'--testNamePattern',
+				'--config=vite.config.ts',
+				'--tags-filter',
+				'--reporter=json',
+				'--project',
+				'skills',
+			])
+			expect(
+				splitEqualsFlags(['-t', '--project=foo', '--project=skills'], ['--project']),
+			).toStrictEqual(['-t', '--project=foo', '--project', 'skills'])
+			expect(readProjects(['run', '-t', '--project=foo'])).toStrictEqual([])
+			expect(readProjects(['run', '--project=skills', '-t', '--project=foo'])).toStrictEqual([
+				'skills',
+			])
+			expect(readSeed(['vitest', 'run', '-t', '--project=foo'])).toBe('heavy')
+			expect(renderFamily(['vitest', 'run', '-t', '--project=foo'])).toBe('vitest:run:*:all')
+			expect(readSeed(['vitest', 'run', '--project=skills', '-t', '--project=foo'])).toBe('light')
+		})
+
+		it.each([
+			['npm-cli wrapper', [...NPM, 'run', 'check']],
+			['npm exec vitest', [...NPM, 'exec', '--', 'vitest', 'run', '--project=skills']],
+			['npx vitest equals', ['npx.cmd', 'vitest', 'run', '--project=src:styles']],
+			[
+				'vitest capture outputFile',
+				[
+					...VITEST,
+					'--project=skills',
+					'--reporter=json',
+					'--outputFile.json=tmp/capture.json',
+					'--outputFile.progress=tmp/capture.jsonl',
+					'-t',
+					'keeps\\regex',
+					'tests/agents/lane.test.ts',
+				],
+			],
+			['vitest bench', ['node', 'node_modules/vitest/vitest.mjs', 'bench', 'tests/a.bench.ts']],
+			['oxlint package entry', ['node', 'node_modules/oxlint/bin/oxlint', '.']],
+			['oxlint cli entry check', ['node', 'node_modules/oxlint/dist/cli.js', '.']],
+			['oxlint cli entry fix', ['node', 'node_modules/oxlint/dist/cli.js', '--fix', '.']],
+			['oxfmt shim', ['node_modules/.bin/oxfmt.cmd', '--check', '.']],
+			['oxfmt cli entry check', ['node', 'node_modules/oxfmt/dist/cli.js', '--check', '.']],
+			['oxfmt cli entry write', ['node', 'node_modules/oxfmt/dist/cli.js', '.']],
+			['vitest regex pattern matching split flag', ['vitest', 'run', '-t', '--project=foo']],
+			[
+				'tsc package entry',
+				['node', 'node_modules/typescript/bin/tsc', '--noEmit', '-p', 'x.json'],
+			],
+			['vue-tsc package entry', ['node_modules/.bin/vue-tsc', '--noEmit']],
+			[
+				'steps with journal',
+				['node', '.agents/skills/orkestrel-publish/scripts/steps.ts', '--journal', 'tmp/j'],
+			],
+			[
+				'discovery with out',
+				['node', '.agents/skills/orkestrel-harden/scripts/discovery.ts', '--out=tmp/study.json'],
+			],
+			[
+				'mutate wrapping vitest',
+				[
+					'node',
+					'.agents/skills/orkestrel-falsify/scripts/mutate.ts',
+					'--edits',
+					'tmp/edits.md',
+					'--',
+					...VITEST,
+					'--project=skills',
+					'--outputFile.json=tmp/m.json',
+				],
+			],
+			['inline node', [process.execPath, '-e', 'console.log(1)']],
+			['cmd /c check', ['cmd', '/c', 'npm', 'run', 'check']],
+		])('preserves seed, family, and idempotency for %s', (_name, command) => {
+			const normalized = normalizeCommand(command)
+			expect(readSeed(normalized)).toBe(readSeed(command))
+			expect(renderFamily(normalized)).toBe(renderFamily(command))
+			expect(normalizeCommand(normalized)).toStrictEqual(normalized)
 		})
 
 		it('prunes keys past the age bound and past the count bound, newest kept', async () => {
@@ -2134,6 +2554,20 @@ describe('lane.ts', () => {
 			expect(pruneHistory(bench.root, now)).toStrictEqual({ removed: ['stale'], skipped: [] })
 			expect(bench.scratch.names(history).toSorted()).toStrictEqual(['edge', 'empty'])
 			expect(pruneHistory(bench.root, now)).toStrictEqual({ removed: [], skipped: [] })
+			expect(HISTORY_KEYS).toBe(2048)
+			const recent = Date.now() + 1000
+			for (const [index, name] of ['k1', 'k2', 'k3', 'k4'].entries()) {
+				bench.scratch.write(
+					join(history, name, renderOutcomeName(recent + index, FIRST_TOKEN)),
+					'{}',
+				)
+			}
+			expect(pruneHistory(bench.root, now, HISTORY_DIRECTORY, 3).removed.toSorted()).toStrictEqual([
+				'edge',
+				'empty',
+				'k1',
+			])
+			expect(bench.scratch.names(history).toSorted()).toStrictEqual(['k2', 'k3', 'k4'])
 		})
 
 		it('skips a stray file under the history and a history that is a file, and throws neither', async () => {
@@ -2162,7 +2596,7 @@ describe('lane.ts', () => {
 			const mutate = ['node', '.agents/skills/orkestrel-falsify/scripts/mutate.ts']
 			expect(
 				normalizeCommand([...NPM, 'exec', '--', ...mutate, '--edits', 'a.md', '--', 'x']),
-			).toStrictEqual([...NPM, 'exec', '--', ...mutate, '--', 'x'])
+			).toStrictEqual(['npm', 'exec', '--', ...mutate, '--', 'x'])
 		})
 
 		it('tallies samples by member and peak and builds the record', () => {
@@ -3181,7 +3615,9 @@ describe('lane.ts', () => {
 				const { cores, memory, processes } = LIMITS.threshold
 				expect(measure?.light).toStrictEqual({ cores, memory, processes })
 				expect(measure?.limits).toStrictEqual(LIMITS)
-				expect(join('root', HISTORY_DIRECTORY, measure?.key ?? '')).toBe(bench.history(format))
+				expect(join('root', HISTORY_DIRECTORY, measure?.key ?? '')).toBe(
+					bench.history(normalizeCommand(format)),
+				)
 				const inline = readMeasure({ ...run, command: [process.execPath, '-e', ''] }, FIRST_TOKEN)
 				expect(inline).toBeDefined()
 				expect(inline?.light).toBeUndefined()
@@ -3438,6 +3874,30 @@ describe('lane.ts', () => {
 			expect(bench.scratch.names('root')).toStrictEqual([HISTORY_DIRECTORY])
 		})
 
+		it('runs every ticket heavy on inverted limits.json, names each offending axis on stderr, and falls back to heavy', async () => {
+			const bench = await startLaneBench()
+			onTestFinished(() => bench.destroy())
+			bench.limit({
+				slots: 2,
+				budget: { cores: 6.36, memory: 2_445_656_064, processes: 8 },
+				threshold: { duration: 396_388, cores: 3.18, memory: 3_110_184_960, processes: 35 },
+			})
+			expect(readLimits(bench.root)).toBe('unread')
+			bench.record(bench.command('one'), [CLEAN, CLEAN, CLEAN])
+			bench.record(bench.command('two'), [CLEAN, CLEAN, CLEAN])
+			const one = bench.lane('one')
+			await bench.meter.reach('enter', 'one')
+			const two = bench.lane('two')
+			await two.reach('lane: waiting behind "one"')
+			expect(two.output).toContain(
+				`lane: limits.json under ${bench.root} is invalid (threshold.memory (3110184960) exceeds budget.memory (2445656064); threshold.processes (35) exceeds budget.processes (8)); the ticket runs heavy`,
+			)
+			bench.meter.releaseAll()
+			await bench.meter.reach('enter', 'two')
+			bench.meter.release('two')
+			expect(await Promise.all([one.exit(), two.exit()])).toStrictEqual([0, 0])
+		})
+
 		it('runs every ticket heavy on a malformed limits.json and says so', async () => {
 			const bench = await startLaneBench()
 			onTestFinished(() => bench.destroy())
@@ -3522,7 +3982,11 @@ describe('lane.ts', () => {
 			const bench = await startLaneBench()
 			onTestFinished(() => bench.destroy())
 			const unit = CLEAN.memory
-			bench.limit({ ...LIMITS, budget: { ...LIMITS.budget, memory: unit * 3.5 } })
+			bench.limit({
+				...LIMITS,
+				budget: { ...LIMITS.budget, memory: unit * 3.5 },
+				threshold: { ...LIMITS.threshold, memory: unit * 3.5 },
+			})
 			bench.record(bench.command('one'), [CLEAN, CLEAN, CLEAN])
 			const big = { ...CLEAN, memory: unit * 3 }
 			bench.record(bench.command('big'), [big, big, big])
@@ -4471,7 +4935,9 @@ describe('lane.ts', () => {
 					FAMILIES_DIRECTORY,
 				)
 				expect(record).toMatchObject({ family: 'tool', command })
-				expect(readOutcomes(bench.root, renderKey(cwd, command))).toStrictEqual([record])
+				expect(readOutcomes(bench.root, renderKey(cwd, normalizeCommand(command)))).toStrictEqual([
+					record,
+				])
 			},
 		)
 	})

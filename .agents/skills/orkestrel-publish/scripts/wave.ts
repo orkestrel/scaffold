@@ -1,5 +1,5 @@
 // Run one repository's release visit, or print the fleet's layer order. Run from the checkout root:
-//   node .agents/skills/orkestrel-publish/scripts/wave.ts --visit [--target DIR] [--offline] [--regenerate] [--from STEP] [--to STEP] [--prior VERSION] [--dry-run] [--json] [--out FILE]
+//   node .agents/skills/orkestrel-publish/scripts/wave.ts --visit [--target DIR] [--offline] [--regenerate] [--fresh] [--from STEP] [--to STEP] [--prior VERSION] [--dry-run] [--json] [--out FILE]
 //   node .agents/skills/orkestrel-publish/scripts/wave.ts --plan [--catalog PATH] [--json]
 // --visit runs the visit `wave.md` § Visit a repository fixes, in order, stopping at the first step
 // that fails: pin (read `scaffold audit --json`, whose drift exit is the reading the pin closes, then
@@ -20,7 +20,9 @@
 // pins (the self-pin sweep with --prior or the manifest version and every range that moved since
 // that version's `Release <version>` commit or during the visit; hits are reported, not fatal),
 // format, record (commit the overwrite paths, then this run's formatter rewrites), gates
-// (format:check, lint:check, check, build, test), and compare (the rebuilt
+// (format:check, lint:check, check, build, test; when journaling under `tmp/units/wave/` and
+// npm needs no shell, non-`build` gates run through the sibling `receipt` script unless `--fresh`
+// disables receipt lookup, while `build` and shell-fallback npm always run directly and fresh), and compare (the rebuilt
 // dist against the published tarball, and the final runtime dependency set against the published
 // manifest `npm view NAME --json` serves; both readings are reported, not fatal). The summary
 // carries each step's exit and duration, a failed step's refusal (the `code: message` envelope or
@@ -29,8 +31,8 @@
 // ruling is unanswered. --plan reads the marker-bounded catalog table in
 // `.claude/agents/orkestrel.md` and prints the packages by layer. The pins and compare steps run
 // `pins.ts` and `compare.ts` as child commands. Exit 0 when every step passed, 1 when a step
-// failed, 2 when a reading failed, 64 on usage, including --plan --regenerate. The script reads its
-// flags with `parseArgs` in strict mode.
+// failed, 2 when a reading failed, 64 on usage, including `--plan --regenerate` and `--plan --fresh`.
+// The script reads its flags with `parseArgs` in strict mode.
 import type { ParseArgsOptionsConfig } from 'node:util'
 import type { SpawnSyncReturns } from 'node:child_process'
 import { spawn, spawnSync } from 'node:child_process'
@@ -119,6 +121,11 @@ export const COMPARE = fileURLToPath(new URL(`./compare${EXTENSION}`, import.met
 /** Holds the path of the sibling `pins` script. */
 export const PINS = fileURLToPath(new URL(`./pins${EXTENSION}`, import.meta.url))
 
+/** Holds the path of the sibling `receipt` script of the `orkestrel-dispatch` skill. */
+export const RECEIPT = fileURLToPath(
+	new URL(`../../orkestrel-dispatch/scripts/receipt${EXTENSION}`, import.meta.url),
+)
+
 /** Holds the default quiet heartbeat interval in milliseconds for a running wave step. */
 export const HEARTBEAT_MS = 15_000
 
@@ -137,7 +144,7 @@ export const DIRTY_ENTRY =
 
 /** Holds the usage line the script prints when no mode was given. */
 export const USAGE =
-	'usage: wave.ts --visit [--target DIR] [--offline] [--regenerate] [--from STEP] [--to STEP] [--prior VERSION] [--dry-run] [--json] [--out FILE] | --plan [--catalog PATH] [--json]'
+	'usage: wave.ts --visit [--target DIR] [--offline] [--regenerate] [--fresh] [--from STEP] [--to STEP] [--prior VERSION] [--dry-run] [--json] [--out FILE] | --plan [--catalog PATH] [--json]'
 
 /** Declares every flag the script reads, for `parseArgs`. */
 export const OPTIONS: ParseArgsOptionsConfig = Object.freeze({
@@ -146,6 +153,7 @@ export const OPTIONS: ParseArgsOptionsConfig = Object.freeze({
 	target: Object.freeze({ type: 'string' }),
 	offline: Object.freeze({ type: 'boolean' }),
 	regenerate: Object.freeze({ type: 'boolean' }),
+	fresh: Object.freeze({ type: 'boolean' }),
 	from: Object.freeze({ type: 'string' }),
 	to: Object.freeze({ type: 'string' }),
 	prior: Object.freeze({ type: 'string' }),
@@ -222,6 +230,8 @@ export interface StepResult {
 	readonly note: string | undefined
 	readonly journal?: string
 	readonly superseded?: true
+	readonly reused?: true
+	readonly keys?: readonly string[]
 }
 
 /** Describes the exit and note a judge reads from a finished command. */
@@ -229,6 +239,8 @@ export interface Verdict {
 	readonly exit: number | undefined
 	readonly note: string | undefined
 	readonly superseded?: true
+	readonly reused?: true
+	readonly keys?: readonly string[]
 }
 
 /** Describes the ranges after a re-pin and the moves that made them. */
@@ -293,6 +305,8 @@ export interface Runner {
 	readonly dry: boolean
 	readonly offline: boolean
 	readonly regenerate: boolean
+	readonly fresh?: boolean
+	readonly npm?: NpmCommand
 	readonly directory: string | undefined
 	readonly steps: StepResult[]
 }
@@ -454,7 +468,7 @@ export function parseJSONRecord(text: string): Record<string, unknown> | undefin
  * @returns The string, or undefined when the member is absent or not a string.
  */
 export function readString(
-	record: Record<string, unknown> | undefined,
+	record: Readonly<Record<string, unknown>> | undefined,
 	key: string,
 ): string | undefined {
 	const value = record?.[key]
@@ -935,13 +949,15 @@ export async function runNpmStep(
 			note:
 				runner.regenerate && args[0] === 'install'
 					? 'dry run (regenerates on ERESOLVE)'
-					: 'dry run',
+					: runner.fresh === true && step === 'gates' && args[1] !== 'build'
+						? 'dry run (fresh)'
+						: 'dry run',
 		})
 		return undefined
 	}
 	console.error(`wave: [${step}] start ${command}`)
 	const started = Date.now()
-	const npm = resolveNpm()
+	const npm = runner.npm ?? resolveNpm()
 	const result = await new WaveStepProcess(
 		step,
 		npm.file,
@@ -963,6 +979,166 @@ export async function runNpmStep(
 		for (const line of raw) console.error(`wave: [${step}]   ${line}`)
 	}
 	appendResult(runner, step, command, result, durationMs, verdict)
+	return result
+}
+
+/**
+ * Reads a `--out` JSON sidecar report from `receipt` after validating path containment.
+ *
+ * @param sidecarPath - The sidecar JSON file path.
+ * @param target - Optional target root directory to validate physical containment against.
+ * @returns The parsed report record, or a refusal error message when containment or reading failed.
+ */
+export function readGateReport(
+	sidecarPath: string,
+	target?: string,
+): { readonly report?: Readonly<Record<string, unknown>>; readonly error?: string } {
+	try {
+		if (target !== undefined) validateWavePath(target, sidecarPath)
+		if (!existsSync(sidecarPath)) return {}
+		const report = parseJSONRecord(readFileSync(sidecarPath, 'utf8'))
+		return report === undefined ? {} : { report }
+	} catch (error) {
+		return { error: String(error) }
+	}
+}
+
+/**
+ * Reads the verdict and receipt metadata from a finished `receipt` child and its sidecar report.
+ *
+ * @param result - The finished `receipt` child command.
+ * @param sidecarPath - The `--out` JSON sidecar path written by `receipt`.
+ * @param target - Optional target directory root to re-verify physical containment before reading.
+ * @returns The verdict carrying `reused`, stored leaf `keys`, and provenance `note` when a full receipt hit occurred.
+ */
+export function readGateVerdict(
+	result: SpawnSyncReturns<string>,
+	sidecarPath: string,
+	target?: string,
+): Verdict {
+	const base = readVerdict(result)
+	const { report, error } = readGateReport(sidecarPath, target)
+	if (error !== undefined) return { exit: 1, note: error }
+	if (report === undefined) return base
+	const segments = Array.isArray(report.segments) ? report.segments : []
+	if (result.status === 0 && report.reused === true) {
+		const topKey = readString(report, 'key')
+		const topCommit = readString(report, 'commit')
+		const topDirty = report.dirty === true
+		const rawLeaves =
+			segments.length === 0
+				? topKey === undefined
+					? []
+					: [{ key: topKey, commit: topCommit, dirty: topDirty }]
+				: segments.flatMap((entry) => {
+						if (!isRecord(entry) || entry.outcome !== 'hit') return []
+						const key = readString(entry, 'key')
+						if (key === undefined) return []
+						const receipt = isRecord(entry.receipt) ? entry.receipt : undefined
+						return [
+							{
+								key,
+								commit: receipt === undefined ? topCommit : readString(receipt, 'commit'),
+								dirty: receipt === undefined ? topDirty : receipt.dirty === true,
+							},
+						]
+					})
+		const leaves = rawLeaves.map((leaf) => ({
+			key: leaf.key,
+			label: leaf.dirty ? 'dirty' : leaf.commit === undefined ? 'none' : leaf.commit.slice(0, 12),
+		}))
+		const [first] = leaves
+		if (first !== undefined) {
+			const keys = leaves.map((leaf) => leaf.key)
+			const labels = [...new Set(leaves.map((leaf) => leaf.label))]
+			const note =
+				keys.length === 1
+					? `reused receipt ${first.key.slice(0, 12)} (commit ${first.label})`
+					: labels.length === 1
+						? `reused ${String(keys.length)} receipts (commit ${labels[0] ?? 'none'})`
+						: `reused ${String(keys.length)} receipts (commits ${labels.join(', ')})`
+			return { exit: 0, note, reused: true, keys }
+		}
+	}
+	if (segments.length > 1) {
+		const hits = segments.filter((entry) => isRecord(entry) && entry.outcome === 'hit').length
+		if (hits > 0) {
+			const partial = `reused ${String(hits)}/${String(segments.length)} segments`
+			if (result.status === 0) return { exit: 0, note: partial }
+			const note = [base.note, partial]
+				.filter((part) => part !== undefined && part !== '')
+				.join('; ')
+			return { exit: base.exit, note }
+		}
+	}
+	return base
+}
+
+/**
+ * Runs one quality gate directly or through the sibling `receipt` script.
+ *
+ * @param runner - The visit's state.
+ * @param gate - The package script name from {@link GATES}.
+ * @returns The finished command, or undefined under `--dry-run` or path validation refusal.
+ */
+export async function runGate(
+	runner: Runner,
+	gate: string,
+): Promise<SpawnSyncReturns<string> | undefined> {
+	if (gate === 'build' || runner.dry || runner.directory === undefined) {
+		return runNpmStep(runner, 'gates', ['run', gate])
+	}
+	const npm = runner.npm ?? resolveNpm()
+	if (npm.shell === true) {
+		return runNpmStep(runner, 'gates', ['run', gate])
+	}
+	const command = `npm run ${gate}`
+	const safeGate = gate.replace(/[^A-Za-z0-9._-]/gu, '-')
+	const receiptsDirectory = join(runner.directory, '.receipts')
+	const sidecarPath = join(receiptsDirectory, `${safeGate}.json`)
+	try {
+		validateWavePath(runner.target, sidecarPath)
+		mkdirSync(receiptsDirectory, { recursive: true })
+		validateWavePath(runner.target, sidecarPath)
+		rmSync(sidecarPath, { force: true })
+	} catch (error) {
+		appendStep(runner, 'gates', command, String(error), 1)
+		return undefined
+	}
+	const args = [
+		RECEIPT,
+		...(runner.fresh === true ? ['--fresh'] : []),
+		'--out',
+		sidecarPath,
+		'--',
+		npm.file,
+		...npm.prefix,
+		'run',
+		gate,
+	]
+	console.error(`wave: [gates] start ${command}`)
+	const started = Date.now()
+	const result = await new WaveStepProcess(
+		'gates',
+		process.execPath,
+		args,
+		runner.target,
+		false,
+	).run()
+	const durationMs = Date.now() - started
+	const verdict = readGateVerdict(result, sidecarPath, runner.target)
+	console.error(
+		`wave: [gates] exit=${verdict.exit === undefined ? 'none' : String(verdict.exit)} durationMs=${String(durationMs)}`,
+	)
+	if (verdict.exit !== undefined && verdict.exit !== 0 && result.stderr.trim() === '') {
+		const raw = result.stdout
+			.split(/\r\n|\n/u)
+			.map((line) => sanitizeStreamLine(line))
+			.filter((line) => line !== '')
+			.slice(-20)
+		for (const line of raw) console.error(`wave: [gates]   ${line}`)
+	}
+	appendResult(runner, 'gates', command, result, durationMs, verdict)
 	return result
 }
 
@@ -2606,6 +2782,8 @@ export async function runVisit(values: Arguments['values']): Promise<Visit | und
 		dry: values['dry-run'] === true,
 		offline: values.offline === true,
 		regenerate: values.regenerate === true,
+		fresh: values.fresh === true,
+		npm: resolveNpm(),
 		directory:
 			values['dry-run'] === true ||
 			(name === SCAFFOLD && from === STEPS.indexOf('record') && to === from)
@@ -2649,7 +2827,7 @@ export async function runVisit(values: Arguments['values']): Promise<Visit | und
 	if (selected.has('gates') && !failed(runner.steps)) {
 		for (const gate of GATES) {
 			if (failed(runner.steps)) break
-			await runNpmStep(runner, 'gates', ['run', gate])
+			await runGate(runner, gate)
 		}
 	}
 	const compared: Ruling =
@@ -2783,6 +2961,10 @@ export async function main(argv: readonly string[]): Promise<number> {
 	if (values.plan === true) {
 		if (values.regenerate === true) {
 			console.error(`wave: --regenerate requires --visit, not --plan; ${USAGE}`)
+			return 64
+		}
+		if (values.fresh === true) {
+			console.error(`wave: --fresh requires --visit, not --plan; ${USAGE}`)
 			return 64
 		}
 		const layers = readLayers(typeof values.catalog === 'string' ? values.catalog : CATALOG)

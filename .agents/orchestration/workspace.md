@@ -16,6 +16,7 @@
 | `tmp/worktrees/`                                          | worktrees the Orchestrator creates for a parallel writer                                                                                                                                                                                                                    |
 | `tmp/reports/`                                            | kept Vitest reports by tree key; outside the directories `sweep.ts --tmp` deletes from                                                                                                                                                                                      |
 | `tmp/ref/`                                                | third-party sources cloned at a recorded commit for a lane with no fetch tool                                                                                                                                                                                               |
+| `tmp/receipts/`                                           | content-addressed passing gate receipts (`v1/<key>.json`) stored by `.agents/skills/orkestrel-dispatch/scripts/receipt.ts` and pruned by `receipt.ts --prune`                                                                                                               |
 
 ## Dispatch
 
