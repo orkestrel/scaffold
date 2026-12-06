@@ -27,7 +27,7 @@
 ## Acceptance
 
 - Close each review the size gate requires before acceptance; never put that review in a deferral list.
-- An accepted claim or gate row names the independent receipt (command, input identity, exit) that closed it; a writer's report states implementation status and never closure. A gate row that reuses a receipt under the `.agents/orchestration/sessions.md` § Pace rule for a change with no `src/` and no `dist/` movement names that receipt and its commit.
+- An accepted claim or gate row names the independent receipt (command, input identity, exit) that closed it; a writer's report states implementation status and never closure. A gate row satisfied through `.agents/skills/orkestrel-dispatch/scripts/receipt.ts` records the stored leaf receipt `key` entries, `commit` or `dirty` state, and `recorded` timestamp, never an unstored synthetic composite key. A gate row reusing a runtime suite under the doc-only rule in `.agents/orchestration/sessions.md` § Pace names that receipt and its commit.
 - Before calling work ready, try the shipped result as the user will, on the build they run, and report what did not run.
 - Substitute an engine only when the same session recorded the bench dark; name the fallback in the brief and the carrying commit.
 - Commit by explicit paths. Before a push, read `git log @{upstream}..` and push only commits meant to publish together; hold a push while a commit imports a name that no registry-served version within its committed ranges carries, a name only an unpublished local pin carries included. Push a commit only after the gate run on that commit, or record the push as ungated.

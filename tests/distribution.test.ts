@@ -349,6 +349,7 @@ describe('installed package consumer', () => {
 			'.agents/skills/orkestrel-dispatch/scripts/launch.ts',
 			'.agents/skills/orkestrel-dispatch/scripts/login.ts',
 			'.agents/skills/orkestrel-dispatch/scripts/patch.ts',
+			'.agents/skills/orkestrel-dispatch/scripts/receipt.ts',
 			'.agents/skills/orkestrel-dispatch/scripts/result.ts',
 			'.agents/skills/orkestrel-dispatch/scripts/sweep.ts',
 			'.agents/skills/orkestrel-dispatch/scripts/watch.ts',

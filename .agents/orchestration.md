@@ -45,13 +45,13 @@ Read `.agents/orchestration/sessions.md` § Memory before you write to memory or
 
 ## Pace
 
-- Keep valid receipts. Re-run a check only when a change to its inputs, configuration, environment, or claim could alter what it proved, and then run the narrowest check that covers the change. Never repeat a passing check to collect another receipt or to have every suite pass in one command; name the receipt that covers each check a brief does not rerun.
+- Keep valid receipts. Reuse passing read-only gate receipts mechanically through `.agents/skills/orkestrel-dispatch/scripts/receipt.ts` per `.agents/orchestration/sessions.md` § Pace, and re-run a check only when its inputs, configuration, environment, or claim changed, narrowest first. Never repeat a passing check to collect another receipt or to merge suites into one command; name the receipt covering each skipped check.
 - Ask the user only for a decision that is theirs: scope, a product decision, a conflicting ruling, a credential, publication, or a commit or push the law reserves. Never ask the user to agree an estimate, a spend ceiling, a stop line, or a time allowance. Decide those yourself, with time and lane allowances, retries, and order, and report them in status, with time in whole minutes.
 - Read `.agents/orchestration/sessions.md` § Pace for waits, runs, verifier failures, and receipt reuse.
 
 ## Hold the plan
 
-Read `.agents/orchestration/plan.md` § Hold the plan before the first dispatch.
+Reassess the plan and goal continuously against live evidence and realign tactics or escalate stale goals per `.agents/orchestration/plan.md` § Hold the plan before the first dispatch and after every milestone.
 
 ## Depth, breadth, and machinery
 
@@ -74,7 +74,7 @@ Read `.agents/orchestration/plan.md` § Depth, breadth, and machinery before you
 
 ## Campaign
 
-A large change opens with a concise goal and its exit criterion, short enough to serve as a goal prompt. It runs the phases `.agents/orchestration/plan.md` § Campaign lists once each, in order, and ends when that exit criterion is met.
+A large change opens with a concise goal and exit criterion short enough to serve as a goal prompt. It runs the phases `.agents/orchestration/plan.md` § Campaign lists once each, in order, realigning downstream units after every milestone, probe, and audit ruling, and stops when the exit criterion is met.
 
 ## Parallelism
 

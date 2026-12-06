@@ -75,7 +75,7 @@ configs/  thin target wrappers around root Vite/TypeScript configuration
 
 Types, tests, and implementation decide every step; comments, TSDoc, and guides follow the final implementation, apart from what `tests/guides.test.ts` asserts. Report results against the goal, and prefer the smallest change that reaches green over a perfect one.
 
-Open a task with its goal, its acceptance criteria, and the cheapest pass/fail check that proves them. `.agents/orchestration.md` § Depth, breadth, and machinery sizes the effort and rules on what becomes a package.
+Open a task with its goal, its acceptance criteria, and the cheapest pass/fail check that proves them. `.agents/orchestration.md` § Depth, breadth, and machinery sizes the effort and rules on what becomes a package, and `.agents/orchestration.md` § Hold the plan owns continuous plan and goal realignment.
 
 Size the change before touching a file. Take the largest row whose trigger applies: large, then medium, then small. Run only what the row names.
 
@@ -89,7 +89,7 @@ A repair inside an existing file is never large by itself. A private retry, cach
 
 Within the size, in order:
 
-1. **Probe.** Before writing a fixture, a proof, or a tool around a command, run that command on real data.
+1. **Probe.** Run the real command on real data before designing around it; update the plan when a probe disproves an assumption.
 2. **Types.** Write or revise the contract in `*/types.ts`. Typecheck it. On a medium or large change, stop at Checkpoint A.
 3. **Implement.** Conform to the ratified types; each class exposes exactly the methods of the interface it implements. Update the barrel.
 4. **Centralize.** Place each declaration in its kind file. Remove duplication, nested functions, and superfluous wrappers without widening the API.
@@ -109,6 +109,7 @@ Test ladder, narrowest first; stop at the boundary the change size names:
 4. Tree-wide gates, once, by `verifier`: `npm run format:check`, `npm run lint:check`, `npm run check`, `npm run build`, `npm test`.
 
 - After every change, run the format check, lint, and type check over the changed scope before any test, build, or long run. They take seconds and catch what a slow run would report late; fix what they report, then climb the ladder. A guide check runs with the tests that prove the guide.
+- Run process-running commands through `.agents/skills/orkestrel-parallel/scripts/lane.ts` per `.agents/skills/orkestrel-parallel/SKILL.md` § Bound the host, and reuse passing read-only gate receipts through `.agents/skills/orkestrel-dispatch/scripts/receipt.ts` per `.agents/orchestration/sessions.md` § Pace.
 - Run the mutating `npm run lint` then `npm run format` only to converge before the non-mutating gates.
 - A writing unit stops at the project boundary and reports the commands it ran. `verifier` runs the tree-wide gates when dispatched for them and edits no source.
 - Never claim a gate passed without running it and reading its output bare, with no `| tail` or `| grep` behind it.

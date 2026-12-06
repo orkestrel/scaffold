@@ -262,6 +262,7 @@ A test that spawns a process, packs, installs, or drives a real build is a proof
 ## Bench, study, and capture measures
 
 - Write and run a bench per § Probes, and size, bar, and read it per `.claude/rules/quality.md` § Performance.
+- Run every test, bench, study, journey, and capture command through `.agents/skills/orkestrel-parallel/scripts/lane.ts`, which records duration, wait, and peak host metrics automatically and keeps studies, journeys, captures, live-service, distribution, whole browser/styles faces, and benches permanently heavy. When the root Vite configuration mounts `createProgressPlugin` from `@orkestrel/test/server`, `lane.ts` sets `ORKESTREL_PROGRESS_FILE` under `tmp/runs/` and `ProgressReporter` tees live NDJSON progress there beside any `--outputFile.progress` target.
 - Before you hold a speed bar, run each timing as a `--solo` lane ticket per `.agents/skills/orkestrel-parallel/SKILL.md` § Bound the host, and read its spread and the host's other load per `.claude/rules/quality.md` § Performance.
 - Seal a study's conditions, size its strata, and commit its inputs and every script that drew them per the sealed-reading bullets of `.claude/rules/quality.md` § Instruments. Stop a sealed reading's unit per the acceptance-criteria step of `.agents/skills/orkestrel-dispatch/SKILL.md` § Write the brief.
 - Measure a capture portfolio's staleness and its journey gate per the `orkestrel-journey` skill.

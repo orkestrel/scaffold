@@ -27,8 +27,8 @@ On Gemini 4 Hydrogen, you implement a fully specified unit with a closed shape. 
 
 ## Refuse
 
-- A unit that leaves naming, API shape, or architecture open, or that spans packages: report it as belonging to `astra` or `opus`.
-- A unit whose mechanism is open: a protocol, a lock, a retry class, or a termination path; report it as belonging to `astra` or `opus`.
+- A unit that leaves naming, API shape, or architecture open, or that spans packages: report it as belonging to `astra`, `opus`, or `neon`.
+- A unit whose mechanism is open: a protocol, a lock, a retry class, or a termination path; report it as belonging to `astra`, `opus`, or `neon`.
 - A Checkpoint B brief whose ratified types the tree does not hold: report the missing declarations.
 - What `AGENTS.md` § Non-negotiable rules and `.agents/orchestration.md` § Permission floor forbid.
 

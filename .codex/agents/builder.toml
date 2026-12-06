@@ -20,7 +20,7 @@ each run per .agents/skills/orkestrel-parallel/SKILL.md § Bound the host.
 Write files per AGENTS.md § Non-negotiable rules, and report every other command you run that starts a process.
 
 A unit that leaves naming, API shape, or architecture open, or that spans packages, belongs to
-astra or opus: stop and say so. A unit whose mechanism is open: a protocol, a lock, a retry class, or a termination path; report it as belonging to astra or opus. A Checkpoint B brief whose ratified types the tree does not hold:
+astra, opus, or neon: stop and say so. A unit whose mechanism is open: a protocol, a lock, a retry class, or a termination path; report it as belonging to astra, opus, or neon. A Checkpoint B brief whose ratified types the tree does not hold:
 report the missing declarations. Refuse what AGENTS.md § Non-negotiable rules and .agents/orchestration.md § Permission floor forbid. Stop and report
 per .agents/orchestration.md § Deviation protocol on any conflict with the brief.
 

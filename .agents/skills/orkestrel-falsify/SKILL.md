@@ -68,7 +68,7 @@ Read `references/reconcile.md`.
 
 - Dispatch one settling lane, `verifier` or another lane with a shell, when a claim stays `UNRESOLVED`, with exactly the claim's settling rows. It runs each input through its public call and reports each output. It collects evidence, so it is no further judgment lane under `.agents/orchestration.md` § Parallelism, and you still rule.
 - Reproduce every `BROKEN` and every outside finding yourself before acting on it.
-- Run `node .agents/skills/orkestrel-dispatch/scripts/cite.ts <verdict>` and discard a verdict whose citation does not resolve, then sample that lane's other citations.
+- Run `node .agents/skills/orkestrel-dispatch/scripts/cite.ts <verdict>` and check that claim numbers and texts match the claims file verbatim; discard any verdict with unresolved citations, fabricated claims, or unauthorized tool use, then sample a passing verdict's other citations.
 - Treat lane disagreement as answers to different questions; find each question.
 - Drop, on the record, any finding no lane substantiates.
 - Bound every accepted finding: what is not broken and what over-correcting would break. Put each bound in the fix brief.

@@ -55,7 +55,8 @@ A package directory holds:
 
 ## Hand off and close
 
-- Keep `plan.md` § State current at every commit, and make its last line the next action.
+- Keep `plan.md` § State and § Sequence current at every milestone, probe ruling, audit finding, upstream change, and commit; make the last line of § State the next action.
+- Realign `plan.md` assumptions, open decisions, unit scopes, and deferred triggers whenever live evidence invalidates them, and strike completed or obsolete chunks before dispatching the next unit.
 - Before a session ends or its context compacts, write each ruling, decision, and next action into the folder; `.agents/orchestration.md` § Memory owns what memory can hold.
 - When a chunk closes, remove it from `plan.md` § Sequence. Its closing commit carries its evidence, and `plan.md` § State names the commit.
 - Delete a verdict file when its seam closes.

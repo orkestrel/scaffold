@@ -67,8 +67,8 @@ An external engine widens capacity and inherits no authority; treat its output a
 ## Accept
 
 1. Capture a native report to `tmp/units/<unit>-report.md`, or read a bench answer with `result.ts --<bench> <journal> --out <path>`. The unit's report records the observed cost beside the brief's estimate. Keep the brief, the report, and every receipt the unit produced per `.agents/orchestration.md` § Cleanup, whatever harness ran the unit.
-2. Run `cite.ts <report>` and discard every claim whose citation does not resolve before reading the rest.
-3. Verify with direct evidence: `git status --porcelain`, the diff, and the scoped validation the brief named. A writer's self-report is not evidence. A receipt counts for every claim its input coverage proves, whatever command produced it; a passing part of an aborted run is not a receipt.
+2. Run `cite.ts <report>` and verify that claim numbers and claim text match the brief or claims file verbatim; discard any verdict carrying unresolved citations or drifted claims before reading further.
+3. Verify with direct evidence: `git status --porcelain`, the diff, and the scoped validation the brief named. A writer's self-report is not evidence. A receipt counts for every claim its input coverage proves, whatever command produced it; a passing part of an aborted run is not a receipt. Record stored leaf receipt `key` entries and `commit`/`dirty` provenance for any gate satisfied through `scripts/receipt.ts`, per `.agents/orchestration/rounds.md` § Acceptance.
 4. When the unit stopped at Checkpoint A, ratify its names per `.agents/orchestration.md` § Size gate and record the ratification in the roster before any Checkpoint B brief launches. Otherwise run the review the size gate names, then integrate: apply shared-file patches serially, each an edit file in the shape `patch.ts` reads, with `patch.ts EDITS.md --plan`, then `--apply`; route an added type, mechanism, or criterion to a successor unit.
 5. Write the acceptance commit message with what changed, what the unit measured, and the unit's observed wall time beside the brief's estimate; record `durationMs` when it informs a cap or a performance claim.
 6. After acceptance closes, and never before, run `sweep.ts --unit <unit> --delete` to remove the unit's brief, report, claims, journal, errors, status, pid, and last-message files. Delete any probe the unit left in the tree. In a campaign, update `.orkestrel/<package>/plan.md` and the ledger, and delete a closed seam's verdict. `.agents/orchestration.md` § Cleanup owns the `--report` and `--tmp` runs.
@@ -79,3 +79,4 @@ An external engine widens capacity and inherits no authority; treat its output a
 - A unit that asks for an unowned edit: stop it and re-scope.
 - A concurrent writer outside an `orkestrel-parallel` ownership assignment: queue it.
 - A tree-wide source-mutating command from a unit: strike it from the brief. For verifier command outputs, apply `.agents/orchestration.md` § Permission floor.
+- A brief built on an invalidated premise or superseded plan step: realign the plan per `.agents/orchestration/plan.md` § Hold the plan before launching.

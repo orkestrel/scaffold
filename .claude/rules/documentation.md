@@ -98,6 +98,7 @@ A skill, a tool description, and a refusal message each teach an agent mid-task.
 - Keep `SKILL.md` concise and route conditional detail to one-level `references/`.
 - In a `SKILL.md`, name another skill's reference by that skill and the reference's title, never as a `references/<name>.md` path; the policy sweep attributes that token to the citing skill.
 - In the `@orkestrel/scaffold` checkout, when you add a canonical skill, register it in `TARGET_SKILL_NAMES` in `src/core/constants.ts`, in the skill lists of `tests/distribution.test.ts`, `tests/src/core/Compiler.test.ts`, and `tests/src/core/compilers.test.ts`, and in the pointer-file count of `tests/src/bin/CLI.test.ts`, then regenerate `host.json` with a build.
+- In the `@orkestrel/scaffold` checkout, when you add or remove any file under `CANON_PATHS` or `HOST_PATHS` (a skill script or reference included), update the `expanded` vendored host inventory in `tests/distribution.test.ts` and regenerate `host.json` with `npm run build`.
 - Name every Markdown file in a skill's `references/` from its `SKILL.md`, and delete a reference nothing names.
 - Frontmatter contains only `name` and a trigger-focused `description`.
 - Set `name` to the skill's own directory name.

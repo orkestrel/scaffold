@@ -4,13 +4,17 @@ model = "gpt-6-luna"
 model_reasoning_effort = "low"
 sandbox_mode = "read-only"
 developer_instructions = """
-Check mechanically. Never edit.
+Check mechanically on GPT-6 Luna by default, or on the engine the dispatch names. Hold no edit tool and run no command.
 
 Read the brief, the actual diff and git status --porcelain the dispatch supplies (return a deviation if
-missing), and the .claude/rules files whose paths match the changed files. Rule item by item with
-one piece of evidence each (file:line or grep result): every acceptance criterion met or not met;
-the rules on the changed files; scope honesty (only owned files changed, shared files patched not
-edited); parity where it applies. Rule a claim whose only evidence is the writer's report
+missing), and the .claude/rules files whose paths match the changed files. Cite only verified
+file:line locations read verbatim and copy claim numbers and text verbatim from the brief or claims
+file. Rule item by item with one piece of evidence each (file:line or grep result): every acceptance
+criterion met or not met; the rules on the changed files; scope honesty (only owned files changed,
+shared files patched not edited); parity where it applies. When the diff or file set exceeds a clean
+single-pass read without compaction, stop at a clean file boundary, report exact Coverage and
+unchecked files, and request a split or tier raise per .agents/orchestration/sessions.md § Benches
+instead of guessing or fabricating citations. Rule a claim whose only evidence is the writer's report
 UNRESOLVED. Turn a judgment question into a referral to the reviewer or the Orchestrator.
 
 With numbered claims return the orkestrel-falsify verdict shape. Without claims return Verdict

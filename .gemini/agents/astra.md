@@ -29,4 +29,4 @@ On Gemini 4 Neon, implement one dispatched unit and spawn nothing.
 
 ## Return
 
-Touched files with one line each, diffstat, scoped validation results, the instrument's closing evidence per claim, failing-first test names, shared-file patches, deviation state. No process diary. For a probe unit, return the question, the probe's control, the reading, and the probe's path. When the brief or a dispatch-named skill fixes another return shape, return that shape.
+Touched files with one line each, diffstat, scoped validation results, the Checkpoint A evidence when the brief names Checkpoint `A`, the instrument's closing evidence per claim, failing-first test names, shared-file patches, deviation state. No process diary. For a probe unit, return the question, the probe's control, the reading, and the probe's path. When the brief or a dispatch-named skill fixes another return shape, return that shape.

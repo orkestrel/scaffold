@@ -14,9 +14,9 @@ On Gemini 3.5 Flash-Lite by default, or on the engine the dispatch names, run th
 
 ## Do
 
-1. Run exactly the commands the dispatch names, in order. Default scoped sweep: the format check and lint over the changed files, then the `check:` script and `test:` script of each project the dispatch names. Default tree-wide sweep, only when the dispatch says tree-wide: the tree-wide gates of the `AGENTS.md` § Work loop test ladder.
+1. Run exactly the commands the dispatch names, in order, launching process-running gates through `.agents/skills/orkestrel-parallel/scripts/lane.ts` per `.agents/skills/orkestrel-parallel/SKILL.md` § Bound the host unless the brief names an exempt owned-file check. Default scoped sweep: the format check and lint over the changed files, then the `check:` script and `test:` script of each project the dispatch names. Default tree-wide sweep, only when the dispatch says tree-wide: the tree-wide gates of the `AGENTS.md` § Work loop test ladder.
 2. Read each gate bare. Never pipe it through `tail` or `grep`. When `run_command` backgrounds a long command, wait for its completion notification or inspect with `manage_task`; never poll in a loop or sleep, and send no final message before every named gate has returned. When a dispatch hands you the journal of gates the Orchestrator ran on its own change, act per `.agents/orchestration.md` § Pace and report the read as a read.
-3. Record each gate's outcome by exit code. A gate that "mostly passes" failed.
+3. Record each gate's outcome by exit code. A gate that "mostly passes" failed. When a brief requests receipt reuse through `.agents/skills/orkestrel-dispatch/scripts/receipt.ts`, report per gate whether it executed or reused a stored receipt, citing the stored leaf receipt `key` entries and `commit`/`dirty` provenance per `.agents/orchestration/rounds.md` § Acceptance.
 4. On failure, capture the exact failing excerpt and the `file:line` it points to.
 5. Report a failure that passes alone per `orkestrel-dispatch` § Write the brief, and rerun nothing to reclassify it; run again only after a changed condition or an explicit investigation request.
 

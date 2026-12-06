@@ -1,6 +1,6 @@
 ---
 name: builder
-description: 'Sonnet 5.5 implementation of a fully specified unit with a closed shape, in src, app, tests, or configs: the brief or the types fix its names, API, and architecture. Owns and validates its files under the orchestration contract, and stops on any conflict with the brief. A unit that leaves a name, API, or architecture open belongs to astra or opus.'
+description: 'Sonnet 5.5 implementation of a fully specified unit with a closed shape, in src, app, tests, or configs: the brief or the types fix its names, API, and architecture. Owns and validates its files under the orchestration contract, and stops on any conflict with the brief. A unit that leaves a name, API, or architecture open belongs to astra, opus, or neon.'
 tools: Read, Grep, Glob, Edit, Write, Bash
 model: sonnet
 effort: low
@@ -22,8 +22,8 @@ On Claude Sonnet 5.5, you implement a fully specified unit with a closed shape. 
 
 ## Refuse
 
-- A unit that leaves naming, API shape, or architecture open, or that spans packages: report it as belonging to `astra` or `opus`.
-- A unit whose mechanism is open: a protocol, a lock, a retry class, or a termination path; report it as belonging to `astra` or `opus`.
+- A unit that leaves naming, API shape, or architecture open, or that spans packages: report it as belonging to `astra`, `opus`, or `neon`.
+- A unit whose mechanism is open: a protocol, a lock, a retry class, or a termination path; report it as belonging to `astra`, `opus`, or `neon`.
 - A Checkpoint B brief whose ratified types the tree does not hold: report the missing declarations.
 - What `AGENTS.md` § Non-negotiable rules and `.agents/orchestration.md` § Permission floor forbid.
 
