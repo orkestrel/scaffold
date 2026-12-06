@@ -3,16 +3,29 @@ import type {
 	Member,
 } from '../../../../../.agents/skills/orkestrel-parallel/scripts/lane.ts'
 import { spawn, spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
-import { constants, getPriority, tmpdir, userInfo } from 'node:os'
+import {
+	chmodSync,
+	existsSync,
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	realpathSync,
+	symlinkSync,
+	writeFileSync,
+} from 'node:fs'
+import { constants, getPriority, hostname, tmpdir, userInfo } from 'node:os'
 import { randomUUID } from 'node:crypto'
 import { basename, dirname, join } from 'node:path'
 import { describe, expect, it, onTestFinished } from 'vitest'
 import { captureError, createRecorder, waitForCondition, waitForDelay } from '@orkestrel/test'
 import { createScratch } from '@orkestrel/test/server'
 import {
+	BOARD_SCRIPT,
 	LAUNCH_SCRIPT,
 	LANE_SCRIPT,
+	createCommittedRepository,
+	createRepository,
+	denyDirectoryRead,
 	renderLaneZombie,
 	readProcessPriority,
 	renderLaneFixture,
@@ -23,8 +36,14 @@ import {
 	startLaneBench,
 	WORKSPACE_ROOT,
 	runFlagRefusals,
+	writeBoardRecord,
 } from '../../../../setupServer.js'
 import {
+	BOARD_CATEGORIES,
+	BOARD_DIRECTORY,
+	BOARD_MESSAGES_DIRECTORY,
+	BOARD_PROTOCOL,
+	BOARD_SEQUENCE_PATTERN,
 	OPTIONS,
 	parseArguments,
 	BREACH_CODE,
@@ -39,6 +58,10 @@ import {
 	findGitRoot,
 	findProgressRoot,
 	isBasis,
+	isBoardAddress,
+	isBoardCategory,
+	isBoardSequence,
+	isBoardSequenceList,
 	isCleanOutcome,
 	isOutcome,
 	PROGRESS_FILES,
@@ -101,6 +124,8 @@ import {
 	READY_LINE,
 	READY_MS,
 	readBoot,
+	readBoardAlerts,
+	readBoardRecord,
 	readExecTool,
 	readCommandId,
 	readGroup,
@@ -126,16 +151,20 @@ import {
 	readStatus,
 	readTree,
 	reclaimTicket,
+	renderBoardAlert,
 	renderEndpoint,
 	renderKey,
 	renderOutcomeName,
 	renderStatus,
 	renderName,
+	reportBoardAlerts,
+	resolveBoardCommonDir,
 	resolveCanonicalTool,
 	resolveLauncher,
 	resolveRoot,
 	runHolder,
 	Sampler,
+	sanitizeBoardText,
 	selectGroup,
 	selectTree,
 	sharesDirectory,
@@ -184,6 +213,16 @@ const OTHER_COMMIT = 'fedcba9876543210fedcba9876543210fedcba98'
 const USAGE = { cores: 1, memory: 100_000_000, processes: 4 }
 const NPM = ['node', 'C:/scoop/apps/nodejs22/node_modules/npm/bin/npm-cli.js']
 const VITEST = ['node', 'node_modules/vitest/vitest.mjs', 'run', '--config', 'vite.config.ts']
+
+function createLinkedWorktree(repo: string, worktree: string, branch: string): void {
+	createCommittedRepository(repo, 'init')
+	const linked = spawnSync('git', ['worktree', 'add', '-b', branch, worktree], {
+		cwd: repo,
+		encoding: 'utf8',
+		windowsHide: true,
+	})
+	if (linked.status !== 0) throw new Error(linked.stderr)
+}
 
 describe('lane.ts', () => {
 	describe('command line', () => {
@@ -4979,6 +5018,819 @@ describe('lane.ts', () => {
 			expect(
 				buildEnvironment({ orkestrel_lane: 'stale', Path: 'lead' }, { [LANE_VARIABLE]: 'marked' }),
 			).toEqual({ Path: 'lead', ORKESTREL_LANE: 'marked' })
+		})
+	})
+
+	describe('the board alert reading', () => {
+		it('returns no alerts and emits nothing when the board directory is absent', () => {
+			const scratch = createScratch({ prefix: 'lane-board-absent-' })
+			onTestFinished(() => scratch.destroy())
+			const root = join(scratch.path, 'lane')
+			expect(BOARD_PROTOCOL).toBe(1)
+			expect(BOARD_CATEGORIES).toStrictEqual(['solo', 'window', 'withdraw', 'hold', 'stop'])
+			expect(BOARD_SEQUENCE_PATTERN.test('000000000001.json')).toBe(true)
+			expect(BOARD_SEQUENCE_PATTERN.test('1.json')).toBe(false)
+			expect(isBoardCategory('solo')).toBe(true)
+			expect(isBoardCategory('info')).toBe(false)
+			expect(isBoardSequence(1)).toBe(true)
+			expect(isBoardSequence(0)).toBe(false)
+			expect(isBoardSequenceList([1, 2])).toBe(true)
+			expect(isBoardSequenceList([1, '2'])).toBe(false)
+			expect(isBoardAddress({ scope: 'checkout', target: scratch.path })).toBe(true)
+			expect(isBoardAddress({ scope: 'other', target: scratch.path })).toBe(false)
+			expect(readBoardAlerts(root, scratch.path, 1_000)).toStrictEqual([])
+			expect(() => reportBoardAlerts(root, scratch.path, 1_000)).not.toThrow()
+			const status = runSkillScript(LANE_SCRIPT, ['--status', '--root', root, '--json'])
+			expect(status.status).toBe(0)
+			expect(JSON.parse(status.stdout)).toStrictEqual({ tickets: [] })
+			expect(status.stderr).toBe('')
+		})
+
+		it('reads host-wide urgent alerts in sequence order and renders session targets with sanitized control characters', () => {
+			const scratch = createScratch({ prefix: 'lane-board-urgent-' })
+			onTestFinished(() => scratch.destroy())
+			const root = join(scratch.path, 'lane')
+			const messagesDir = join(scratch.path, BOARD_DIRECTORY, BOARD_MESSAGES_DIRECTORY)
+			const now = 10_000
+			writeBoardRecord(messagesDir, 2, {
+				protocol: 1,
+				sender: 'peer-b\u001b[31m',
+				host: hostname(),
+				platform: process.platform,
+				cwd: scratch.path,
+				posted: now - 100,
+				expiry: now + 60_000,
+				category: 'hold',
+				text: 'holding\u001b[31m red\u001b[0m\u0007\nline\u0085\ufeff',
+			})
+			writeBoardRecord(messagesDir, 1, {
+				protocol: 1,
+				sender: 'peer-a',
+				host: hostname(),
+				platform: process.platform,
+				cwd: scratch.path,
+				posted: now - 200,
+				expiry: now + 60_000,
+				category: 'solo',
+				address: { scope: 'session', target: 'agent-1\u001b]0;title\u0007' },
+				text: 'running bench',
+			})
+			const alerts = readBoardAlerts(root, scratch.path, now)
+			expect(alerts).toStrictEqual([
+				{
+					sequence: 1,
+					category: 'solo',
+					sender: 'peer-a',
+					text: 'running bench',
+					target: 'agent-1\u001b]0;title\u0007',
+				},
+				{
+					sequence: 2,
+					category: 'hold',
+					sender: 'peer-b\u001b[31m',
+					text: 'holding\u001b[31m red\u001b[0m\u0007\nline\u0085\ufeff',
+				},
+			])
+			expect(alerts.map((alert) => renderBoardAlert(alert))).toStrictEqual([
+				'lane: alert sequence=1 category=solo sender="peer-a" target="agent-1" text="running bench"',
+				'lane: alert sequence=2 category=hold sender="peer-b" text="holding red line"',
+			])
+			expect(sanitizeBoardText('\u001b[32mok\u001b[0m\u0000\t\r\n\u007f\u009b\ufeff!')).toBe(
+				'ok   !',
+			)
+			expect(sanitizeBoardText('  \t\u001b[32mok\u001b[0m\n\ufeff ')).toBe('ok')
+		})
+
+		it('matches checkout-scoped alerts across shared directory ancestry and excludes sibling checkouts', () => {
+			const scratch = createScratch({ prefix: 'lane-board-checkout-' })
+			onTestFinished(() => scratch.destroy())
+			const root = join(scratch.path, 'lane')
+			const messagesDir = join(scratch.path, BOARD_DIRECTORY, BOARD_MESSAGES_DIRECTORY)
+			const checkout = scratch.ensure('checkout')
+			const nested = scratch.ensure(join('checkout', 'packages', 'sub'))
+			const sibling = scratch.ensure('sibling')
+			const now = 20_000
+			writeBoardRecord(messagesDir, 1, {
+				protocol: 1,
+				sender: 'peer-a',
+				host: hostname(),
+				platform: process.platform,
+				cwd: checkout,
+				posted: now - 100,
+				expiry: now + 60_000,
+				category: 'window',
+				address: { scope: 'checkout', target: checkout },
+				text: 'checkout freeze',
+			})
+			expect(readBoardAlerts(root, checkout, now)).toHaveLength(1)
+			expect(readBoardAlerts(root, nested, now)).toHaveLength(1)
+			expect(readBoardAlerts(root, sibling, now)).toStrictEqual([])
+		})
+
+		it('matches repository-scoped alerts across a linked git worktree through the shared common directory', () => {
+			const scratch = createScratch({ prefix: 'lane-board-worktree-' })
+			const repo = scratch.ensure('repo')
+			const worktree = join(scratch.path, 'linked-worktree')
+			const outside = scratch.ensure('outside')
+			onTestFinished(() => {
+				spawnSync('git', ['worktree', 'remove', '--force', worktree], {
+					cwd: repo,
+					windowsHide: true,
+				})
+				scratch.destroy()
+			})
+			createLinkedWorktree(repo, worktree, 'linked')
+			const nestedWorktree = join(worktree, 'nested')
+			mkdirSync(nestedWorktree, { recursive: true })
+			const mainCommon = resolveBoardCommonDir(repo)
+			expect(mainCommon).toBeDefined()
+			expect(resolveBoardCommonDir(worktree)).toBe(mainCommon)
+			expect(resolveBoardCommonDir(nestedWorktree)).toBe(mainCommon)
+			expect(resolveBoardCommonDir(outside)).toBeUndefined()
+			const root = join(scratch.path, 'lane')
+			const messagesDir = join(scratch.path, BOARD_DIRECTORY, BOARD_MESSAGES_DIRECTORY)
+			const now = 30_000
+			writeBoardRecord(messagesDir, 1, {
+				protocol: 1,
+				sender: 'peer-repo',
+				host: hostname(),
+				platform: process.platform,
+				cwd: repo,
+				repository: mainCommon,
+				posted: now - 100,
+				expiry: now + 60_000,
+				category: 'stop',
+				address: { scope: 'repository', target: mainCommon },
+				text: 'stop edits across worktrees',
+			})
+			expect(readBoardAlerts(root, repo, now)).toHaveLength(1)
+			expect(readBoardAlerts(root, worktree, now)).toHaveLength(1)
+			expect(readBoardAlerts(root, nestedWorktree, now)).toHaveLength(1)
+			expect(readBoardAlerts(root, outside, now)).toStrictEqual([])
+		})
+
+		it('omits retracted, superseded, expired, passive, wrong-protocol, foreign-host, malformed-address, and truncated records fail-open', () => {
+			const scratch = createScratch({ prefix: 'lane-board-filter-' })
+			onTestFinished(() => scratch.destroy())
+			const root = join(scratch.path, 'lane')
+			const messagesDir = join(scratch.path, BOARD_DIRECTORY, BOARD_MESSAGES_DIRECTORY)
+			const now = 40_000
+			const base = {
+				protocol: 1,
+				sender: 'peer-a',
+				host: hostname(),
+				platform: process.platform,
+				cwd: scratch.path,
+				posted: now - 500,
+				expiry: now + 60_000,
+			}
+			writeBoardRecord(messagesDir, 1, { ...base, category: 'solo', text: 'retracted alert' })
+			writeBoardRecord(messagesDir, 2, { ...base, retracts: 1 })
+			writeBoardRecord(messagesDir, 3, { ...base, category: 'hold', text: 'old hold' })
+			writeBoardRecord(messagesDir, 4, {
+				...base,
+				category: 'hold',
+				text: 'updated hold',
+				supersedes: [3],
+			})
+			writeBoardRecord(messagesDir, 5, {
+				...base,
+				category: 'stop',
+				text: 'boundary expired',
+				expiry: now,
+			})
+			writeBoardRecord(messagesDir, 6, {
+				...base,
+				category: 'withdraw',
+				text: 'past expired',
+				expiry: now - 1,
+			})
+			writeBoardRecord(messagesDir, 7, { ...base, topic: 'note', text: 'passive notice' })
+			writeBoardRecord(messagesDir, 8, { ...base, category: 'info', text: 'unknown category' })
+			writeBoardRecord(messagesDir, 9, {
+				...base,
+				protocol: 2,
+				category: 'stop',
+				text: 'future protocol',
+				retracts: 4,
+			})
+			writeBoardRecord(messagesDir, 10, {
+				...base,
+				host: 'foreign-host-never-matches',
+				category: 'stop',
+				text: 'foreign alert',
+				retracts: 4,
+			})
+			writeFileSync(join(messagesDir, '000000000011.json'), '{"protocol":1,"category":"stop"')
+			writeBoardRecord(messagesDir, 12, {
+				...base,
+				category: 'stop',
+				text: 'bad address',
+				address: { scope: 'unknown', target: 'x' },
+			})
+			writeBoardRecord(messagesDir, 13, {
+				...base,
+				category: 'withdraw',
+				text: 'active withdraw',
+				expiry: now + 1,
+			})
+			expect(readBoardAlerts(root, scratch.path, now)).toStrictEqual([
+				{ sequence: 4, category: 'hold', sender: 'peer-a', text: 'updated hold' },
+				{ sequence: 13, category: 'withdraw', sender: 'peer-a', text: 'active withdraw' },
+			])
+		})
+
+		it('skips symlinked board and messages directories fail-open', () => {
+			const scratch = createScratch({ prefix: 'lane-board-symlink-' })
+			onTestFinished(() => scratch.destroy())
+			const now = 50_000
+			const realBoard = scratch.ensure('real-board')
+			const realMessages = join(realBoard, BOARD_MESSAGES_DIRECTORY)
+			writeBoardRecord(realMessages, 1, {
+				protocol: 1,
+				sender: 'peer-a',
+				host: hostname(),
+				platform: process.platform,
+				cwd: scratch.path,
+				posted: now - 100,
+				expiry: now + 60_000,
+				category: 'stop',
+				text: 'through link',
+			})
+			const dirLinkType = process.platform === 'win32' ? 'junction' : 'dir'
+			const linkedBoardParent = scratch.ensure('case-board-link')
+			symlinkSync(realBoard, join(linkedBoardParent, BOARD_DIRECTORY), dirLinkType)
+			expect(readBoardAlerts(join(linkedBoardParent, 'lane'), scratch.path, now)).toStrictEqual([])
+			const linkedMessagesParent = scratch.ensure('case-messages-link')
+			mkdirSync(join(linkedMessagesParent, BOARD_DIRECTORY), { recursive: true })
+			symlinkSync(
+				realMessages,
+				join(linkedMessagesParent, BOARD_DIRECTORY, BOARD_MESSAGES_DIRECTORY),
+				dirLinkType,
+			)
+			expect(readBoardAlerts(join(linkedMessagesParent, 'lane'), scratch.path, now)).toStrictEqual(
+				[],
+			)
+		})
+
+		it('skips symlinked message files fail-open', (context) => {
+			const scratch = createScratch({ prefix: 'lane-board-file-symlink-' })
+			onTestFinished(() => scratch.destroy())
+			const now = 50_000
+			const realMessages = join(scratch.ensure('real-board'), BOARD_MESSAGES_DIRECTORY)
+			const realFile = writeBoardRecord(realMessages, 1, {
+				protocol: 1,
+				sender: 'peer-a',
+				host: hostname(),
+				platform: process.platform,
+				cwd: scratch.path,
+				posted: now - 100,
+				expiry: now + 60_000,
+				category: 'stop',
+				text: 'through file link',
+			})
+			const linkedFileParent = scratch.ensure('case-file-link')
+			const linkedFileMessages = join(linkedFileParent, BOARD_DIRECTORY, BOARD_MESSAGES_DIRECTORY)
+			mkdirSync(linkedFileMessages, { recursive: true })
+			context.skip(
+				captureError(() =>
+					symlinkSync(realFile, join(linkedFileMessages, '000000000001.json'), 'file'),
+				) !== undefined,
+				'the host refused unprivileged file symlink creation',
+			)
+			expect(readBoardAlerts(join(linkedFileParent, 'lane'), scratch.path, now)).toStrictEqual([])
+		})
+
+		it('rejects malformed records and tombstones without emitting or suppressing valid alerts', () => {
+			const scratch = createScratch({ prefix: 'lane-board-malformed-' })
+			onTestFinished(() => scratch.destroy())
+			const root = join(scratch.path, 'lane')
+			const messagesDir = join(scratch.path, BOARD_DIRECTORY, BOARD_MESSAGES_DIRECTORY)
+			const now = 55_000
+			const base = {
+				protocol: 1,
+				sender: 'peer-a',
+				host: hostname(),
+				platform: process.platform,
+				cwd: scratch.path,
+				posted: now - 500,
+				expiry: now + 60_000,
+			}
+			const validOne = writeBoardRecord(messagesDir, 1, {
+				...base,
+				category: 'solo',
+				text: 'valid alert one',
+			})
+			writeBoardRecord(messagesDir, 2, {
+				...base,
+				category: 'hold',
+				text: 'valid alert two',
+			})
+			const invalidFiles = [
+				writeBoardRecord(messagesDir, 3, {
+					...base,
+					protocol: 2,
+					category: 'stop',
+					text: 'bad protocol',
+					retracts: 1,
+					supersedes: [2],
+				}),
+				writeBoardRecord(messagesDir, 4, {
+					protocol: 1,
+					sender: 'peer-a',
+					host: hostname(),
+					cwd: scratch.path,
+					posted: now - 100,
+					expiry: now + 60_000,
+					category: 'stop',
+					text: 'missing platform',
+					retracts: 1,
+					supersedes: [2],
+				}),
+				writeBoardRecord(messagesDir, 5, {
+					protocol: 1,
+					sender: 'peer-a',
+					host: hostname(),
+					platform: process.platform,
+					posted: now - 100,
+					expiry: now + 60_000,
+					category: 'stop',
+					text: 'missing cwd',
+					retracts: 1,
+					supersedes: [2],
+				}),
+				writeBoardRecord(messagesDir, 6, {
+					protocol: 1,
+					sender: 'peer-a',
+					host: hostname(),
+					platform: process.platform,
+					cwd: scratch.path,
+					expiry: now + 60_000,
+					category: 'stop',
+					text: 'missing posted',
+					retracts: 1,
+					supersedes: [2],
+				}),
+				writeBoardRecord(messagesDir, 7, {
+					...base,
+					category: 'stop',
+					text: 'unknown scope',
+					address: { scope: 'unknown', target: 'x' },
+					retracts: 1,
+					supersedes: [2],
+				}),
+				writeBoardRecord(messagesDir, 8, {
+					...base,
+					category: 'info',
+					text: 'invalid category',
+					retracts: 1,
+					supersedes: [2],
+				}),
+				writeBoardRecord(messagesDir, 9, {
+					...base,
+					category: 'stop',
+					text: 'float supersedes',
+					supersedes: [1.5],
+				}),
+				writeBoardRecord(messagesDir, 10, {
+					...base,
+					category: 'stop',
+					text: 'string supersedes',
+					supersedes: ['2'],
+				}),
+				writeBoardRecord(messagesDir, 11, {
+					...base,
+					retracts: 0,
+				}),
+				writeBoardRecord(messagesDir, 12, {
+					...base,
+					category: 'stop',
+					topic: 123,
+					text: 'invalid topic',
+					retracts: 1,
+				}),
+			]
+			expect(readBoardRecord(validOne, 1, hostname())).toStrictEqual({
+				sequence: 1,
+				sender: 'peer-a',
+				category: 'solo',
+				text: 'valid alert one',
+				expiry: now + 60_000,
+				supersedes: [],
+			})
+			expect(
+				invalidFiles.map((file, index) => readBoardRecord(file, index + 3, hostname())),
+			).toStrictEqual(Array.from({ length: invalidFiles.length }, () => undefined))
+			expect(readBoardAlerts(root, scratch.path, now)).toStrictEqual([
+				{ sequence: 1, category: 'solo', sender: 'peer-a', text: 'valid alert one' },
+				{ sequence: 2, category: 'hold', sender: 'peer-a', text: 'valid alert two' },
+			])
+		})
+
+		it('skips a symlinked board parent directory fail-open', () => {
+			const scratch = createScratch({ prefix: 'lane-board-parent-symlink-' })
+			onTestFinished(() => scratch.destroy())
+			const now = 56_000
+			const realParent = scratch.ensure('real-parent')
+			writeBoardRecord(join(realParent, BOARD_DIRECTORY, BOARD_MESSAGES_DIRECTORY), 1, {
+				protocol: 1,
+				sender: 'peer-a',
+				host: hostname(),
+				platform: process.platform,
+				cwd: scratch.path,
+				posted: now - 100,
+				expiry: now + 60_000,
+				category: 'stop',
+				text: 'through parent link',
+			})
+			const dirLinkType = process.platform === 'win32' ? 'junction' : 'dir'
+			const linkedParent = join(scratch.path, 'linked-parent')
+			symlinkSync(realParent, linkedParent, dirLinkType)
+			const linkedLaneRoot = join(linkedParent, 'lane')
+			expect(readBoardAlerts(linkedLaneRoot, scratch.path, now)).toStrictEqual([])
+			const status = runSkillScript(LANE_SCRIPT, ['--status', '--root', linkedLaneRoot, '--json'])
+			expect(status.status).toBe(0)
+			expect(JSON.parse(status.stdout)).toStrictEqual({ tickets: [] })
+			expect(status.stderr).toBe('')
+		})
+
+		it('ignores broken gitdir pointers without matching phantom or unrelated repository alerts', () => {
+			const scratch = createScratch({ prefix: 'lane-board-broken-git-' })
+			onTestFinished(() => scratch.destroy())
+			const now = 57_000
+			const brokenRepo = scratch.ensure('broken-repo')
+			writeFileSync(join(brokenRepo, '.git'), 'gitdir: ./missing\n')
+			const realRepo = scratch.ensure('real-repo')
+			createRepository(realRepo)
+			const realCommon = resolveBoardCommonDir(realRepo)
+			if (realCommon === undefined) throw new Error('expected git common directory for realRepo')
+			expect(resolveBoardCommonDir(brokenRepo)).toBeUndefined()
+			const root = join(scratch.path, 'lane')
+			const messagesDir = join(scratch.path, BOARD_DIRECTORY, BOARD_MESSAGES_DIRECTORY)
+			writeBoardRecord(messagesDir, 1, {
+				protocol: 1,
+				sender: 'peer-phantom',
+				host: hostname(),
+				platform: process.platform,
+				cwd: brokenRepo,
+				posted: now - 100,
+				expiry: now + 60_000,
+				category: 'stop',
+				address: { scope: 'repository', target: join(brokenRepo, 'missing') },
+				text: 'phantom repository alert',
+			})
+			writeBoardRecord(messagesDir, 2, {
+				protocol: 1,
+				sender: 'peer-real',
+				host: hostname(),
+				platform: process.platform,
+				cwd: realRepo,
+				posted: now - 50,
+				expiry: now + 60_000,
+				category: 'hold',
+				address: { scope: 'repository', target: realCommon },
+				text: 'real repository alert',
+			})
+			expect(readBoardAlerts(root, brokenRepo, now)).toStrictEqual([])
+			expect(readBoardAlerts(root, realRepo, now)).toStrictEqual([
+				{ sequence: 2, category: 'hold', sender: 'peer-real', text: 'real repository alert' },
+			])
+		})
+
+		it('returns no alerts and keeps the lane running when the messages directory cannot be read', (context) => {
+			const scratch = createScratch({ prefix: 'lane-board-unreadable-' })
+			onTestFinished(() => scratch.destroy())
+			const now = 58_000
+			const root = join(scratch.path, 'lane')
+			const messagesDir = join(scratch.path, BOARD_DIRECTORY, BOARD_MESSAGES_DIRECTORY)
+			writeBoardRecord(messagesDir, 1, {
+				protocol: 1,
+				sender: 'peer-a',
+				host: hostname(),
+				platform: process.platform,
+				cwd: scratch.path,
+				posted: now - 100,
+				expiry: now + 60_000,
+				category: 'hold',
+				text: 'hidden while unreadable',
+			})
+			expect(readBoardAlerts(root, scratch.path, now)).toHaveLength(1)
+			const restore = denyDirectoryRead(messagesDir)
+			try {
+				context.skip(
+					captureError(() => readdirSync(messagesDir)) === undefined,
+					'the host let this process list a directory after read access was withheld',
+				)
+				expect(readBoardAlerts(root, scratch.path, now)).toStrictEqual([])
+				const status = runSkillScript(LANE_SCRIPT, ['--status', '--root', root, '--json'])
+				expect(status.status).toBe(0)
+				expect(JSON.parse(status.stdout)).toStrictEqual({ tickets: [] })
+				expect(status.stderr).toBe('')
+			} finally {
+				restore()
+			}
+			expect(readBoardAlerts(root, scratch.path, now)).toHaveLength(1)
+		})
+
+		it('prints urgent alerts to stderr on --status, --history, and runs while preserving pure JSON stdout and exit codes', async () => {
+			const bench = await startLaneBench()
+			onTestFinished(() => bench.destroy())
+			const messagesDir = join(dirname(bench.root), BOARD_DIRECTORY, BOARD_MESSAGES_DIRECTORY)
+			const now = Date.now()
+			writeBoardRecord(messagesDir, 1, {
+				protocol: 1,
+				sender: 'peer-1',
+				host: hostname(),
+				platform: process.platform,
+				cwd: WORKSPACE_ROOT,
+				posted: now - 100,
+				expiry: now + 60_000,
+				category: 'solo',
+				text: 'bench running',
+			})
+			writeBoardRecord(messagesDir, 2, {
+				protocol: 1,
+				sender: 'peer-2',
+				host: hostname(),
+				platform: process.platform,
+				cwd: WORKSPACE_ROOT,
+				posted: now - 50,
+				expiry: now + 60_000,
+				category: 'hold',
+				address: { scope: 'session', target: 'worker-a' },
+				text: 'pause edits',
+			})
+			const firstLine = 'lane: alert sequence=1 category=solo sender="peer-1" text="bench running"'
+			const secondLine =
+				'lane: alert sequence=2 category=hold sender="peer-2" target="worker-a" text="pause edits"'
+			const status = runSkillScript(LANE_SCRIPT, ['--status', '--root', bench.root, '--json'])
+			expect(status.status).toBe(0)
+			expect(JSON.parse(status.stdout)).toStrictEqual({ tickets: [] })
+			expect(status.stderr).toContain(firstLine)
+			expect(status.stderr).toContain(secondLine)
+			const history = runSkillScript(LANE_SCRIPT, ['--history', '--root', bench.root, '--json'])
+			expect(history.status).toBe(0)
+			expect(JSON.parse(history.stdout)).toStrictEqual({ entries: [], unidentified: 0 })
+			expect(history.stderr).toContain(firstLine)
+			expect(history.stderr).toContain(secondLine)
+			const run = bench.spawn([
+				...renderLaneFlags(bench.root, bench.journals, 'alerted'),
+				'--',
+				process.execPath,
+				'-e',
+				'',
+			])
+			expect(await run.exit()).toBe(0)
+			const arrivedAt = run.output.indexOf('lane: arrived "alerted"')
+			const releasedAt = run.output.indexOf('lane: released "alerted"')
+			const arrivalAlertAt = run.output.indexOf(firstLine, arrivedAt)
+			const releaseAlertAt = run.output.indexOf(firstLine, releasedAt)
+			expect(arrivedAt).toBeGreaterThanOrEqual(0)
+			expect(releasedAt).toBeGreaterThan(arrivedAt)
+			expect(arrivalAlertAt).toBeGreaterThan(arrivedAt)
+			expect(arrivalAlertAt).toBeLessThan(releasedAt)
+			expect(releaseAlertAt).toBeGreaterThan(releasedAt)
+			expect(readSequences(readNames(bench.root))).toStrictEqual([])
+		})
+
+		it('reads urgent alerts posted by board.ts and clears them after board.ts retracts them', async () => {
+			const bench = await startLaneBench()
+			onTestFinished(() => bench.destroy())
+			const boardRoot = join(dirname(bench.root), BOARD_DIRECTORY)
+			const posted = runSkillScript(BOARD_SCRIPT, [
+				'--post',
+				'--as',
+				'parity-sender',
+				'--category',
+				'solo',
+				'--text',
+				'running full suite',
+				'--root',
+				boardRoot,
+			])
+			expect(posted.status).toBe(0)
+			const expectedLine =
+				'lane: alert sequence=1 category=solo sender="parity-sender" text="running full suite"'
+			const before = runSkillScript(LANE_SCRIPT, ['--status', '--root', bench.root, '--json'])
+			expect(before.status).toBe(0)
+			expect(JSON.parse(before.stdout)).toStrictEqual({ tickets: [] })
+			expect(before.stderr).toContain(expectedLine)
+			expect(readBoardAlerts(bench.root, WORKSPACE_ROOT)).toStrictEqual([
+				{
+					sequence: 1,
+					category: 'solo',
+					sender: 'parity-sender',
+					text: 'running full suite',
+				},
+			])
+			const retracted = runSkillScript(BOARD_SCRIPT, [
+				'--retract',
+				'1',
+				'--as',
+				'parity-sender',
+				'--root',
+				boardRoot,
+			])
+			expect(retracted.status).toBe(0)
+			const after = runSkillScript(LANE_SCRIPT, ['--status', '--root', bench.root, '--json'])
+			expect(after.status).toBe(0)
+			expect(JSON.parse(after.stdout)).toStrictEqual({ tickets: [] })
+			expect(after.stderr).not.toContain('lane: alert')
+			expect(readBoardAlerts(bench.root, WORKSPACE_ROOT)).toStrictEqual([])
+		})
+
+		it('matches checkout and linked-worktree repository alerts posted by board.ts', async () => {
+			const bench = await startLaneBench()
+			const repo = bench.scratch.ensure('parity-repo')
+			const nested = bench.scratch.ensure(join('parity-repo', 'packages', 'sub'))
+			const worktree = join(bench.scratch.path, 'parity-worktree')
+			const outside = bench.scratch.ensure('parity-outside')
+			onTestFinished(() => {
+				spawnSync('git', ['worktree', 'remove', '--force', worktree], {
+					cwd: repo,
+					windowsHide: true,
+				})
+				bench.destroy()
+			})
+			createLinkedWorktree(repo, worktree, 'parity-linked')
+			const boardRoot = join(dirname(bench.root), BOARD_DIRECTORY)
+			const postedCheckout = runSkillScript(
+				BOARD_SCRIPT,
+				[
+					'--post',
+					'--as',
+					'peer-checkout',
+					'--category',
+					'window',
+					'--checkout',
+					repo,
+					'--text',
+					'checkout lock',
+					'--root',
+					boardRoot,
+				],
+				{ cwd: repo },
+			)
+			expect(postedCheckout.status).toBe(0)
+			const postedRepo = runSkillScript(
+				BOARD_SCRIPT,
+				[
+					'--post',
+					'--as',
+					'peer-repo',
+					'--category',
+					'stop',
+					'--repository',
+					worktree,
+					'--text',
+					'repo freeze',
+					'--root',
+					boardRoot,
+				],
+				{ cwd: worktree },
+			)
+			expect(postedRepo.status).toBe(0)
+			const checkoutLine =
+				'lane: alert sequence=1 category=window sender="peer-checkout" text="checkout lock"'
+			const repoLine = 'lane: alert sequence=2 category=stop sender="peer-repo" text="repo freeze"'
+			const atRepo = runSkillScript(LANE_SCRIPT, ['--status', '--root', bench.root, '--json'], {
+				cwd: repo,
+			})
+			expect(atRepo.status).toBe(0)
+			expect(JSON.parse(atRepo.stdout)).toStrictEqual({ tickets: [] })
+			expect(atRepo.stderr).toContain(checkoutLine)
+			expect(atRepo.stderr).toContain(repoLine)
+			const atNested = runSkillScript(LANE_SCRIPT, ['--status', '--root', bench.root, '--json'], {
+				cwd: nested,
+			})
+			expect(atNested.status).toBe(0)
+			expect(JSON.parse(atNested.stdout)).toStrictEqual({ tickets: [] })
+			expect(atNested.stderr).toContain(checkoutLine)
+			expect(atNested.stderr).toContain(repoLine)
+			const atWorktree = runSkillScript(LANE_SCRIPT, ['--status', '--root', bench.root, '--json'], {
+				cwd: worktree,
+			})
+			expect(atWorktree.status).toBe(0)
+			expect(JSON.parse(atWorktree.stdout)).toStrictEqual({ tickets: [] })
+			expect(atWorktree.stderr).not.toContain('checkout lock')
+			expect(atWorktree.stderr).toContain(repoLine)
+			const atOutside = runSkillScript(LANE_SCRIPT, ['--status', '--root', bench.root, '--json'], {
+				cwd: outside,
+			})
+			expect(atOutside.status).toBe(0)
+			expect(JSON.parse(atOutside.stdout)).toStrictEqual({ tickets: [] })
+			expect(atOutside.stderr).toBe('')
+			expect(
+				runSkillScript(BOARD_SCRIPT, [
+					'--retract',
+					'1',
+					'--as',
+					'peer-checkout',
+					'--root',
+					boardRoot,
+				]).status,
+			).toBe(0)
+			expect(
+				runSkillScript(BOARD_SCRIPT, ['--retract', '2', '--as', 'peer-repo', '--root', boardRoot])
+					.status,
+			).toBe(0)
+			const afterRetract = runSkillScript(
+				LANE_SCRIPT,
+				['--status', '--root', bench.root, '--json'],
+				{ cwd: repo },
+			)
+			expect(afterRetract.status).toBe(0)
+			expect(afterRetract.stderr).toBe('')
+		})
+
+		it('matches --history --cwd checkout and repository alerts against the target directory rather than process.cwd', async () => {
+			const bench = await startLaneBench()
+			const repo = bench.scratch.ensure('history-repo')
+			const worktree = join(bench.scratch.path, 'history-worktree')
+			const otherDir = bench.scratch.ensure('history-other')
+			onTestFinished(() => {
+				spawnSync('git', ['worktree', 'remove', '--force', worktree], {
+					cwd: repo,
+					windowsHide: true,
+				})
+				bench.destroy()
+			})
+			createLinkedWorktree(repo, worktree, 'history-linked')
+			const commonDir = resolveBoardCommonDir(repo)
+			if (commonDir === undefined) throw new Error('expected git common directory')
+			const messagesDir = join(dirname(bench.root), BOARD_DIRECTORY, BOARD_MESSAGES_DIRECTORY)
+			const now = Date.now()
+			writeBoardRecord(messagesDir, 1, {
+				protocol: 1,
+				sender: 'peer-checkout',
+				host: hostname(),
+				platform: process.platform,
+				cwd: repo,
+				posted: now - 100,
+				expiry: now + 60_000,
+				category: 'window',
+				address: { scope: 'checkout', target: repo },
+				text: 'target checkout',
+			})
+			writeBoardRecord(messagesDir, 2, {
+				protocol: 1,
+				sender: 'peer-repo',
+				host: hostname(),
+				platform: process.platform,
+				cwd: repo,
+				posted: now - 50,
+				expiry: now + 60_000,
+				category: 'stop',
+				address: { scope: 'repository', target: commonDir },
+				text: 'target repository',
+			})
+			writeBoardRecord(messagesDir, 3, {
+				protocol: 1,
+				sender: 'peer-other',
+				host: hostname(),
+				platform: process.platform,
+				cwd: otherDir,
+				posted: now - 25,
+				expiry: now + 60_000,
+				category: 'hold',
+				address: { scope: 'checkout', target: otherDir },
+				text: 'caller cwd',
+			})
+			const checkoutLine =
+				'lane: alert sequence=1 category=window sender="peer-checkout" text="target checkout"'
+			const repoLine =
+				'lane: alert sequence=2 category=stop sender="peer-repo" text="target repository"'
+			const otherLine = 'lane: alert sequence=3 category=hold sender="peer-other" text="caller cwd"'
+			const forRepo = runSkillScript(
+				LANE_SCRIPT,
+				['--history', '--cwd', repo, '--root', bench.root, '--json'],
+				{ cwd: otherDir },
+			)
+			expect(forRepo.status).toBe(0)
+			expect(JSON.parse(forRepo.stdout)).toStrictEqual({ entries: [], unidentified: 0 })
+			expect(forRepo.stderr).toContain(checkoutLine)
+			expect(forRepo.stderr).toContain(repoLine)
+			expect(forRepo.stderr).not.toContain('caller cwd')
+			const forWorktree = runSkillScript(
+				LANE_SCRIPT,
+				['--history', '--cwd', worktree, '--root', bench.root, '--json'],
+				{ cwd: otherDir },
+			)
+			expect(forWorktree.status).toBe(0)
+			expect(JSON.parse(forWorktree.stdout)).toStrictEqual({ entries: [], unidentified: 0 })
+			expect(forWorktree.stderr).not.toContain('target checkout')
+			expect(forWorktree.stderr).toContain(repoLine)
+			expect(forWorktree.stderr).not.toContain('caller cwd')
+			const forProcessCwd = runSkillScript(
+				LANE_SCRIPT,
+				['--history', '--root', bench.root, '--json'],
+				{ cwd: otherDir },
+			)
+			expect(forProcessCwd.status).toBe(0)
+			expect(JSON.parse(forProcessCwd.stdout)).toStrictEqual({ entries: [], unidentified: 0 })
+			expect(forProcessCwd.stderr).not.toContain('target checkout')
+			expect(forProcessCwd.stderr).not.toContain('target repository')
+			expect(forProcessCwd.stderr).toContain(otherLine)
 		})
 	})
 

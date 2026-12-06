@@ -94,6 +94,11 @@
 // empty queue. The root is `.orkestrel/lane` under the account's home directory, read from the
 // account record and never from an environment variable; `--root DIR` is for a proof. Bench execs
 // stay outside the lane, because the host bound counts process-running commands.
+// Board: at arrival, release, `--status`, and `--history`, the lane reads active urgent entries from
+// `<dirname(root)>/board` (`~/.orkestrel/board` by default) and prints each matching alert as
+// `lane: alert sequence=N ...` to stderr, matching `--history --cwd DIR` against `DIR` and other
+// modes against `process.cwd()`. Any missing, symlinked, or unreadable board or malformed record
+// fails open with zero alerts, and board alerts alter neither stdout nor the exit code.
 // Exit: the launcher's code (the command's code, 124 when capped, 127 when the command could not
 // start); 1 when a signal ended the launcher; 64 on usage; 69 when a light run passed its threshold
 // and its holder ended it; 75 when the lane refused before the command ran; 70 when the command ran
@@ -224,6 +229,7 @@ import { once } from 'node:events'
 import {
 	existsSync,
 	linkSync,
+	lstatSync,
 	mkdirSync,
 	readdirSync,
 	readFileSync,
@@ -238,7 +244,7 @@ import { basename, dirname, extname, join, resolve as resolvePath, sep } from 'n
 import { createInterface } from 'node:readline'
 import { setImmediate as yieldTurn, setTimeout as wait } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
-import { parseArgs } from 'node:util'
+import { parseArgs, stripVTControlCharacters } from 'node:util'
 
 /** Holds the protocol version a ticket carries, so a process refuses a ticket it cannot read. */
 export const PROTOCOL = 1
@@ -409,6 +415,27 @@ export const HISTORY_KEYS = 2048
 
 /** Holds the name of the directory under the root that holds each command family's run records. */
 export const FAMILIES_DIRECTORY = 'families'
+
+/** Holds the wire schema version carried by board messages. */
+export const BOARD_PROTOCOL = 1
+
+/** Holds the sibling directory name under the account root that stores board state. */
+export const BOARD_DIRECTORY = 'board'
+
+/** Holds the subdirectory name under the board root that stores sequenced message files. */
+export const BOARD_MESSAGES_DIRECTORY = 'messages'
+
+/** Lists the urgent board alert categories surfaced inline on lane transitions, frozen. */
+export const BOARD_CATEGORIES = Object.freeze([
+	'solo',
+	'window',
+	'withdraw',
+	'hold',
+	'stop',
+] as const)
+
+/** Matches a sequenced board message file name and captures its 12-digit sequence. */
+export const BOARD_SEQUENCE_PATTERN = /^(\d{12})\.json$/u
 
 /** Holds the variable that names the file a Vitest progress plugin appends a run's progress to. */
 export const PROGRESS_VARIABLE = 'ORKESTREL_PROGRESS_FILE'
@@ -930,6 +957,39 @@ export interface HistoryRow {
 export interface HistorySummary {
 	readonly entries: readonly HistoryRow[]
 	readonly unidentified: number
+}
+
+/** Names one urgent board alert category. */
+export type BoardCategory = (typeof BOARD_CATEGORIES)[number]
+
+/** Names the scope of a board message address. */
+export type BoardScope = 'checkout' | 'repository' | 'session'
+
+/** Describes the target scope of an addressed board message. */
+export interface BoardAddress {
+	readonly scope: BoardScope
+	readonly target: string
+}
+
+/** Describes one parsed board message record read from disk. */
+export interface BoardRecord {
+	readonly sequence: number
+	readonly sender: string
+	readonly category?: BoardCategory
+	readonly text?: string
+	readonly expiry: number
+	readonly address?: BoardAddress
+	readonly retracts?: number
+	readonly supersedes: readonly number[]
+}
+
+/** Describes one active urgent board alert matched for a lane call. */
+export interface BoardAlert {
+	readonly sequence: number
+	readonly category: BoardCategory
+	readonly sender: string
+	readonly text: string
+	readonly target?: string
 }
 
 /** Names the lane a command's kind seeds. */
@@ -2873,6 +2933,353 @@ export function readCommit(cwd: string): string | undefined {
 		.find(
 			([commit, name]) => name === ref && commit !== undefined && COMMIT_PATTERN.test(commit),
 		)?.[0]
+}
+
+/**
+ * Checks whether a value is an urgent board alert category.
+ *
+ * @param value - The value to check.
+ * @returns True if a member of {@link BOARD_CATEGORIES}; false otherwise.
+ */
+export function isBoardCategory(value: unknown): value is BoardCategory {
+	return BOARD_CATEGORIES.some((category) => category === value)
+}
+
+/**
+ * Checks whether a value is a safe positive integer board sequence number.
+ *
+ * @param value - The value to check.
+ * @returns True if `value` is a safe integer greater than 0; false otherwise.
+ */
+export function isBoardSequence(value: unknown): value is number {
+	return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+}
+
+/**
+ * Checks whether a value is an array of safe positive integer board sequence numbers.
+ *
+ * @param value - The value to check.
+ * @returns True if `value` is an array of safe integers greater than 0; false otherwise.
+ */
+export function isBoardSequenceList(value: unknown): value is readonly number[] {
+	return Array.isArray(value) && value.every((item) => isBoardSequence(item))
+}
+
+/**
+ * Checks whether a value is a valid board message address.
+ *
+ * @param value - The value to check.
+ * @returns True if `scope` is `checkout`, `repository`, or `session` and `target` is a non-empty
+ * string; false otherwise.
+ */
+export function isBoardAddress(value: unknown): value is BoardAddress {
+	return (
+		typeof value === 'object' &&
+		value !== null &&
+		!Array.isArray(value) &&
+		'scope' in value &&
+		(value.scope === 'checkout' || value.scope === 'repository' || value.scope === 'session') &&
+		'target' in value &&
+		typeof value.target === 'string' &&
+		value.target !== ''
+	)
+}
+
+/**
+ * Removes VT control sequences, C0 and C1 control characters, and byte-order marks from alert text.
+ *
+ * @param text - The untrusted board text.
+ * @returns The sanitized trimmed single-line text.
+ */
+export function sanitizeBoardText(text: string): string {
+	return Array.from(stripVTControlCharacters(text), (character) => {
+		const code = character.codePointAt(0) ?? 0
+		if (code === 0xfeff) return ''
+		if (code === 0x09 || code === 0x0a || code === 0x0d) return ' '
+		if (code < 0x20 || (code >= 0x7f && code <= 0x9f)) return ''
+		return character
+	})
+		.join('')
+		.trim()
+}
+
+/**
+ * Resolves the shared git common directory for a working directory from files alone.
+ *
+ * @remarks
+ * The read starts no process and follows a `.git` file's `gitdir:` pointer and its `commondir`
+ * file to the shared `.git` directory so linked worktrees resolve the same path as the main
+ * checkout.
+ *
+ * @param cwd - The working directory.
+ * @returns The normalized real path of the git common directory, or undefined outside a checkout
+ * or when a git file or target directory cannot be read.
+ */
+export function resolveBoardCommonDir(cwd: string): string | undefined {
+	try {
+		const gitRoot = findGitRoot(cwd)
+		if (gitRoot === undefined) return undefined
+		const dotGit = join(gitRoot, '.git')
+		const stats = statSync(dotGit)
+		if (!stats.isDirectory() && !stats.isFile()) return undefined
+		const pointer = stats.isDirectory()
+			? undefined
+			: /^gitdir:\s*(.+)$/mu.exec(readText(dotGit) ?? '')?.[1]?.trim()
+		if (!stats.isDirectory() && (pointer === undefined || pointer === '')) return undefined
+		const gitDirectory = pointer === undefined ? dotGit : resolvePath(gitRoot, pointer)
+		const shared = readText(join(gitDirectory, 'commondir'))?.trim()
+		const common =
+			shared === undefined || shared === '' ? gitDirectory : resolvePath(gitDirectory, shared)
+		if (!statSync(common).isDirectory()) return undefined
+		return normalizeDirectory(common)
+	} catch {
+		return undefined
+	}
+}
+
+/**
+ * Reads one regular board message file as a protocol-1 local-host record, skipping malformed or
+ * symlinked files.
+ *
+ * @param filePath - The message file path.
+ * @param sequence - The message sequence derived from the file name.
+ * @param localHost - The current host name.
+ * @returns The parsed record, or undefined when unreadable, symlinked, wrong-protocol, from
+ * another host, or invalid against the board schema.
+ */
+export function readBoardRecord(
+	filePath: string,
+	sequence: number,
+	localHost: string,
+): BoardRecord | undefined {
+	try {
+		const stats = lstatSync(filePath)
+		if (stats.isSymbolicLink() || !stats.isFile()) return undefined
+		const parsed = parseText(readFileSync(filePath, 'utf8'))
+		if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return undefined
+		if (!('protocol' in parsed) || parsed.protocol !== BOARD_PROTOCOL) return undefined
+		if (
+			!('host' in parsed) ||
+			typeof parsed.host !== 'string' ||
+			parsed.host === '' ||
+			parsed.host !== localHost
+		) {
+			return undefined
+		}
+		if (!('sender' in parsed) || typeof parsed.sender !== 'string' || parsed.sender === '') {
+			return undefined
+		}
+		if (!('platform' in parsed) || typeof parsed.platform !== 'string') return undefined
+		if (!('cwd' in parsed) || typeof parsed.cwd !== 'string') return undefined
+		if (
+			!('posted' in parsed) ||
+			typeof parsed.posted !== 'number' ||
+			!Number.isFinite(parsed.posted)
+		) {
+			return undefined
+		}
+		if (
+			!('expiry' in parsed) ||
+			typeof parsed.expiry !== 'number' ||
+			!Number.isFinite(parsed.expiry)
+		) {
+			return undefined
+		}
+		if (
+			'repository' in parsed &&
+			parsed.repository !== undefined &&
+			typeof parsed.repository !== 'string'
+		) {
+			return undefined
+		}
+		if (
+			'category' in parsed &&
+			parsed.category !== undefined &&
+			!isBoardCategory(parsed.category)
+		) {
+			return undefined
+		}
+		if ('topic' in parsed && parsed.topic !== undefined && typeof parsed.topic !== 'string') {
+			return undefined
+		}
+		if ('address' in parsed && parsed.address !== undefined && !isBoardAddress(parsed.address)) {
+			return undefined
+		}
+		if ('text' in parsed && parsed.text !== undefined && typeof parsed.text !== 'string') {
+			return undefined
+		}
+		if ('file' in parsed && parsed.file !== undefined && typeof parsed.file !== 'string') {
+			return undefined
+		}
+		if (
+			'retracts' in parsed &&
+			parsed.retracts !== undefined &&
+			!isBoardSequence(parsed.retracts)
+		) {
+			return undefined
+		}
+		if (
+			'supersedes' in parsed &&
+			parsed.supersedes !== undefined &&
+			!isBoardSequenceList(parsed.supersedes)
+		) {
+			return undefined
+		}
+		const category =
+			'category' in parsed && isBoardCategory(parsed.category) ? parsed.category : undefined
+		const text = 'text' in parsed && typeof parsed.text === 'string' ? parsed.text : undefined
+		const address =
+			'address' in parsed && isBoardAddress(parsed.address) ? parsed.address : undefined
+		const retracts =
+			'retracts' in parsed && isBoardSequence(parsed.retracts) ? parsed.retracts : undefined
+		const supersedes =
+			'supersedes' in parsed && isBoardSequenceList(parsed.supersedes) ? parsed.supersedes : []
+		return {
+			sequence,
+			sender: parsed.sender,
+			...(category === undefined ? {} : { category }),
+			...(text === undefined ? {} : { text }),
+			expiry: parsed.expiry,
+			...(address === undefined ? {} : { address }),
+			...(retracts === undefined ? {} : { retracts }),
+			supersedes,
+		}
+	} catch {
+		return undefined
+	}
+}
+
+/**
+ * Reads active urgent board alerts matching a working directory, failing open to empty on any
+ * fault.
+ *
+ * @remarks
+ * The board root sits beside the lane root as `<dirname(root)>/board`. When its `messages`
+ * directory is absent the read returns empty in one existence check; symlinked or unreadable
+ * directories and malformed, foreign-host, wrong-protocol, expired, retracted, superseded, or
+ * passive records are skipped without throwing.
+ *
+ * @param root - The lane queue root.
+ * @param cwd - The working directory to match checkout and repository addresses against.
+ * @param now - The current time in epoch milliseconds. Default: `Date.now()`.
+ * @returns The matching active urgent alerts in ascending sequence order.
+ */
+export function readBoardAlerts(
+	root: string,
+	cwd: string,
+	now: number = Date.now(),
+): readonly BoardAlert[] {
+	try {
+		const boardRoot = join(dirname(root), BOARD_DIRECTORY)
+		const messagesDir = join(boardRoot, BOARD_MESSAGES_DIRECTORY)
+		if (!existsSync(messagesDir)) return []
+		const parentStats = lstatSync(dirname(boardRoot))
+		if (parentStats.isSymbolicLink() || !parentStats.isDirectory()) return []
+		const boardStats = lstatSync(boardRoot)
+		if (boardStats.isSymbolicLink() || !boardStats.isDirectory()) return []
+		const messagesStats = lstatSync(messagesDir)
+		if (messagesStats.isSymbolicLink() || !messagesStats.isDirectory()) return []
+		const localHost = hostname()
+		const entries = readdirSync(messagesDir)
+			.flatMap((name) => {
+				const match = BOARD_SEQUENCE_PATTERN.exec(name)
+				return match?.[1] === undefined ? [] : [{ name, sequence: Number(match[1]) }]
+			})
+			.toSorted((left, right) => left.sequence - right.sequence)
+		const records = entries.flatMap(({ name, sequence }) => {
+			const record = readBoardRecord(join(messagesDir, name), sequence, localHost)
+			return record === undefined ? [] : [record]
+		})
+		const dismissed = new Set<number>(
+			records.flatMap((record) => [
+				...(record.retracts === undefined ? [] : [record.retracts]),
+				...record.supersedes,
+			]),
+		)
+		const needsRepository = records.some(
+			(record) =>
+				!dismissed.has(record.sequence) &&
+				record.retracts === undefined &&
+				record.category !== undefined &&
+				record.text !== undefined &&
+				record.expiry > now &&
+				record.address?.scope === 'repository',
+		)
+		const commonDir = needsRepository ? resolveBoardCommonDir(cwd) : undefined
+		return records.flatMap((record): readonly BoardAlert[] => {
+			if (dismissed.has(record.sequence)) return []
+			if (record.retracts !== undefined) return []
+			if (record.category === undefined || record.text === undefined) {
+				return []
+			}
+			if (record.expiry <= now) return []
+			if (record.address !== undefined) {
+				if (record.address.scope === 'checkout' && !sharesDirectory(cwd, record.address.target)) {
+					return []
+				}
+				if (
+					record.address.scope === 'repository' &&
+					(commonDir === undefined || commonDir !== normalizeDirectory(record.address.target))
+				) {
+					return []
+				}
+				if (record.address.scope === 'session') {
+					return [
+						{
+							sequence: record.sequence,
+							category: record.category,
+							sender: record.sender,
+							text: record.text,
+							target: record.address.target,
+						},
+					]
+				}
+			}
+			return [
+				{
+					sequence: record.sequence,
+					category: record.category,
+					sender: record.sender,
+					text: record.text,
+				},
+			]
+		})
+	} catch {
+		return []
+	}
+}
+
+/**
+ * Renders one urgent board alert as a sanitized single-line diagnostic for stderr.
+ *
+ * @param alert - The urgent board alert.
+ * @returns The formatted stderr line.
+ */
+export function renderBoardAlert(alert: BoardAlert): string {
+	const targetPart =
+		alert.target === undefined ? '' : ` target=${quote(sanitizeBoardText(alert.target))}`
+	return `lane: alert sequence=${String(alert.sequence)} category=${alert.category} sender=${quote(sanitizeBoardText(alert.sender))}${targetPart} text=${quote(sanitizeBoardText(alert.text))}`
+}
+
+/**
+ * Prints matching urgent board alerts to stderr, failing open on any fault.
+ *
+ * @param root - The lane queue root.
+ * @param cwd - The working directory to match against. Default: `process.cwd()`.
+ * @param now - The current time in epoch milliseconds. Default: `Date.now()`.
+ */
+export function reportBoardAlerts(
+	root: string,
+	cwd: string = process.cwd(),
+	now: number = Date.now(),
+): void {
+	try {
+		for (const alert of readBoardAlerts(root, cwd, now)) {
+			console.error(renderBoardAlert(alert))
+		}
+	} catch {
+		// Board alerts are advisory and never interrupt lane operations.
+	}
 }
 
 /**
@@ -4898,6 +5305,7 @@ export async function runHolder(
 	console.error(
 		`lane: released ${quote(options.label)} exit=${String(result)} durationMs=${String(Date.now() - started)}`,
 	)
+	reportBoardAlerts(root)
 	return result
 }
 
@@ -5019,6 +5427,7 @@ export async function enterLane(
 			console.error(
 				`lane: arrived ${quote(options.label)} lane=${lane} basis=${basis} medianMs=${measure?.medianMs === undefined ? 'none' : String(measure.medianMs)}`,
 			)
+			reportBoardAlerts(root)
 			const arrivedAt = Date.now()
 			const refusal = await waitForTurn(root, sequence, tokenId, measure?.limits)
 			unwatch()
@@ -5161,6 +5570,7 @@ export async function runStatus(root: string, json: boolean): Promise<number> {
 	try {
 		const status = await readStatus(root)
 		console.log(json ? JSON.stringify(status) : renderStatus(status))
+		reportBoardAlerts(root)
 		return 0
 	} catch (error) {
 		console.error(`lane: the queue under ${root} cannot be read: ${readCode(error)}`)
@@ -5329,6 +5739,7 @@ export function runHistory(
 	try {
 		const summary = readHistory(root, cwd, all)
 		console.log(json ? JSON.stringify(summary) : renderHistory(summary))
+		reportBoardAlerts(root, cwd ?? process.cwd())
 		return 0
 	} catch (error) {
 		console.error(`lane: the history under ${root} cannot be read: ${readCode(error)}`)

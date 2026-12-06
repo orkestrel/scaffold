@@ -46,6 +46,7 @@ import {
 	realpathSync,
 	renameSync,
 	rmSync,
+	statSync,
 	symlinkSync,
 	writeFileSync,
 } from 'node:fs'
@@ -6251,6 +6252,135 @@ export const CASES_SCRIPT = '.agents/skills/orkestrel-parallel/scripts/cases.ts'
 
 /** Names the checkout-relative path of the parallel skill's `lane` script. */
 export const LANE_SCRIPT = '.agents/skills/orkestrel-parallel/scripts/lane.ts'
+
+/** Names the checkout-relative path of the parallel skill's `board` script. */
+export const BOARD_SCRIPT = '.agents/skills/orkestrel-parallel/scripts/board.ts'
+
+/** Describes a valid protocol-1 board record for test fixtures. */
+export interface TestBoardRecordInput {
+	readonly sender: string
+	readonly posted: number
+	readonly expiry: number
+	readonly cwd: string
+	readonly category?: string
+	readonly topic?: string
+	readonly address?: {
+		readonly scope: 'session' | 'checkout' | 'repository'
+		readonly target: string
+	}
+	readonly text?: string
+	readonly file?: string
+	readonly supersedes?: readonly number[]
+	readonly retracts?: number
+	readonly host?: string
+}
+
+/**
+ * Builds a complete protocol-1 board record object for test fixtures.
+ *
+ * @param fields - Record fields, defaulting host and platform to the current host.
+ * @returns Plain protocol-1 board message payload.
+ */
+export function buildBoardRecord(fields: TestBoardRecordInput): Readonly<Record<string, unknown>> {
+	return {
+		protocol: 1,
+		sender: fields.sender,
+		host: fields.host ?? readHostname(),
+		platform: process.platform,
+		cwd: fields.cwd,
+		posted: fields.posted,
+		expiry: fields.expiry,
+		...(fields.category === undefined ? {} : { category: fields.category }),
+		...(fields.topic === undefined ? {} : { topic: fields.topic }),
+		...(fields.address === undefined ? {} : { address: fields.address }),
+		...(fields.text === undefined ? {} : { text: fields.text }),
+		...(fields.file === undefined ? {} : { file: fields.file }),
+		...(fields.supersedes === undefined ? {} : { supersedes: fields.supersedes }),
+		...(fields.retracts === undefined ? {} : { retracts: fields.retracts }),
+	}
+}
+
+/**
+ * Writes one numbered JSON board record file under a test `messages/` directory.
+ *
+ * @param messagesDir - Target `messages/` directory path.
+ * @param sequence - Message sequence number.
+ * @param record - Record object to serialize.
+ * @returns Full path to the written sequence file.
+ */
+export function writeBoardRecord(
+	messagesDir: string,
+	sequence: number,
+	record: Readonly<Record<string, unknown>>,
+): string {
+	mkdirSync(messagesDir, { recursive: true })
+	const filePath = join(messagesDir, `${String(sequence).padStart(12, '0')}.json`)
+	writeFileSync(filePath, `${JSON.stringify(record)}\n`, 'utf8')
+	return filePath
+}
+
+/**
+ * Withholds read permission on a directory for ACL fail-open tests and returns its restorer.
+ *
+ * @param dir - Existing directory path.
+ * @returns Function restoring the prior read permission or ACL entry.
+ */
+export function denyDirectoryRead(dir: string): () => void {
+	if (process.platform === 'win32') {
+		const denied = spawnSync('icacls', [dir, '/deny', '*S-1-1-0:(R)'], {
+			encoding: 'utf8',
+			windowsHide: true,
+		})
+		if (denied.status !== 0) {
+			throw new Error(`icacls deny read failed for ${dir}: ${denied.stderr}`)
+		}
+		return () => {
+			spawnSync('icacls', [dir, '/remove:d', '*S-1-1-0'], { windowsHide: true })
+		}
+	}
+	const before = statSync(dir).mode & 0o7777
+	chmodSync(dir, 0o000)
+	return () => {
+		chmodSync(dir, before)
+	}
+}
+
+/**
+ * Initializes a git repository with an initial commit (`core.autocrlf false`, `commit.gpgsign=false`).
+ *
+ * @param path - Repository root directory.
+ * @param message - Commit message for the initial commit.
+ */
+export function createCommittedRepository(path: string, message = 'initial'): void {
+	createRepository(path)
+	writeFileSync(join(path, 'README.md'), '# Repo\n', 'utf8')
+	const added = spawnSync('git', ['add', 'README.md'], {
+		cwd: path,
+		encoding: 'utf8',
+		windowsHide: true,
+	})
+	if (added.status !== 0) throw new Error(added.stderr)
+	const committed = spawnSync(
+		'git',
+		[
+			'-c',
+			'user.email=test@example.com',
+			'-c',
+			'user.name=Test',
+			'-c',
+			'commit.gpgsign=false',
+			'commit',
+			'-m',
+			message,
+		],
+		{
+			cwd: path,
+			encoding: 'utf8',
+			windowsHide: true,
+		},
+	)
+	if (committed.status !== 0) throw new Error(committed.stderr)
+}
 
 /** Describes one line a {@link TestLaneMeter} recorded, in arrival order across its connections. */
 export interface TestLaneMark {

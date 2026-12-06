@@ -394,6 +394,7 @@ describe('installed package consumer', () => {
 			'.agents/skills/orkestrel-parallel/references/codex.md',
 			'.agents/skills/orkestrel-parallel/references/cursor.md',
 			'.agents/skills/orkestrel-parallel/references/t3.md',
+			'.agents/skills/orkestrel-parallel/scripts/board.ts',
 			'.agents/skills/orkestrel-parallel/scripts/cases.ts',
 			'.agents/skills/orkestrel-parallel/scripts/lane.ts',
 			'.agents/skills/orkestrel-polish/SKILL.md',
