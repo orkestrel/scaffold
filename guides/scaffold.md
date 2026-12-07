@@ -1774,8 +1774,10 @@ name of a declared application selects that application, and every other mode th
 build starts.
 
 The factory builds into the root `showcase/` directory without emptying it, so one mode's build
-leaves every sibling page in place. It stamps the final inlined page through `stampPage` and names
-the page `showcase/<application>.html`. The manifest declares `showcase` and `build:showcase` for
+leaves every sibling page in place. It hashes inline scripts and styles into head
+Content-Security-Policy meta tags through `hashShowcasePolicy`, stamps the final inlined page
+through `stampPage`, and names the page `showcase/<application>.html`. The manifest declares
+`showcase` and `build:showcase` for
 the base mode and `showcase:<framework>` and `build:showcase:<framework>` for each extension mode,
 and a publishing workspace rebuilds every page from `prepublishOnly` after `npm run build` and
 before `npm test`, the base page only when `base` is set. The vendored `.prettierignore` lists `showcase/`, so formatting never rewrites a
@@ -1785,6 +1787,15 @@ committed page.
 the head, where `DIGEST` is what `computeStamp` returns for the page without that line: its SHA-256
 digest in lowercase hexadecimal. Stamping a stamped page returns it unchanged. `stampPage` refuses a
 page carrying a repeated or malformed stamp, and a page whose head does not close on its own line.
+
+`hashShowcasePolicy` collects deduplicated SHA-256 hashes (`'sha256-...'`) of non-empty inline
+executable `<script>` elements and inline `<style>` elements after HTML5 CRLF-to-LF normalization,
+ignoring HTML comments and script data blocks such as `application/json`. Inside `<head>`, it
+updates each `<meta http-equiv="Content-Security-Policy" content="...">` tag by adding those
+hashes to the effective directive (`script-src-elem` before `script-src` before `default-src`, and
+`style-src-elem` before `style-src` before `default-src`) after stripping stale `'sha256-...'`
+tokens, leaving directives carrying `'unsafe-inline'` or `'none'` untouched and keeping
+`default-src` unchanged by appending a derived `script-src` or `style-src` directive.
 
 The journey follows the same modes. The birth-owned `configs/app/vite.journey.config.ts` wrapper
 keeps your variant list and passes the Vite mode to the root

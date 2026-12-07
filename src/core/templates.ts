@@ -566,7 +566,7 @@ const showcaseStamp: PluginOption = {
 				typeof file.source === 'string' &&
 				file.fileName.endsWith('.html')
 			) {
-				file.source = stampPage(file.source)
+				file.source = stampPage(hashShowcasePolicy(file.source))
 			}
 		}
 	},

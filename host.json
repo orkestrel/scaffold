@@ -1036,7 +1036,7 @@
 			"storage": "configs/helpers.ts",
 			"destination": "configs/helpers.ts",
 			"executable": false,
-			"digest": "115090268cf9bef75a1fee37d10faa3944c765463e7cafe60f4ff29c953ada41"
+			"digest": "c51a8e2ebea6d3177f18b92069d2f4822e7f9e88bb8c4e0e11198b873a3ea09b"
 		},
 		{
 			"storage": "configs/policy.ts",
@@ -1432,7 +1432,7 @@
 			"storage": "guides/scaffold.md",
 			"destination": "guides/scaffold.md",
 			"executable": false,
-			"digest": "16475fe97f78cba0d308d0626d848ac3302723f5e4ed0a4a3a889e7465925298"
+			"digest": "3e57670df855b80a18330557e19a293c50242a5e8d15893dc10d061e8e814c3e"
 		},
 		{
 			"storage": "guides/sea.md",
@@ -1582,7 +1582,7 @@
 			"storage": "tests/config.test.ts",
 			"destination": "tests/config.test.ts",
 			"executable": false,
-			"digest": "5a951544bd0fbe00b18f352587694d094288f247f3893877fa4c5874da77636f"
+			"digest": "d45febf362dd4938c8ac172882912ad977bd25e4ce98b3c24ce0f0c2efd9c1b3"
 		},
 		{
 			"storage": "tests/policy.test.ts",
@@ -1667,6 +1667,112 @@
 		"guides",
 		"scripts"
 	],
-	"surface": [],
-	"digest": "614fa4f8dca592cc9f323b2a3120b6b04ab70240f4cb5c91c2c722378da00115"
+	"surface": [
+		{
+			"name": "ColumnPrimitive",
+			"owners": [
+				"database",
+				"toolbox"
+			]
+		},
+		{
+			"name": "ColumnSpec",
+			"owners": [
+				"database",
+				"toolbox"
+			]
+		},
+		{
+			"name": "DatabaseDefinition",
+			"owners": [
+				"database",
+				"toolbox"
+			]
+		},
+		{
+			"name": "TableSpec",
+			"owners": [
+				"database",
+				"toolbox"
+			]
+		},
+		{
+			"name": "columnPrimitiveShape",
+			"owners": [
+				"database",
+				"toolbox"
+			]
+		},
+		{
+			"name": "columnSpecShape",
+			"owners": [
+				"database",
+				"toolbox"
+			]
+		},
+		{
+			"name": "indexesShape",
+			"owners": [
+				"database",
+				"toolbox"
+			]
+		},
+		{
+			"name": "isColumnPrimitive",
+			"owners": [
+				"database",
+				"toolbox"
+			]
+		},
+		{
+			"name": "isColumnSpec",
+			"owners": [
+				"database",
+				"toolbox"
+			]
+		},
+		{
+			"name": "isDatabaseDefinition",
+			"owners": [
+				"database",
+				"toolbox"
+			]
+		},
+		{
+			"name": "isIndexMap",
+			"owners": [
+				"database",
+				"toolbox"
+			]
+		},
+		{
+			"name": "isPrimaryMap",
+			"owners": [
+				"database",
+				"toolbox"
+			]
+		},
+		{
+			"name": "isTableSpec",
+			"owners": [
+				"database",
+				"toolbox"
+			]
+		},
+		{
+			"name": "primaryShape",
+			"owners": [
+				"database",
+				"toolbox"
+			]
+		},
+		{
+			"name": "tableSpecShape",
+			"owners": [
+				"database",
+				"toolbox"
+			]
+		}
+	],
+	"digest": "2784ea456c18933ad9391bfe76b9f89d8dcab3975436173697803b57bda71d25"
 }

@@ -115,3 +115,4 @@ stays true.
 - **214.** Add the shared host-load reader to `@orkestrel/test/server` (`infer/ROADMAP.md` item 17, prerequisite for `@orkestrel/infer` Step 6a item 30 and `@orkestrel/train` item 21). Owner: test.
 - **215.** Add the browser worker entry to `@orkestrel/worker/browser` (`infer/ROADMAP.md` item 24, prerequisite for `@orkestrel/infer` Step 6b). Owner: worker.
 - **216.** Resolve `@orkestrel/template` `Infinity` handling after `0.0.20` (`infer/ROADMAP.md` item 28, consumer-triggered). Owner: template.
+- **217.** Transfer the config-only `DatabaseDefinition` contract surface (`ColumnPrimitive`, `ColumnSpec`, `TableSpec`, `DatabaseDefinition`, `isColumnPrimitive`, `isColumnSpec`, `isTableSpec`, `isPrimaryMap`, `isIndexMap`, `isDatabaseDefinition`, `columnPrimitiveShape`, `columnSpecShape`, `tableSpecShape`, `primaryShape`, `indexesShape`) from `@orkestrel/toolbox` to `@orkestrel/database`. Owner: database, with toolbox dropping its copies on its visit.

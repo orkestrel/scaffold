@@ -362,7 +362,23 @@ export const HOST_INVENTORY_PATH = 'host.json'
  * whose keeper alone claims the name. `.claude/rules/names.md` § Fleet name ownership rule 5
  * governs when a transfer is declared and removed.
  */
-export const SURFACE_TRANSFERS: readonly SurfaceTransfer[] = Object.freeze([])
+export const SURFACE_TRANSFERS: readonly SurfaceTransfer[] = Object.freeze([
+	Object.freeze({ name: 'ColumnPrimitive', keeper: 'database', roadmap: 217 }),
+	Object.freeze({ name: 'ColumnSpec', keeper: 'database', roadmap: 217 }),
+	Object.freeze({ name: 'DatabaseDefinition', keeper: 'database', roadmap: 217 }),
+	Object.freeze({ name: 'TableSpec', keeper: 'database', roadmap: 217 }),
+	Object.freeze({ name: 'columnPrimitiveShape', keeper: 'database', roadmap: 217 }),
+	Object.freeze({ name: 'columnSpecShape', keeper: 'database', roadmap: 217 }),
+	Object.freeze({ name: 'indexesShape', keeper: 'database', roadmap: 217 }),
+	Object.freeze({ name: 'isColumnPrimitive', keeper: 'database', roadmap: 217 }),
+	Object.freeze({ name: 'isColumnSpec', keeper: 'database', roadmap: 217 }),
+	Object.freeze({ name: 'isDatabaseDefinition', keeper: 'database', roadmap: 217 }),
+	Object.freeze({ name: 'isIndexMap', keeper: 'database', roadmap: 217 }),
+	Object.freeze({ name: 'isPrimaryMap', keeper: 'database', roadmap: 217 }),
+	Object.freeze({ name: 'isTableSpec', keeper: 'database', roadmap: 217 }),
+	Object.freeze({ name: 'primaryShape', keeper: 'database', roadmap: 217 }),
+	Object.freeze({ name: 'tableSpecShape', keeper: 'database', roadmap: 217 }),
+])
 
 /**
  * Lists the vendored paths whose present bytes belong to each workspace, frozen.

@@ -1781,6 +1781,7 @@ ${projects.map((project) => `\t\t\t${project},`).join('\n')}
 	const helpers = [
 		'enforceBuildLog',
 		'environmentBoundary',
+		'hashShowcasePolicy',
 		'outputBoundary',
 		'resolveApplication',
 		'resolveExternal',

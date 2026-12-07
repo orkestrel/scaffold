@@ -53,11 +53,12 @@ await new GuideCommand({
 		STYLES_DEV_DEPENDENCIES,
 	} = await import('@src/core')
 	const { describe, expect, it } = await import('vitest')
+	const { createHash } = await import('node:crypto')
 	const { readFileSync } = await import('node:fs')
 	const { join } = await import('node:path')
 	const { fileURLToPath } = await import('node:url')
 	const { RuleTester } = await import('oxlint/plugins-dev')
-	const { computeStamp, resolveApplication, resolveExternal, stampPage } =
+	const { computeStamp, hashShowcasePolicy, resolveApplication, resolveExternal, stampPage } =
 		await import('../configs/helpers.js')
 	const { NESTED_RULE } = await import('../configs/policy.js')
 	const { argvToCommand, renderUsage, selectionToExtensions, targetToExtensions, targetToFacts } =
@@ -1077,7 +1078,7 @@ await new GuideCommand({
 			expect(vite).toContain('const application = resolveApplication(mode, applications)')
 			expect(vite).toContain("const output = 'showcase'")
 			expect(vite).toContain('emptyOutDir: false,')
-			expect(vite).toContain('file.source = stampPage(file.source)')
+			expect(vite).toContain('file.source = stampPage(hashShowcasePolicy(file.source))')
 			expect(vite).toContain("resolvePath(options.dir, application + '.html'),")
 			expect(vite).toContain('\tbrowser: appBrowser,\n\tvue: appVue,\n')
 			const applications = { browser: true, vue: true }
@@ -1130,6 +1131,35 @@ await new GuideCommand({
 			expect(() => stampPage('<html><head></head></html>')).toThrow(
 				'A showcase page must close its head on its own line.',
 			)
+		})
+
+		it('hashes inline scripts and styles into head Content-Security-Policy meta tags idempotently', () => {
+			const markdown = requireValue(files['guides/scaffold.md'])
+			expect(markdown).toContain('`hashShowcasePolicy` collects deduplicated SHA-256 hashes')
+			const script = 'console.log(1)'
+			const style = 'body { color: black; }'
+			const scriptHash = `'sha256-${createHash('sha256').update(script, 'utf8').digest('base64')}'`
+			const styleHash = `'sha256-${createHash('sha256').update(style, 'utf8').digest('base64')}'`
+			const page = [
+				'<html>',
+				'\t<head>',
+				'\t\t<meta http-equiv="Content-Security-Policy" content="default-src \'self\'" />',
+				'\t</head>',
+				'\t<body>',
+				`\t\t<style>${style}</style>`,
+				`\t\t<script type="module">${script}</script>`,
+				'\t\t<script type="application/json">{"ok":true}</script>',
+				'\t</body>',
+				'</html>',
+				'',
+			].join('\n')
+			const hashed = hashShowcasePolicy(page)
+			expect(hashed).toContain(
+				`content="default-src 'self'; script-src 'self' ${scriptHash}; style-src 'self' ${styleHash}"`,
+			)
+			expect(hashShowcasePolicy(hashed)).toBe(hashed)
+			const stamped = stampPage(hashed)
+			expect(stampPage(hashShowcasePolicy(stamped))).toBe(stamped)
 		})
 
 		it('runs one journey per application mode from its seeded arrival journey', () => {

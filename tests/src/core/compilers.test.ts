@@ -717,7 +717,7 @@ describe('blueprintToScripts application modes', () => {
 		const root = blueprintToRootVite(blueprint)
 		expect(root).toContain('const applications = {\n\tbrowser: appBrowser,\n\tvue: appVue,\n}')
 		expect(root).toContain('resolveApplication(mode, applications)')
-		expect(root).toContain('file.source = stampPage(file.source)')
+		expect(root).toContain('file.source = stampPage(hashShowcasePolicy(file.source))')
 		expect(root).toContain("const output = 'showcase'")
 		expect(root).toContain('emptyOutDir: false')
 		expect(root.indexOf('viteSingleFile({')).toBeLessThan(root.indexOf('\n\t\t\tshowcaseStamp,'))
@@ -4617,6 +4617,9 @@ describe('blueprintToRootVite fixed proofs', () => {
 		expect(blueprintToRootVite(buildBlueprint({ src: ['core', 'server'] }))).toContain(
 			"import {\n\tenforceBuildLog,\n\tenvironmentBoundary,\n\toutputBoundary,\n\tresolveExternal,\n} from './configs/helpers.js'\n",
 		)
+		expect(blueprintToRootVite(buildBlueprint({ app: ['browser'], showcase: true }))).toContain(
+			"import {\n\tenforceBuildLog,\n\tenvironmentBoundary,\n\thashShowcasePolicy,\n\toutputBoundary,\n\tresolveApplication,\n\tstampPage,\n} from './configs/helpers.js'\n",
+		)
 		// The removed runtime filesystem classifier leaves the URL import directly
 		// after the imports every root configuration makes. `mergeOverride` is emitted
 		// for every selection and names `PluginOption` and `mergeConfig`, so both reach
@@ -4922,7 +4925,7 @@ function isNamedPlugin(plugin: PluginOption): plugin is { name: string } {
 				typeof file.source === 'string' &&
 				file.fileName.endsWith('.html')
 			) {
-				file.source = stampPage(file.source)
+				file.source = stampPage(hashShowcasePolicy(file.source))
 			}
 		}
 	},
