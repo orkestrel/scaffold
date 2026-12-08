@@ -525,6 +525,7 @@ describe('installed package consumer', () => {
 			'guides/html.md',
 			'guides/indexeddb.md',
 			'guides/infer.md',
+			'guides/intake.md',
 			'guides/interpret.md',
 			'guides/jsonrpc.md',
 			'guides/lsp.md',

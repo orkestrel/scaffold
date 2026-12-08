@@ -362,23 +362,7 @@ export const HOST_INVENTORY_PATH = 'host.json'
  * whose keeper alone claims the name. `.claude/rules/names.md` § Fleet name ownership rule 5
  * governs when a transfer is declared and removed.
  */
-export const SURFACE_TRANSFERS: readonly SurfaceTransfer[] = Object.freeze([
-	Object.freeze({ name: 'ColumnPrimitive', keeper: 'database', roadmap: 217 }),
-	Object.freeze({ name: 'ColumnSpec', keeper: 'database', roadmap: 217 }),
-	Object.freeze({ name: 'DatabaseDefinition', keeper: 'database', roadmap: 217 }),
-	Object.freeze({ name: 'TableSpec', keeper: 'database', roadmap: 217 }),
-	Object.freeze({ name: 'columnPrimitiveShape', keeper: 'database', roadmap: 217 }),
-	Object.freeze({ name: 'columnSpecShape', keeper: 'database', roadmap: 217 }),
-	Object.freeze({ name: 'indexesShape', keeper: 'database', roadmap: 217 }),
-	Object.freeze({ name: 'isColumnPrimitive', keeper: 'database', roadmap: 217 }),
-	Object.freeze({ name: 'isColumnSpec', keeper: 'database', roadmap: 217 }),
-	Object.freeze({ name: 'isDatabaseDefinition', keeper: 'database', roadmap: 217 }),
-	Object.freeze({ name: 'isIndexMap', keeper: 'database', roadmap: 217 }),
-	Object.freeze({ name: 'isPrimaryMap', keeper: 'database', roadmap: 217 }),
-	Object.freeze({ name: 'isTableSpec', keeper: 'database', roadmap: 217 }),
-	Object.freeze({ name: 'primaryShape', keeper: 'database', roadmap: 217 }),
-	Object.freeze({ name: 'tableSpecShape', keeper: 'database', roadmap: 217 }),
-])
+export const SURFACE_TRANSFERS: readonly SurfaceTransfer[] = Object.freeze([])
 
 /**
  * Lists the vendored paths whose present bytes belong to each workspace, frozen.
@@ -874,11 +858,11 @@ export const BROWSE_DEV_DEPENDENCIES: Readonly<Record<string, string>> = Object.
  * ```ts
  * import { CAPTURE_DEV_DEPENDENCIES } from '@orkestrel/scaffold'
  *
- * CAPTURE_DEV_DEPENDENCIES['@orkestrel/capture'] // '^0.0.19'
+ * CAPTURE_DEV_DEPENDENCIES['@orkestrel/capture'] // '^0.0.20'
  * ```
  */
 export const CAPTURE_DEV_DEPENDENCIES: Readonly<Record<string, string>> = Object.freeze({
-	'@orkestrel/capture': '^0.0.19',
+	'@orkestrel/capture': '^0.0.20',
 })
 
 /**
@@ -1004,6 +988,6 @@ export const SHOWCASE_OVERRIDES: Readonly<Record<string, Readonly<Record<string,
 export const APP_SERVER_DEV_DEPENDENCIES: Readonly<Record<string, string>> = Object.freeze({
 	'@orkestrel/emitter': manifest.dependencies['@orkestrel/emitter'],
 	'@orkestrel/middleware': '^0.0.40',
-	'@orkestrel/router': '^0.0.27',
-	'@orkestrel/server': '^0.0.33',
+	'@orkestrel/router': '^0.0.28',
+	'@orkestrel/server': '^0.0.34',
 })
