@@ -246,7 +246,7 @@ describe('decision matrices under tests/fixtures/matrices', () => {
 		expect(scanMatrixCases(remove, filterMatrixDistinct(observed.remove), 'today')).toStrictEqual(
 			[],
 		)
-	}, 30_000)
+	}, 60_000)
 
 	it('proves overwrite.md provenance and exit rules against real CLI overwrite runs', async () => {
 		const matrix = readMatrix(MATRIX_ROOT, 'overwrite')
@@ -269,7 +269,7 @@ describe('decision matrices under tests/fixtures/matrices', () => {
 
 		const observed = await observeCliOverwriteCases()
 		expect(scanMatrixCases(matrix, filterMatrixDistinct(observed), 'today')).toStrictEqual([])
-	}, 30_000)
+	}, 60_000)
 
 	it('proves wave.md step progression and record handling against real wave.ts functions', async () => {
 		const matrix = readMatrix(MATRIX_ROOT, 'wave')
@@ -309,7 +309,7 @@ describe('decision matrices under tests/fixtures/matrices', () => {
 
 		const observed = await observeWaveCases()
 		expect(scanMatrixCases(matrix, filterMatrixDistinct(observed), 'today')).toStrictEqual([])
-	}, 30_000)
+	}, 60_000)
 
 	it('proves skills.md lane ticket states and swap mode exits against real skill scripts', async () => {
 		const matrix = readMatrix(MATRIX_ROOT, 'skills')

@@ -43,6 +43,7 @@ import {
 import { createMarkdown, flattenText, isTableNode } from '@orkestrel/markdown'
 import {
 	AXES,
+	BASE_DEV_DEPENDENCIES,
 	blueprintToDevDependencies,
 	blueprintToScripts,
 	blueprintToWritableScripts,
@@ -441,6 +442,30 @@ export function manifestToWritableDependencies(
 			),
 		],
 	}
+}
+
+/**
+ * Resolves forced policy dependency pins from baseline exact holds and optional browser showcase holds.
+ *
+ * @param offline - When true, skips non-showcase exact-baseline holds so offline runs keep declared floors.
+ * @param blueprint - Optional target blueprint checked for browser showcase eligibility.
+ * @returns Map of dependency names to forced ranges or exact pins.
+ */
+export function blueprintToPolicyPins(
+	offline: boolean,
+	blueprint?: Blueprint,
+): Readonly<Record<string, string>> {
+	const baseline = offline
+		? []
+		: Object.entries(BASE_DEV_DEPENDENCIES).filter(
+				([name, range]) =>
+					!name.startsWith('@orkestrel/') && !range.startsWith('^') && !range.startsWith('~'),
+			)
+	const showcase =
+		blueprint?.showcase === true && blueprint.app.includes('browser')
+			? Object.entries(SHOWCASE_DEV_DEPENDENCIES)
+			: []
+	return Object.fromEntries([...baseline, ...showcase])
 }
 
 /**

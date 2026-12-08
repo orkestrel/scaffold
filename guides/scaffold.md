@@ -2455,18 +2455,18 @@ manifest baseline. Prove the framework on the later major before lifting its hol
 
 The dependency tables select these floors:
 
-| Tool                         | Range      | Scope                                                          |
-| ---------------------------- | ---------- | -------------------------------------------------------------- |
-| TypeScript                   | `^7.0.2`   | Baseline without a Vue extension                               |
-| TypeScript                   | `^6.0.3`   | A selected `src/vue` or `app/vue` face                         |
-| Vitest                       | `^5.1.2`   | Every workspace                                                |
-| `@vitest/browser-playwright` | `^5.1.2`   | Browser tooling                                                |
-| `oxlint`                     | `^1.96.0`  | Every workspace                                                |
-| `oxfmt`                      | `^0.81.0`  | Every workspace                                                |
-| `@microsoft/api-extractor`   | `^7.60.2`  | Declaration builds; uses its bundled TypeScript 6.0.3 engine   |
-| `playwright`                 | `^1.65.1`  | Browser tooling                                                |
-| Vite                         | `^8.4.1`   | Every workspace                                                |
-| `@types/node`                | `^24.19.4` | Every workspace; generated workspaces support Node `>=22.18.0` |
+| Tool                         | Range      | Scope                                                                                                      |
+| ---------------------------- | ---------- | ---------------------------------------------------------------------------------------------------------- |
+| TypeScript                   | `^7.0.2`   | Baseline without a Vue extension                                                                           |
+| TypeScript                   | `^6.0.3`   | A selected `src/vue` or `app/vue` face                                                                     |
+| Vitest                       | `^5.1.2`   | Every workspace                                                                                            |
+| `@vitest/browser-playwright` | `^5.1.2`   | Browser tooling                                                                                            |
+| `oxlint`                     | `1.96.0`   | Every workspace (exact hold until upstream fixes `oxlint@1.97.0`'s `TSModuleDeclaration.attributes` crash) |
+| `oxfmt`                      | `^0.81.0`  | Every workspace                                                                                            |
+| `@microsoft/api-extractor`   | `^7.60.2`  | Declaration builds; uses its bundled TypeScript 6.0.3 engine                                               |
+| `playwright`                 | `^1.65.1`  | Browser tooling                                                                                            |
+| Vite                         | `^8.4.1`   | Every workspace                                                                                            |
+| `@types/node`                | `^24.19.4` | Every workspace; generated workspaces support Node `>=22.18.0`                                             |
 
 Node 26 types admit APIs that the supported runtime lacks. Inside the declared major the verbs
 raise the floor themselves, which is what makes the caret's own width beside the point:

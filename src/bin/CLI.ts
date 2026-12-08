@@ -120,6 +120,7 @@ import {
 	argvToCommand,
 	auditToExit,
 	auditToSummary,
+	blueprintToPolicyPins,
 	catalogToNames,
 	collectScriptChain,
 	describeEntryRefusal,
@@ -1170,15 +1171,16 @@ export class CLI implements CLIInterface {
 		offline: boolean,
 		blueprint?: Blueprint,
 	): Promise<VersionResolution> {
-		if (blueprint?.showcase === true && blueprint.app.includes('browser')) {
+		const policy = blueprintToPolicyPins(offline, blueprint)
+		if (
+			Object.keys(policy).length > 0 &&
+			(declared.runtime.some(({ name }) => Object.hasOwn(policy, name)) ||
+				declared.development.some(({ name }) => Object.hasOwn(policy, name)))
+		) {
 			const ordinary = await this.#versions(
 				{
-					runtime: declared.runtime.filter(
-						({ name }) => !Object.hasOwn(SHOWCASE_DEV_DEPENDENCIES, name),
-					),
-					development: declared.development.filter(
-						({ name }) => !Object.hasOwn(SHOWCASE_DEV_DEPENDENCIES, name),
-					),
+					runtime: declared.runtime.filter(({ name }) => !Object.hasOwn(policy, name)),
+					development: declared.development.filter(({ name }) => !Object.hasOwn(policy, name)),
 				},
 				offline,
 			)
@@ -1188,19 +1190,19 @@ export class CLI implements CLIInterface {
 					runtime: [
 						...ordinary.pins.runtime,
 						...declared.runtime
-							.filter(({ name }) => Object.hasOwn(SHOWCASE_DEV_DEPENDENCIES, name))
+							.filter(({ name }) => Object.hasOwn(policy, name))
 							.map(({ name, range }) => ({
 								name,
-								range: SHOWCASE_DEV_DEPENDENCIES[name] ?? range,
+								range: policy[name] ?? range,
 							})),
 					],
 					development: [
 						...ordinary.pins.development,
 						...declared.development
-							.filter(({ name }) => Object.hasOwn(SHOWCASE_DEV_DEPENDENCIES, name))
+							.filter(({ name }) => Object.hasOwn(policy, name))
 							.map(({ name, range }) => ({
 								name,
-								range: SHOWCASE_DEV_DEPENDENCIES[name] ?? range,
+								range: policy[name] ?? range,
 							})),
 					],
 				},

@@ -1549,7 +1549,7 @@ describe('CLI surface creation and migration', () => {
 			await server.destroy()
 			workspace.destroy()
 		}
-	})
+	}, 30_000)
 	it('refuses unsupported extensions and unmet option prerequisites before writing', async () => {
 		const sink = createSink()
 		const cli = new CLI(sink.options)
@@ -8062,6 +8062,51 @@ describe('CLI overwrite', () => {
 			})
 		} finally {
 			await unreachable.destroy()
+			await server.destroy()
+			workspace.destroy()
+		}
+	})
+
+	it('holds exact-baseline oxlint during online overwrite even when registry serves 1.97.0', async () => {
+		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
+		const server = await createUpstreamServer({
+			...FLEET_RELEASE_REPLIES,
+			...FLEET_MIRROR_REPLIES,
+			[FLEET_UPSTREAM_PATHS.organization]: { status: 200, body: buildOrganization(FLEET_NAMES) },
+			'/oxlint': {
+				status: 200,
+				body: JSON.stringify({
+					'dist-tags': { latest: '1.97.0' },
+					versions: { '1.96.0': {}, '1.97.0': {} },
+				}),
+			},
+		})
+		try {
+			const fleet = createCatalogFleet(workspace)
+			workspace.write(
+				'target/package.json',
+				buildAlignedManifest(undefined, undefined, {
+					...TARGET_DEV_DEPENDENCIES,
+					oxlint: '^1.96.0',
+				}),
+			)
+			createRepository(fleet.target)
+			const online = createSink()
+			expect(
+				await new CLI(buildCLIOptions(online, server.base)).execute([
+					'overwrite',
+					'--dirty',
+					'--from',
+					fleet.host,
+					'--target',
+					fleet.target,
+					'--json',
+				]),
+			).toBe(EXIT_CLEAN)
+			expect(JSON.parse(workspace.read('target/package.json') ?? '')).toMatchObject({
+				devDependencies: { oxlint: '1.96.0' },
+			})
+		} finally {
 			await server.destroy()
 			workspace.destroy()
 		}

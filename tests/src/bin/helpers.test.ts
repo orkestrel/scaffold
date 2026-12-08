@@ -16,6 +16,7 @@ import {
 	MAX_PATH_LENGTH,
 	MAX_RANGE_LENGTH,
 	ScaffoldError,
+	SHOWCASE_DEV_DEPENDENCIES,
 	TOOLCHAIN_HOLDS,
 } from '@src/core'
 import { computeDigest, MAX_INVENTORY_PATHS, pathToStorage } from '@src/server'
@@ -43,6 +44,7 @@ import {
 	argvToCommand,
 	auditToExit,
 	auditToSummary,
+	blueprintToPolicyPins,
 	catalogToNames,
 	collectScriptChain,
 	dependenciesToFloors,
@@ -834,6 +836,18 @@ describe('releasesToQuestions release evidence', () => {
 				true,
 			),
 		).toStrictEqual({ runtime: [], development: [{ name: 'vitest', range: '^5.1.2' }] })
+	})
+
+	it('resolves exact-baseline and browser-showcase policy pins per offline mode', () => {
+		const plain = createBlueprint('sample', { src: ['core'] })
+		const showcase = createBlueprint('sample', { app: ['browser'], showcase: true })
+		expect(blueprintToPolicyPins(false, plain)).toStrictEqual({ oxlint: '1.96.0' })
+		expect(blueprintToPolicyPins(true, plain)).toStrictEqual({})
+		expect(blueprintToPolicyPins(true, showcase)).toStrictEqual(SHOWCASE_DEV_DEPENDENCIES)
+		expect(blueprintToPolicyPins(false, showcase)).toStrictEqual({
+			oxlint: '1.96.0',
+			...SHOWCASE_DEV_DEPENDENCIES,
+		})
 	})
 
 	it('reports only planned lifts that reached the written dependency section', () => {

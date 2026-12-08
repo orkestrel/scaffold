@@ -195,12 +195,19 @@ describe('BASE_DEV_DEPENDENCIES shared dependency tables', () => {
 
 	// One floor form across every table, whether the row derives or is seeded. A
 	// derived row can only carry what the manifest carries, so the manifest is
-	// held to the same form below.
+	// held to the same form below. `oxlint` is held at exact `1.96.0` until
+	// upstream fixes 1.97.0's `deserializeTSNamespaceDeclaration` missing `attributes` crash.
 	it('carries a full-triple caret on every foreign table row', () => {
 		expect(SHOWCASE_DEV_DEPENDENCIES['vite-plugin-singlefile']).toBe('2.3.3')
+		expect(BASE_DEV_DEPENDENCIES.oxlint).toBe('1.96.0')
 		const offForm = [...DEPENDENCY_TABLES].flatMap(([label, table]) =>
 			Object.entries(table).flatMap(([name, range]) => {
-				if (label === 'showcase' && name === 'vite-plugin-singlefile') return []
+				if (
+					(label === 'showcase' && name === 'vite-plugin-singlefile') ||
+					(label === 'base' && name === 'oxlint')
+				) {
+					return []
+				}
 				const pattern = name.startsWith('@orkestrel/')
 					? ORKESTREL_RANGE_PATTERN
 					: TOOLCHAIN_RANGE_PATTERN
@@ -212,7 +219,9 @@ describe('BASE_DEV_DEPENDENCIES shared dependency tables', () => {
 
 	it('carries a full-triple caret on every foreign row of its own manifest', () => {
 		const offForm = Object.entries(readCheckoutRanges()).flatMap(([name, range]) =>
-			name.startsWith('@orkestrel/') || TOOLCHAIN_RANGE_PATTERN.test(range)
+			name.startsWith('@orkestrel/') ||
+			(name === 'oxlint' && range === '1.96.0') ||
+			TOOLCHAIN_RANGE_PATTERN.test(range)
 				? []
 				: [`${name}: ${range}`],
 		)

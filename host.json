@@ -742,7 +742,7 @@
 			"storage": "claude/agents/orkestrel.md",
 			"destination": ".claude/agents/orkestrel.md",
 			"executable": false,
-			"digest": "cf02ed5c4d3715d3f72b5d03379142b0a08c3633bd7eb6ca56d28bc6a06e16c0"
+			"digest": "f6728d0dc020a3ea0a0d479d2cf418529bebbe8fb5c2adc8bf00ad9e8a2d9334"
 		},
 		{
 			"storage": "claude/agents/planner.md",
@@ -1306,13 +1306,13 @@
 			"storage": "guides/infer.md",
 			"destination": "guides/infer.md",
 			"executable": false,
-			"digest": "9e005f602cc65328c6384f0a86a04cad526093ac054227461666631e6ea56fc0"
+			"digest": "580c64880d974c627316185329e1673c84d3b1fb550ab354520f20212ddd0104"
 		},
 		{
 			"storage": "guides/interpret.md",
 			"destination": "guides/interpret.md",
 			"executable": false,
-			"digest": "4a09cf797ed0abd3eaa36e6222d12e979d2775380b69e7469287c60d34a87411"
+			"digest": "b60f4e04f1fb1e6edf619af0f0f18b67506dc35cc826a8c2c07faa949884253b"
 		},
 		{
 			"storage": "guides/jsonrpc.md",
@@ -1414,7 +1414,7 @@
 			"storage": "guides/reason.md",
 			"destination": "guides/reason.md",
 			"executable": false,
-			"digest": "feeeb69d5f30ae57f75a800900b6e70e01460dfbbeb920f1dec0f31830131228"
+			"digest": "bcf9ef63cf69a7898075a1f9728fa2a03903911250b8f5f3cbeeeacb3686981c"
 		},
 		{
 			"storage": "guides/relation.md",
@@ -1432,7 +1432,7 @@
 			"storage": "guides/scaffold.md",
 			"destination": "guides/scaffold.md",
 			"executable": false,
-			"digest": "3e57670df855b80a18330557e19a293c50242a5e8d15893dc10d061e8e814c3e"
+			"digest": "4082f07a9ed582085bf4f542716f320350725b4cf732f64fef6380958879f96b"
 		},
 		{
 			"storage": "guides/sea.md",
@@ -1510,7 +1510,7 @@
 			"storage": "guides/train.md",
 			"destination": "guides/train.md",
 			"executable": false,
-			"digest": "3c810991ebb3c199dbdb26bdc40c5123c424615b6d84209580b338dc6e27a9e8"
+			"digest": "a29f02f7e4dfb007c5e6d06ef9fd2051a910e54e433f5af3c393bc21537e91f2"
 		},
 		{
 			"storage": "guides/websocket.md",
@@ -1774,5 +1774,5 @@
 			]
 		}
 	],
-	"digest": "2784ea456c18933ad9391bfe76b9f89d8dcab3975436173697803b57bda71d25"
+	"digest": "bcd6f00a8dd6353c5a19275e1f0f28054c544d1f8a2abb8a6ea63760fcf9ab32"
 }
