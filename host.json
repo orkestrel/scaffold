@@ -1673,6 +1673,322 @@
 		"guides",
 		"scripts"
 	],
-	"surface": [],
-	"digest": "36dbc22d3555754f13098fc0648e15ac95a169497da7cd993da77610b21d5bfe"
+	"surface": [
+		{
+			"name": "DEFLATE_BLOCK",
+			"owners": [
+				"image",
+				"infer"
+			]
+		},
+		{
+			"name": "DEFLATE_CHAIN_LIMIT",
+			"owners": [
+				"image",
+				"infer"
+			]
+		},
+		{
+			"name": "DEFLATE_HASH_MULTIPLIER",
+			"owners": [
+				"image",
+				"infer"
+			]
+		},
+		{
+			"name": "DEFLATE_HASH_SHIFT",
+			"owners": [
+				"image",
+				"infer"
+			]
+		},
+		{
+			"name": "DEFLATE_MATCH_LIMIT",
+			"owners": [
+				"image",
+				"infer"
+			]
+		},
+		{
+			"name": "DEFLATE_NICE_LENGTH",
+			"owners": [
+				"image",
+				"infer"
+			]
+		},
+		{
+			"name": "DEFLATE_TOO_FAR",
+			"owners": [
+				"image",
+				"infer"
+			]
+		},
+		{
+			"name": "DEFLATE_WINDOW",
+			"owners": [
+				"image",
+				"infer"
+			]
+		},
+		{
+			"name": "JPEGBits",
+			"owners": [
+				"image",
+				"infer"
+			]
+		},
+		{
+			"name": "JPEGComponent",
+			"owners": [
+				"image",
+				"infer"
+			]
+		},
+		{
+			"name": "JPEGFrame",
+			"owners": [
+				"image",
+				"infer"
+			]
+		},
+		{
+			"name": "JPEGHuffman",
+			"owners": [
+				"image",
+				"infer"
+			]
+		},
+		{
+			"name": "JPEGScan",
+			"owners": [
+				"image",
+				"infer"
+			]
+		},
+		{
+			"name": "JPEGTables",
+			"owners": [
+				"image",
+				"infer"
+			]
+		},
+		{
+			"name": "JPEG_ARITHMETIC",
+			"owners": [
+				"image",
+				"infer"
+			]
+		},
+		{
+			"name": "JPEG_FAST_BITS",
+			"owners": [
+				"image",
+				"infer"
+			]
+		},
+		{
+			"name": "JPEG_IDCT",
+			"owners": [
+				"image",
+				"infer"
+			]
+		},
+		{
+			"name": "JPEG_LOSSLESS",
+			"owners": [
+				"image",
+				"infer"
+			]
+		},
+		{
+			"name": "JPEG_MARKERS",
+			"owners": [
+				"image",
+				"infer"
+			]
+		},
+		{
+			"name": "JPEG_TAGS",
+			"owners": [
+				"image",
+				"infer"
+			]
+		},
+		{
+			"name": "JPEG_YCBCR",
+			"owners": [
+				"image",
+				"infer"
+			]
+		},
+		{
+			"name": "JPEG_ZIGZAG",
+			"owners": [
+				"image",
+				"infer"
+			]
+		},
+		{
+			"name": "PNGFile",
+			"owners": [
+				"image",
+				"infer"
+			]
+		},
+		{
+			"name": "PNGHeader",
+			"owners": [
+				"image",
+				"infer"
+			]
+		},
+		{
+			"name": "PNG_ADAM7",
+			"owners": [
+				"image",
+				"infer"
+			]
+		},
+		{
+			"name": "PNG_CHANNELS",
+			"owners": [
+				"image",
+				"infer"
+			]
+		},
+		{
+			"name": "PNG_DEPTH_SCALES",
+			"owners": [
+				"image",
+				"infer"
+			]
+		},
+		{
+			"name": "PNG_DIMENSION_LIMIT",
+			"owners": [
+				"image",
+				"infer"
+			]
+		},
+		{
+			"name": "PNG_FILTERS",
+			"owners": [
+				"image",
+				"infer"
+			]
+		},
+		{
+			"name": "PNG_SAMPLE_LIMIT",
+			"owners": [
+				"image",
+				"infer"
+			]
+		},
+		{
+			"name": "PNG_SIGNATURE",
+			"owners": [
+				"image",
+				"infer"
+			]
+		},
+		{
+			"name": "RESAMPLE_LIMIT",
+			"owners": [
+				"image",
+				"infer"
+			]
+		},
+		{
+			"name": "RESAMPLE_PRECISION",
+			"owners": [
+				"image",
+				"infer"
+			]
+		},
+		{
+			"name": "Raster",
+			"owners": [
+				"image",
+				"infer"
+			]
+		},
+		{
+			"name": "ResampleKernel",
+			"owners": [
+				"image",
+				"infer"
+			]
+		},
+		{
+			"name": "checkRaster",
+			"owners": [
+				"image",
+				"infer"
+			]
+		},
+		{
+			"name": "computeAdler32",
+			"owners": [
+				"image",
+				"infer"
+			]
+		},
+		{
+			"name": "computeBicubicWeights",
+			"owners": [
+				"image",
+				"infer"
+			]
+		},
+		{
+			"name": "computeResampleValue",
+			"owners": [
+				"image",
+				"infer"
+			]
+		},
+		{
+			"name": "readJPEGHeader",
+			"owners": [
+				"image",
+				"infer"
+			]
+		},
+		{
+			"name": "readPNGFile",
+			"owners": [
+				"image",
+				"infer"
+			]
+		},
+		{
+			"name": "readPNGHeader",
+			"owners": [
+				"image",
+				"infer"
+			]
+		},
+		{
+			"name": "readPNGPixels",
+			"owners": [
+				"image",
+				"infer"
+			]
+		},
+		{
+			"name": "readPNGSample",
+			"owners": [
+				"image",
+				"infer"
+			]
+		},
+		{
+			"name": "unfilterPNG",
+			"owners": [
+				"image",
+				"infer"
+			]
+		}
+	],
+	"digest": "8ba839dba1cc813873ba720c73efc4f102748692625060dc3e9a385371345749"
 }
