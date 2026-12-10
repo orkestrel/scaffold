@@ -1,10 +1,14 @@
 import type {
+	Entry,
+	HeavyState,
+	LaneSpan,
+	Limits,
 	Measure,
 	Member,
+	Outcome,
 } from '../../../../../.agents/skills/orkestrel-parallel/scripts/lane.ts'
 import { spawn, spawnSync } from 'node:child_process'
 import {
-	chmodSync,
 	existsSync,
 	mkdirSync,
 	readdirSync,
@@ -26,12 +30,15 @@ import {
 	createCommittedRepository,
 	createRepository,
 	denyDirectoryRead,
+	governLaneReplayArrivals,
 	renderLaneZombie,
+	readLaneReplayArrivals,
 	readProcessPriority,
 	renderLaneFixture,
 	renderLaneFlags,
 	renderLanePublisher,
 	renderLaneResolver,
+	replayLaneHistory,
 	runSkillScript,
 	startLaneBench,
 	WORKSPACE_ROOT,
@@ -39,12 +46,23 @@ import {
 	writeBoardRecord,
 } from '../../../../setupServer.js'
 import {
+	BATON_GRACE_MS,
 	BOARD_CATEGORIES,
 	BOARD_DIRECTORY,
 	BOARD_MESSAGES_DIRECTORY,
 	BOARD_PROTOCOL,
 	BOARD_SEQUENCE_PATTERN,
+	BREACH_AGE_MS,
+	CLEAN_RECOVERY_RUNS,
+	MAX_WAIT_PROMOTE_MS,
 	OPTIONS,
+	PROTOCOL,
+	SCAFFOLD_LIGHT_VERBS,
+	SOLO_CAP_SECONDS,
+	SOLO_COOLDOWN_MS,
+	STAGES_DIRECTORY,
+	UNIT_CAP_SECONDS,
+	WINDOW_CAP_SECONDS,
 	parseArguments,
 	BREACH_CODE,
 	BURST_MS,
@@ -52,8 +70,13 @@ import {
 	buildOutcome,
 	buildTicket,
 	Census,
+	classifyHeavySpan,
 	classifyTicket,
 	CLOCK_TICK_MS,
+	computeCalibratedLimits,
+	claimAdmissionReclaim,
+	computeUnprovenFootprint,
+	RECLAIM_SUFFIX,
 	FAMILIES_DIRECTORY,
 	findGitRoot,
 	findProgressRoot,
@@ -63,24 +86,50 @@ import {
 	isBoardSequence,
 	isBoardSequenceList,
 	isCleanOutcome,
+	isMonolithicCommand,
 	isOutcome,
+	matchLaneParts,
 	PROGRESS_FILES,
 	PROGRESS_VARIABLE,
 	pruneProgress,
+	ADMISSION_FILE,
+	acquireClaim,
+	CLAIMS_DIRECTORY,
+	createAdmissionLock,
+	decideInsideClaim,
+	isAdmissionLock,
+	readAdmissionLock,
+	readRunRevisions,
+	releaseClaim,
+	removeAdmissionLock,
+	renderRunName,
+	findPowerShellCommandIndex,
+	hasUnquotedShellChain,
+	splitShellTokens,
+	decideDirectory,
 	readCommit,
 	readHistory,
+	readHoldEntries,
+	readLaneSplit,
+	readLatestRelease,
 	readMedianDuration,
 	readOutcomeTime,
+	readReleases,
+	readStageNames,
 	readTool,
 	readWords,
 	renderFamily,
 	renderFamilyKey,
 	renderHistory,
 	renderProgressName,
+	resolveCommand,
 	resolveProgressDestination,
+	scanLimitsWarnings,
+	scheduleHeavyQueue,
 	summarizeOutcomes,
+	unwrapShellCommand,
+	writeHeavyRelease,
 	collectTree,
-	decideTurn,
 	exceedsThreshold,
 	extractMutation,
 	killCensus,
@@ -151,6 +200,7 @@ import {
 	readStatus,
 	readTree,
 	reclaimTicket,
+	removeRuns,
 	renderBoardAlert,
 	renderEndpoint,
 	renderKey,
@@ -185,12 +235,22 @@ const FIRST_TOKEN = '11111111-1111-4111-8111-111111111111'
 const SECOND_TOKEN = '22222222-2222-4222-8222-222222222222'
 const THIRD_TOKEN = '33333333-3333-4333-8333-333333333333'
 const PUBLISHER_STAGE = '11111111-2222-4333-8444-555555555555.stage'
-// The endpoint form is platform-defined, as the renderEndpoint function's remarks state: Windows has
-// named pipes, and any other host keeps the publisher's endpoint as a socket file under the root.
-const PUBLISHER_FILES =
-	process.platform === 'win32'
-		? [PUBLISHER_STAGE]
-		: ['11111111-2222-4333-8444-555555555555.sock', PUBLISHER_STAGE]
+// Protocol 2 keeps stage files under `stages/`, claims under `claims/`, holds under `holds/`,
+// releases under `releases/`, and POSIX sockets under `sockets/`.
+function readActiveQueueState(root: string): {
+	readonly tickets: readonly number[]
+	readonly stages: readonly string[]
+	readonly claims: readonly string[]
+	readonly holds: readonly string[]
+} {
+	return {
+		tickets: readSequences(readNames(root)),
+		stages: readStageNames(root),
+		claims: readNames(join(root, CLAIMS_DIRECTORY)),
+		holds: readHoldEntries(root).map((entry) => entry.name),
+	}
+}
+const EMPTY_QUEUE = Object.freeze({ tickets: [], stages: [], claims: [], holds: [] })
 const DEFAULT_ROOT = join(userInfo().homedir, '.orkestrel', 'lane')
 const DEFAULT_PRESENT = existsSync(DEFAULT_ROOT)
 const GIB = 1024 ** 3
@@ -213,6 +273,32 @@ const OTHER_COMMIT = 'fedcba9876543210fedcba9876543210fedcba98'
 const USAGE = { cores: 1, memory: 100_000_000, processes: 4 }
 const NPM = ['node', 'C:/scoop/apps/nodejs22/node_modules/npm/bin/npm-cli.js']
 const VITEST = ['node', 'node_modules/vitest/vitest.mjs', 'run', '--config', 'vite.config.ts']
+
+function createScheduleEntry(
+	sequence: number,
+	session: string,
+	span: LaneSpan,
+	published: number,
+	solo: boolean | 'timing' = false,
+	edits = false,
+	cwd = '/repos/default',
+): Entry {
+	return {
+		sequence,
+		ticket: {
+			...buildTicket(
+				`${String(sequence).padStart(8, '0')}-1111-4111-8111-111111111111`,
+				`job-${String(sequence)}`,
+				undefined,
+				solo,
+				edits,
+				{ session, span },
+			),
+			cwd,
+			published,
+		},
+	}
+}
 
 function createLinkedWorktree(repo: string, worktree: string, branch: string): void {
 	createCommittedRepository(repo, 'init')
@@ -339,26 +425,20 @@ describe('lane.ts', () => {
 			expect(run.stderr).toContain('refused the run')
 		})
 
-		it('exits 75 and strands no ticket when the run record cannot be written', async (context) => {
+		it('exits 75 and strands no ticket when the run record cannot be written', async () => {
 			const bench = await startLaneBench()
 			onTestFinished(() => bench.destroy())
-			const record = bench.scratch.write(join('root', renderName(1, RUN_SUFFIX)), '')
-			chmodSync(record, 0o444)
-			context.skip(
-				captureError(() => writeFileSync(record, '')) === undefined,
-				'the host let this process write a file whose mode is 0o444: POSIX exempts uid 0 from the access check those bits describe',
-			)
-			expect(() => writeRun(bench.root, 1, { started: 1, launcher: 1, command: 1 })).toThrow(
-				/EPERM|EACCES/u,
+			// A planted first revision makes the exclusive write refuse whatever the account's privileges.
+			bench.scratch.write(join('root', renderRunName(1, 1)), '')
+			expect(() => writeRun(bench.root, 1, 1, { started: 1, launcher: 1, command: 1 })).toThrow(
+				/EEXIST/u,
 			)
 			const run = bench.lane('unwritable')
 			expect(await run.exit()).toBe(75)
-			expect(run.output).toContain(
-				`the run record ${renderName(1, RUN_SUFFIX)} under ${bench.root}`,
-			)
+			expect(run.output).toContain(`the run record ${renderRunName(1, 1)} under ${bench.root}`)
 			expect(run.output).toContain('could not be written')
 			expect(bench.meter.marks).toStrictEqual([])
-			expect(bench.scratch.names('root')).toStrictEqual([])
+			expect(readActiveQueueState(bench.root)).toStrictEqual(EMPTY_QUEUE)
 		})
 
 		it('resolves the sibling launcher by the running extension', () => {
@@ -397,7 +477,7 @@ describe('lane.ts', () => {
 			])
 			expect(run.status).toBe(0)
 			expect(readFileSync(journal, 'utf8')).toBe('["--label","--","--x=1"]')
-			expect(bench.scratch.names('root')).toStrictEqual([])
+			expect(readActiveQueueState(bench.root)).toStrictEqual(EMPTY_QUEUE)
 			expect(parseArguments(['--status', '--root=r', '--json'])).toEqual({
 				success: true,
 				value: { values: { status: true, root: 'r', json: true }, positionals: [] },
@@ -420,7 +500,7 @@ describe('lane.ts', () => {
 			const pid = readFileSync(`${join(bench.journals, 'seven.jsonl')}.pid`, 'utf8').trim()
 			expect(readCommandId(lines[0] ?? '')).toBe(Number(pid))
 			expect(readCommandId(lines[1] ?? '')).toBeUndefined()
-			expect(bench.scratch.names('root')).toStrictEqual([])
+			expect(readActiveQueueState(bench.root)).toStrictEqual(EMPTY_QUEUE)
 		})
 
 		it('passes on 127 when the command cannot start and releases', async () => {
@@ -432,7 +512,7 @@ describe('lane.ts', () => {
 				join(bench.scratch.path, 'absent-executable'),
 			])
 			expect(run.status).toBe(127)
-			expect(bench.scratch.names('root')).toStrictEqual([])
+			expect(readActiveQueueState(bench.root)).toStrictEqual(EMPTY_QUEUE)
 		})
 
 		it('exits 124 at the cap with an empty meter and releases', async () => {
@@ -441,7 +521,7 @@ describe('lane.ts', () => {
 			const run = bench.lane('capped', { cap: 2 })
 			expect(await run.exit()).toBe(124)
 			expect(bench.meter.present).toStrictEqual([])
-			expect(bench.scratch.names('root')).toStrictEqual([])
+			expect(readActiveQueueState(bench.root)).toStrictEqual(EMPTY_QUEUE)
 		})
 	})
 
@@ -454,7 +534,7 @@ describe('lane.ts', () => {
 			const second = bench.lane('beta', { cwd: bench.scratch.ensure('checkouts/two') })
 			await second.reach('lane: waiting behind "alpha"')
 			const third = bench.lane('gamma', { cwd: bench.scratch.ensure('checkouts/three') })
-			await third.reach('lane: waiting behind "beta"')
+			await third.reach('lane: waiting behind "alpha"')
 			expect(bench.meter.present).toStrictEqual(['alpha'])
 			bench.meter.release('alpha')
 			await bench.meter.reach('enter', 'beta')
@@ -474,7 +554,7 @@ describe('lane.ts', () => {
 				'enter gamma',
 				'leave gamma',
 			])
-			expect(bench.scratch.names('root')).toStrictEqual([])
+			expect(readActiveQueueState(bench.root)).toStrictEqual(EMPTY_QUEUE)
 		})
 
 		it('admits one holder among arrivals started together', async () => {
@@ -491,7 +571,7 @@ describe('lane.ts', () => {
 			expect(marks.map((mark) => mark.label).toSorted()).toStrictEqual(
 				labels.flatMap((label) => [label, label]).toSorted(),
 			)
-			expect(bench.scratch.names('root')).toStrictEqual([])
+			expect(readActiveQueueState(bench.root)).toStrictEqual(EMPTY_QUEUE)
 		})
 
 		it('overlaps on different roots, which shows the meter can read overlap', async () => {
@@ -513,7 +593,7 @@ describe('lane.ts', () => {
 			const run = bench.lane('staged')
 			await run.reach('lane: waiting behind an arrival')
 			expect(bench.meter.marks).toStrictEqual([])
-			bench.scratch.remove(join('root', `${FIRST_TOKEN}.stage`))
+			bench.scratch.remove(join('root', STAGES_DIRECTORY, `${FIRST_TOKEN}.stage`))
 			token.publish()
 			await bench.meter.reach('enter', 'staged')
 			bench.meter.release('staged')
@@ -550,19 +630,37 @@ describe('lane.ts', () => {
 			expect(await wait).toBeUndefined()
 		})
 
-		it('decides on the second listing: own ticket gone, a lower ticket, and no lower ticket', async () => {
+		it('admits the lower ticket, parks the later ticket on its hold, and refuses a gone ticket', async () => {
 			const bench = await startLaneBench()
 			onTestFinished(() => bench.destroy())
-			writeStage(bench.root, buildTicket(FIRST_TOKEN, 'first'))
-			expect(linkStage(bench.root, FIRST_TOKEN)).toBe(1)
-			bench.scratch.remove(join('root', `${FIRST_TOKEN}.stage`))
-			writeStage(bench.root, buildTicket(SECOND_TOKEN, 'second'))
-			expect(linkStage(bench.root, SECOND_TOKEN)).toBe(2)
-			bench.scratch.remove(join('root', `${SECOND_TOKEN}.stage`))
-			expect(decideTurn(bench.root, 1, FIRST_TOKEN)).toStrictEqual({ state: 'holder' })
-			const behind = decideTurn(bench.root, 2, SECOND_TOKEN)
-			expect(behind.state === 'behind' ? behind.entry.ticket?.label : undefined).toBe('first')
-			expect(decideTurn(bench.root, 3, THIRD_TOKEN).state).toBe('refused')
+			const owners = [
+				{ token: FIRST_TOKEN, label: 'first', owner: new Token() },
+				{ token: SECOND_TOKEN, label: 'second', owner: new Token() },
+			]
+			await Promise.all(
+				owners.map((item) => {
+					onTestFinished(() => item.owner.destroy())
+					return item.owner.listen(renderEndpoint(bench.root, item.token))
+				}),
+			)
+			for (const item of owners) {
+				writeStage(bench.root, buildTicket(item.token, item.label))
+				linkStage(bench.root, item.token)
+				bench.scratch.remove(join('root', STAGES_DIRECTORY, `${item.token}.stage`))
+				item.owner.publish()
+			}
+			expect(await decideInsideClaim(bench.root, 1, undefined)).toStrictEqual({
+				action: 'acquired',
+				drain: false,
+			})
+			expect(
+				readHoldEntries(bench.root).map((entry) => [entry.lane, entry.sequence]),
+			).toStrictEqual([['heavy', 1]])
+			const behind = await decideInsideClaim(bench.root, 2, undefined)
+			expect(behind.action === 'wait-ticket' ? behind.entry.ticket?.label : behind.action).toBe(
+				'first',
+			)
+			expect((await decideInsideClaim(bench.root, 3, undefined)).action).toBe('refused')
 		})
 	})
 
@@ -579,7 +677,7 @@ describe('lane.ts', () => {
 			const sequences = calls.map((call) => {
 				writeStage(bench.root, { ...shared, token: call.token, label: call.label })
 				const sequence = linkStage(bench.root, call.token)
-				bench.scratch.remove(join('root', `${call.token}.stage`))
+				bench.scratch.remove(join('root', STAGES_DIRECTORY, `${call.token}.stage`))
 				return sequence
 			})
 			expect(sequences).toStrictEqual([1, 2, 3])
@@ -608,7 +706,7 @@ describe('lane.ts', () => {
 			const second = bench.lane('mike')
 			await second.reach('lane: waiting behind "zulu"')
 			const third = bench.lane('alpha')
-			await third.reach('lane: waiting behind "mike"')
+			await third.reach('lane: waiting behind "zulu"')
 			bench.meter.release('zulu')
 			await bench.meter.reach('enter', 'mike')
 			bench.meter.release('mike')
@@ -632,10 +730,8 @@ describe('lane.ts', () => {
 			const abandoned = bench.lane('abandoned')
 			await abandoned.reach('lane: waiting behind "holder"')
 			const later = bench.lane('later')
-			await later.reach('lane: waiting behind "abandoned"')
-			await abandoned.kill()
 			await later.reach('lane: waiting behind "holder"')
-			expect(readSequences(readNames(bench.root))).toHaveLength(2)
+			await abandoned.kill()
 			bench.meter.release('holder')
 			await bench.meter.reach('enter', 'later')
 			expect(bench.meter.marks.some((mark) => mark.label === 'abandoned')).toBe(false)
@@ -651,7 +747,7 @@ describe('lane.ts', () => {
 			await token.listen(renderEndpoint(bench.root, FIRST_TOKEN))
 			writeStage(bench.root, buildTicket(FIRST_TOKEN, 'planted'))
 			linkStage(bench.root, FIRST_TOKEN)
-			bench.scratch.remove(join('root', `${FIRST_TOKEN}.stage`))
+			bench.scratch.remove(join('root', STAGES_DIRECTORY, `${FIRST_TOKEN}.stage`))
 			const run = bench.lane('arrival')
 			await run.reach('lane: waiting behind "planted"')
 			expect(bench.meter.marks).toStrictEqual([])
@@ -659,7 +755,7 @@ describe('lane.ts', () => {
 			await bench.meter.reach('enter', 'arrival')
 			bench.meter.release('arrival')
 			expect(await run.exit()).toBe(0)
-			expect(bench.scratch.names('root')).toStrictEqual([])
+			expect(readActiveQueueState(bench.root)).toStrictEqual(EMPTY_QUEUE)
 		})
 
 		it('reads only a refused connect as gone', () => {
@@ -694,7 +790,7 @@ describe('lane.ts', () => {
 			expect(await run.exit()).toBe(75)
 			expect(run.output).toContain(expected)
 			expect(bench.meter.marks).toStrictEqual([])
-			expect(bench.scratch.names('root')).toStrictEqual([renderName(1, TICKET_SUFFIX)])
+			expect(readSequences(readNames(bench.root))).toStrictEqual([1])
 		})
 	})
 
@@ -708,16 +804,16 @@ describe('lane.ts', () => {
 				bench.scratch.write('publisher.mjs', renderLanePublisher(bench.root, 'stage')),
 			)
 			await publisher.reach('parked')
-			expect(bench.scratch.names('root')).toStrictEqual(PUBLISHER_FILES)
+			expect(readStageNames(bench.root)).toStrictEqual([PUBLISHER_STAGE])
 			const arrival = bench.lane('waiting')
 			await arrival.reach('lane: waiting behind an arrival')
 			expect(bench.meter.marks).toStrictEqual([])
 			await publisher.kill()
 			await bench.meter.reach('enter', 'waiting')
-			expect(bench.scratch.names('root')).not.toContain(PUBLISHER_STAGE)
+			expect(readStageNames(bench.root)).not.toContain(PUBLISHER_STAGE)
 			bench.meter.release('waiting')
 			expect(await arrival.exit()).toBe(0)
-			expect(bench.scratch.names('root')).toStrictEqual([])
+			expect(readActiveQueueState(bench.root)).toStrictEqual(EMPTY_QUEUE)
 		})
 
 		it('removes the dead stage file for the next arrival when nobody was waiting', async () => {
@@ -731,12 +827,12 @@ describe('lane.ts', () => {
 			await publisher.reach('parked')
 			await publisher.kill()
 			expect(readSequences(readNames(bench.root))).toStrictEqual([])
-			expect(bench.scratch.names('root')).toStrictEqual(PUBLISHER_FILES)
+			expect(readStageNames(bench.root)).toStrictEqual([PUBLISHER_STAGE])
 			const arrival = bench.lane('next')
 			await bench.meter.reach('enter', 'next')
 			bench.meter.release('next')
 			expect(await arrival.exit()).toBe(0)
-			expect(bench.scratch.names('root')).toStrictEqual([])
+			expect(readActiveQueueState(bench.root)).toStrictEqual(EMPTY_QUEUE)
 		})
 
 		it('reclaims both names when a process ends after its link and before its unlink', async () => {
@@ -754,7 +850,7 @@ describe('lane.ts', () => {
 			await bench.meter.reach('enter', 'next')
 			bench.meter.release('next')
 			expect(await arrival.exit()).toBe(0)
-			expect(bench.scratch.names('root')).toStrictEqual([])
+			expect(readActiveQueueState(bench.root)).toStrictEqual(EMPTY_QUEUE)
 		})
 
 		it('publishes a complete ticket in one step', async () => {
@@ -779,7 +875,7 @@ describe('lane.ts', () => {
 			await bench.meter.reach('enter', 'arrival')
 			bench.meter.release('arrival')
 			expect(await run.exit()).toBe(0)
-			expect(bench.scratch.names('root')).toStrictEqual([])
+			expect(readActiveQueueState(bench.root)).toStrictEqual(EMPTY_QUEUE)
 		})
 
 		it('reclaims a dead ticket whose run record names a tree that is gone', async () => {
@@ -792,12 +888,12 @@ describe('lane.ts', () => {
 				join('root', renderName(1, TICKET_SUFFIX)),
 				JSON.stringify(buildTicket(FIRST_TOKEN, 'dead')),
 			)
-			writeRun(bench.root, 1, { started, launcher: gone.pid, command: undefined })
+			writeRun(bench.root, 1, 1, { started, launcher: gone.pid, command: undefined })
 			const run = bench.lane('arrival')
 			await bench.meter.reach('enter', 'arrival')
 			bench.meter.release('arrival')
 			expect(await run.exit()).toBe(0)
-			expect(bench.scratch.names('root')).toStrictEqual([])
+			expect(readActiveQueueState(bench.root)).toStrictEqual(EMPTY_QUEUE)
 		})
 
 		it('refuses a dead ticket whose run record names a live tree, until that tree ends', async () => {
@@ -814,11 +910,11 @@ describe('lane.ts', () => {
 				join('root', renderName(1, TICKET_SUFFIX)),
 				JSON.stringify(buildTicket(FIRST_TOKEN, 'dead')),
 			)
-			writeRun(bench.root, 1, { started, launcher: living.pid, command: undefined })
+			writeRun(bench.root, 1, 1, { started, launcher: living.pid, command: undefined })
 			const refused = bench.lane('refused')
 			expect(await refused.exit()).toBe(75)
 			expect(refused.output).toContain('"dead"')
-			expect(refused.output).toContain(renderName(1, RUN_SUFFIX))
+			expect(refused.output).toContain(renderName(1, `-*${RUN_SUFFIX}`))
 			expect(refused.output).toContain(String(living.pid))
 			expect(bench.meter.marks).toStrictEqual([])
 			await living.kill()
@@ -826,7 +922,7 @@ describe('lane.ts', () => {
 			await bench.meter.reach('enter', 'next')
 			bench.meter.release('next')
 			expect(await next.exit()).toBe(0)
-			expect(bench.scratch.names('root')).toStrictEqual([])
+			expect(readActiveQueueState(bench.root)).toStrictEqual(EMPTY_QUEUE)
 		})
 
 		it('refuses a dead ticket whose run record names no launcher', async () => {
@@ -836,11 +932,11 @@ describe('lane.ts', () => {
 				join('root', renderName(1, TICKET_SUFFIX)),
 				JSON.stringify(buildTicket(FIRST_TOKEN, 'dead')),
 			)
-			writeRun(bench.root, 1, { started: Date.now(), launcher: undefined, command: undefined })
+			writeRun(bench.root, 1, 1, { started: Date.now(), launcher: undefined, command: undefined })
 			const refused = bench.lane('refused')
 			expect(await refused.exit()).toBe(75)
 			expect(refused.output).toContain('before its tree could be identified')
-			expect(refused.output).toContain(renderName(1, RUN_SUFFIX))
+			expect(refused.output).toContain(renderName(1, `-*${RUN_SUFFIX}`))
 			expect(bench.meter.marks).toStrictEqual([])
 			expect(bench.scratch.has(join('root', renderName(1, TICKET_SUFFIX)))).toBe(true)
 		})
@@ -848,7 +944,7 @@ describe('lane.ts', () => {
 		it('refuses a dead ticket whose run record is malformed', async () => {
 			const bench = await startLaneBench()
 			onTestFinished(() => bench.destroy())
-			bench.scratch.write(join('root', renderName(1, RUN_SUFFIX)), 'not json')
+			bench.scratch.write(join('root', renderRunName(1, 1)), 'not json')
 			expect(readRun(bench.root, 1)).toBe('unread')
 			expect(readRun(bench.root, 2)).toBe('absent')
 			expect(reclaimTicket(bench.root, 1, buildTicket(FIRST_TOKEN, 'dead'))).toContain(
@@ -1225,7 +1321,7 @@ describe('lane.ts', () => {
 				await bench.meter.reach('enter', 'next')
 				bench.meter.release('next')
 				expect(await next.exit()).toBe(0)
-				expect(bench.scratch.names('root')).toStrictEqual([])
+				expect(readActiveQueueState(bench.root)).toStrictEqual(EMPTY_QUEUE)
 			},
 		)
 	})
@@ -1281,7 +1377,7 @@ describe('lane.ts', () => {
 			await bench.meter.reach('enter', 'holding')
 			await waitForCondition(
 				'the run record exists',
-				() => bench.scratch.has(join('root', renderName(1, RUN_SUFFIX))),
+				() => typeof readRun(bench.root, 1) === 'object',
 				{ budget: 45_000, interval: 10 },
 			)
 			const waiter = bench.lane('queued')
@@ -1698,6 +1794,12 @@ describe('lane.ts', () => {
 					...SEEDED,
 					outcomes: [CLEAN, { ...failed, memory: memory + 1 }, CLEAN],
 				}),
+			).toStrictEqual({ light: computeUnprovenFootprint(LIMITS), basis: 'threshold' })
+			expect(
+				classifyTicket({
+					...SEEDED,
+					outcomes: [CLEAN, CLEAN, { ...failed, memory: memory + 1 }],
+				}),
 			).toStrictEqual({ light: undefined, basis: 'breach' })
 			// The control: three clean runs prove the key.
 			expect(isCleanOutcome(CLEAN, LIMITS.threshold)).toBe(true)
@@ -1716,7 +1818,7 @@ describe('lane.ts', () => {
 			expect(isBasis('light')).toBe(false)
 		})
 
-		it('runs a seeded light command at its proven family peak, so two fit the live budget that two thresholds overrun', () => {
+		it('runs a seeded light command at its proven family peak and bounds unproven light footprints by budget per slot', () => {
 			const family = { ...CLEAN, memory: GIB }
 			const outcome = classifyTicket({
 				...SEEDED,
@@ -1725,11 +1827,10 @@ describe('lane.ts', () => {
 			})
 			expect(outcome).toStrictEqual({ light: measurePeak([family]), basis: 'family' })
 			expect(fitsBudget([measurePeak([family]), measurePeak([family])], LIVE_LIMITS)).toBe(true)
-			const { cores, memory, processes } = LIVE_LIMITS.threshold
-			const thresholdUsage = { cores, memory, processes }
+			const unprovenUsage = computeUnprovenFootprint(LIVE_LIMITS)
 			const threshold = classifyTicket({ ...SEEDED, limits: LIVE_LIMITS })
-			expect(threshold).toStrictEqual({ light: thresholdUsage, basis: 'threshold' })
-			expect(fitsBudget([thresholdUsage, thresholdUsage], LIVE_LIMITS)).toBe(false)
+			expect(threshold).toStrictEqual({ light: unprovenUsage, basis: 'threshold' })
+			expect(fitsBudget([unprovenUsage, unprovenUsage, unprovenUsage], LIVE_LIMITS)).toBe(true)
 			expect(isLimits(LIVE_LIMITS)).toBe(true)
 			// The controls: an unseeded command and a family short of proof never read the family.
 			expect(
@@ -2209,7 +2310,7 @@ describe('lane.ts', () => {
 			expect(isTicket({ ...ticket, light: { cores: 1 } })).toBe(false)
 			expect(isTicket({ ...ticket, solo: 'yes' })).toBe(false)
 			const light = buildTicket(FIRST_TOKEN, 'light', USAGE, true)
-			expect(light).toMatchObject({ light: USAGE, solo: true })
+			expect(light).toMatchObject({ light: USAGE, solo: 'timing' })
 			expect(isTicket(light)).toBe(true)
 		})
 
@@ -2704,39 +2805,51 @@ describe('lane.ts', () => {
 		})
 
 		it.each([
-			['a light ticket behind a light ticket that does not hold', ['light'], [], 'queued'],
-			['a light ticket beside a light holder that fits', ['light'], [1], 'holder'],
-			['a light ticket beside a heavy holder', ['heavy'], [1], 'holder'],
-			['a light ticket behind a solo ticket', ['solo'], [], 'queued'],
-			['a light ticket past the slots', ['light', 'light', 'light'], [1, 2, 3], 'queued'],
-			['a heavy ticket beside light holders', ['light', 'light'], [1, 2], 'holder'],
-			['a heavy ticket behind a heavy ticket', ['light', 'heavy'], [1], 'behind'],
-			['a solo ticket behind a light holder', ['light'], [1], 'behind'],
+			['a light ticket behind a light ticket that does not hold', ['light'], [], 'wait-tickets'],
+			['a light ticket beside a light holder that fits', ['light'], [1], 'acquired'],
+			['a light ticket beside a heavy holder', ['heavy'], [1], 'acquired'],
+			['a light ticket behind a pre-hold solo ticket', ['solo'], [], 'acquired'],
+			['a light ticket behind a holding solo ticket', ['solo'], [1], 'wait-ticket'],
+			['a light ticket past the slots', ['light', 'light', 'light'], [1, 2, 3], 'wait-tickets'],
+			['a heavy ticket beside light holders', ['light', 'light'], [1, 2], 'acquired'],
+			['a heavy ticket behind a heavy ticket', ['light', 'heavy'], [1], 'wait-ticket'],
+			['a solo ticket beside a light holder, which it drains', ['light'], [1], 'acquired'],
 		])('decides %s', async (name, earlier, holding, expected) => {
 			const bench = await startLaneBench()
 			onTestFinished(() => bench.destroy())
 			const own = name.startsWith('a light')
 				? buildTicket(SECOND_TOKEN, 'own', USAGE)
 				: buildTicket(SECOND_TOKEN, 'own', undefined, name.startsWith('a solo'))
-			for (const [index, lane] of [...earlier, own].entries()) {
-				const ticket =
-					typeof lane === 'string'
-						? buildTicket(
-								`${String(index).repeat(8)}-1111-4111-8111-111111111111`,
-								lane,
-								lane === 'light' ? USAGE : undefined,
-								lane === 'solo',
-							)
-						: lane
+			const tickets = earlier.map((lane, index) =>
+				buildTicket(
+					`${String(index).repeat(8)}-1111-4111-8111-111111111111`,
+					lane,
+					lane === 'light' ? USAGE : undefined,
+					lane === 'solo',
+				),
+			)
+			// Every earlier ticket's owner listens, so the admission reads it live rather than reclaiming it.
+			await Promise.all(
+				tickets.map((ticket) => {
+					const owner = new Token()
+					onTestFinished(() => owner.destroy())
+					return owner.listen(renderEndpoint(bench.root, ticket.token))
+				}),
+			)
+			for (const ticket of [...tickets, own]) {
 				writeStage(bench.root, ticket)
 				linkStage(bench.root, ticket.token)
-				bench.scratch.remove(join('root', `${ticket.token}.stage`))
+				bench.scratch.remove(join('root', STAGES_DIRECTORY, `${ticket.token}.stage`))
 			}
 			for (const sequence of holding) {
-				writeRun(bench.root, sequence, { started: 0, launcher: undefined, command: undefined })
+				writeRun(bench.root, sequence, 1, { started: 0, launcher: undefined, command: undefined })
 			}
 			const limits = { ...LIMITS, slots: 3 }
-			expect(decideTurn(bench.root, earlier.length + 1, SECOND_TOKEN, limits).state).toBe(expected)
+			const step = await decideInsideClaim(bench.root, earlier.length + 1, limits)
+			expect(step.action).toBe(expected)
+			expect(step.action === 'acquired' ? step.drain : undefined).toBe(
+				expected === 'acquired' ? name.startsWith('a solo') : undefined,
+			)
 		})
 
 		it.each([
@@ -2745,7 +2858,7 @@ describe('lane.ts', () => {
 				{ lane: 'light', edits: false },
 				[{ lane: 'light', edits: true, directory: 'same' }],
 				[1],
-				'behind',
+				'wait-ticket',
 				1,
 			],
 			[
@@ -2753,7 +2866,7 @@ describe('lane.ts', () => {
 				{ lane: 'heavy', edits: false },
 				[{ lane: 'light', edits: true, directory: 'same' }],
 				[1],
-				'behind',
+				'wait-ticket',
 				1,
 			],
 			[
@@ -2761,7 +2874,7 @@ describe('lane.ts', () => {
 				{ lane: 'heavy', edits: true },
 				[{ lane: 'light', edits: false, directory: 'same' }],
 				[1],
-				'behind',
+				'wait-ticket',
 				1,
 			],
 			[
@@ -2769,7 +2882,7 @@ describe('lane.ts', () => {
 				{ lane: 'light', edits: true },
 				[{ lane: 'light', edits: false, directory: 'same' }],
 				[1],
-				'behind',
+				'wait-ticket',
 				1,
 			],
 			[
@@ -2777,7 +2890,7 @@ describe('lane.ts', () => {
 				{ lane: 'light', edits: true },
 				[{ lane: 'heavy', edits: false, directory: 'same' }],
 				[1],
-				'behind',
+				'wait-ticket',
 				1,
 			],
 			[
@@ -2789,7 +2902,7 @@ describe('lane.ts', () => {
 					{ lane: 'light', edits: false, directory: 'same' },
 				],
 				[1, 2, 3],
-				'behind',
+				'wait-ticket',
 				3,
 			],
 			[
@@ -2797,7 +2910,7 @@ describe('lane.ts', () => {
 				{ lane: 'light', edits: false },
 				[{ lane: 'light', edits: true, directory: 'other' }],
 				[1],
-				'holder',
+				'acquired',
 				undefined,
 			],
 			[
@@ -2805,7 +2918,7 @@ describe('lane.ts', () => {
 				{ lane: 'light', edits: true },
 				[{ lane: 'heavy', edits: false, directory: 'other' }],
 				[1],
-				'holder',
+				'acquired',
 				undefined,
 			],
 			[
@@ -2813,7 +2926,7 @@ describe('lane.ts', () => {
 				{ lane: 'heavy', edits: true },
 				[{ lane: 'light', edits: false, directory: 'other' }],
 				[1],
-				'holder',
+				'acquired',
 				undefined,
 			],
 			[
@@ -2824,7 +2937,7 @@ describe('lane.ts', () => {
 					{ lane: 'light', edits: false, directory: 'other' },
 				],
 				[1],
-				'holder',
+				'acquired',
 				undefined,
 			],
 			[
@@ -2835,7 +2948,7 @@ describe('lane.ts', () => {
 					{ lane: 'light', edits: true, directory: 'other' },
 				],
 				[1],
-				'holder',
+				'acquired',
 				undefined,
 			],
 			[
@@ -2843,7 +2956,7 @@ describe('lane.ts', () => {
 				{ lane: 'light', edits: false },
 				[{ lane: 'light', edits: true, directory: 'parent' }],
 				[1],
-				'behind',
+				'wait-ticket',
 				1,
 			],
 			[
@@ -2851,7 +2964,7 @@ describe('lane.ts', () => {
 				{ lane: 'light', edits: false },
 				[{ lane: 'light', edits: true, directory: 'child' }],
 				[1],
-				'behind',
+				'wait-ticket',
 				1,
 			],
 			[
@@ -2859,7 +2972,7 @@ describe('lane.ts', () => {
 				{ lane: 'heavy', edits: true },
 				[{ lane: 'light', edits: false, directory: 'child' }],
 				[1],
-				'behind',
+				'wait-ticket',
 				1,
 			],
 			[
@@ -2867,30 +2980,42 @@ describe('lane.ts', () => {
 				{ lane: 'light', edits: false },
 				[{ lane: 'light', edits: true, directory: 'sibling' }],
 				[1],
-				'holder',
+				'acquired',
 				undefined,
 			],
 		])('decides by directory: %s', async (_name, own, earlier, holding, expected, entry) => {
 			const bench = await startLaneBench()
 			onTestFinished(() => bench.destroy())
-			for (const [index, item] of earlier.entries()) {
-				const token = `${String(index + 1).repeat(8)}-1111-4111-8111-111111111111`
+			const tickets = earlier.map((item, index) => {
 				const ticket = buildTicket(
-					token,
+					`${String(index + 1).repeat(8)}-1111-4111-8111-111111111111`,
 					`earlier-${String(index + 1)}`,
 					item.lane === 'light' ? USAGE : undefined,
 					false,
 					item.edits,
 				)
+				const base = ticket.directory ?? ticket.cwd
 				const directories = new Map([
 					['other', realpathSync(tmpdir())],
-					['child', join(ticket.cwd, 'tests')],
-					['parent', dirname(ticket.cwd)],
-					['sibling', `${ticket.cwd}-sibling`],
+					['child', join(base, 'tests')],
+					['parent', dirname(base)],
+					['sibling', `${base}-sibling`],
 				])
-				writeStage(bench.root, { ...ticket, cwd: directories.get(item.directory) ?? ticket.cwd })
-				linkStage(bench.root, token)
-				bench.scratch.remove(join('root', `${token}.stage`))
+				const directory = directories.get(item.directory) ?? base
+				return { ...ticket, cwd: directory, directory }
+			})
+			// Every earlier ticket's owner listens, so the admission reads it live rather than reclaiming it.
+			await Promise.all(
+				tickets.map((ticket) => {
+					const owner = new Token()
+					onTestFinished(() => owner.destroy())
+					return owner.listen(renderEndpoint(bench.root, ticket.token))
+				}),
+			)
+			for (const ticket of tickets) {
+				writeStage(bench.root, ticket)
+				linkStage(bench.root, ticket.token)
+				bench.scratch.remove(join('root', STAGES_DIRECTORY, `${ticket.token}.stage`))
 			}
 			const ticket = buildTicket(
 				SECOND_TOKEN,
@@ -2901,13 +3026,13 @@ describe('lane.ts', () => {
 			)
 			writeStage(bench.root, ticket)
 			linkStage(bench.root, SECOND_TOKEN)
-			bench.scratch.remove(join('root', `${SECOND_TOKEN}.stage`))
+			bench.scratch.remove(join('root', STAGES_DIRECTORY, `${SECOND_TOKEN}.stage`))
 			for (const sequence of holding) {
-				writeRun(bench.root, sequence, { started: 0, launcher: undefined, command: undefined })
+				writeRun(bench.root, sequence, 1, { started: 0, launcher: undefined, command: undefined })
 			}
-			const turn = decideTurn(bench.root, earlier.length + 1, SECOND_TOKEN, LIMITS)
-			expect(turn.state).toBe(expected)
-			expect(turn.state === 'behind' ? turn.entry.sequence : undefined).toBe(entry)
+			const step = await decideInsideClaim(bench.root, earlier.length + 1, LIMITS)
+			expect(step.action).toBe(expected)
+			expect(step.action === 'wait-ticket' ? step.entry.sequence : undefined).toBe(entry)
 		})
 
 		it('decides by directory: a heavy mutation behind an unreadable ticket', async () => {
@@ -2917,39 +3042,91 @@ describe('lane.ts', () => {
 			bench.scratch.write(join('root', renderName(1, TICKET_SUFFIX)), '{')
 			writeStage(bench.root, buildTicket(SECOND_TOKEN, 'own', undefined, false, true))
 			linkStage(bench.root, SECOND_TOKEN)
-			bench.scratch.remove(join('root', `${SECOND_TOKEN}.stage`))
-			const turn = decideTurn(bench.root, 2, SECOND_TOKEN, LIMITS)
-			expect(turn.state).toBe('behind')
-			if (turn.state !== 'behind') throw new Error('The arrival holds beside an unreadable ticket')
-			expect(turn.entry.sequence).toBe(1)
+			bench.scratch.remove(join('root', STAGES_DIRECTORY, `${SECOND_TOKEN}.stage`))
+			const step = await decideInsideClaim(bench.root, 2, LIMITS)
+			expect(step.action === 'wait-ticket' ? step.entry.sequence : step.action).toBe(1)
 		})
 
-		it('counts a light ticket the directory rule blocks in the budget, which queues a later light ticket when the threshold is over the budget', async () => {
+		it('compares the directories tickets stored at arrival and reads no file system', () => {
+			const stored = 'C:\\Work\\App'
+			const mutation = {
+				...buildTicket(FIRST_TOKEN, 'mutation', undefined, false, true),
+				cwd: stored,
+				directory: stored,
+			}
+			// The second spelling names no directory on this host, so only the stored strings can decide.
+			const child = {
+				...buildTicket(SECOND_TOKEN, 'child'),
+				cwd: 'c:\\work\\app\\pkg',
+				directory: join(stored, 'pkg'),
+			}
+			const unrelated = { ...child, directory: join(`${stored}-sibling`, 'pkg') }
+			expect(decideDirectory([{ sequence: 1, ticket: mutation }], child)).toStrictEqual({
+				state: 'behind',
+				entry: { sequence: 1, ticket: mutation },
+			})
+			expect(decideDirectory([{ sequence: 1, ticket: mutation }], unrelated)).toBeUndefined()
+			const scheduled = scheduleHeavyQueue({
+				queue: [
+					{ sequence: 1, ticket: mutation },
+					{ sequence: 2, ticket: child },
+				],
+				running: [],
+				limits: LIMITS,
+				now: 0,
+			})
+			expect(scheduled.blocked).toStrictEqual([2])
+			expect(scheduled.winner).toBe(1)
+		})
+
+		it('charges zero light budget to a directory-blocked light ticket so an unrelated light ticket holds', async () => {
 			const bench = await startLaneBench()
 			onTestFinished(() => bench.destroy())
 			const live = {
 				slots: 2,
 				budget: { cores: 6.36, memory: 2_445_656_064, processes: 8 },
-				threshold: { duration: 396_388, cores: 3.18, memory: 3_110_184_960, processes: 35 },
+				threshold: { duration: 396_388, cores: 3.18, memory: 2_000_000_000, processes: 8 },
 			}
-			const seeded = { cores: 3.18, memory: 3_110_184_960, processes: 35 }
+			const seeded = computeUnprovenFootprint(live)
 			const other = realpathSync(tmpdir())
 			const tickets = [
-				{ ...buildTicket(FIRST_TOKEN, 'mutation', undefined, false, true), cwd: other },
-				{ ...buildTicket(THIRD_TOKEN, 'blocked', seeded), cwd: other },
+				{
+					...buildTicket(FIRST_TOKEN, 'mutation', undefined, false, true),
+					cwd: other,
+					directory: other,
+					resolvedCwd: other,
+				},
+				{
+					...buildTicket(THIRD_TOKEN, 'blocked', seeded),
+					cwd: other,
+					directory: other,
+					resolvedCwd: other,
+				},
 				buildTicket(SECOND_TOKEN, 'own', seeded),
 			]
+			// Every ticket's owner listens, so the admission reads it live rather than reclaiming it.
+			await Promise.all(
+				tickets.map((ticket) => {
+					const owner = new Token()
+					onTestFinished(() => owner.destroy())
+					return owner.listen(renderEndpoint(bench.root, ticket.token))
+				}),
+			)
 			for (const ticket of tickets) {
 				writeStage(bench.root, ticket)
 				linkStage(bench.root, ticket.token)
-				bench.scratch.remove(join('root', `${ticket.token}.stage`))
+				bench.scratch.remove(join('root', STAGES_DIRECTORY, `${ticket.token}.stage`))
 			}
-			writeRun(bench.root, 1, { started: 0, launcher: undefined, command: undefined })
-			expect(decideTurn(bench.root, 2, THIRD_TOKEN, live)).toMatchObject({ state: 'behind' })
-			expect(decideTurn(bench.root, 3, SECOND_TOKEN, live)).toMatchObject({
-				state: 'queued',
-				pending: [],
+			writeRun(bench.root, 1, 1, { started: 0, launcher: undefined, command: undefined })
+			const blocked = await decideInsideClaim(bench.root, 2, live)
+			expect(blocked.action === 'wait-ticket' ? blocked.entry.sequence : blocked.action).toBe(1)
+			expect(await decideInsideClaim(bench.root, 3, live)).toStrictEqual({
+				action: 'acquired',
+				drain: false,
 			})
+			expect(
+				readHoldEntries(bench.root).map((entry) => [entry.lane, entry.sequence]),
+			).toStrictEqual([['light', 3]])
 		})
 	})
 
@@ -3528,7 +3705,7 @@ describe('lane.ts', () => {
 				bench.meter.release('two')
 				expect(await Promise.all([one.exit(), two.exit()])).toStrictEqual([0, 0])
 				expect(bench.scratch.names(bench.history(bench.command('one')))).toHaveLength(3)
-				expect(bench.scratch.names('root')).toStrictEqual([HISTORY_DIRECTORY])
+				expect(readActiveQueueState(bench.root)).toStrictEqual(EMPTY_QUEUE)
 			})
 
 			it('overlaps two light runs, holds a --solo run alone after both, records each run, and ends a run past its threshold with exit 69', async () => {
@@ -3544,7 +3721,14 @@ describe('lane.ts', () => {
 				const two = bench.lane('two')
 				await Promise.race([bench.meter.reach('enter', 'two'), two.reach('lane: waiting behind')])
 				expect(bench.meter.present).toStrictEqual(['one', 'two'])
-				const sole = bench.lane('sole', { solo: true })
+				const sole = bench.spawn([
+					...renderLaneFlags(bench.root, bench.journals, 'sole'),
+					'--solo',
+					'--reason',
+					'timing',
+					'--',
+					...bench.command('sole'),
+				])
 				await sole.reach('lane: waiting behind "two"')
 				bench.meter.release('two')
 				await sole.reach('lane: waiting behind "one"')
@@ -3581,19 +3765,14 @@ describe('lane.ts', () => {
 					() => !bench.meter.present.some((label) => label === 'wide' || label === 'branch'),
 					{ budget: 45_000, interval: 10 },
 				)
-				expect(bench.scratch.names('root').toSorted()).toStrictEqual([
-					HISTORY_DIRECTORY,
-					'limits.json',
-				])
+				expect(readActiveQueueState(bench.root)).toStrictEqual(EMPTY_QUEUE)
 			})
 
-			it('shares one queue with a ticket the 0.0.138 build writes on Linux: its heavy holder runs beside light runs, its arrival waits on heavy tickets alone, and a --solo run waits for it', async () => {
+			it('shares one queue with a planted heavy ticket: its heavy holder runs beside light runs, its arrival waits on heavy tickets alone, and a --solo run waits for it', async () => {
 				const bench = await startLaneBench()
 				onTestFinished(() => bench.destroy())
 				bench.limit(LIMITS)
 				bench.record(bench.command('one'), [CLEAN, CLEAN, CLEAN])
-				// A 0.0.138 process on Linux reads no limits, so its ticket carries no `light` field, and it
-				// decides its turn with no limits.
 				const holder = new Token()
 				onTestFinished(() => holder.destroy())
 				const arrival = new Token()
@@ -3601,8 +3780,8 @@ describe('lane.ts', () => {
 				await holder.listen(renderEndpoint(bench.root, FIRST_TOKEN))
 				writeStage(bench.root, buildTicket(FIRST_TOKEN, 'released-heavy'))
 				linkStage(bench.root, FIRST_TOKEN)
-				bench.scratch.remove(join('root', `${FIRST_TOKEN}.stage`))
-				writeRun(bench.root, 1, { started: Date.now(), launcher: undefined, command: undefined })
+				bench.scratch.remove(join('root', STAGES_DIRECTORY, `${FIRST_TOKEN}.stage`))
+				writeRun(bench.root, 1, 1, { started: Date.now(), launcher: undefined, command: undefined })
 				holder.publish()
 				holder.hold()
 				const one = bench.lane('one')
@@ -3611,26 +3790,31 @@ describe('lane.ts', () => {
 				await arrival.listen(renderEndpoint(bench.root, THIRD_TOKEN))
 				writeStage(bench.root, buildTicket(THIRD_TOKEN, 'released-arrival'))
 				const sequence = linkStage(bench.root, THIRD_TOKEN)
-				bench.scratch.remove(join('root', `${THIRD_TOKEN}.stage`))
+				bench.scratch.remove(join('root', STAGES_DIRECTORY, `${THIRD_TOKEN}.stage`))
 				arrival.publish()
 				expect(readQueue(bench.root).map((entry) => entry.ticket?.light)).toStrictEqual([
 					undefined,
 					{ cores: CLEAN.cpu / CLEAN.duration, memory: CLEAN.memory, processes: CLEAN.processes },
 					undefined,
 				])
-				const turn = decideTurn(bench.root, sequence, THIRD_TOKEN)
-				expect(turn.state === 'behind' ? turn.entry.sequence : turn.state).toBe(1)
-				const sole = bench.lane('sole', { solo: true })
-				await sole.reach('lane: waiting behind "released-arrival"')
+				const step = await decideInsideClaim(bench.root, sequence, LIMITS)
+				expect(step.action === 'wait-ticket' ? step.entry.sequence : step.action).toBe(1)
+				const sole = bench.spawn([
+					...renderLaneFlags(bench.root, bench.journals, 'sole'),
+					'--solo',
+					'--reason',
+					'timing',
+					'--',
+					...bench.command('sole'),
+				])
+				await sole.reach('lane: waiting behind "released-heavy"')
 				bench.scratch.remove(join('root', renderName(sequence, TICKET_SUFFIX)))
 				await arrival.destroy()
-				await sole.reach('lane: waiting behind "one"')
-				bench.meter.release('one')
-				await sole.reach('lane: waiting behind "released-heavy"')
-				expect(bench.meter.present).toStrictEqual([])
-				bench.scratch.remove(join('root', renderName(1, RUN_SUFFIX)))
+				bench.scratch.remove(join('root', renderRunName(1, 1)))
 				bench.scratch.remove(join('root', renderName(1, TICKET_SUFFIX)))
 				await holder.destroy()
+				await sole.reach('lane: waiting behind "one"')
+				bench.meter.release('one')
 				await bench.meter.reach('enter', 'sole')
 				bench.meter.release('sole')
 				expect(await Promise.all([one.exit(), sole.exit()])).toStrictEqual([0, 0])
@@ -3740,8 +3924,8 @@ describe('lane.ts', () => {
 				await token.listen(renderEndpoint(bench.root, FIRST_TOKEN))
 				writeStage(bench.root, buildTicket(FIRST_TOKEN, 'released'))
 				linkStage(bench.root, FIRST_TOKEN)
-				bench.scratch.remove(join('root', `${FIRST_TOKEN}.stage`))
-				writeRun(bench.root, 1, {
+				bench.scratch.remove(join('root', STAGES_DIRECTORY, `${FIRST_TOKEN}.stage`))
+				writeRun(bench.root, 1, 1, {
 					started: Date.now(),
 					launcher: holding.pid,
 					command: undefined,
@@ -3910,7 +4094,7 @@ describe('lane.ts', () => {
 			bench.meter.release('two')
 			expect(await Promise.all([one.exit(), two.exit()])).toStrictEqual([0, 0])
 			expect(bench.scratch.names(bench.history(bench.command('one')))).toHaveLength(3)
-			expect(bench.scratch.names('root')).toStrictEqual([HISTORY_DIRECTORY])
+			expect(readActiveQueueState(bench.root)).toStrictEqual(EMPTY_QUEUE)
 		})
 
 		it('runs every ticket heavy on inverted limits.json, names each offending axis on stderr, and falls back to heavy', async () => {
@@ -3975,7 +4159,7 @@ describe('lane.ts', () => {
 			expect(await Promise.all([alpha.exit(), one.exit(), two.exit(), beta.exit()])).toStrictEqual([
 				0, 0, 0, 0,
 			])
-			expect(bench.scratch.names('root')).toStrictEqual([HISTORY_DIRECTORY, 'limits.json'])
+			expect(readActiveQueueState(bench.root)).toStrictEqual(EMPTY_QUEUE)
 		})
 
 		it('waits in neither lane behind the other', async () => {
@@ -4060,10 +4244,17 @@ describe('lane.ts', () => {
 			bench.record(bench.command('sole'), [CLEAN, CLEAN, CLEAN])
 			const one = bench.lane('one')
 			await bench.meter.reach('enter', 'one')
-			const sole = bench.lane('sole', { solo: true })
+			const sole = bench.spawn([
+				...renderLaneFlags(bench.root, bench.journals, 'sole'),
+				'--solo',
+				'--reason',
+				'timing',
+				'--',
+				...bench.command('sole'),
+			])
 			await sole.reach('lane: waiting behind "one"')
 			const two = bench.lane('two')
-			await two.reach('lane: waiting behind "one", "sole"')
+			await two.reach('lane: waiting behind "sole"')
 			expect(bench.meter.present).toStrictEqual(['one'])
 			bench.meter.release('one')
 			await bench.meter.reach('enter', 'sole')
@@ -4084,14 +4275,14 @@ describe('lane.ts', () => {
 			await token.listen(renderEndpoint(bench.root, FIRST_TOKEN))
 			writeStage(bench.root, buildTicket(FIRST_TOKEN, 'planted', USAGE))
 			linkStage(bench.root, FIRST_TOKEN)
-			bench.scratch.remove(join('root', `${FIRST_TOKEN}.stage`))
+			bench.scratch.remove(join('root', STAGES_DIRECTORY, `${FIRST_TOKEN}.stage`))
 			token.publish()
 			const two = bench.lane('two')
 			await two.reach('lane: waiting behind "planted"')
 			// A waiting lane emits no event while it stays out, so a bounded window reads that it did not enter.
 			await waitForDelay(200)
 			expect(bench.meter.marks).toStrictEqual([])
-			writeRun(bench.root, 1, { started: Date.now(), launcher: undefined, command: undefined })
+			writeRun(bench.root, 1, 1, { started: Date.now(), launcher: undefined, command: undefined })
 			token.hold()
 			await bench.meter.reach('enter', 'two')
 			bench.meter.release('two')
@@ -4126,14 +4317,14 @@ describe('lane.ts', () => {
 			await token.listen(renderEndpoint(bench.root, FIRST_TOKEN))
 			writeStage(bench.root, buildTicket(FIRST_TOKEN, 'planted'))
 			linkStage(bench.root, FIRST_TOKEN)
-			bench.scratch.remove(join('root', `${FIRST_TOKEN}.stage`))
-			writeRun(bench.root, 1, { started: Date.now(), launcher: undefined, command: undefined })
+			bench.scratch.remove(join('root', STAGES_DIRECTORY, `${FIRST_TOKEN}.stage`))
+			writeRun(bench.root, 1, 1, { started: Date.now(), launcher: undefined, command: undefined })
 			const one = bench.lane('one')
 			await bench.meter.reach('enter', 'one')
 			const alpha = bench.lane('alpha')
 			await alpha.reach('lane: waiting behind "planted"')
 			expect(bench.meter.present).toStrictEqual(['one'])
-			bench.scratch.remove(join('root', renderName(1, RUN_SUFFIX)))
+			bench.scratch.remove(join('root', renderRunName(1, 1)))
 			bench.scratch.remove(join('root', renderName(1, TICKET_SUFFIX)))
 			await token.destroy()
 			await bench.meter.reach('enter', 'alpha')
@@ -4268,10 +4459,7 @@ describe('lane.ts', () => {
 			await runs[3]?.reach('lane: waiting behind "alpha"')
 			await waitForCondition(
 				'every holder has its run record',
-				() =>
-					[1, 2, 3].every((sequence) =>
-						bench.scratch.has(join('root', renderName(sequence, RUN_SUFFIX))),
-					),
+				() => [1, 2, 3].every((sequence) => typeof readRun(bench.root, sequence) === 'object'),
 				{ budget: 45_000, interval: 10 },
 			)
 			const json = runSkillScript(LANE_SCRIPT, ['--status', '--root', bench.root, '--json'])
@@ -4445,8 +4633,8 @@ describe('lane.ts', () => {
 			await mutation.listen(renderEndpoint(bench.root, THIRD_TOKEN))
 			writeStage(bench.root, buildTicket(THIRD_TOKEN, 'mutation', USAGE, false, true))
 			linkStage(bench.root, THIRD_TOKEN)
-			bench.scratch.remove(join('root', `${THIRD_TOKEN}.stage`))
-			writeRun(bench.root, 1, { started: Date.now(), launcher: undefined, command: undefined })
+			bench.scratch.remove(join('root', STAGES_DIRECTORY, `${THIRD_TOKEN}.stage`))
+			writeRun(bench.root, 1, 1, { started: Date.now(), launcher: undefined, command: undefined })
 			mutation.publish()
 			mutation.hold()
 			const one = bench.lane('one')
@@ -4455,7 +4643,7 @@ describe('lane.ts', () => {
 				bench.meter.reach('enter', 'one'),
 			])
 			expect(bench.meter.present).not.toContain('one')
-			bench.scratch.remove(join('root', renderName(1, RUN_SUFFIX)))
+			bench.scratch.remove(join('root', renderRunName(1, 1)))
 			await mutation.destroy()
 			await bench.meter.reach('enter', 'one')
 			bench.meter.release('one')
@@ -4517,7 +4705,7 @@ describe('lane.ts', () => {
 			await mutation.listen(renderEndpoint(bench.root, THIRD_TOKEN))
 			writeStage(bench.root, buildTicket(THIRD_TOKEN, 'mutation', undefined, false, true))
 			linkStage(bench.root, THIRD_TOKEN)
-			bench.scratch.remove(join('root', `${THIRD_TOKEN}.stage`))
+			bench.scratch.remove(join('root', STAGES_DIRECTORY, `${THIRD_TOKEN}.stage`))
 			mutation.publish()
 			const status = await readStatus(bench.root)
 			expect(status.tickets).toMatchObject([{ label: 'mutation', edits: true }])
@@ -4578,8 +4766,8 @@ describe('lane.ts', () => {
 			await holder.listen(renderEndpoint(bench.root, FIRST_TOKEN))
 			writeStage(bench.root, buildTicket(FIRST_TOKEN, 'holder', USAGE))
 			linkStage(bench.root, FIRST_TOKEN)
-			bench.scratch.remove(join('root', `${FIRST_TOKEN}.stage`))
-			writeRun(bench.root, 1, { started: Date.now(), launcher: undefined, command: undefined })
+			bench.scratch.remove(join('root', STAGES_DIRECTORY, `${FIRST_TOKEN}.stage`))
+			writeRun(bench.root, 1, 1, { started: Date.now(), launcher: undefined, command: undefined })
 			holder.publish()
 			holder.hold()
 			const restore = bench.spawn([
@@ -4627,7 +4815,7 @@ describe('lane.ts', () => {
 			await holder.listen(renderEndpoint(bench.root, FIRST_TOKEN))
 			writeStage(bench.root, buildTicket(FIRST_TOKEN, 'holder'))
 			linkStage(bench.root, FIRST_TOKEN)
-			bench.scratch.remove(join('root', `${FIRST_TOKEN}.stage`))
+			bench.scratch.remove(join('root', STAGES_DIRECTORY, `${FIRST_TOKEN}.stage`))
 			holder.publish()
 			const mutation = bench.spawn([
 				...renderLaneFlags(bench.root, bench.journals, 'mutation'),
@@ -4655,7 +4843,7 @@ describe('lane.ts', () => {
 			bench.limit(LIMITS)
 			writeStage(bench.root, buildTicket(FIRST_TOKEN, 'stalled'))
 			const sequence = linkStage(bench.root, FIRST_TOKEN)
-			bench.scratch.remove(join('root', `${FIRST_TOKEN}.stage`))
+			bench.scratch.remove(join('root', STAGES_DIRECTORY, `${FIRST_TOKEN}.stage`))
 			const sampler = new Sampler(undefined, () => undefined, 'Start-Sleep -Seconds 60')
 			onTestFinished(() => sampler.destroy())
 			const options = {
@@ -4691,7 +4879,7 @@ describe('lane.ts', () => {
 			bench.limit(LIMITS)
 			writeStage(bench.root, buildTicket(FIRST_TOKEN, 'hung'))
 			const sequence = linkStage(bench.root, FIRST_TOKEN)
-			bench.scratch.remove(join('root', `${FIRST_TOKEN}.stage`))
+			bench.scratch.remove(join('root', STAGES_DIRECTORY, `${FIRST_TOKEN}.stage`))
 			const sampler = new Sampler(
 				undefined,
 				() => undefined,
@@ -4745,7 +4933,10 @@ describe('lane.ts', () => {
 		// record and its ticket.
 		it.for([
 			{ outcome: 'dies, or exits 70 and its tree ends', released: [] },
-			{ outcome: 'exits 69 and releases', released: [RUN_SUFFIX, TICKET_SUFFIX] },
+			{
+				outcome: 'exits 69 and releases',
+				released: [renderRunName(1, 1), renderName(1, TICKET_SUFFIX)],
+			},
 		])('resumes a waiter behind a mutation holder that $outcome', async ({ released }) => {
 			const bench = await startLaneBench()
 			onTestFinished(() => bench.destroy())
@@ -4756,15 +4947,15 @@ describe('lane.ts', () => {
 			await mutation.listen(renderEndpoint(bench.root, THIRD_TOKEN))
 			writeStage(bench.root, buildTicket(THIRD_TOKEN, 'mutation', undefined, false, true))
 			linkStage(bench.root, THIRD_TOKEN)
-			bench.scratch.remove(join('root', `${THIRD_TOKEN}.stage`))
+			bench.scratch.remove(join('root', STAGES_DIRECTORY, `${THIRD_TOKEN}.stage`))
 			const started = Date.now()
 			const ended = spawnSync(process.execPath, ['-e', ''], { windowsHide: true })
-			writeRun(bench.root, 1, { started, launcher: ended.pid, command: undefined })
+			writeRun(bench.root, 1, 1, { started, launcher: ended.pid, command: undefined })
 			mutation.publish()
 			mutation.hold()
 			const one = bench.lane('one')
 			await one.reach('lane: waiting behind "mutation"')
-			for (const suffix of released) bench.scratch.remove(join('root', renderName(1, suffix)))
+			for (const name of released) bench.scratch.remove(join('root', name))
 			await mutation.destroy()
 			await bench.meter.reach('enter', 'one')
 			bench.meter.release('one')
@@ -4905,6 +5096,8 @@ describe('lane.ts', () => {
 			const sole = bench.spawn([
 				...renderLaneFlags(bench.root, bench.journals, 'sole'),
 				'--solo',
+				'--reason',
+				'timing',
 				'--',
 				...command,
 			])
@@ -5026,8 +5219,18 @@ describe('lane.ts', () => {
 			const scratch = createScratch({ prefix: 'lane-board-absent-' })
 			onTestFinished(() => scratch.destroy())
 			const root = join(scratch.path, 'lane')
-			expect(BOARD_PROTOCOL).toBe(1)
-			expect(BOARD_CATEGORIES).toStrictEqual(['solo', 'window', 'withdraw', 'hold', 'stop'])
+			expect(BOARD_PROTOCOL).toBe(2)
+			expect(BOARD_CATEGORIES).toStrictEqual([
+				'stop',
+				'hold',
+				'directive',
+				'solo',
+				'window',
+				'withdraw',
+				'handoff',
+				'request',
+				'alert',
+			])
 			expect(BOARD_SEQUENCE_PATTERN.test('000000000001.json')).toBe(true)
 			expect(BOARD_SEQUENCE_PATTERN.test('1.json')).toBe(false)
 			expect(isBoardCategory('solo')).toBe(true)
@@ -5036,9 +5239,9 @@ describe('lane.ts', () => {
 			expect(isBoardSequence(0)).toBe(false)
 			expect(isBoardSequenceList([1, 2])).toBe(true)
 			expect(isBoardSequenceList([1, '2'])).toBe(false)
-			expect(isBoardAddress({ scope: 'checkout', target: scratch.path })).toBe(true)
+			expect(isBoardAddress({ checkout: scratch.path })).toBe(true)
 			expect(isBoardAddress({ scope: 'other', target: scratch.path })).toBe(false)
-			expect(readBoardAlerts(root, scratch.path, 1_000)).toStrictEqual([])
+			expect(readBoardAlerts(root, { cwd: scratch.path }, 1_000)).toStrictEqual({ alerts: [] })
 			expect(() => reportBoardAlerts(root, scratch.path, 1_000)).not.toThrow()
 			const status = runSkillScript(LANE_SCRIPT, ['--status', '--root', root, '--json'])
 			expect(status.status).toBe(0)
@@ -5046,54 +5249,82 @@ describe('lane.ts', () => {
 			expect(status.stderr).toBe('')
 		})
 
-		it('reads host-wide urgent alerts in sequence order and renders session targets with sanitized control characters', () => {
-			const scratch = createScratch({ prefix: 'lane-board-urgent-' })
+		it('reads host-wide critical and active alerts in sequence order and renders sanitized control characters', () => {
+			const scratch = createScratch({ prefix: 'lane-board-alerts-' })
 			onTestFinished(() => scratch.destroy())
 			const root = join(scratch.path, 'lane')
 			const messagesDir = join(scratch.path, BOARD_DIRECTORY, BOARD_MESSAGES_DIRECTORY)
 			const now = 10_000
 			writeBoardRecord(messagesDir, 2, {
-				protocol: 1,
+				protocol: 2,
 				sender: 'peer-b\u001b[31m',
 				host: hostname(),
 				platform: process.platform,
 				cwd: scratch.path,
 				posted: now - 100,
 				expiry: now + 60_000,
+				priority: 'critical',
 				category: 'hold',
 				text: 'holding\u001b[31m red\u001b[0m\u0007\nline\u0085\ufeff',
 			})
 			writeBoardRecord(messagesDir, 1, {
-				protocol: 1,
+				protocol: 2,
 				sender: 'peer-a',
 				host: hostname(),
 				platform: process.platform,
 				cwd: scratch.path,
 				posted: now - 200,
 				expiry: now + 60_000,
+				priority: 'active',
 				category: 'solo',
-				address: { scope: 'session', target: 'agent-1\u001b]0;title\u0007' },
+				targets: [{ session: 'agent-1' }],
 				text: 'running bench',
 			})
-			const alerts = readBoardAlerts(root, scratch.path, now)
-			expect(alerts).toStrictEqual([
+			writeBoardRecord(messagesDir, 3, {
+				protocol: 2,
+				sender: 'peer-c',
+				host: hostname(),
+				platform: process.platform,
+				cwd: scratch.path,
+				posted: now - 50,
+				expiry: now + 60_000,
+				priority: 'active',
+				text: 'categoryless notice',
+			})
+			const result = readBoardAlerts(root, { cwd: scratch.path, session: 'agent-1' }, now)
+			expect(result.stop).toBeUndefined()
+			expect(result.alerts).toStrictEqual([
 				{
 					sequence: 1,
-					category: 'solo',
 					sender: 'peer-a',
+					priority: 'active',
+					category: 'solo',
 					text: 'running bench',
-					target: 'agent-1\u001b]0;title\u0007',
+					posted: now - 200,
+					expiry: now + 60_000,
 				},
 				{
 					sequence: 2,
-					category: 'hold',
 					sender: 'peer-b\u001b[31m',
+					priority: 'critical',
+					category: 'hold',
 					text: 'holding\u001b[31m red\u001b[0m\u0007\nline\u0085\ufeff',
+					posted: now - 100,
+					expiry: now + 60_000,
+				},
+				{
+					sequence: 3,
+					sender: 'peer-c',
+					priority: 'active',
+					text: 'categoryless notice',
+					posted: now - 50,
+					expiry: now + 60_000,
 				},
 			])
-			expect(alerts.map((alert) => renderBoardAlert(alert))).toStrictEqual([
-				'lane: alert sequence=1 category=solo sender="peer-a" target="agent-1" text="running bench"',
-				'lane: alert sequence=2 category=hold sender="peer-b" text="holding red line"',
+			expect(result.alerts.map((alert) => renderBoardAlert(alert))).toStrictEqual([
+				'lane: alert sequence=1 priority=active category=solo sender="peer-a" text="running bench"',
+				'lane: alert sequence=2 priority=critical category=hold sender="peer-b" text="holding red line"',
+				'lane: alert sequence=3 priority=active category=active sender="peer-c" text="categoryless notice"',
 			])
 			expect(sanitizeBoardText('\u001b[32mok\u001b[0m\u0000\t\r\n\u007f\u009b\ufeff!')).toBe(
 				'ok   !',
@@ -5111,20 +5342,21 @@ describe('lane.ts', () => {
 			const sibling = scratch.ensure('sibling')
 			const now = 20_000
 			writeBoardRecord(messagesDir, 1, {
-				protocol: 1,
+				protocol: 2,
 				sender: 'peer-a',
 				host: hostname(),
 				platform: process.platform,
 				cwd: checkout,
 				posted: now - 100,
 				expiry: now + 60_000,
+				priority: 'active',
 				category: 'window',
-				address: { scope: 'checkout', target: checkout },
+				targets: [{ checkout }],
 				text: 'checkout freeze',
 			})
-			expect(readBoardAlerts(root, checkout, now)).toHaveLength(1)
-			expect(readBoardAlerts(root, nested, now)).toHaveLength(1)
-			expect(readBoardAlerts(root, sibling, now)).toStrictEqual([])
+			expect(readBoardAlerts(root, { cwd: checkout }, now).alerts).toHaveLength(1)
+			expect(readBoardAlerts(root, { cwd: nested }, now).alerts).toHaveLength(1)
+			expect(readBoardAlerts(root, { cwd: sibling }, now)).toStrictEqual({ alerts: [] })
 		})
 
 		it('matches repository-scoped alerts across a linked git worktree through the shared common directory', () => {
@@ -5144,6 +5376,7 @@ describe('lane.ts', () => {
 			mkdirSync(nestedWorktree, { recursive: true })
 			const mainCommon = resolveBoardCommonDir(repo)
 			expect(mainCommon).toBeDefined()
+			if (mainCommon === undefined) throw new Error('expected git common dir')
 			expect(resolveBoardCommonDir(worktree)).toBe(mainCommon)
 			expect(resolveBoardCommonDir(nestedWorktree)).toBe(mainCommon)
 			expect(resolveBoardCommonDir(outside)).toBeUndefined()
@@ -5151,7 +5384,7 @@ describe('lane.ts', () => {
 			const messagesDir = join(scratch.path, BOARD_DIRECTORY, BOARD_MESSAGES_DIRECTORY)
 			const now = 30_000
 			writeBoardRecord(messagesDir, 1, {
-				protocol: 1,
+				protocol: 2,
 				sender: 'peer-repo',
 				host: hostname(),
 				platform: process.platform,
@@ -5159,42 +5392,57 @@ describe('lane.ts', () => {
 				repository: mainCommon,
 				posted: now - 100,
 				expiry: now + 60_000,
+				priority: 'critical',
 				category: 'stop',
-				address: { scope: 'repository', target: mainCommon },
+				targets: [{ repository: mainCommon }],
 				text: 'stop edits across worktrees',
 			})
-			expect(readBoardAlerts(root, repo, now)).toHaveLength(1)
-			expect(readBoardAlerts(root, worktree, now)).toHaveLength(1)
-			expect(readBoardAlerts(root, nestedWorktree, now)).toHaveLength(1)
-			expect(readBoardAlerts(root, outside, now)).toStrictEqual([])
+			const repoResult = readBoardAlerts(root, { cwd: repo, repository: mainCommon }, now)
+			expect(repoResult.alerts).toHaveLength(1)
+			expect(repoResult.stop?.sequence).toBe(1)
+			expect(
+				readBoardAlerts(root, { cwd: worktree, repository: mainCommon }, now).alerts,
+			).toHaveLength(1)
+			expect(
+				readBoardAlerts(root, { cwd: nestedWorktree, repository: mainCommon }, now).alerts,
+			).toHaveLength(1)
+			expect(readBoardAlerts(root, { cwd: outside }, now)).toStrictEqual({ alerts: [] })
 		})
 
-		it('omits retracted, superseded, expired, passive, wrong-protocol, foreign-host, malformed-address, and truncated records fail-open', () => {
+		it('omits retracted, superseded, expired, passive, wrong-protocol, foreign-host, malformed-target, and truncated records fail-open', () => {
 			const scratch = createScratch({ prefix: 'lane-board-filter-' })
 			onTestFinished(() => scratch.destroy())
 			const root = join(scratch.path, 'lane')
 			const messagesDir = join(scratch.path, BOARD_DIRECTORY, BOARD_MESSAGES_DIRECTORY)
 			const now = 40_000
 			const base = {
-				protocol: 1,
+				protocol: 2,
 				sender: 'peer-a',
 				host: hostname(),
 				platform: process.platform,
 				cwd: scratch.path,
 				posted: now - 500,
 				expiry: now + 60_000,
+				priority: 'active',
 			}
 			writeBoardRecord(messagesDir, 1, { ...base, category: 'solo', text: 'retracted alert' })
 			writeBoardRecord(messagesDir, 2, { ...base, retracts: 1 })
-			writeBoardRecord(messagesDir, 3, { ...base, category: 'hold', text: 'old hold' })
+			writeBoardRecord(messagesDir, 3, {
+				...base,
+				priority: 'critical',
+				category: 'hold',
+				text: 'old hold',
+			})
 			writeBoardRecord(messagesDir, 4, {
 				...base,
+				priority: 'critical',
 				category: 'hold',
 				text: 'updated hold',
 				supersedes: [3],
 			})
 			writeBoardRecord(messagesDir, 5, {
 				...base,
+				priority: 'critical',
 				category: 'stop',
 				text: 'boundary expired',
 				expiry: now,
@@ -5205,28 +5453,36 @@ describe('lane.ts', () => {
 				text: 'past expired',
 				expiry: now - 1,
 			})
-			writeBoardRecord(messagesDir, 7, { ...base, topic: 'note', text: 'passive notice' })
+			writeBoardRecord(messagesDir, 7, {
+				...base,
+				priority: 'passive',
+				topic: 'note',
+				text: 'passive notice',
+			})
 			writeBoardRecord(messagesDir, 8, { ...base, category: 'info', text: 'unknown category' })
 			writeBoardRecord(messagesDir, 9, {
 				...base,
-				protocol: 2,
+				protocol: 1,
+				priority: 'critical',
 				category: 'stop',
-				text: 'future protocol',
+				text: 'legacy protocol',
 				retracts: 4,
 			})
 			writeBoardRecord(messagesDir, 10, {
 				...base,
 				host: 'foreign-host-never-matches',
+				priority: 'critical',
 				category: 'stop',
 				text: 'foreign alert',
 				retracts: 4,
 			})
-			writeFileSync(join(messagesDir, '000000000011.json'), '{"protocol":1,"category":"stop"')
+			writeFileSync(join(messagesDir, '000000000011.json'), '{"protocol":2,"category":"stop"')
 			writeBoardRecord(messagesDir, 12, {
 				...base,
+				priority: 'critical',
 				category: 'stop',
-				text: 'bad address',
-				address: { scope: 'unknown', target: 'x' },
+				text: 'bad targets',
+				targets: [{ scope: 'unknown' }],
 			})
 			writeBoardRecord(messagesDir, 13, {
 				...base,
@@ -5234,10 +5490,28 @@ describe('lane.ts', () => {
 				text: 'active withdraw',
 				expiry: now + 1,
 			})
-			expect(readBoardAlerts(root, scratch.path, now)).toStrictEqual([
-				{ sequence: 4, category: 'hold', sender: 'peer-a', text: 'updated hold' },
-				{ sequence: 13, category: 'withdraw', sender: 'peer-a', text: 'active withdraw' },
-			])
+			expect(readBoardAlerts(root, { cwd: scratch.path }, now)).toStrictEqual({
+				alerts: [
+					{
+						sequence: 4,
+						sender: 'peer-a',
+						priority: 'critical',
+						category: 'hold',
+						text: 'updated hold',
+						posted: now - 500,
+						expiry: now + 60_000,
+					},
+					{
+						sequence: 13,
+						sender: 'peer-a',
+						priority: 'active',
+						category: 'withdraw',
+						text: 'active withdraw',
+						posted: now - 500,
+						expiry: now + 1,
+					},
+				],
+			})
 		})
 
 		it('skips symlinked board and messages directories fail-open', () => {
@@ -5247,20 +5521,25 @@ describe('lane.ts', () => {
 			const realBoard = scratch.ensure('real-board')
 			const realMessages = join(realBoard, BOARD_MESSAGES_DIRECTORY)
 			writeBoardRecord(realMessages, 1, {
-				protocol: 1,
+				protocol: 2,
 				sender: 'peer-a',
 				host: hostname(),
 				platform: process.platform,
 				cwd: scratch.path,
 				posted: now - 100,
 				expiry: now + 60_000,
+				priority: 'critical',
 				category: 'stop',
 				text: 'through link',
 			})
 			const dirLinkType = process.platform === 'win32' ? 'junction' : 'dir'
 			const linkedBoardParent = scratch.ensure('case-board-link')
 			symlinkSync(realBoard, join(linkedBoardParent, BOARD_DIRECTORY), dirLinkType)
-			expect(readBoardAlerts(join(linkedBoardParent, 'lane'), scratch.path, now)).toStrictEqual([])
+			expect(
+				readBoardAlerts(join(linkedBoardParent, 'lane'), { cwd: scratch.path }, now),
+			).toStrictEqual({
+				alerts: [],
+			})
 			const linkedMessagesParent = scratch.ensure('case-messages-link')
 			mkdirSync(join(linkedMessagesParent, BOARD_DIRECTORY), { recursive: true })
 			symlinkSync(
@@ -5268,9 +5547,9 @@ describe('lane.ts', () => {
 				join(linkedMessagesParent, BOARD_DIRECTORY, BOARD_MESSAGES_DIRECTORY),
 				dirLinkType,
 			)
-			expect(readBoardAlerts(join(linkedMessagesParent, 'lane'), scratch.path, now)).toStrictEqual(
-				[],
-			)
+			expect(
+				readBoardAlerts(join(linkedMessagesParent, 'lane'), { cwd: scratch.path }, now),
+			).toStrictEqual({ alerts: [] })
 		})
 
 		it('skips symlinked message files fail-open', (context) => {
@@ -5279,13 +5558,14 @@ describe('lane.ts', () => {
 			const now = 50_000
 			const realMessages = join(scratch.ensure('real-board'), BOARD_MESSAGES_DIRECTORY)
 			const realFile = writeBoardRecord(realMessages, 1, {
-				protocol: 1,
+				protocol: 2,
 				sender: 'peer-a',
 				host: hostname(),
 				platform: process.platform,
 				cwd: scratch.path,
 				posted: now - 100,
 				expiry: now + 60_000,
+				priority: 'critical',
 				category: 'stop',
 				text: 'through file link',
 			})
@@ -5298,7 +5578,11 @@ describe('lane.ts', () => {
 				) !== undefined,
 				'the host refused unprivileged file symlink creation',
 			)
-			expect(readBoardAlerts(join(linkedFileParent, 'lane'), scratch.path, now)).toStrictEqual([])
+			expect(
+				readBoardAlerts(join(linkedFileParent, 'lane'), { cwd: scratch.path }, now),
+			).toStrictEqual({
+				alerts: [],
+			})
 		})
 
 		it('rejects malformed records and tombstones without emitting or suppressing valid alerts', () => {
@@ -5308,13 +5592,14 @@ describe('lane.ts', () => {
 			const messagesDir = join(scratch.path, BOARD_DIRECTORY, BOARD_MESSAGES_DIRECTORY)
 			const now = 55_000
 			const base = {
-				protocol: 1,
+				protocol: 2,
 				sender: 'peer-a',
 				host: hostname(),
 				platform: process.platform,
 				cwd: scratch.path,
 				posted: now - 500,
 				expiry: now + 60_000,
+				priority: 'active',
 			}
 			const validOne = writeBoardRecord(messagesDir, 1, {
 				...base,
@@ -5323,49 +5608,53 @@ describe('lane.ts', () => {
 			})
 			writeBoardRecord(messagesDir, 2, {
 				...base,
+				priority: 'critical',
 				category: 'hold',
 				text: 'valid alert two',
 			})
 			const invalidFiles = [
 				writeBoardRecord(messagesDir, 3, {
 					...base,
-					protocol: 2,
+					protocol: 1,
 					category: 'stop',
 					text: 'bad protocol',
 					retracts: 1,
 					supersedes: [2],
 				}),
 				writeBoardRecord(messagesDir, 4, {
-					protocol: 1,
+					protocol: 2,
 					sender: 'peer-a',
 					host: hostname(),
 					cwd: scratch.path,
 					posted: now - 100,
 					expiry: now + 60_000,
+					priority: 'critical',
 					category: 'stop',
 					text: 'missing platform',
 					retracts: 1,
 					supersedes: [2],
 				}),
 				writeBoardRecord(messagesDir, 5, {
-					protocol: 1,
+					protocol: 2,
 					sender: 'peer-a',
 					host: hostname(),
 					platform: process.platform,
 					posted: now - 100,
 					expiry: now + 60_000,
+					priority: 'critical',
 					category: 'stop',
 					text: 'missing cwd',
 					retracts: 1,
 					supersedes: [2],
 				}),
 				writeBoardRecord(messagesDir, 6, {
-					protocol: 1,
+					protocol: 2,
 					sender: 'peer-a',
 					host: hostname(),
 					platform: process.platform,
 					cwd: scratch.path,
 					expiry: now + 60_000,
+					priority: 'critical',
 					category: 'stop',
 					text: 'missing posted',
 					retracts: 1,
@@ -5374,8 +5663,8 @@ describe('lane.ts', () => {
 				writeBoardRecord(messagesDir, 7, {
 					...base,
 					category: 'stop',
-					text: 'unknown scope',
-					address: { scope: 'unknown', target: 'x' },
+					text: 'unknown targets',
+					targets: [{ scope: 'unknown' }],
 					retracts: 1,
 					supersedes: [2],
 				}),
@@ -5413,18 +5702,18 @@ describe('lane.ts', () => {
 			expect(readBoardRecord(validOne, 1, hostname())).toStrictEqual({
 				sequence: 1,
 				sender: 'peer-a',
+				priority: 'active',
 				category: 'solo',
 				text: 'valid alert one',
+				posted: now - 500,
 				expiry: now + 60_000,
 				supersedes: [],
 			})
 			expect(
 				invalidFiles.map((file, index) => readBoardRecord(file, index + 3, hostname())),
 			).toStrictEqual(Array.from({ length: invalidFiles.length }, () => undefined))
-			expect(readBoardAlerts(root, scratch.path, now)).toStrictEqual([
-				{ sequence: 1, category: 'solo', sender: 'peer-a', text: 'valid alert one' },
-				{ sequence: 2, category: 'hold', sender: 'peer-a', text: 'valid alert two' },
-			])
+			const scanned = readBoardAlerts(root, { cwd: scratch.path }, now)
+			expect(scanned.alerts.map((alert) => alert.sequence)).toStrictEqual([1, 2])
 		})
 
 		it('skips a symlinked board parent directory fail-open', () => {
@@ -5433,13 +5722,14 @@ describe('lane.ts', () => {
 			const now = 56_000
 			const realParent = scratch.ensure('real-parent')
 			writeBoardRecord(join(realParent, BOARD_DIRECTORY, BOARD_MESSAGES_DIRECTORY), 1, {
-				protocol: 1,
+				protocol: 2,
 				sender: 'peer-a',
 				host: hostname(),
 				platform: process.platform,
 				cwd: scratch.path,
 				posted: now - 100,
 				expiry: now + 60_000,
+				priority: 'critical',
 				category: 'stop',
 				text: 'through parent link',
 			})
@@ -5447,7 +5737,9 @@ describe('lane.ts', () => {
 			const linkedParent = join(scratch.path, 'linked-parent')
 			symlinkSync(realParent, linkedParent, dirLinkType)
 			const linkedLaneRoot = join(linkedParent, 'lane')
-			expect(readBoardAlerts(linkedLaneRoot, scratch.path, now)).toStrictEqual([])
+			expect(readBoardAlerts(linkedLaneRoot, { cwd: scratch.path }, now)).toStrictEqual({
+				alerts: [],
+			})
 			const status = runSkillScript(LANE_SCRIPT, ['--status', '--root', linkedLaneRoot, '--json'])
 			expect(status.status).toBe(0)
 			expect(JSON.parse(status.stdout)).toStrictEqual({ tickets: [] })
@@ -5468,33 +5760,45 @@ describe('lane.ts', () => {
 			const root = join(scratch.path, 'lane')
 			const messagesDir = join(scratch.path, BOARD_DIRECTORY, BOARD_MESSAGES_DIRECTORY)
 			writeBoardRecord(messagesDir, 1, {
-				protocol: 1,
+				protocol: 2,
 				sender: 'peer-phantom',
 				host: hostname(),
 				platform: process.platform,
 				cwd: brokenRepo,
 				posted: now - 100,
 				expiry: now + 60_000,
+				priority: 'critical',
 				category: 'stop',
-				address: { scope: 'repository', target: join(brokenRepo, 'missing') },
+				targets: [{ repository: join(brokenRepo, 'missing') }],
 				text: 'phantom repository alert',
 			})
 			writeBoardRecord(messagesDir, 2, {
-				protocol: 1,
+				protocol: 2,
 				sender: 'peer-real',
 				host: hostname(),
 				platform: process.platform,
 				cwd: realRepo,
 				posted: now - 50,
 				expiry: now + 60_000,
+				priority: 'critical',
 				category: 'hold',
-				address: { scope: 'repository', target: realCommon },
+				targets: [{ repository: realCommon }],
 				text: 'real repository alert',
 			})
-			expect(readBoardAlerts(root, brokenRepo, now)).toStrictEqual([])
-			expect(readBoardAlerts(root, realRepo, now)).toStrictEqual([
-				{ sequence: 2, category: 'hold', sender: 'peer-real', text: 'real repository alert' },
-			])
+			expect(readBoardAlerts(root, { cwd: brokenRepo }, now)).toStrictEqual({ alerts: [] })
+			expect(readBoardAlerts(root, { cwd: realRepo, repository: realCommon }, now)).toStrictEqual({
+				alerts: [
+					{
+						sequence: 2,
+						sender: 'peer-real',
+						priority: 'critical',
+						category: 'hold',
+						text: 'real repository alert',
+						posted: now - 50,
+						expiry: now + 60_000,
+					},
+				],
+			})
 		})
 
 		it('returns no alerts and keeps the lane running when the messages directory cannot be read', (context) => {
@@ -5504,24 +5808,25 @@ describe('lane.ts', () => {
 			const root = join(scratch.path, 'lane')
 			const messagesDir = join(scratch.path, BOARD_DIRECTORY, BOARD_MESSAGES_DIRECTORY)
 			writeBoardRecord(messagesDir, 1, {
-				protocol: 1,
+				protocol: 2,
 				sender: 'peer-a',
 				host: hostname(),
 				platform: process.platform,
 				cwd: scratch.path,
 				posted: now - 100,
 				expiry: now + 60_000,
+				priority: 'critical',
 				category: 'hold',
 				text: 'hidden while unreadable',
 			})
-			expect(readBoardAlerts(root, scratch.path, now)).toHaveLength(1)
+			expect(readBoardAlerts(root, { cwd: scratch.path }, now).alerts).toHaveLength(1)
 			const restore = denyDirectoryRead(messagesDir)
 			try {
 				context.skip(
 					captureError(() => readdirSync(messagesDir)) === undefined,
 					'the host let this process list a directory after read access was withheld',
 				)
-				expect(readBoardAlerts(root, scratch.path, now)).toStrictEqual([])
+				expect(readBoardAlerts(root, { cwd: scratch.path }, now)).toStrictEqual({ alerts: [] })
 				const status = runSkillScript(LANE_SCRIPT, ['--status', '--root', root, '--json'])
 				expect(status.status).toBe(0)
 				expect(JSON.parse(status.stdout)).toStrictEqual({ tickets: [] })
@@ -5529,40 +5834,42 @@ describe('lane.ts', () => {
 			} finally {
 				restore()
 			}
-			expect(readBoardAlerts(root, scratch.path, now)).toHaveLength(1)
+			expect(readBoardAlerts(root, { cwd: scratch.path }, now).alerts).toHaveLength(1)
 		})
 
-		it('prints urgent alerts to stderr on --status, --history, and runs while preserving pure JSON stdout and exit codes', async () => {
+		it('prints active and critical alerts to stderr on --status, --history, and runs while preserving pure JSON stdout and exit codes', async () => {
 			const bench = await startLaneBench()
 			onTestFinished(() => bench.destroy())
 			const messagesDir = join(dirname(bench.root), BOARD_DIRECTORY, BOARD_MESSAGES_DIRECTORY)
 			const now = Date.now()
 			writeBoardRecord(messagesDir, 1, {
-				protocol: 1,
+				protocol: 2,
 				sender: 'peer-1',
 				host: hostname(),
 				platform: process.platform,
 				cwd: WORKSPACE_ROOT,
 				posted: now - 100,
 				expiry: now + 60_000,
+				priority: 'active',
 				category: 'solo',
 				text: 'bench running',
 			})
 			writeBoardRecord(messagesDir, 2, {
-				protocol: 1,
+				protocol: 2,
 				sender: 'peer-2',
 				host: hostname(),
 				platform: process.platform,
 				cwd: WORKSPACE_ROOT,
 				posted: now - 50,
 				expiry: now + 60_000,
+				priority: 'critical',
 				category: 'hold',
-				address: { scope: 'session', target: 'worker-a' },
 				text: 'pause edits',
 			})
-			const firstLine = 'lane: alert sequence=1 category=solo sender="peer-1" text="bench running"'
+			const firstLine =
+				'lane: alert sequence=1 priority=active category=solo sender="peer-1" text="bench running"'
 			const secondLine =
-				'lane: alert sequence=2 category=hold sender="peer-2" target="worker-a" text="pause edits"'
+				'lane: alert sequence=2 priority=critical category=hold sender="peer-2" text="pause edits"'
 			const status = runSkillScript(LANE_SCRIPT, ['--status', '--root', bench.root, '--json'])
 			expect(status.status).toBe(0)
 			expect(JSON.parse(status.stdout)).toStrictEqual({ tickets: [] })
@@ -5593,7 +5900,7 @@ describe('lane.ts', () => {
 			expect(readSequences(readNames(bench.root))).toStrictEqual([])
 		})
 
-		it('reads urgent alerts posted by board.ts and clears them after board.ts retracts them', async () => {
+		it('reads alerts posted by board.ts and clears them after board.ts retracts them', async () => {
 			const bench = await startLaneBench()
 			onTestFinished(() => bench.destroy())
 			const boardRoot = join(dirname(bench.root), BOARD_DIRECTORY)
@@ -5602,7 +5909,7 @@ describe('lane.ts', () => {
 				'--as',
 				'parity-sender',
 				'--category',
-				'solo',
+				'hold',
 				'--text',
 				'running full suite',
 				'--root',
@@ -5610,15 +5917,17 @@ describe('lane.ts', () => {
 			])
 			expect(posted.status).toBe(0)
 			const expectedLine =
-				'lane: alert sequence=1 category=solo sender="parity-sender" text="running full suite"'
+				'lane: alert sequence=1 priority=critical category=hold sender="parity-sender" text="running full suite"'
 			const before = runSkillScript(LANE_SCRIPT, ['--status', '--root', bench.root, '--json'])
 			expect(before.status).toBe(0)
 			expect(JSON.parse(before.stdout)).toStrictEqual({ tickets: [] })
 			expect(before.stderr).toContain(expectedLine)
-			expect(readBoardAlerts(bench.root, WORKSPACE_ROOT)).toStrictEqual([
+			const readBefore = readBoardAlerts(bench.root, { cwd: WORKSPACE_ROOT })
+			expect(readBefore.alerts).toMatchObject([
 				{
 					sequence: 1,
-					category: 'solo',
+					priority: 'critical',
+					category: 'hold',
 					sender: 'parity-sender',
 					text: 'running full suite',
 				},
@@ -5636,7 +5945,7 @@ describe('lane.ts', () => {
 			expect(after.status).toBe(0)
 			expect(JSON.parse(after.stdout)).toStrictEqual({ tickets: [] })
 			expect(after.stderr).not.toContain('lane: alert')
-			expect(readBoardAlerts(bench.root, WORKSPACE_ROOT)).toStrictEqual([])
+			expect(readBoardAlerts(bench.root, { cwd: WORKSPACE_ROOT })).toStrictEqual({ alerts: [] })
 		})
 
 		it('matches checkout and linked-worktree repository alerts posted by board.ts', async () => {
@@ -5691,8 +6000,9 @@ describe('lane.ts', () => {
 			)
 			expect(postedRepo.status).toBe(0)
 			const checkoutLine =
-				'lane: alert sequence=1 category=window sender="peer-checkout" text="checkout lock"'
-			const repoLine = 'lane: alert sequence=2 category=stop sender="peer-repo" text="repo freeze"'
+				'lane: alert sequence=1 priority=active category=window sender="peer-checkout" text="checkout lock"'
+			const repoLine =
+				'lane: alert sequence=2 priority=critical category=stop sender="peer-repo" text="repo freeze"'
 			const atRepo = runSkillScript(LANE_SCRIPT, ['--status', '--root', bench.root, '--json'], {
 				cwd: repo,
 			})
@@ -5761,46 +6071,50 @@ describe('lane.ts', () => {
 			const messagesDir = join(dirname(bench.root), BOARD_DIRECTORY, BOARD_MESSAGES_DIRECTORY)
 			const now = Date.now()
 			writeBoardRecord(messagesDir, 1, {
-				protocol: 1,
+				protocol: 2,
 				sender: 'peer-checkout',
 				host: hostname(),
 				platform: process.platform,
 				cwd: repo,
 				posted: now - 100,
 				expiry: now + 60_000,
+				priority: 'active',
 				category: 'window',
-				address: { scope: 'checkout', target: repo },
+				targets: [{ checkout: repo }],
 				text: 'target checkout',
 			})
 			writeBoardRecord(messagesDir, 2, {
-				protocol: 1,
+				protocol: 2,
 				sender: 'peer-repo',
 				host: hostname(),
 				platform: process.platform,
 				cwd: repo,
 				posted: now - 50,
 				expiry: now + 60_000,
+				priority: 'critical',
 				category: 'stop',
-				address: { scope: 'repository', target: commonDir },
+				targets: [{ repository: commonDir }],
 				text: 'target repository',
 			})
 			writeBoardRecord(messagesDir, 3, {
-				protocol: 1,
+				protocol: 2,
 				sender: 'peer-other',
 				host: hostname(),
 				platform: process.platform,
 				cwd: otherDir,
 				posted: now - 25,
 				expiry: now + 60_000,
+				priority: 'critical',
 				category: 'hold',
-				address: { scope: 'checkout', target: otherDir },
+				targets: [{ checkout: otherDir }],
 				text: 'caller cwd',
 			})
 			const checkoutLine =
-				'lane: alert sequence=1 category=window sender="peer-checkout" text="target checkout"'
+				'lane: alert sequence=1 priority=active category=window sender="peer-checkout" text="target checkout"'
 			const repoLine =
-				'lane: alert sequence=2 category=stop sender="peer-repo" text="target repository"'
-			const otherLine = 'lane: alert sequence=3 category=hold sender="peer-other" text="caller cwd"'
+				'lane: alert sequence=2 priority=critical category=stop sender="peer-repo" text="target repository"'
+			const otherLine =
+				'lane: alert sequence=3 priority=critical category=hold sender="peer-other" text="caller cwd"'
 			const forRepo = runSkillScript(
 				LANE_SCRIPT,
 				['--history', '--cwd', repo, '--root', bench.root, '--json'],
@@ -5834,9 +6148,970 @@ describe('lane.ts', () => {
 		})
 	})
 
+	describe('protocol 2 scheduling, calibration, Dekker solo, preflight guards, and replay SLOs', () => {
+		it('computes calibrated limits, bounded unproven footprints, and overcommit warnings', () => {
+			const calibrated = computeCalibratedLimits(16, Math.round(127.73 * GIB))
+			expect(calibrated).toStrictEqual({
+				slots: 4,
+				budget: { cores: 12, memory: 32 * GIB, processes: 80 },
+				threshold: { duration: 90_000, cores: 3, memory: 8 * GIB, processes: 20 },
+			})
+			expect(scanLimitsProblems(calibrated)).toStrictEqual([])
+			expect(scanLimitsWarnings(calibrated)).toStrictEqual([])
+			const unproven = computeUnprovenFootprint(calibrated)
+			expect(unproven).toStrictEqual({ cores: 3, memory: 8 * GIB, processes: 20 })
+			expect(fitsBudget([unproven, unproven, unproven, unproven], calibrated)).toBe(true)
+			expect(fitsBudget([unproven, unproven, unproven, unproven, unproven], calibrated)).toBe(false)
+
+			const overcommitted: Limits = {
+				slots: 4,
+				budget: { cores: 8, memory: 16 * GIB, processes: 40 },
+				threshold: { duration: 90_000, cores: 4, memory: 8 * GIB, processes: 20 },
+			}
+			expect(scanLimitsProblems(overcommitted)).toStrictEqual([])
+			expect(scanLimitsWarnings(overcommitted)).toHaveLength(3)
+			expect(computeUnprovenFootprint(overcommitted)).toStrictEqual({
+				cores: 2,
+				memory: 4 * GIB,
+				processes: 10,
+			})
+		})
+
+		it('calibrates limits.json with --calibrate --json and refuses mode conflicts', () => {
+			const scratch = createScratch({ prefix: 'lane-calibrate-' })
+			onTestFinished(() => scratch.destroy())
+			const root = join(scratch.path, 'lane')
+			const run = runSkillScript(LANE_SCRIPT, ['--calibrate', '--root', root, '--json'])
+			expect(run.status).toBe(0)
+			const parsed: unknown = JSON.parse(run.stdout)
+			expect(isLimits(parsed)).toBe(true)
+			expect(readLimits(root)).toStrictEqual(parsed)
+			expect(runSkillScript(LANE_SCRIPT, ['--calibrate', '--status', '--root', root]).status).toBe(
+				64,
+			)
+		})
+
+		it('seeds SCAFFOLD_LIGHT_VERBS light and leaves other scaffold verbs unseeded', () => {
+			expect(SCAFFOLD_LIGHT_VERBS).toStrictEqual(['audit', 'surface'])
+			expect(readSeed(['npx', 'scaffold', 'audit'])).toBe('light')
+			expect(readSeed(['npx', 'scaffold', 'audit', '--offline'])).toBe('light')
+			expect(readSeed(['npx', 'scaffold', 'surface'])).toBe('light')
+			expect(readSeed(['scaffold', 'surface'])).toBe('light')
+			expect(readSeed(['npx', 'scaffold', 'repair'])).toBeUndefined()
+			expect(readSeed(['npx', 'scaffold', 'overwrite'])).toBeUndefined()
+		})
+
+		it('recovers breaches after CLEAN_RECOVERY_RUNS and ages out breaches past BREACH_AGE_MS', () => {
+			expect(CLEAN_RECOVERY_RUNS).toBe(1)
+			expect(BREACH_AGE_MS).toBe(86_400_000)
+			const breach: Outcome = { ...CLEAN, code: BREACH_CODE }
+			const now = 200_000_000
+			expect(summarizeOutcomes([breach], LIMITS.threshold, now, [now - 1_000])).toBe('breach')
+			expect(
+				summarizeOutcomes([breach, CLEAN], LIMITS.threshold, now, [now - 2_000, now - 1_000]),
+			).toBe('unproven')
+			expect(summarizeOutcomes([breach], LIMITS.threshold, now, [now - BREACH_AGE_MS - 1])).toBe(
+				'unproven',
+			)
+		})
+
+		it('classifies heavy spans and orders heavy queue with a static cycle-free total order', () => {
+			expect(classifyHeavySpan({ solo: false, median: 12_000, cap: 600, monolith: true })).toBe(
+				'short',
+			)
+			expect(classifyHeavySpan({ solo: false, median: 120_000, cap: 600, monolith: true })).toBe(
+				'standard',
+			)
+			expect(classifyHeavySpan({ solo: false, median: 400_000, cap: 600, monolith: false })).toBe(
+				'long',
+			)
+			expect(classifyHeavySpan({ solo: false, cap: 120, monolith: true })).toBe('long')
+			expect(classifyHeavySpan({ solo: true, cap: 120, monolith: false })).toBe('standard')
+			expect(classifyHeavySpan({ solo: false, cap: 120, monolith: false })).toBe('short')
+
+			const baseTime = 1_000_000
+			const last: HeavyState = {
+				protocol: PROTOCOL,
+				sequence: 1,
+				session: 'session-a',
+				ended: baseTime,
+				duration: 10_000,
+				expiry: baseTime + BATON_GRACE_MS,
+			}
+			// Non-starving: other session beats same session; within other session, short beats standard beats long beats solo.
+			const queueFair: readonly Entry[] = [
+				createScheduleEntry(2, 'session-a', 'short', baseTime - 5_000),
+				createScheduleEntry(3, 'session-b', 'short', baseTime - 5_000, 'timing'),
+				createScheduleEntry(4, 'session-b', 'long', baseTime - 5_000),
+				createScheduleEntry(5, 'session-b', 'short', baseTime - 1_000),
+			]
+			const fair = scheduleHeavyQueue({
+				queue: queueFair,
+				running: [],
+				last,
+				limits: LIMITS,
+				now: baseTime + 5_000,
+			})
+			expect(fair.winner).toBe(5)
+			expect(fair.overdue).toStrictEqual([])
+
+			// Starvation promotion: evaluated strictly against last.ended (never Date.now()); lowest overdue seq wins even if same session + solo.
+			const queueOverdue: readonly Entry[] = [
+				createScheduleEntry(
+					2,
+					'session-a',
+					'long',
+					baseTime - MAX_WAIT_PROMOTE_MS - 1_000,
+					'timing',
+				),
+				createScheduleEntry(3, 'session-b', 'short', baseTime - 1_000),
+			]
+			const overdueAtEarly = scheduleHeavyQueue({
+				queue: queueOverdue,
+				running: [],
+				last,
+				limits: LIMITS,
+				now: baseTime + 5_000,
+			})
+			const overdueAtLate = scheduleHeavyQueue({
+				queue: queueOverdue,
+				running: [],
+				last,
+				limits: LIMITS,
+				now: baseTime + 500_000,
+			})
+			expect(overdueAtEarly.winner).toBe(2)
+			expect(overdueAtEarly.overdue).toStrictEqual([2])
+			expect(overdueAtLate).toStrictEqual(overdueAtEarly)
+
+			// Baton grace: honors baton while now < expiry, falls through at expiry.
+			const withBaton: HeavyState = { ...last, baton: 4, expiry: baseTime + BATON_GRACE_MS }
+			expect(
+				scheduleHeavyQueue({
+					queue: queueFair,
+					running: [],
+					last: withBaton,
+					limits: LIMITS,
+					now: baseTime + 500,
+				}).winner,
+			).toBe(4)
+			expect(
+				scheduleHeavyQueue({
+					queue: queueFair,
+					running: [],
+					last: withBaton,
+					limits: LIMITS,
+					now: baseTime + BATON_GRACE_MS,
+				}).winner,
+			).toBe(5)
+
+			// Directory-blocked heavy entry reported in `blocked` and skipped.
+			const blockedQueue: readonly Entry[] = [
+				createScheduleEntry(
+					2,
+					'session-b',
+					'short',
+					baseTime - 1_000,
+					false,
+					true,
+					'/repos/shared',
+				),
+				createScheduleEntry(3, 'session-c', 'short', baseTime - 500, false, false, '/repos/shared'),
+			]
+			const runningBlocker = blockedQueue[0]
+			if (runningBlocker === undefined) throw new Error('expected running blocker entry')
+			const blockedResult = scheduleHeavyQueue({
+				queue: blockedQueue,
+				running: [runningBlocker],
+				last,
+				limits: LIMITS,
+				now: baseTime + 5_000,
+			})
+			expect(blockedResult.winner).toBeUndefined()
+			expect(blockedResult.blocked).toStrictEqual([3])
+		})
+
+		it('unwraps single shell commands and refuses chained shell commands', () => {
+			expect(unwrapShellCommand(['cmd', '/c', 'npm run check'])).toStrictEqual({
+				command: ['npm', 'run', 'check'],
+				unwrapped: true,
+				chained: false,
+			})
+			expect(unwrapShellCommand(['pwsh', '-NoProfile', '-c', 'npm run lint:check'])).toStrictEqual({
+				command: ['npm', 'run', 'lint:check'],
+				unwrapped: true,
+				chained: false,
+			})
+			expect(unwrapShellCommand(['cmd', '/c', 'npm run check && npm test']).chained).toBe(true)
+			expect(unwrapShellCommand(['cmd', '/c', 'npm run a || npm run b']).chained).toBe(true)
+			expect(unwrapShellCommand(['pwsh', '-c', 'npm run a; npm run b']).chained).toBe(true)
+			expect(unwrapShellCommand(['pwsh', '-Command', 'npm run check | cat']).chained).toBe(true)
+			expect(unwrapShellCommand(['node', '-e', 'const ok = true && false;']).chained).toBe(false)
+			expect(isMonolithicCommand(['npm', 'test'])).toBe(true)
+			expect(isMonolithicCommand(['npm', 'run', 'prepublishOnly'])).toBe(true)
+			expect(isMonolithicCommand(['npm', 'run', 'format:check'])).toBe(false)
+		})
+
+		it('resolves Windows direct JS entries and preserves non-win32 commands', () => {
+			expect(
+				resolveCommand('npm', ['test'], 'linux', '/usr/bin/node', WORKSPACE_ROOT),
+			).toStrictEqual({
+				command: 'npm',
+				args: ['test'],
+			})
+			const scratch = createScratch({ prefix: 'lane-resolve-' })
+			onTestFinished(() => scratch.destroy())
+			const fakeNodeDir = scratch.ensure('node')
+			const fakeNode = join(fakeNodeDir, 'node.exe')
+			const npmCli = scratch.write(join('node', 'node_modules', 'npm', 'bin', 'npm-cli.js'), '')
+			const tscBin = scratch.write(join('work', 'node_modules', 'typescript', 'bin', 'tsc'), '')
+			const vitestBin = scratch.write(join('work', 'node_modules', 'vitest', 'vitest.mjs'), '')
+			const workDir = join(scratch.path, 'work')
+			expect(resolveCommand('npm', ['run', 'check'], 'win32', fakeNode, workDir)).toStrictEqual({
+				command: fakeNode,
+				args: [npmCli, 'run', 'check'],
+			})
+			expect(resolveCommand('tsc', ['--noEmit'], 'win32', fakeNode, workDir)).toStrictEqual({
+				command: fakeNode,
+				args: [tscBin, '--noEmit'],
+			})
+			expect(resolveCommand('vitest', ['run'], 'win32', fakeNode, workDir)).toStrictEqual({
+				command: fakeNode,
+				args: [vitestBin, 'run'],
+			})
+		})
+
+		it('enforces all Protocol 2 preflight guards with exit 64 and exit 75', async () => {
+			const bench = await startLaneBench()
+			onTestFinished(() => bench.destroy())
+
+			// 1. --solo without --reason -> 64
+			const noReason = runSkillScript(LANE_SCRIPT, [
+				...renderLaneFlags(bench.root, bench.journals, 'no-reason'),
+				'--solo',
+				'--',
+				process.execPath,
+				'-e',
+				'',
+			])
+			expect(noReason.status).toBe(64)
+
+			// 2. --solo with invalid --reason -> 64
+			const badReason = runSkillScript(LANE_SCRIPT, [
+				...renderLaneFlags(bench.root, bench.journals, 'bad-reason'),
+				'--solo',
+				'--reason',
+				'bogus',
+				'--',
+				process.execPath,
+				'-e',
+				'',
+			])
+			expect(badReason.status).toBe(64)
+
+			// 3. --solo refuses edits (mutate) -> 64
+			const soloEdits = runSkillScript(LANE_SCRIPT, [
+				...renderLaneFlags(bench.root, bench.journals, 'solo-edits'),
+				'--solo',
+				'--reason',
+				'timing',
+				'--',
+				process.execPath,
+				'.agents/skills/orkestrel-falsify/scripts/mutate.ts',
+				'--restore',
+				'tmp/absent',
+			])
+			expect(soloEdits.status).toBe(64)
+
+			// 4. --solo cap limits: timing <= 300, device <= 600 -> 64
+			expect(
+				runSkillScript(LANE_SCRIPT, [
+					...renderLaneFlags(
+						bench.root,
+						bench.journals,
+						'solo-timing-cap',
+						SOLO_CAP_SECONDS.timing + 1,
+					),
+					'--solo',
+					'--reason',
+					'timing',
+					'--',
+					process.execPath,
+					'-e',
+					'',
+				]).status,
+			).toBe(64)
+			expect(
+				runSkillScript(LANE_SCRIPT, [
+					...renderLaneFlags(
+						bench.root,
+						bench.journals,
+						'solo-device-cap',
+						SOLO_CAP_SECONDS.device + 1,
+					),
+					'--solo',
+					'--reason',
+					'device',
+					'--',
+					process.execPath,
+					'-e',
+					'',
+				]).status,
+			).toBe(64)
+
+			// 5. Chained shell command -> 64
+			const chained = runSkillScript(LANE_SCRIPT, [
+				...renderLaneFlags(bench.root, bench.journals, 'chained'),
+				'--',
+				'cmd',
+				'/c',
+				'npm run check && npm test',
+			])
+			expect(chained.status).toBe(64)
+
+			// 6. Role guard: non-runner refused on --solo, monolith, and cap > 300 printing handback: <command>
+			const roleSolo = runSkillScript(LANE_SCRIPT, [
+				...renderLaneFlags(bench.root, bench.journals, 'role-solo'),
+				'--role',
+				'builder',
+				'--solo',
+				'--reason',
+				'timing',
+				'--',
+				process.execPath,
+				'-e',
+				'',
+			])
+			expect(roleSolo.status).toBe(64)
+			expect(roleSolo.stderr).toContain('handback:')
+
+			const roleMonolith = runSkillScript(
+				LANE_SCRIPT,
+				[...renderLaneFlags(bench.root, bench.journals, 'role-monolith'), '--', 'npm', 'test'],
+				{ env: { ORKESTREL_ROLE: 'builder' } },
+			)
+			expect(roleMonolith.status).toBe(64)
+			expect(roleMonolith.stderr).toContain('handback: npm test')
+
+			const roleCap = runSkillScript(LANE_SCRIPT, [
+				...renderLaneFlags(bench.root, bench.journals, 'role-cap', UNIT_CAP_SECONDS + 1),
+				'--role',
+				'reviewer',
+				'--',
+				process.execPath,
+				'-e',
+				'',
+			])
+			expect(roleCap.status).toBe(64)
+			expect(roleCap.stderr).toContain('handback:')
+
+			// 7. --cap > 900 requires --window or active matching board window -> 64 without, 0 with --window
+			expect(
+				runSkillScript(LANE_SCRIPT, [
+					...renderLaneFlags(bench.root, bench.journals, 'over-window', WINDOW_CAP_SECONDS + 1),
+					'--',
+					process.execPath,
+					'-e',
+					'',
+				]).status,
+			).toBe(64)
+			expect(
+				runSkillScript(LANE_SCRIPT, [
+					...renderLaneFlags(bench.root, bench.journals, 'with-window', WINDOW_CAP_SECONDS + 1),
+					'--window',
+					'7',
+					'--',
+					process.execPath,
+					'-e',
+					'',
+				]).status,
+			).toBe(0)
+
+			// 8. --solo per-session 1,800s cooldown -> 75 for same session, 0 for different session
+			const now = Date.now()
+			writeHeavyRelease(bench.root, {
+				protocol: PROTOCOL,
+				sequence: 99,
+				session: 'session-cool',
+				ended: now - 1_000,
+				duration: 2_000,
+				solo: 'timing',
+				expiry: now + BATON_GRACE_MS,
+			})
+			expect(SOLO_COOLDOWN_MS).toBe(1_800_000)
+			const cooled = runSkillScript(LANE_SCRIPT, [
+				...renderLaneFlags(bench.root, bench.journals, 'cooled-solo'),
+				'--as',
+				'session-cool',
+				'--solo',
+				'--reason',
+				'timing',
+				'--',
+				process.execPath,
+				'-e',
+				'',
+			])
+			expect(cooled.status).toBe(75)
+			expect(cooled.stderr).toContain('cooldown')
+
+			// 9. Pre-exec board stop alert -> 75
+			const messagesDir = join(dirname(bench.root), BOARD_DIRECTORY, BOARD_MESSAGES_DIRECTORY)
+			writeBoardRecord(messagesDir, 1, {
+				protocol: 2,
+				sender: 'coordinator',
+				host: hostname(),
+				platform: process.platform,
+				cwd: WORKSPACE_ROOT,
+				posted: now - 100,
+				expiry: now + 60_000,
+				priority: 'critical',
+				category: 'stop',
+				text: 'freeze host',
+			})
+			const stopped = runSkillScript(LANE_SCRIPT, [
+				...renderLaneFlags(bench.root, bench.journals, 'board-stopped'),
+				'--',
+				process.execPath,
+				'-e',
+				'',
+			])
+			expect(stopped.status).toBe(75)
+			expect(stopped.stderr).toContain('board stop')
+		})
+
+		it('runs Dekker two-phase --solo: light runs unblocked while solo waits in heavy, then solo drains lights and auto-posts/retracts board notice', async () => {
+			const bench = await startLaneBench()
+			onTestFinished(() => bench.destroy())
+			bench.limit(LIMITS)
+			bench.record(bench.command('light-a'), [CLEAN, CLEAN, CLEAN])
+			bench.record(bench.command('light-b'), [CLEAN, CLEAN, CLEAN])
+			const boardRoot = join(dirname(bench.root), BOARD_DIRECTORY)
+			mkdirSync(join(boardRoot, BOARD_MESSAGES_DIRECTORY), { recursive: true })
+
+			const heavy = bench.lane('heavy-first')
+			await bench.meter.reach('enter', 'heavy-first')
+
+			const solo = bench.spawn([
+				...renderLaneFlags(bench.root, bench.journals, 'solo-run'),
+				'--as',
+				'solo-session',
+				'--solo',
+				'--reason',
+				'timing',
+				'--',
+				...bench.command('solo-run'),
+			])
+			await solo.reach('lane: waiting behind "heavy-first"')
+
+			// While solo waits in heavy (no holds/solo-*.hold), light-a enters completely unblocked!
+			const lightA = bench.lane('light-a')
+			await bench.meter.reach('enter', 'light-a')
+			expect(bench.meter.present.toSorted()).toStrictEqual(['heavy-first', 'light-a'])
+
+			// Release heavy-first -> solo claims holds/solo-*.hold and drains light-a before entering!
+			bench.meter.release('heavy-first')
+			await solo.reach('lane: waiting behind "light-a"')
+			expect(readHoldEntries(bench.root).some((entry) => entry.lane === 'solo')).toBe(true)
+
+			// light-b arriving AFTER holds/solo-*.hold is blocked by solo!
+			const lightB = bench.lane('light-b')
+			await lightB.reach('lane: waiting behind "solo-run"')
+			expect(bench.meter.present).toStrictEqual(['light-a'])
+
+			// Release light-a -> solo enters and auto-posts board solo notice!
+			bench.meter.release('light-a')
+			await bench.meter.reach('enter', 'solo-run')
+			expect(bench.meter.present).toStrictEqual(['solo-run'])
+			const activeSoloBoard = readBoardAlerts(bench.root, { cwd: WORKSPACE_ROOT })
+			expect(activeSoloBoard.alerts.some((alert) => alert.category === 'solo')).toBe(true)
+
+			// Release solo -> board solo notice auto-retracted, release record published, light-b enters!
+			bench.meter.release('solo-run')
+			await bench.meter.reach('enter', 'light-b')
+			bench.meter.release('light-b')
+			expect(
+				await Promise.all([heavy.exit(), solo.exit(), lightA.exit(), lightB.exit()]),
+			).toStrictEqual([0, 0, 0, 0])
+			expect(
+				readBoardAlerts(bench.root, { cwd: WORKSPACE_ROOT }).alerts.some(
+					(alert) => alert.category === 'solo',
+				),
+			).toBe(false)
+			expect(readLatestRelease(bench.root)?.solo).toBe('timing')
+			expect(readReleases(bench.root).length).toBeLessThanOrEqual(3)
+		})
+
+		it('recovers immediately from a dead baton on ECONNREFUSED/ENOENT without waiting BATON_GRACE_MS', async () => {
+			const bench = await startLaneBench()
+			onTestFinished(() => bench.destroy())
+			const now = Date.now()
+			// Plant dead ticket 2 (no listening endpoint) + release 1 granting baton to 2 for 60 s!
+			bench.scratch.write(
+				join('root', renderName(2, TICKET_SUFFIX)),
+				JSON.stringify(buildTicket(FIRST_TOKEN, 'dead-baton')),
+			)
+			writeHeavyRelease(bench.root, {
+				protocol: PROTOCOL,
+				sequence: 1,
+				session: 'prev-session',
+				ended: now,
+				duration: 500,
+				baton: 2,
+				expiry: now + 60_000,
+			})
+			const started = performance.now()
+			const next = bench.lane('recover-baton')
+			await bench.meter.reach('enter', 'recover-baton')
+			const elapsed = performance.now() - started
+			bench.meter.release('recover-baton')
+			expect(await next.exit()).toBe(0)
+			expect(elapsed).toBeLessThan(15_000)
+			expect(readActiveQueueState(bench.root)).toStrictEqual(EMPTY_QUEUE)
+		})
+
+		it('validates root lane.json and auto-expands matched commands from checkout lane.json', () => {
+			const rootSplit = readLaneSplit(WORKSPACE_ROOT)
+			expect(rootSplit).toBeDefined()
+			const testParts = matchLaneParts(WORKSPACE_ROOT, ['npm', 'test'])
+			const prepublishParts = matchLaneParts(WORKSPACE_ROOT, ['npm', 'run', 'prepublishOnly'])
+			expect(testParts?.length).toBeGreaterThan(0)
+			expect(prepublishParts?.length).toBeGreaterThan(0)
+			const allLabels = [...(testParts ?? []), ...(prepublishParts ?? [])].map((part) => part.label)
+			for (const required of [
+				'part:checks',
+				'part:core-policy',
+				'part:setup',
+				'part:bin',
+				'part:tree',
+				'part:skills-board',
+				'part:skills-dispatch',
+				'part:skills-receipt',
+				'part:skills-publish',
+				'part:skills-other',
+				'part:skills-lane',
+				'part:server',
+				'part:distribution',
+			]) {
+				expect(allLabels).toContain(required)
+			}
+			for (const part of [...(testParts ?? []), ...(prepublishParts ?? [])]) {
+				expect(unwrapShellCommand(part.command).chained).toBe(false)
+			}
+
+			// Live auto-expansion in a scratch checkout with its own lane.json
+			const scratch = createScratch({ prefix: 'lane-parts-' })
+			onTestFinished(() => scratch.destroy())
+			const marker = join(scratch.path, 'ran.txt')
+			const root = join(scratch.path, 'lane-root')
+			const journals = scratch.ensure('journals')
+			scratch.write(
+				'lane.json',
+				JSON.stringify({
+					parts: {
+						'npm run synthetic-suite': [
+							{
+								label: 'part:one',
+								command: [
+									process.execPath,
+									'-e',
+									`require('node:fs').appendFileSync(${JSON.stringify(marker)}, 'one\\n')`,
+								],
+							},
+							{
+								label: 'part:two',
+								command: [
+									process.execPath,
+									'-e',
+									`require('node:fs').appendFileSync(${JSON.stringify(marker)}, 'two\\n')`,
+								],
+							},
+						],
+					},
+				}),
+			)
+			const run = runSkillScript(
+				LANE_SCRIPT,
+				[...renderLaneFlags(root, journals, 'expanded'), '--', 'npm', 'run', 'synthetic-suite'],
+				{ cwd: scratch.path },
+			)
+			expect(run.status).toBe(0)
+			expect(run.stderr).toContain('expanding')
+			expect(readFileSync(marker, 'utf8')).toBe('one\ntwo\n')
+		})
+
+		it('proves deterministic Protocol 2 replay SLOs against tests/fixtures/lanes/history.json', () => {
+			const arrivals = readLaneReplayArrivals(
+				join(WORKSPACE_ROOT, 'tests', 'fixtures', 'lanes', 'history.json'),
+			)
+			expect(arrivals.length).toBeGreaterThan(2_000)
+			const limits = computeCalibratedLimits(16, Math.round(127.73 * GIB))
+			const replay = replayLaneHistory(arrivals, limits)
+			expect(replay.finished).toBe(arrivals.length)
+			expect(replay.slots).toBe(4)
+			expect(replay.promoted).toBe(true)
+			expect(replay.outlier).toBe(0)
+			expect(replay.penalty).toBe(0)
+			expect(replay.max).toBeLessThan(1_267_000)
+
+			const governed = replayLaneHistory(governLaneReplayArrivals(arrivals), limits)
+			expect(governed.promoted).toBe(true)
+			expect(governed.penalty).toBe(0)
+			expect(governed.p95).toBeLessThanOrEqual(90_000)
+			expect(governed.max).toBeLessThanOrEqual(180_000)
+			expect(governed.ceiling).toBeLessThanOrEqual(900_000)
+			// Cold-start history.json holds 530 one-off unproven scripts plus 245 heavy-seeded and 80 edits
+			// runs (phase-b-replay-report.md); total governed heavy share drops below raw replay (<= 0.65)
+			// while heavy-forced share among light-seeded non-solo non-edits runs stays <= 0.15.
+			expect(governed.share).toBeLessThan(replay.share)
+			expect(governed.share).toBeLessThanOrEqual(0.65)
+			expect(governed.forced).toBeLessThanOrEqual(0.15)
+		})
+	})
+
 	describe('the parseArgs refusals', () => {
 		it('names the flag parseArgs refuses through the source, a linked directory, and the built twin, and leaves the directory untouched', () => {
 			expect(runFlagRefusals(LANE_SCRIPT, OPTIONS)).toStrictEqual([])
 		})
+	})
+
+	describe('the admission lock', () => {
+		it('parks a second claim on the holder endpoint until the holder releases, so one claim enters at a time', async () => {
+			const scratch = createScratch({ prefix: 'lane-admission-' })
+			onTestFinished(() => scratch.destroy())
+			const root = scratch.ensure('root')
+			const holder = new Token()
+			onTestFinished(() => holder.destroy())
+			const waiter = new Token()
+			onTestFinished(() => waiter.destroy())
+			await holder.listen(renderEndpoint(root, FIRST_TOKEN))
+			await waiter.listen(renderEndpoint(root, SECOND_TOKEN))
+			const path = join(root, CLAIMS_DIRECTORY, ADMISSION_FILE)
+			expect(await acquireClaim(root, FIRST_TOKEN, holder)).toStrictEqual({ path })
+			expect(createAdmissionLock(root, THIRD_TOKEN)).toBe(false)
+			const second = acquireClaim(root, SECOND_TOKEN, waiter)
+			// A parked claim emits no event while it stays parked, so a bounded window reads that it did not enter.
+			expect(
+				await Promise.race([second.then(() => 'entered'), waitForDelay(200).then(() => 'parked')]),
+			).toBe('parked')
+			expect(readAdmissionLock(root)).toMatchObject({ token: FIRST_TOKEN })
+			releaseClaim(root, FIRST_TOKEN, holder)
+			expect(await second).toStrictEqual({ path })
+			expect(readAdmissionLock(root)).toMatchObject({ token: SECOND_TOKEN })
+			releaseClaim(root, SECOND_TOKEN, waiter)
+			expect(readAdmissionLock(root)).toBe('absent')
+			expect(readNames(join(root, CLAIMS_DIRECTORY))).toStrictEqual([])
+		})
+
+		it('removes the lock only while it names the token, leaving a later holder lock intact', () => {
+			const scratch = createScratch({ prefix: 'lane-admission-' })
+			onTestFinished(() => scratch.destroy())
+			const root = scratch.ensure('root')
+			expect(readAdmissionLock(root)).toBe('absent')
+			expect(removeAdmissionLock(root, FIRST_TOKEN)).toBe(false)
+			expect(createAdmissionLock(root, FIRST_TOKEN)).toBe(true)
+			expect(createAdmissionLock(root, SECOND_TOKEN)).toBe(false)
+			expect(removeAdmissionLock(root, FIRST_TOKEN)).toBe(true)
+			expect(createAdmissionLock(root, SECOND_TOKEN)).toBe(true)
+			expect(removeAdmissionLock(root, FIRST_TOKEN)).toBe(false)
+			expect(readAdmissionLock(root)).toStrictEqual({
+				protocol: PROTOCOL,
+				token: SECOND_TOKEN,
+				endpoint: renderEndpoint(root, SECOND_TOKEN),
+				pid: process.pid,
+				host: hostname(),
+				platform: process.platform,
+			})
+			expect(removeAdmissionLock(root, SECOND_TOKEN)).toBe(true)
+			expect(readAdmissionLock(root)).toBe('absent')
+			expect(readNames(join(root, CLAIMS_DIRECTORY))).toStrictEqual([])
+		})
+
+		it('reads a malformed lock as unread, keeps it, and refuses a claim behind it', async () => {
+			const scratch = createScratch({ prefix: 'lane-admission-' })
+			onTestFinished(() => scratch.destroy())
+			const root = scratch.ensure('root')
+			const valid = {
+				protocol: PROTOCOL,
+				token: FIRST_TOKEN,
+				endpoint: renderEndpoint(root, FIRST_TOKEN),
+				pid: 1,
+				host: 'host',
+				platform: 'platform',
+			}
+			expect(isAdmissionLock(valid)).toBe(true)
+			expect(isAdmissionLock({ ...valid, token: 'not-a-token' })).toBe(false)
+			expect(isAdmissionLock({ ...valid, pid: '1' })).toBe(false)
+			expect(isAdmissionLock({ protocol: PROTOCOL, token: FIRST_TOKEN })).toBe(false)
+			expect(isAdmissionLock(null)).toBe(false)
+			expect(isAdmissionLock([])).toBe(false)
+			expect(isAdmissionLock('lock')).toBe(false)
+			const path = join(root, CLAIMS_DIRECTORY, ADMISSION_FILE)
+			mkdirSync(join(root, CLAIMS_DIRECTORY), { recursive: true })
+			writeFileSync(path, JSON.stringify({ ...valid, token: 'not-a-token' }))
+			expect(readAdmissionLock(root)).toBe('unread')
+			writeFileSync(path, '{"protocol":')
+			expect(readAdmissionLock(root)).toBe('unread')
+			expect(removeAdmissionLock(root, FIRST_TOKEN)).toBe(false)
+			const owner = new Token()
+			onTestFinished(() => owner.destroy())
+			await owner.listen(renderEndpoint(root, THIRD_TOKEN))
+			expect(await acquireClaim(root, THIRD_TOKEN, owner)).toStrictEqual({
+				refusal: `admission lock ${path} cannot be read; end its owner, then delete it`,
+			})
+			expect(readNames(join(root, CLAIMS_DIRECTORY))).toStrictEqual([ADMISSION_FILE])
+			writeFileSync(path, JSON.stringify(valid))
+			expect(readAdmissionLock(root)).toStrictEqual(valid)
+		})
+
+		it('claims dead-holder reclamation atomically so only the first concurrent waiter removes admission.lock', async () => {
+			const scratch = createScratch({ prefix: 'lane-reclaim-' })
+			onTestFinished(() => scratch.destroy())
+			const root = scratch.ensure('root')
+			expect(claimAdmissionReclaim(root, FIRST_TOKEN)).toBe(true)
+			expect(claimAdmissionReclaim(root, FIRST_TOKEN)).toBe(false)
+			expect(readNames(join(root, CLAIMS_DIRECTORY))).toStrictEqual([
+				`${FIRST_TOKEN}${RECLAIM_SUFFIX}`,
+			])
+
+			const concurrentRoot = scratch.ensure('concurrent')
+			expect(createAdmissionLock(concurrentRoot, FIRST_TOKEN)).toBe(true)
+			const firstWaiter = new Token()
+			onTestFinished(() => firstWaiter.destroy())
+			const secondWaiter = new Token()
+			onTestFinished(() => secondWaiter.destroy())
+			await firstWaiter.listen(renderEndpoint(concurrentRoot, SECOND_TOKEN))
+			await secondWaiter.listen(renderEndpoint(concurrentRoot, THIRD_TOKEN))
+			const lockPath = join(concurrentRoot, CLAIMS_DIRECTORY, ADMISSION_FILE)
+			const first = acquireClaim(concurrentRoot, SECOND_TOKEN, firstWaiter).then(async (result) => {
+				expect(result).toStrictEqual({ path: lockPath })
+				expect(readAdmissionLock(concurrentRoot)).toMatchObject({ token: SECOND_TOKEN })
+				await waitForDelay(50)
+				expect(readAdmissionLock(concurrentRoot)).toMatchObject({ token: SECOND_TOKEN })
+				releaseClaim(concurrentRoot, SECOND_TOKEN, firstWaiter)
+				return 'second'
+			})
+			const second = acquireClaim(concurrentRoot, THIRD_TOKEN, secondWaiter).then(
+				async (result) => {
+					expect(result).toStrictEqual({ path: lockPath })
+					expect(readAdmissionLock(concurrentRoot)).toMatchObject({ token: THIRD_TOKEN })
+					await waitForDelay(50)
+					expect(readAdmissionLock(concurrentRoot)).toMatchObject({ token: THIRD_TOKEN })
+					releaseClaim(concurrentRoot, THIRD_TOKEN, secondWaiter)
+					return 'third'
+				},
+			)
+			expect((await Promise.all([first, second])).toSorted()).toStrictEqual(['second', 'third'])
+			expect(readAdmissionLock(concurrentRoot)).toBe('absent')
+			expect(readNames(join(concurrentRoot, CLAIMS_DIRECTORY))).toStrictEqual([
+				`${FIRST_TOKEN}${RECLAIM_SUFFIX}`,
+			])
+		})
+	})
+
+	describe('the run record revisions', () => {
+		it('falls back to the highest readable revision past empty and cut-short later revisions', () => {
+			const scratch = createScratch({ prefix: 'lane-runs-' })
+			onTestFinished(() => scratch.destroy())
+			const root = scratch.ensure('root')
+			const first = { started: 1000, launcher: 11, command: 12 }
+			const other = { started: 2000, launcher: 21, command: 22 }
+			expect(readRunRevisions(root, 1)).toStrictEqual([])
+			expect(readRun(root, 1)).toBe('absent')
+			writeRun(root, 1, 1, first)
+			writeFileSync(join(root, renderRunName(1, 2)), '')
+			writeFileSync(join(root, renderRunName(1, 3)), JSON.stringify(other).slice(0, 10))
+			writeRun(root, 2, 1, other)
+			expect(readRunRevisions(root, 1)).toStrictEqual([1, 2, 3])
+			expect(readRun(root, 1)).toStrictEqual(first)
+			expect(() => writeRun(root, 1, 2, other)).toThrow(/EEXIST/u)
+			removeRuns(root, 1)
+			expect(readRunRevisions(root, 1)).toStrictEqual([])
+			expect(readRun(root, 1)).toBe('absent')
+			expect(readRunRevisions(root, 2)).toStrictEqual([1])
+			expect(readRun(root, 2)).toStrictEqual(other)
+		})
+	})
+
+	describe('the shell wrapper scanners', () => {
+		it('returns the payload index after a command flag and undefined without one', () => {
+			expect(findPowerShellCommandIndex(['node', 'script.ts'])).toBeUndefined()
+			expect(findPowerShellCommandIndex([])).toBeUndefined()
+			expect(findPowerShellCommandIndex(['-NoProfile', '-File', 'build.ps1'])).toBeUndefined()
+			expect(findPowerShellCommandIndex(['-ExecutionPolicy'])).toBeUndefined()
+			expect(findPowerShellCommandIndex(['-Command', 'npm test'])).toBe(1)
+			expect(findPowerShellCommandIndex(['-c', 'npm test'])).toBe(1)
+			expect(
+				findPowerShellCommandIndex([
+					'-NoProfile',
+					'-ExecutionPolicy',
+					'Bypass',
+					'-command',
+					'npm test',
+				]),
+			).toBe(4)
+		})
+
+		it('detects only unquoted chain operators, starting unquoted when the quote is undefined', () => {
+			expect(hasUnquotedShellChain('npm run a && npm run b')).toBe(true)
+			expect(hasUnquotedShellChain('npm run a; npm run b')).toBe(true)
+			expect(hasUnquotedShellChain('npm run a || npm run b')).toBe(true)
+			expect(hasUnquotedShellChain('npm run check | cat')).toBe(true)
+			expect(hasUnquotedShellChain('echo "a && b"')).toBe(false)
+			expect(hasUnquotedShellChain("echo 'a; b'")).toBe(false)
+			expect(hasUnquotedShellChain('echo "a \\" && b"')).toBe(false)
+			expect(hasUnquotedShellChain('echo a & b')).toBe(false)
+			expect(hasUnquotedShellChain('')).toBe(false)
+			expect(hasUnquotedShellChain('a && b', 0, undefined)).toBe(true)
+			expect(hasUnquotedShellChain('a && b', 0, '"')).toBe(false)
+		})
+
+		it('splits quoted arguments whole and returns undefined for an unclosed quote', () => {
+			expect(splitShellTokens('npm run check')).toStrictEqual(['npm', 'run', 'check'])
+			expect(splitShellTokens('  spaced   out  ')).toStrictEqual(['spaced', 'out'])
+			expect(splitShellTokens('echo "a && b" \'c; d\'')).toStrictEqual(['echo', 'a && b', 'c; d'])
+			expect(splitShellTokens('node -e ""')).toStrictEqual(['node', '-e', ''])
+			expect(splitShellTokens('say "a \\"b\\""')).toStrictEqual(['say', 'a "b"'])
+			expect(splitShellTokens('')).toStrictEqual([])
+			expect(splitShellTokens('echo "open')).toBeUndefined()
+			expect(splitShellTokens('npm test', 0, undefined)).toStrictEqual(['npm', 'test'])
+			expect(splitShellTokens('a b"', 0, '"')).toStrictEqual(['a b'])
+		})
+	})
+
+	describe('the role guard and command resolution', () => {
+		it('refuses with exit 64 when --role raises a non-runner ORKESTREL_ROLE to a runner, and admits lowering', () => {
+			const scratch = createScratch({ prefix: 'lane-role-' })
+			onTestFinished(() => scratch.destroy())
+			const root = join(scratch.path, 'root')
+			const journals = scratch.ensure('journals')
+			const raised = runSkillScript(
+				LANE_SCRIPT,
+				[
+					...renderLaneFlags(root, journals, 'raised'),
+					'--role',
+					'orchestrator',
+					'--',
+					process.execPath,
+					'-e',
+					'',
+				],
+				{ env: { ORKESTREL_ROLE: 'builder' } },
+			)
+			expect(raised.status).toBe(64)
+			expect(raised.stderr).toContain(
+				'ORKESTREL_ROLE names "builder", which cannot raise --role to "orchestrator"',
+			)
+			expect(readActiveQueueState(root)).toStrictEqual(EMPTY_QUEUE)
+			const lowered = runSkillScript(
+				LANE_SCRIPT,
+				[
+					...renderLaneFlags(root, journals, 'lowered'),
+					'--role',
+					'builder',
+					'--',
+					process.execPath,
+					'-e',
+					'',
+				],
+				{ env: { ORKESTREL_ROLE: 'orchestrator' } },
+			)
+			expect(lowered.status).toBe(0)
+			expect(readActiveQueueState(root)).toStrictEqual(EMPTY_QUEUE)
+
+			const emptyFlagRaised = runSkillScript(
+				LANE_SCRIPT,
+				[
+					...renderLaneFlags(root, journals, 'empty-role'),
+					'--role=',
+					'--',
+					process.execPath,
+					'-e',
+					'',
+				],
+				{ env: { ORKESTREL_ROLE: 'builder' } },
+			)
+			expect(emptyFlagRaised.status).toBe(64)
+			expect(emptyFlagRaised.stderr).toContain('--role takes one of')
+
+			const badEnvRaised = runSkillScript(
+				LANE_SCRIPT,
+				[
+					...renderLaneFlags(root, journals, 'bad-env-role'),
+					'--role',
+					'orchestrator',
+					'--',
+					process.execPath,
+					'-e',
+					'',
+				],
+				{ env: { ORKESTREL_ROLE: 'unknown-role' } },
+			)
+			expect(badEnvRaised.status).toBe(64)
+			expect(badEnvRaised.stderr).toContain('ORKESTREL_ROLE takes one of')
+
+			const unsetEmptyFlag = runSkillScript(
+				LANE_SCRIPT,
+				[
+					...renderLaneFlags(root, journals, 'unset-empty'),
+					'--role=',
+					'--',
+					process.execPath,
+					'-e',
+					'',
+				],
+				{ env: { ORKESTREL_ROLE: '' } },
+			)
+			expect(unsetEmptyFlag.status).toBe(64)
+			expect(unsetEmptyFlag.stderr).toContain('--role takes one of')
+		})
+
+		it('resolves Object.prototype command names safely on win32 without throwing', () => {
+			for (const name of ['constructor', 'toString', '__proto__']) {
+				expect(
+					resolveCommand(name, ['--version'], 'win32', process.execPath, WORKSPACE_ROOT, ''),
+				).toStrictEqual({
+					command: name,
+					args: ['--version'],
+				})
+			}
+		})
+
+		it('searches the given PATH instead of the process PATH for a bare Windows executable', () => {
+			const scratch = createScratch({ prefix: 'lane-resolve-' })
+			onTestFinished(() => scratch.destroy())
+			const empty = scratch.ensure('empty')
+			const bin = scratch.ensure('bin')
+			const executable = scratch.write(join('bin', 'lanewidget.exe'), '')
+			expect(
+				resolveCommand(
+					'lanewidget',
+					['--flag'],
+					'win32',
+					process.execPath,
+					scratch.path,
+					`${empty};${bin}`,
+				),
+			).toStrictEqual({ command: executable, args: ['--flag'] })
+			expect(
+				resolveCommand('lanewidget', ['--flag'], 'win32', process.execPath, scratch.path, ''),
+			).toStrictEqual({ command: 'lanewidget', args: ['--flag'] })
+			expect(
+				resolveCommand('lanewidget', ['--flag'], 'win32', process.execPath, scratch.path),
+			).toStrictEqual({ command: 'lanewidget', args: ['--flag'] })
+		})
+
+		it.each(['hasOwnProperty', 'constructor', 'isPrototypeOf', '__proto__', 'toString'])(
+			'returns undefined from lane.json parts for the prototype key %s',
+			(key) => {
+				const scratch = createScratch({ prefix: 'lane-parts-' })
+				onTestFinished(() => scratch.destroy())
+				const part = { label: 'part:one', command: [process.execPath, '-e', '1'] }
+				scratch.write('lane.json', JSON.stringify({ parts: { 'npm run synthetic-suite': [part] } }))
+				expect(matchLaneParts(scratch.path, ['npm', 'run', 'synthetic-suite'])).toStrictEqual([
+					part,
+				])
+				expect(matchLaneParts(scratch.path, [key])).toBeUndefined()
+			},
+		)
 	})
 })

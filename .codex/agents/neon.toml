@@ -19,7 +19,7 @@ probe and that probe's control in place of the work loop.
 
 Apply .agents/orchestration.md § Parallelism for shared-file and validation ownership, and the
 orkestrel-parallel skill § Implement in phases when that procedure applies. Leave no probe behind,
-per .claude/rules/tests.md § Probes. Use the shell for the checks the brief lists and for read-only
+per .claude/rules/verification.md § Probes. Use the shell for the checks the brief lists and for read-only
 reads. Outside an orkestrel-parallel round, when no other writer shares the checkout, converge
 formatting with one oxfmt write pass over your owned files, then the format check, each run per
 .agents/skills/orkestrel-parallel/SKILL.md § Bound the host. Write files per

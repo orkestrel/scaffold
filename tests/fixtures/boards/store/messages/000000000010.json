@@ -1,0 +1,14 @@
+{
+	"protocol": 2,
+	"sender": "verifier",
+	"host": "fixture-host",
+	"platform": "linux",
+	"cwd": "/workspace/fixture",
+	"posted": 1700000009000,
+	"expiry": 4102444800000,
+	"priority": "active",
+	"category": "window",
+	"origin": "agent",
+	"supersedes": [9],
+	"text": "updated window claim"
+}

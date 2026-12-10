@@ -1,39 +1,41 @@
 # Claude Code bridge
 
-`AGENTS.md` governs code. `.agents/orchestration.md` governs agent operation. This file adds Claude Code mechanics and cannot weaken either. Claude Code loads it at session start beside the root `AGENTS.md`; another harness reads it only when started inside `.claude/`.
+`AGENTS.md` governs code. `.agents/orchestration.md` governs agent operation. This file adds Claude Code mechanics and cannot weaken either. Claude Code loads it beside root `AGENTS.md`.
 
 ## Dispatch
 
-- `.agents/skills/orkestrel-parallel/references/claude-code.md` owns starting, continuing, tracking, and backgrounding lanes in Claude Code, and its quirks. Choose continuation or a fresh context per `.agents/orchestration.md` § Sessions and consultation.
-- The harness's file-edit tool that `AGENTS.md` § Non-negotiable rules names is the Edit or Write tool in Claude Code.
-- Serialize writing Workflow nodes, and give every `agent()` node a model alias from § Models and an effort.
-- Probe a bench with `node .agents/skills/orkestrel-dispatch/scripts/bench.ts`, launch a lane through `scripts/launch.ts`, and read its answer with `scripts/result.ts`, all from the dispatch skill. `.agents/platforms/<platform>.md` owns the host shell's quirks.
+- `.agents/skills/orkestrel-parallel/references/claude-code.md` owns lane start, continuation, tracking, backgrounding, and quirks; choose continuation or fresh context per `.agents/orchestration.md`.
+- The file-edit tools `AGENTS.md` § Non-negotiable rules names are `Edit` and `Write` in Claude Code.
+- Serialize writing Workflow nodes, and assign every `agent()` node an explicit model alias from § Models and an effort.
+- Probe benches with `scripts/bench.ts`, launch lanes with `scripts/launch.ts`, and read answers with `scripts/result.ts` under `.agents/skills/orkestrel-dispatch/`. Read `.agents/platforms/<platform>.md` for shell quirks.
 
 ## Models
 
-- Use the aliases `haiku`, `sonnet`, and `opus` in role frontmatter, a Workflow node, and a per-invocation `model`. Pass `fable` only for deep-round lanes and consultations `.agents/orchestration/engines.md` § Engines admits, never as a writer or Workflow node; never pass `inherit`, a fixed model ID, or a dispatch without an explicit model.
-- Keep `CLAUDE_CODE_SUBAGENT_MODEL` at `sonnet` in the `env` object of `.claude/settings.json`. It serves a subagent that no role frontmatter and no dispatch assigned a model; frontmatter and a per-invocation `model` outrank it (measured 2026-10-08 on Claude Code 2.1.294: `general-purpose` took it, `Plan` did not). Never set `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`; it overrides every role.
-- An alias serves the model the installed Claude Code maps it to. After a model release, measure the mapping with `claude -p "Reply with the single word OK." --model <alias> --output-format json --max-turns 1` and read `modelUsage`; when a newer model answers by id and the alias lags, update Claude Code through the host's package manager and measure again. Claude Code 2.1.294 serves Haiku 5.5 as `haiku`, Sonnet 5.5 as `sonnet`, and Opus 5.5 as `opus` (measured 2026-10-08). Claude Code 2.1.321 serves Fable 5.2 as `fable`, and 2.1.319 serves Fable 5.1 (measured 2026-11-09); run 2.1.321 or later. When a measurement moves an alias, update, in the same change, the version each `.claude/agents/` charter names in its description and opening line and the rows of `.agents/orchestration/engines.md` § Engines.
-- Run the main session on `fable` or `opus` at high effort. Apply `.agents/orchestration.md` § Cache; check Claude Code's documented behavior for the installed version, model, and provider before changing model options.
-- Reach Astra through `analyst` and `astra`, Neon through `neon`, and Grok through `grok`. Role frontmatter carries Claude models only.
+- Use `haiku`, `sonnet`, and `opus` in role frontmatter, Workflow nodes, and per-invocation `model`.
+- Pass `fable` only for admitted deep rounds and consultations per `.agents/orchestration/engines.md` § Engines, never as a writer or Workflow node. Never pass `inherit`, fixed model IDs, or omitted models.
+- Keep `CLAUDE_CODE_SUBAGENT_MODEL` at `sonnet` in `.claude/settings.json` `env` for untyped subagents (frontmatter and per-invocation `model` outrank it). Never set `CLAUDE_CODE_SUBAGENT_MODEL_FORCE`.
+- Probe alias resolution after model releases with `claude -p "Reply with the single word OK." --model <alias> --output-format json --max-turns 1` and read `modelUsage`; update Claude Code if an alias lags.
+- Claude Code `2.1.294`+ maps `haiku` -> Haiku 5.5, `sonnet` -> Sonnet 5.5, `opus` -> Opus 5.5; `2.1.321`+ maps `fable` -> Fable 5.2 (run `2.1.321` or later).
+- When a probe shifts an alias, update `.claude/agents/*.md` charter versions and `.agents/orchestration/engines.md` § Engines in the same change.
+- Run the main session on `fable` or `opus` at high effort. Reach Astra through `analyst`/`astra`, Neon through `neon`, and Grok through `grok`; role frontmatter holds Claude models only.
 
 ## Context and cache
 
-- A role that edits source, designs, or rules on conformance or drift loads the contract. A driver, a gate runner, and a bulk or lookup reader set `omitClaudeMd: true`, and their charters carry the permission floor they need.
-- Check whether MCP definitions load into the prefix or through deferred tool search before attributing a cache change to a server change.
-- Reload loaded project instructions through `/clear`, `/compact`, or a restart when required by the installed version. Do not treat a changed agent definition as a change to an already running agent's tool set.
-- Route supporting reads per `.agents/orchestration.md` § Routing. The main context holds decisions.
+- Roles editing source, designing, or ruling on drift load the contract. Drivers, `verifier`, and lookup/bulk readers set `omitClaudeMd: true` and carry their permission floor in charter text.
+- Check whether MCP definitions load into the prefix or deferred tool search before attributing cache changes to servers.
+- Reload changed project instructions through `/clear`, `/compact`, or restart when required; agent definition edits never mutate running agents.
+- Route supporting reads per `.agents/orchestration.md` § Routing; keep decisions in main context.
 
 ## Wiring
 
-- In the `@orkestrel/scaffold` checkout, `.mcp.json` registers `probe` from `node_modules/@orkestrel/probe/dist/bin/main.js`; run `npm ci --ignore-scripts` before the first `prove` call in a fresh checkout. A target holds no `.mcp.json`, so register `probe` there per `.claude/rules/quality.md` § Instruments.
-- `.claude/settings.json` hooks: `SessionStart` runs the Cloud setup hooks under `scripts/` and `sweep.ts --report` on `startup|resume`, plus `board.ts --hook claude` on `startup|resume|compact`; `UserPromptSubmit` runs `board.ts --hook claude`; `Stop` runs `git diff --check` and `board.ts --hook claude`. `scripts/` holds Cloud setup hooks and nothing else.
-- `claude mcp serve` exposes this harness to a Codex- or Cursor-primary session.
-- `.claude/skills/<name>/SKILL.md` loads `.agents/skills/<name>/SKILL.md` and adds nothing.
+- In `@orkestrel/scaffold`, `.mcp.json` registers `probe` from `node_modules/@orkestrel/probe/dist/bin/main.js`; run `npm ci --ignore-scripts` before first `prove`. Targets register `probe` per `.claude/rules/quality.md` § Instruments.
+- `.claude/settings.json` hooks: `SessionStart` runs Cloud `scripts/`, `sweep.ts --report` (`startup|resume`), and `board.ts --hook claude` (`startup|resume|compact`).
+- `UserPromptSubmit` runs `board.ts --hook claude`; `Stop` runs `git diff --check` and `board.ts --hook claude`. `scripts/` holds Cloud setup hooks only.
+- `claude mcp serve` exposes this harness to Codex- or Cursor-primary sessions. `.claude/skills/<name>/SKILL.md` loads `.agents/skills/<name>/SKILL.md` only.
 
 ## Cloud
 
-- Setup installs `@openai/codex` and never authenticates. Start each live session with `codex login --device-auth`.
-- When `npm ci` in a remote session refuses `EBADDEVENGINES`, run `scripts/npm.sh` and rerun the install.
-- `scripts/deps.sh` reinstalls when the lockfile digest differs from `node_modules/.orkestrel-lock.sha256`. Write the marker only after `npm ci` succeeds for that lockfile, in the same turn.
-- When a browser launch in a remote session reports `Executable doesn't exist`, run `scripts/browsers.sh` and rerun the test before treating the failure as a defect.
+- Cloud setup installs `@openai/codex` without auth; start live sessions with `codex login --device-auth`.
+- If remote `npm ci` fails with `EBADDEVENGINES`, run `scripts/npm.sh` and retry.
+- `scripts/deps.sh` reinstalls when lockfile digest differs from `node_modules/.orkestrel-lock.sha256`; write the marker only after `npm ci` succeeds.
+- If remote browser launch reports `Executable doesn't exist`, run `scripts/browsers.sh` and retry before diagnosing a defect.

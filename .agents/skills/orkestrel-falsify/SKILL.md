@@ -6,82 +6,72 @@ description: >-
 
 # Falsify
 
-One round. It ends with a ruling. `.agents/orchestration.md` § Size gate decides when a round runs, what a fix round re-audits, and when an all-confirmed round ends the audit.
+One round ending with a ruling. `.agents/orchestration.md` § Size gate decides when a round runs, what a fix round re-audits, and when an all-confirmed round ends the audit.
 
 ## Scripts
 
-Run from the checkout root. Read `references/scripts.md` for each mode's arguments, behavior, and exit codes, and for how a review lane runs the script in a copy of the commit under review, before its first run in a session.
+Run from the checkout root with `node`. Read `references/scripts.md` (and `--help` or opening comments) before its first run in a session, including how a review lane runs the script in a copy of the commit under review.
 
-- `scripts/mutate.ts` runs a mutation probe from an edit file (`--edits`), restores a run a forced kill left (`--restore`), and lists or runs the function-body sweep (`--sweep`).
+- `scripts/mutate.ts` runs a mutation probe from an edit file (`--edits`), restores a run left by a forced kill (`--restore`), and lists or runs function-body sweeps (`--sweep`).
 
 ## Run a round the size gate does not name when
 
 - a version is about to be bumped, packed, or published;
-- the same defect class appeared in more than one round.
+- the same defect class appeared across multiple rounds.
 
-Before a round on a version about to be packed or published, run its fresh-clone and packed-consumer smoke checks per the `orkestrel-harden` skill's reference Production hardening § Isolate fresh clones and packed consumers, and hand their receipts to the lanes.
+Before a release-candidate round, run fresh-clone and packed-consumer smoke checks per the `orkestrel-harden` skill's reference Production hardening § Isolate fresh clones and packed consumers and pass their receipts to the lanes.
 
 ## Write the claims
 
-For a one-lane review, carry the claims inline in its brief or write `tmp/units/<unit>-claims.md`.
-For a review with separate lanes, write that claims file and point every lane at it.
-Read `references/brief.md` for the claim form.
+For a one-lane review, carry claims inline in the brief or write `tmp/units/<unit>-claims.md`; for multi-lane reviews, write that claims file and point every lane at it. Read `references/brief.md` for claim format.
 
-- State the subject as numbered falsifiable claims: properties a concrete input, state, or interleaving could show false. Never "review this diff".
-- Derive claims from adverse conditions: cancellation, restart, concurrency, partial failure, malformed or unexpected input, resource exhaustion, orderings the happy path never reaches.
-- When the subject coordinates a lifecycle, status flow, or multi-flag state, extract its implicit state machine and prove every state-event cell and impossible flag combination programmatically through a matrix or probe (`.agents/skills/orkestrel-matrix/SKILL.md`) instead of tracing branches in prose.
-- Limit claims to the public contract and the risky seams. Open every claims file whose subject adds or changes a public name, a `*/types.ts` declaration, or a class with Claim 0, the contract-conformance claim: each added or changed public name meets `.claude/rules/names.md`, each declaration sits in the kind file `.claude/rules/architecture.md` § Centralized-file pattern names, each class exposes exactly the methods of the interface it implements per `.claude/rules/documentation.md` § Parity, and `scaffold surface` reports no collision the change added. A claim about the wording of a comment, a TSDoc block, a guide sentence, or a message is no claim; `AGENTS.md` § Work loop defers wording to its Document pass.
-- Supply the evidence the subject type requires: a code change carries the actual diff and `git status --porcelain`; a rendered surface carries its capture portfolio with source as corroboration; a proposal carries the proposal, the canon it must satisfy, and its motivation.
-- Name each claim's settling row: a concrete input through a public call whose output decides the claim. Claim 0 settles on the `scaffold surface` output, the `policy/*` diagnostics of `npm run lint:check`, the readings of `.agents/skills/orkestrel-harden/scripts/census.ts`, and `npm run test:guides` for interface parity.
-- Name the folder under `tmp/probes/` where a lane with a shell writes its probes. It edits no source, runs each probe under `.agents/skills/orkestrel-parallel/SKILL.md` § Bound the host, and deletes the folder before returning.
-- Name the stakes: what this round decides.
-- A successor brief carries what the previous round closed and adds claims against that round's rulings.
+- State the subject as numbered falsifiable claims that concrete inputs, states, or interleavings could disprove; never write "review this diff".
+- Derive claims from adverse conditions: cancellation, restart, concurrency, partial failure, malformed input, resource exhaustion, and non-happy-path orderings.
+- Extract implicit lifecycles or multi-flag state into a transition matrix or probe (`.agents/skills/orkestrel-matrix/SKILL.md`) instead of tracing branches in prose.
+- Limit claims to public contracts and risky seams; omit prose or wording claims (deferred to `AGENTS.md` § Work loop Document pass).
+- Open every public-API, `*/types.ts`, or class change with Claim 0: names (`.claude/rules/names.md`), placement (`.claude/rules/architecture.md`), interface parity, and clean `scaffold surface`.
+- Supply required evidence: actual diff and `git status --porcelain` for code; capture portfolio plus source for rendered surfaces; proposal, canon, and motivation for designs.
+- Name each claim's concrete settling row (Claim 0 settles on `scaffold surface`, `npm run lint:check` `policy/*`, `.agents/skills/orkestrel-harden/scripts/census.ts`, and `npm run test:guides`).
+- Name a `tmp/probes/` folder for shell-equipped lanes (edit no source, obey `.agents/skills/orkestrel-parallel/SKILL.md` § Bound the host, delete before return), state stakes, and carry prior rulings into successor briefs.
 
 ## Dispatch the lanes
 
-- Medium: one lane, with an independent reviewer per `.agents/orchestration.md` § Engines. Large: the objective lane and the subjective lane, same claims file, each in a clean context, neither shown the other's answer before reconciliation. Add `checker` when criteria are mechanical.
-- Tell a lane when its own engine wrote the half it audits.
-- Give a lane with no shell the evidence a read-only allowlist cannot produce: run the probe yourself, record its control and output, and hand it over. Run a mutation probe with `scripts/mutate.ts`; its JSON line carries both exits and the paths of both logs.
-- Auditors edit no source and spawn nothing. Their reports are immutable after they return. Keep each report and each JSONL gate and bench receipt until acceptance closes, per `.agents/orchestration.md` § Cleanup.
+- Medium: one independent reviewer per `.agents/orchestration.md` § Engines. Large: objective and subjective lanes on the same claims file in clean blind contexts (plus `checker` for mechanical criteria).
+- Tell any lane when its own engine authored the half it audits.
+- Run required shell probes yourself for shell-free lanes (using `scripts/mutate.ts` for mutation probes) and hand them controls and logs.
+- Auditors edit no source and spawn nothing; reports stay immutable and receipts stay until acceptance closes per `.agents/orchestration.md` § Cleanup.
 
 ## Verdict shape
 
-Every lane returns exactly this:
+Every review lane returns:
 
-1. Numbered verdicts in claim order, one value each: `CONFIRMED` (held against a falsification attempt, with the attempt), `BROKEN` (the failing input, state, or interleaving), `UNRESOLVED` (what would settle it; a claim whose only evidence is the writer's report), `NOT-EVIDENCED` (the capture that is missing). `BROKEN` carries the smallest correct fix only where that fix adds no mechanism; otherwise it carries the violated property and the design question it opens.
-2. Findings outside the claims, each substantiated to the `BROKEN` standard. After them, list each cost finding that `.claude/rules/quality.md` § Performance rules advisory, marked `ADVISORY`; an advisory never enters the terminal line.
-3. Tested and held: tests no verdict line carries, and the adjacent behavior that looks like the defect and is correct.
-4. One terminal line: `VERDICT: PASS` or `VERDICT: FAIL <claim numbers>; outside the claims: <finding ids or none>`. `PASS` needs every claim `CONFIRMED` and no outside finding in the terminal line. An outside finding enters the terminal line only above the bar the brief names, and no severity word moves a finding across that bar; a brief that names no bar puts every substantiated outside finding in the terminal line.
+1. Numbered verdicts in claim order: `CONFIRMED` (with attempt), `BROKEN` (failing input/state and minimal non-mechanism fix or design question), `UNRESOLVED` (missing settling evidence), or `NOT-EVIDENCED` (missing capture).
+2. Substantiated outside findings to the `BROKEN` standard, followed by advisory cost findings marked `ADVISORY` per `.claude/rules/quality.md` § Performance (advisories never enter the terminal line).
+3. Tested and held: passing checks outside verdicts and adjacent behaviors confirmed correct.
+4. One terminal line: `VERDICT: PASS` (every claim `CONFIRMED`, zero blocking outside findings) or `VERDICT: FAIL <claim numbers>; outside the claims: <finding ids or none>`.
 
-Before confirming a claim about a proof, the lane names the mutation that would make the proof fail and states whether the assertions distinguish it. A re-audit of a repair reports, beside its re-verdicts, every defect the repair introduced and every requirement it dropped. No process diary.
+An outside finding enters the terminal line only above the brief's bar (or all substantiated outside findings if no bar is named). Before confirming a proof claim, name the mutation that makes the proof fail and verify assertions distinguish it. Re-audits also report introduced defects and dropped requirements without process diaries.
 
-A closure check returns this shape in place of the preceding one:
+A closure check returns instead:
 
-1. One line per finding its brief names, in the brief's order: the finding id and `CLOSED` with the receipt that shows the repair closed it (the command, its input identity, its exit, and the line of the assertion that decides it), or `OPEN` with the input that still fails.
-2. One terminal line: `VERDICT: PASS` when every line reads `CLOSED`, or `VERDICT: FAIL <finding ids>`.
+1. One line per named finding in brief order: `CLOSED` with receipt (command, input identity, exit, decisive assertion line) or `OPEN` with the still-failing input.
+2. One terminal line: `VERDICT: PASS` when all read `CLOSED`, or `VERDICT: FAIL <finding ids>`.
 
-When a fix round repaired only findings outside the claims, its closure check is its re-audit, and it also reports every defect the repairs introduced and every requirement they dropped. Dispatch a closure check, a second pass, and a stop order per `.agents/orchestration.md` § Sessions and consultation.
+When a fix round repaired only outside findings, its closure check serves as its re-audit and also checks for introduced defects or dropped requirements. Dispatch closure checks, second passes, and stops per `.agents/orchestration.md` § Sessions and consultation.
 
 ## Reconcile and rule
 
 Read `references/reconcile.md`.
 
-- Dispatch one settling lane, `verifier` or another lane with a shell, when a claim stays `UNRESOLVED`, with exactly the claim's settling rows. It runs each input through its public call and reports each output. It collects evidence, so it is no further judgment lane under `.agents/orchestration.md` § Parallelism, and you still rule.
-- Reproduce every `BROKEN` and every outside finding yourself before acting on it.
-- Run `node .agents/skills/orkestrel-dispatch/scripts/cite.ts <verdict>` and check that claim numbers and texts match the claims file verbatim; discard any verdict with unresolved citations, fabricated claims, or unauthorized tool use, then sample a passing verdict's other citations.
-- Treat lane disagreement as answers to different questions; find each question.
-- Drop, on the record, any finding no lane substantiates.
-- Bound every accepted finding: what is not broken and what over-correcting would break. Put each bound in the fix brief.
-- An all-confirmed round puts the claims on trial: if none could have been falsified by evidence the round had, sharpen them for one successor round; if they could have been, the pass stands and the audit ends.
+- Dispatch one shell settling lane (`verifier`) for `UNRESOLVED` claims with exact settling rows; it collects evidence only without adding a third judgment lane.
+- Reproduce every `BROKEN` and outside finding before acting, and verify citations with `.agents/skills/orkestrel-dispatch/scripts/cite.ts <verdict>`, discarding verdicts with unresolved citations or drifted claims.
+- Treat lane disagreement as distinct questions, drop unsubstantiated findings on the record, and bound every accepted fix in its brief (what is not broken and what over-correcting would harm).
+- Put an all-confirmed round's claims on trial: sharpen for one successor round if the evidence could not have falsified them, otherwise accept the pass and close the audit.
 
 ## Write the verdict
 
-For a one-lane review, record its per-claim rulings and findings in the ledger row or write
-`.orkestrel/<package>/<unit>-audit-verdict.md`. For a review with separate lanes, write that verdict
-file with the lanes that ran, their engines, the per-claim rulings, the findings carried into fix
-units, and any lane the round did not run with the reason. Delete any separate claims file and
-verdict when the seam closes.
+For one-lane reviews, log rulings in the ledger row or `.orkestrel/<package>/<unit>-audit-verdict.md`. For multi-lane reviews, write that verdict file recording lanes, engines, per-claim rulings, carried findings, and skipped lanes with reasons; delete separate claims and verdict files when the seam closes.
 
 ## End the depth search
 
-Enter the depth search at the stop § Size gate set for the seam or when its signals appear, and end it with a design decision, never a repair row. Name what the audit is for, dispatch one blind auditor per station of the stream the defect moves along, locate the source, and plan from the source. A subject that reprices on every edit (a count, a census) is not a seam; drop the claim.
+Enter at the stop `.agents/orchestration.md` § Size gate set or when its signals trigger, ending with a design decision rather than another repair row. Name the goal, dispatch blind auditors per stream station to locate the source, and plan from the source; drop claims that reprice on every edit (counts or censuses).

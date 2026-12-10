@@ -9,194 +9,96 @@ paths:
 
 # Architecture and placement rules
 
-These rules govern where each declaration lives and how classes, functions, plugins, stores, and barrels are shaped. `.claude/rules/workspace.md` places the environments themselves.
+Govern where each declaration lives and how classes, functions, plugins, stores, and barrels are shaped. See `.claude/rules/workspace.md` for environment placement and `.claude/rules/policy.md` for instrument coverage.
 
 ## Centralized-file pattern
 
-| Content                   | Sole location                                                |
-| ------------------------- | ------------------------------------------------------------ |
-| Interfaces/types          | `*/types.ts`                                                 |
-| Constants/data            | `*/constants.ts`                                             |
-| Template definitions      | `*/templates.ts`                                             |
-| Pure helpers              | `*/helpers.ts`                                               |
-| Guards                    | `*/validators.ts`                                            |
-| Guard combinators         | `*/combinators.ts`                                           |
-| Owned snapshots           | `*/cloners.ts`                                               |
-| Coercers                  | `*/parsers.ts`                                               |
-| Shape values              | `*/shapers.ts`                                               |
-| Value inferers            | `*/inferers.ts`                                              |
-| Shape/algorithm compilers | `*/compilers.ts`                                             |
-| Entity/value factories    | `*/factories.ts`                                             |
-| Middleware factories      | `*/middlewares.ts`                                           |
-| Plugin factories          | `*/plugins.ts`                                               |
-| Request handlers          | `*/handlers.ts`                                              |
-| Route tables              | `*/routes.ts`                                                |
-| Seeders                   | `*/seeders.ts`                                               |
-| Schemas                   | `*/schemas.ts`                                               |
-| Compiled contracts        | `*/contracts.ts`                                             |
-| Relations                 | `*/relations.ts`                                             |
-| Error classes/guards      | `*/errors.ts`                                                |
-| Public exports            | `*/index.ts`                                                 |
-| Implementations           | `*/[domain]/[Entity].ts` — one class per file                |
-| Function modules          | a designated folder's `[function].ts`, one function per file |
+| Content                       | Sole location                                               |
+| ----------------------------- | ----------------------------------------------------------- |
+| Interfaces and types          | `*/types.ts`                                                |
+| Constants and data            | `*/constants.ts`                                            |
+| Template definitions          | `*/templates.ts`                                            |
+| Pure helpers                  | `*/helpers.ts`                                              |
+| Guards                        | `*/validators.ts`                                           |
+| Guard combinators             | `*/combinators.ts`                                          |
+| Owned snapshots               | `*/cloners.ts`                                              |
+| Coercers                      | `*/parsers.ts`                                              |
+| Shape values                  | `*/shapers.ts`                                              |
+| Value inferers                | `*/inferers.ts`                                             |
+| Shape and algorithm compilers | `*/compilers.ts`                                            |
+| Entity and value factories    | `*/factories.ts`                                            |
+| Middleware factories          | `*/middlewares.ts`                                          |
+| Plugin factories              | `*/plugins.ts`                                              |
+| Request handlers              | `*/handlers.ts`                                             |
+| Route tables                  | `*/routes.ts`                                               |
+| Seeders                       | `*/seeders.ts`                                              |
+| Schemas                       | `*/schemas.ts`                                              |
+| Compiled contracts            | `*/contracts.ts`                                            |
+| Relations                     | `*/relations.ts`                                            |
+| Error classes and guards      | `*/errors.ts`                                               |
+| Public exports                | `*/index.ts`                                                |
+| Implementations               | `*/[domain]/[Entity].ts` (one class per file)               |
+| Function modules              | Registered folder's `[function].ts` (one function per file) |
 
 Use only the centralized files an environment needs.
 
 ## Declaration placement
 
-- An implementation file contains imports and exactly one class implementation with `#` fields.
-- It contains no module-scope interface, type, constant, or free function—even when private to that file.
-- A function module contains imports and exactly one exported function named for its file. Everything else extracts by kind exactly as it does from a class module.
-- Extract local declarations by kind. “Only used here” and “not exported” are not exemptions.
-- Every declaration in a centralized file is exported. Fold away a trivial single-use declaration or export/test it; never leave it hidden.
-- When a runtime entrypoint must be self-contained and cannot import siblings, such as raw source loaded in a worker, import only installed packages and `node:` modules there and explain that necessity in a comment. Keep its declarations in the kind its file names, as every other file does: inline what a sibling would supply as a callback argument, and keep per-run state in the call's own entities, such as an `AbortController` instance whose signal scopes a listener.
-- Treat `src/bin/main.ts`, `app/browser/main.ts`, `app/vue/main.ts`, and `app/server/main.ts` as fixed runtime entries. Declare no module-scope constant or function in them; import what they need and run.
-- Perform a cleanup pass after implementation: no stray implementation-file declarations, non-exported/wrong-kind centralized declarations, prohibited nested declarations, duplicate implementations, compatibility aliases, superfluous wrappers, stale imports/barrel rows, or untested extracted functions.
+- An implementation file contains imports and one class implementation using `#` private fields, with no module-scope type, constant, or free function.
+- A function module contains imports and one exported function named for its file; extract every other declaration by kind.
+- Extract local declarations by kind regardless of visibility or caller count; export every declaration in a centralized file or fold trivial single-use logic into its caller.
+- Self-contained runtime entries that cannot import siblings (such as raw worker entries) import only installed packages and `node:` modules with a one-line comment explaining why.
+- Keep self-contained entry declarations in their file's kind: inline sibling callbacks as arguments and hold per-run state in call entities such as `AbortController`.
+- Treat `src/bin/main.ts`, `app/browser/main.ts`, `app/vue/main.ts`, and `app/server/main.ts` as fixed entries declaring no module-scope constants or functions.
+- Run a cleanup pass after implementation to remove stray declarations, non-exported or misfiled items, nested functions, duplicates, shims, wrappers, stale exports, and untested helpers.
 
 ## Kind purity
 
-- Each centralized file contains only its named kind.
-- Module-scope constants live only in `constants.ts`, use UPPER_SNAKE_CASE, and freeze object/array data with `Object.freeze`.
-- A camelCase namespace containing functions is helper behavior, not constant data; place it in `helpers.ts`.
-- `helpers.ts` is exported reusable infrastructure. A reusable regex, parser, header flattener, signer, or similar fragment has one implementation used by source, tests, and fixtures.
-- A would-be helper has these outcomes:
-  - trivial and genuinely single-use → fold into its caller;
-  - non-trivial or reusable → extract, export, unit-test, and route every duplicate through it.
-- `factories.ts`, `compilers.ts`, and `parsers.ts` are centralized files, not hiding places. Factory glue extracts to `helpers.ts`; pure compiler/parser recursion remains exported in its own kind file.
-- Every exported function in `parsers.ts` is named `parse*`. Every exported function in
-  `factories.ts` is named `create*`. Every exported function in `plugins.ts` is named
-  `create{Entity}Plugin`, or `create{Name}Plugins` when it returns a collection.
-- Those name forms are one-directional. A name does not place a function: `createWriteDirectory`
-  creates a directory rather than an entity and `isVacant` is a predicate rather than a `Guard<T>`,
-  so both stay in `helpers.ts`. Placement follows what the function is; the name form follows
-  placement.
-- Repair a violation of those forms by deciding what the function **is** first, then moving or
-  renaming to match.
-  - Wrong file, right name → **move it**. A `scan*` in `parsers.ts` is a pure lexical leaf that
-    belongs in `helpers.ts`. The barrel star-exports both, so the move leaves the published surface
-    identical.
-  - Right file, wrong name → **rename it in place**. An entity is a class instance whose methods
-    drive its own state, as opposed to a plain value that carries data and no behaviour. A function
-    returning a live entity is an entity factory and belongs in `factories.ts` whatever it is
-    called, so `restoreThing` there is misnamed, not misplaced. Renaming moves the published
-    surface and earns a version bump.
-  - Never let the name choose. Never relocate a correctly placed function to escape a rename: an
-    entity factory moved into `helpers.ts` makes that file import an implementation class.
-- Keep the leaf pair class-free. `helpers.ts` and `validators.ts` sit at the bottom of a module's
-  graph: they import types, constants, errors, and each other, and they import no implementation
-  class. Every file that constructs or drives a class — `cloners.ts`, `compilers.ts`, `factories.ts`,
-  `plugins.ts`, `shapers.ts` — sits above them, consumes them, and is never consumed by them. One cycle between
-  the leaves is the shape this produces and is acceptable; an edge running downward from a
-  class-importing file into the leaf pair is not.
-- `templates.ts` and `contracts.ts` hold data only — shipped template definitions and compiled
-  contracts. A function that builds either belongs in the kind file for what it builds.
-- `handlers.ts` holds request handlers, which are functions. `routes.ts` holds data only: a route is
-  `{ method, path, handler }`, so the table maps each path to a handler declared in `handlers.ts`
-  and referenced by name, never to a function expression written in place. Neither file mixes kinds and the
-  route set stays readable as data.
-
-### What the policy instruments prove
-
-`.claude/rules/workspace.md` § Policy instruments fixes which instrument takes which rule. The
-`policy` Oxlint plugin (`configs/policy.ts`) reads declaration syntax and file name; the fleet
-policy sweep (`tests/policy.test.ts`, `tests/setupPolicy.ts`) reads paths and workspace text;
-neither reads meaning.
-
-- The plugin proves that a module function sits in a function-kind file, that module data sits in a
-  data-kind file, that every centralized declaration is exported, that a class sits in its matching
-  implementation or errors file, that `constants.ts` declares only UPPER_SNAKE_CASE consts with
-  no bare collection literal, and that every interface or type-alias property is `readonly`.
-- The plugin proves that no file declares a `let` that `prefer-const` leaves, other than the counted
-  loop index and accumulators `.claude/rules/typescript.md` § Bindings admits, and, over
-  `POLICY_NESTED_GLOBS` and `POLICY_SCRIPT_GLOBS`, that no function sits inside another outside the
-  callback positions. It does not read whether a counted loop's body computes over a typed array,
-  an array, or a string; review rules that.
-- The plugin proves that a skill script exports every top-level declaration with a doc block and
-  runs nothing but its entry guard, over `POLICY_SCRIPT_GLOBS`.
-- The sweep proves that no source, test, config, script, or sheet file carries an `eslint-disable`,
-  `oxlint-disable`, or `prettier-ignore` directive.
-- The sweep proves that every `.claude/rules/*.md` file has a rule-map row in `AGENTS.md` and that
-  every row resolves to a file.
-- The sweep proves the host portability rules that are path- or text-shaped over the population
-  `POLICY_PORTABILITY_GLOB` names: no path segment carries a Windows reserved device name, a
-  character Windows refuses, a trailing dot or space, or a sibling differing only by case; no
-  `package.json` script names a `.sh` file; and no shell, PowerShell, Python, or batch file sits
-  outside `scripts/`.
-- The sweep proves that the authored and source text decodes as UTF-8 with no replacement,
-  byte-order, or control character beyond tab, line feed, and carriage return.
-- The sweep proves that a skill proof imports no skill file but its own script.
-- The plugin proves, over the population `POLICY_ENDING_GLOBS` names, that no source trims a
-  payload before splitting it on `'\n'`, reads `os.EOL`, or imports `EOL` from `node:os`.
-- Prove a filename the host refuses from a path population, never from written files: a Windows
-  host rejects `<`, folds a case collision into one file, and turns `:` into an alternate data
-  stream.
-- The plugin does not prove a collection is frozen. It reads the declaration, never the value a
-  call returns, so `Object.freeze([…])` and any other call initializer are one syntax to it. The
-  freeze obligation in the earlier kind-purity rules binds regardless; only the bare literal is
-  mechanical.
-- The plugin does not tell one function kind from another. Every centralized file that permits
-  functions reads the same to it apart from the `parse*`, `create*`, `create*Plugin`, and `create*Plugins` name
-  forms: `cloners.ts`, `combinators.ts`, `compilers.ts`, `errors.ts`, `factories.ts`, `handlers.ts`,
-  `helpers.ts`, `inferers.ts`, `middlewares.ts`, `parsers.ts`, `plugins.ts`, `relations.ts`,
-  `schemas.ts`, `seeders.ts`, `shapers.ts`, and `validators.ts`.
-- The name forms read names only: a function, an export specifier, an exported import alias, and a
-  star re-export in the kind file. They never read a return type, so a `create{Name}Plugins` that
-  returns one plugin passes; review owns arity. A value binding in a kind file is the data rule's
-  finding, not the name form's.
-- The plugin reports no `data` violation in `helpers.ts`. The kind rules place a camelCase
-  namespace of functions there, and a namespace of callables is not separable from a data table by
-  declaration syntax, so `DATA_EXEMPT_FILES` in `configs/policy.ts` excludes the file. Ordinary
-  module data there — `export const RETRIES = 3` — is unreported; the earlier constants rule binds
-  regardless.
-- No placement or line-ending rule inspects an ambient declaration file: `.d.ts`, `.d.mts`, and
-  `.d.cts` are outside their reach. The lint population reaches those files, and each of those
-  rules refuses the file by its name, because an ambient declaration file is not a module in the
-  kind table.
-- The plugin does not inspect class-expression members. A function assigned inside a
-  class-expression method is unreported; the earlier functions rule still binds, and cleanup and
-  review enforce it.
-- The cleanup pass and independent review prove kind purity across those files. A helper misfiled
-  as a parser, a coercer misfiled as a guard, a compiler misfiled as a factory, and a shaper
-  misfiled as a cloner are review findings, not instrument diagnostics.
-- The plugin does not decide barrel membership: it parses each file alone and resolves no module.
-  Each package's `tests/guides.test.ts` imports the barrel and decides reachability. Add no module
-  resolution to the plugin.
-- The kind table is mandatory whether or not an instrument can see the violation.
+- Each centralized file holds only its named kind; the kind table binds regardless of whether a lint instrument detects a violation (see `.claude/rules/policy.md` § Instrument coverage and limits).
+- Place module-scope constants only in `constants.ts` using `UPPER_SNAKE_CASE` and `Object.freeze` for objects and arrays.
+- Place a camelCase namespace of functions in `helpers.ts`, not `constants.ts`.
+- Keep one exported implementation in `helpers.ts` for each reusable regex, parser, flattener, or signer across source, tests, and fixtures.
+- Fold trivial single-use helpers into their caller; extract, export, and unit-test every non-trivial or reusable helper.
+- Extract factory glue from `factories.ts` into `helpers.ts`; keep pure compiler or parser recursion exported in `compilers.ts` or `parsers.ts`.
+- Name exported functions in `parsers.ts` as `parse*`, in `factories.ts` as `create*`, and in `plugins.ts` as `create{Entity}Plugin` or `create{Name}Plugins`.
+- Placement follows what a function is, not its name (`createWriteDirectory` and `isVacant` belong in `helpers.ts`).
+- Repair name-form violations by judging role first: move a misplaced pure leaf (such as `scan*` in `parsers.ts`) to `helpers.ts`, or rename a correctly placed entity factory in `factories.ts` in place.
+- Never move an entity factory into `helpers.ts` to avoid renaming, which would force `helpers.ts` to import an implementation class.
+- Keep `helpers.ts` and `validators.ts` class-free at the bottom of the module graph (they import types, constants, errors, and each other only); class-importing kind files depend on them, never the reverse.
+- Keep `templates.ts` and `contracts.ts` data-only; put builders in the kind file for what they build.
+- Keep `handlers.ts` for request-handler functions and `routes.ts` for data-only `{ method, path, handler }` tables referencing named handlers, never inline function expressions.
 
 ## Wrapper test
 
-`AGENTS.md` § Design laws states the wrapper test. Apply it:
+`AGENTS.md` § Design laws owns the wrapper test.
 
-- Delete one-line delegates, pass-through factories, rename-only helpers/getters, compatibility aliases, and wrappers around semantically identical platform or declared-dependency primitives.
-- Rename or import the real symbol and update every consumer atomically. Do not preserve a wrapper to avoid downstream edits.
-- Audit callers and callees after every extraction so the old path and duplicate implementation do not remain.
+- Delete one-line delegates, pass-through factories, rename-only helpers or getters, compatibility aliases, and wrappers over identical platform or dependency primitives.
+- Import or rename the real symbol and update every consumer atomically; audit callers and callees after extraction so no old path or duplicate remains.
 
 ## Functions and orchestration
 
-- Never declare or assign a function inside another function or method.
-- This bans local `function`, `function*`, and `const fn = () => ...`, regardless of caller count.
-- Admit a named or anonymous function expression passed as a call or constructor argument, returned as a result, or used as an arrow body, through parentheses, non-computed object-literal property values, and array elements. Admit methods, getters, and setters of such an object literal. Refuse a climb out of a method or accessor body, or through a spread, computed key, class field, assignment, or local binding.
-- Instance-bound work that reaches state or sibling methods is a method, not a free function.
+- Never declare or assign a function inside another function or method (bans local `function`, `function*`, and `const fn = () => ...` regardless of caller count).
+- Admit function expressions passed as call or constructor arguments, returned as results, or used as arrow bodies, through parentheses, non-computed object-literal values, and array elements.
+- Admit methods, getters, and setters on such object literals; refuse climbs out of method or accessor bodies, or through spreads, computed keys, class fields, assignments, or local bindings.
+- Keep instance-bound work reaching `#` state or sibling methods as a method, not a free function.
 
-Separate these roles:
+Separate roles cleanly:
 
-1. **Public method:** implements the interface and genuinely composes behavior; never forwards 1:1 to one helper.
-2. **`#` private method:** stateful/instance-bound orchestration or the class's defining recursive/compositional algorithm.
-3. **Centralized helper:** pure referentially transparent leaf, independently understandable/testable without class knowledge.
+1. **Public method:** implements the interface and composes behavior; never forwards 1:1 to a helper.
+2. **`#` private method:** stateful orchestration or the class's defining recursive or compositional spine.
+3. **Centralized helper:** pure referentially transparent leaf testable without class state.
 
 Apply the leaf test:
 
-1. Reaches `#` state or a sibling method → private method.
-2. Pure self-contained computation (key, format, compare, convert, lookup, projection, one unification) → exported helper.
-3. Recursive spine or composition of leaves (`solve`, `isolate`, `prove`, chaining, relational join), even if pure → private method.
-4. Defining engine internals remain methods when extraction would hollow the class into a thin delegate.
-
-Extract pure leaves aggressively; keep the class's actual behavior.
+1. Reaches `#` state or a sibling method -> private method.
+2. Pure self-contained computation (key, format, compare, convert, lookup, projection, unification) -> exported helper.
+3. Recursive spine or leaf composition (`solve`, `isolate`, `prove`, chaining, relational join), even when pure -> private method.
+4. Keep defining engine internals as methods when extraction would hollow the class into a delegate.
 
 ## Class order
 
-1. `#` private fields: context, options, state/result, child managers.
-2. Constructor: initialize context/options and instantiate child managers.
+1. `#` private fields: context, options, state or result, child managers.
+2. Constructor: initialize context and options and instantiate child managers.
 3. Public interface: getters, then methods.
 4. `#` private methods.
 
@@ -204,89 +106,63 @@ Store child managers in `#` fields and expose readonly getters typed as their in
 
 ## Middleware
 
-- Middleware is behavior `(context, next) => ...`, never a class with one `handle` method.
-- Place middleware factories in `middlewares.ts` as `createX(options): Middleware`; keep them distinct from entity/value factories.
-- Keep the values a middleware never changes, such as its resolved options and what its factory derives from them, closure-private, and apply `.claude/rules/typescript.md` § Bindings to the state one request changes.
-- Keep the state a middleware changes across requests, such as a per-key count, a cache, or a session table, in a pluggable class supplied as an option, with an in-memory default.
-- Extract reusable cross-middleware machinery to helpers/classes.
-- `MiddlewareManager` is the sole manager of the middleware composition chain; do not create one manager per middleware.
+- Express middleware as `(context, next) => ...`, never a single-method `handle` class.
+- Place middleware factories in `middlewares.ts` as `createX(options): Middleware`, distinct from entity factories.
+- Keep immutable resolved options closure-private; apply `.claude/rules/typescript.md` § Bindings to per-request state.
+- Keep cross-request mutable state (counts, caches, session tables) in a pluggable class option with an in-memory default.
+- Extract cross-middleware machinery into helpers or classes; use `MiddlewareManager` as the sole chain manager.
 
 ## Plugins
 
-- A plugin is a value a host composes at creation: the binding of one entity class to the host's extension seam. The entity class stays unaware of it.
-- Place plugin factories in `plugins.ts` as `create{Entity}Plugin(options?)`, and a factory of a host's collection as `create{Name}Plugins()`; keep them distinct from the entity factories in `factories.ts`.
-- A plugin factory builds and returns the value; it never registers, installs, or boots anything. The host's creation options take the plugin list, and registration happens there.
-- A plugin drives its entity through the entity's public interface. When the host needs behavior the interface lacks, add it to the interface as a real entity capability; never reach a private member from the plugin.
+- Treat a plugin as a value binding one entity class to a host's extension seam while keeping the entity class unaware of it.
+- Place plugin factories in `plugins.ts` as `create{Entity}Plugin(options?)` or `create{Name}Plugins()`, distinct from `factories.ts`.
+- Return the plugin value without registering, installing, or booting; the host registers the plugin list passed in creation options.
+- Drive entities through their public interface; add missing real capabilities to the interface rather than reaching private members.
 
 ## Environment/module placement
 
-- Shared cross-environment logic belongs in the central core/shared layer. Other environments import core; core imports neither browser nor server.
-- An environment with multiple modules keeps cross-module types/helpers at the environment root and module-specific declarations inside the module.
-- Promote a declaration to the environment root only when at least two modules use it.
-- The environment barrel re-exports root files and module barrels.
-- Cover cross-cutting environment-root helpers with behavioral tests; each module API receives its own guide parity.
+- Place shared cross-environment logic in `core`; browser and server import core, never each other, and core imports neither.
+- In multi-module environments, keep cross-module declarations at the environment root (promote only after two modules use them) and module-specific declarations inside the module.
+- Re-export root files and module barrels from the environment barrel; cover root helpers with behavioral tests and each module with guide parity.
 
 ### Entity subfolders
 
-- When one entity grows a family (entity + manager or sibling implementations), nest only its class files in a lowercase plural folder.
-- Keep its interfaces in module-root `types.ts`, factories in module-root `factories.ts`, and exports in the module barrel.
-- Entity subfolders never grow their own centralized files.
+- When an entity grows a family (entity plus manager or sibling implementations), nest only its class files in a lowercase plural folder.
+- Keep interfaces in module-root `types.ts`, factories in module-root `factories.ts`, and exports in the module barrel; never add centralized files inside entity subfolders.
 
 ### Kind or folder
 
-- A word is either a centralized kind or a domain folder, never both.
-- A folder named for a centralized kind—`helpers/`, `validators/`, `handlers/`—is that kind's file, not a folder.
-- `FUNCTION_DOMAIN_FOLDERS` in the fleet-canon register (`configs/policy.ts`) registers the
-  folder paths whose direct modules are function modules. Registration makes a path eligible and
-  fixes the declaration shape checked there; it judges nothing about what a module does.
-- Never infer a function domain from a folder's name; a camelCase module inside an unregistered
-  folder is misplaced.
-- Register a folder only when its direct modules are camelCase single-function `.ts` modules. A
-  folder of PascalCase single-file components, or of entity classes, never qualifies.
-- Request a new domain through a fleet-canon change. There is no workspace-local registration path.
+- A name is either a centralized kind file or a domain folder, never both (no `helpers/`, `validators/`, or `handlers/` directories).
+- `FUNCTION_DOMAIN_FOLDERS` in `configs/policy.ts` is the sole register of folders admitting direct camelCase single-function `.ts` modules; never infer a function domain from a folder name.
+- Register a folder only for direct camelCase single-function modules (never PascalCase SFCs or entity classes) through a fleet-canon change; no workspace-local registration exists.
 
 ### Extension categories
 
-- A designed extension point—drivers, stores, transports—gets its category folder even with one concrete class.
-- This applies both to consumer implementations of another domain's contract and default implementations beside the defining contract.
-- The contract remains in module-root `types.ts`; only concrete classes nest.
-- Nest because the category is a designed growth seam, not because a class name happens to end in `Store` or `Driver`.
-- Co-equal native-object wrappers that are core primitives stay flat.
+- Give each designed extension point (`drivers/`, `stores/`, `transports/`) a category folder even with one concrete class, keeping the contract in module-root `types.ts`.
+- Keep co-equal native-object wrapper primitives flat rather than nesting solely by name suffix.
 
 ### Stores
 
-Choose the access shape:
+Choose one access shape:
 
 - **Point access:** `get`, `set`, `delete`.
 - **Bulk restore:** `save`, `load`, `remove`, `clear`.
-- **Atomic update:** one verb that reads, decides, and writes a key's entry in one call, such as `consume(key, now, limits)`, for a counter or budget store whose read-modify-write must not interleave across an `await`.
+- **Atomic update:** one verb reading, deciding, and writing a key's entry in one call (`consume(key, now, limits)`) so read-modify-write never interleaves across `await`.
 
-Every shape obeys:
+Store invariants:
 
-- The stored value carries its own id; do not pass a separate id to `set`/`save`. An atomic update takes the key of the entry it changes, because the caller passes no stored value.
-- Every primitive is async and returns a `Promise`.
-- Deleting/removing a missing key is a no-op.
-- Concrete stores live in `stores/`; the interface stays in module-root `types.ts`; `create*Store` factories stay in `factories.ts`.
+- Stored values carry their own id (pass no separate id to `set` or `save`); atomic updates take the target key.
+- Every primitive is async and returns a `Promise`; deleting or removing a missing key is a no-op.
+- Concrete stores live in `stores/`, interfaces in module-root `types.ts`, and `create*Store` factories in `factories.ts`.
 
 ## Barrel exports
 
-- `*/index.ts` is the sole public barrel.
-- Only an `index.ts` may re-export.
-- A barrel contains only `export * from './module.js'` declarations. Do not use
-  named, default, namespace, or type-only barrel exports.
-- A star-export collision is a design failure: rename the conflicting concept
-  at its owner and update consumers. Never hide the collision with a selective
-  barrel row.
-- Never re-export a symbol originating in another package; fix consumer imports to the originating package.
-- Implementation files export their own classes directly.
-- Expose every intentional top-level source export through its correct environment barrel.
-- If a declaration must not be public, make it a true local or runtime-private detail, or remove
-  the capability for a substantive reason. Never leave an intentional reusable export stranded
-  outside the barrel.
-- Barrel every implementation class through its environment barrel, with its constructor shaped
-  per `.claude/rules/patterns.md` § Options and a documented, runnable `@example`. Keep a class out
-  of the barrel only for a demonstrated technical cause, such as a circular dependency the barrel
-  would create, and name that cause in the class's TSDoc.
+- `*/index.ts` is the sole public barrel; only `index.ts` may re-export.
+- Write barrels strictly as `export * from './module.js'` lines; never use named, default, namespace, or type-only barrel exports.
+- Resolve star-export collisions by renaming at the owner and updating consumers, never with selective barrel rows.
+- Never re-export symbols from another package; import them from the originating package.
+- Export classes directly from their implementation files and expose every intentional top-level export through its environment barrel.
+- Barrel every implementation class with constructor options per `.claude/rules/patterns.md` § Options and a runnable `@example`; omit a class only for a documented technical cause (such as a cycle) named in its TSDoc.
 
 ```ts
 export * from './types.js'
@@ -300,9 +176,9 @@ export * from './greeters/Greeter.js'
 
 ## System constraints
 
-`AGENTS.md` § Design laws owns the minimal-API, shim, polling, and product-policy laws. This section adds:
+`AGENTS.md` § Design laws owns minimal-API, shim, polling, and product-policy laws.
 
-- For multiple backends, have each backend answer every part of an operation its engine performs natively, such as filtering, ordering, paging, counting, aggregating, and transactions. Implement one shared engine over the smallest primitives, and run it only over the part a backend's engine cannot answer, for that backend alone. Never run the shared engine where a native path exists.
-- Centralize any pattern repeated twice.
-- Keep everything generic/reusable and free of unrelated-project logic.
-- Mechanism in a framework or server utility means HMAC, CORS, parsing, sessions, cookies, CSRF, and static serving; product policy means user models, login flow, and authorization.
+- Across multiple backends, let each backend answer natively every operation its engine supports (filtering, ordering, paging, counting, aggregating, transactions).
+- Run the single shared fallback engine only over parts a backend cannot answer natively, never where a native path exists.
+- Centralize any pattern repeated twice; keep code generic and free of unrelated-project logic.
+- Framework mechanism covers HMAC, CORS, parsing, sessions, cookies, CSRF, and static serving; product policy covers user models, login flows, and authorization.

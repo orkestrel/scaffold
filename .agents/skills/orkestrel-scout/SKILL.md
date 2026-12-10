@@ -25,7 +25,7 @@ A map is mechanical; reading is not. Run the map first, hand it to the reader, a
 
 ## Salvage
 
-1. Extract prior decisions from T3 (`--t3`) or Claude Code (`--claude`) with `node .agents/skills/orkestrel-scout/scripts/salvage.ts --query "<terms>"` bounded by `--project`, `--limit`, and `--max-chars`, instead of loading raw `.jsonl` transcripts into context.
+1. Extract prior decisions from T3 (`--t3`) or Claude Code (`--claude`) with `scripts/salvage.ts --query "<terms>"` bounded by `--project`, `--limit`, and `--max-chars` rather than reading raw `.jsonl` logs.
 2. Read only the returned thread timestamps, roles, and text snippets; open an underlying log line range directly only when a surviving finding needs full surrounding prose.
 
 ## Refuse

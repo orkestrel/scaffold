@@ -1,34 +1,39 @@
 # Rounds, parallelism, and acceptance
 
-`.agents/orchestration.md` points here for review rounds at a seam, parallel writers and validation, and the acceptance record. Apply this page with the authority of that file.
+`.agents/orchestration.md` points here for seam rounds, parallel writers and validation, and acceptance records. Apply this page with that file's authority.
 
 ## Size gate
 
-- A review judges types, names, placement, tests, and implementation; the Document pass of `AGENTS.md` § Work loop rules what it reports about wording.
-- When a brief restates a ruling, give the reviewer the ruling's own text beside the brief, and make any disagreement between the two a claim.
-- Before a repair is dispatched, class its remedy as a correction, a design question, or a deferral; a remedy that adds a mechanism (a file operation, a state, a protocol step, or a retry class) is a design question that goes to one `planner` or `analyst` pass carrying measured platform facts. When the mechanism only carries an existing failure's error to a reader, as an error channel does, it can land in the repair round. Run its design pass before acceptance.
-- A fix round re-audits the repaired claim only, in a fresh context. After the re-audit's findings are repaired, one closure check, by an agent that wrote none of those repairs, reads whether each closed and tests no other claim. The re-audit, the repairs of its findings, and the closure check make one fix round. A repair the closure check calls for opens another round at the same seam. A fix that departs from the reviewer's prescription gets one pass by an independent reviewer per `.agents/orchestration.md` § Engines.
-- Before another round at the same seam, weigh whether a further repair beats a design question, set and state in the brief the stop for that seam and its reason, re-examine it at every round per `.agents/orchestration/plan.md` § Depth, breadth, and machinery, and end the depth search with a design question when a round introduces as many defects as it closes, a repair adds a mechanism, findings stop converging, or the cost outgrows the goal's importance. `.agents/skills/orkestrel-falsify/SKILL.md` § End the depth search owns how the search ends.
-- A repair round at a seam carries only rows whose remedy serves that seam; a finding outside it waits for the next round or the deferral list.
-- An all-confirmed round ends the audit. A round needs an added or repaired claim to test; reviewer appetite is not a subject.
+- Reviews judge types, names, placement, tests, and implementation; `AGENTS.md` § Work loop Document pass governs wording findings.
+- When a brief restates a ruling, give the reviewer the ruling verbatim beside the brief and make any discrepancy a claim.
+- Classify every repair before dispatch as correction, design question, or deferral. Remedies adding mechanisms (file ops, states, protocol steps, retry classes) need a measured `planner`/`analyst` pass before acceptance.
+- Error-channel plumbing that surfaces an existing failure can land in the repair round without a separate design pass.
+- A fix round re-audits repaired claims in a fresh context, repairs findings, and closes with a single-purpose closure check by a non-author. Closure-check findings open a further round.
+- Fixes departing from the reviewer's prescription take one independent review pass per `.agents/orchestration.md` § Engines.
+- Before repeating a seam round, set and re-examine its stop per `plan.md` § Depth, breadth, and machinery; switch to a design question when defects stop converging, repairs add mechanisms, or cost exceeds value.
+- Scope seam repair rounds strictly to rows serving that seam; route unrelated findings to later rounds or `## Deferrals`. An all-confirmed round ends the audit.
 
 ## Parallelism
 
-- Parallelize independently owned work when useful progress can overlap. Reuse suitable sessions per `.agents/orchestration/sessions.md` § Sessions and consultation, bound each objective, and count coordination and verification costs when choosing the lanes. `.agents/orchestration/sessions.md` § Cache governs model and tool settings.
-- Keep every lane, in this session and in peer sessions on the same machine, within the host budget of `.agents/skills/orkestrel-parallel/SKILL.md` § Bound the host.
-- Outside `orkestrel-parallel`, give parallel writers disjoint owned files, and give a writer its own worktree under `tmp/worktrees/`, or where the hosting harness creates its children's worktrees, only when two units must write the same files at once. Commit before a writing dispatch, except between a contract edit and the consumer edits it forces, which land as one unit.
-- Fold every branch, clone, copy, or worktree an agent creates back into the original checkout's main branch with its changes left uncommitted there. After the gates the size gate names pass on the fold, the Orchestrator commits the fold as one commit. Commit inside the branch, clone, copy, or worktree as its unit needs, then the Orchestrator tags each commit there that a record cites with an annotated tag, removes the clone, copy, or worktree, and hands the branch's deletion to the user in the acceptance report.
-- In a checkout another session shares, read the branch and `git status` before a write, and stop and ask the user when another session's uncommitted work is present.
-- Under `orkestrel-parallel`, a writer edits its owned regions of a shared file directly. When parallel writers add declarations to one kind file, name in each brief the declarations that writer owns and each exported name it may add, and put no name in two briefs. A writer owns the import lines its declarations need. When a fold conflicts on import lines, keep both sides. A writer in its own worktree returns each guide-table row in an edit file for the `patch.ts` script and never edits the guide table. A writer that needs a name outside its brief stops per `.agents/orchestration.md` § Deviation protocol. When the plan cannot name those declarations before dispatch, serialize the units.
-- Under `orkestrel-parallel`, the runner owns every test, build, and tree-wide gate (`.agents/skills/orkestrel-parallel/SKILL.md` § Implement in phases names a writer's owned-file checks) and obtains the required write holds; `.agents/orchestration.md` § Pace rules on reruns. Never run tree-wide `format`, lint `--fix`, or `build` beside a live writer. Outside `orkestrel-parallel`, a writer alone in its checkout runs the `AGENTS.md` § Work loop test ladder to the boundary its size names, whichever sessions share the host; where sessions share it, the writer runs each command through the lane per `.agents/skills/orkestrel-parallel/SKILL.md` § Share an execution lane between sessions. Write no brief that tells such a writer to run no test.
-- One Grok lane at a time; queue the rest. An empty lane beside a live probe is starvation, not darkness.
-- The Orchestrator's own sweep is a writing dispatch: run it before or after the units, never beside them.
+- Parallelize independent work when overlap pays; reuse suitable sessions per `sessions.md`, bound objectives, and account for coordination and `sessions.md` § Cache costs.
+- Keep every lane across this session and peer sessions within `.agents/skills/orkestrel-parallel/SKILL.md` § Bound the host limits.
+- Outside `orkestrel-parallel`, assign disjoint files; use `tmp/worktrees/` (or harness child worktrees) only when two units must edit the same file concurrently.
+- Commit before writing dispatches except paired contract and consumer edits, which land together.
+- Fold agent branches, clones, copies, or worktrees back into main uncommitted; after size-gate checks pass, Orchestrator commits one fold, tags cited commits, removes worktrees, and leaves branch deletion to the user.
+- In shared checkouts, inspect branch and `git status` before writing; stop and ask the user if another session's uncommitted work exists.
+- Under `orkestrel-parallel`, writers edit owned regions of shared files directly; briefs name disjoint declarations and exported names per kind file. Keep both sides on import conflicts.
+- Worktree writers return guide-table rows as `patch.ts` edit files instead of editing the guide table. Writers needing unbriefed names stop per § Deviation protocol; serialize units when declarations cannot be pre-named.
+- Writers execute only `T0` (scoped format, lint, typecheck, `prove`/probe) and `T1` (touched test file or `npm run test:guides`), through `lane.ts` on shared hosts, then stop; assign no writer `T2` or `T3` suites.
+- `verifier` owns every `T2` (project), `T3` (tree-wide chunked through `lane.json`), `T4` (live/expensive), and build gate plus write holds.
+- Never run tree-wide `format`, lint `--fix`, or `build` beside live writers.
+- Run one Grok lane at a time and queue the rest; an empty lane beside a live probe is starvation, not darkness. Run Orchestrator sweeps before or after writer units, never concurrently.
 
 ## Acceptance
 
-- Close each review the size gate requires before acceptance; never put that review in a deferral list.
-- An accepted claim or gate row names the independent receipt (command, input identity, exit) that closed it; a writer's report states implementation status and never closure. A gate row satisfied through `.agents/skills/orkestrel-dispatch/scripts/receipt.ts` records the stored leaf receipt `key` entries, `commit` or `dirty` state, and `recorded` timestamp, never an unstored synthetic composite key. A gate row reusing a runtime suite under the doc-only rule in `.agents/orchestration/sessions.md` § Pace names that receipt and its commit.
-- Before calling work ready, try the shipped result as the user will, on the build they run, and report what did not run.
-- Substitute an engine only when the same session recorded the bench dark; name the fallback in the brief and the carrying commit.
-- Commit by explicit paths. Before a push, read `git log @{upstream}..` and push only commits meant to publish together; hold a push while a commit imports a name that no registry-served version within its committed ranges carries, a name only an unpublished local pin carries included. Push a commit only after the gate run on that commit, or record the push as ungated.
-- Publishing is the user's decision and credential; `orkestrel-publish` owns the release procedure, the bump rules, and the dependency-tarball rules.
+- Close every size-gate review before acceptance; never defer a required review.
+- Every accepted claim or gate row cites its independent receipt (command, input identity, exit code); writer reports state implementation status, never closure.
+- `receipt.ts` gate rows record stored leaf receipt `key`, `commit`/`dirty` state, and `recorded` timestamp (never synthetic composite keys). Doc-only runtime reuse cites the reused receipt and commit.
+- Try the shipped result on the user's build before calling work ready, and report what did not run.
+- Substitute an engine only when the same session recorded its bench dark; name the fallback in brief and carrying commit.
+- Commit by explicit paths. Before pushing, inspect `git log @{upstream}..`; hold pushes importing unpublished or local-pin-only names, and push only gated commits (or record ungated).
+- Publication requires user approval and credentials; `orkestrel-publish` owns release order, bump rulings, and tarball rules.

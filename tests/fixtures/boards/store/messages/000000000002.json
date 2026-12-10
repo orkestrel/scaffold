@@ -1,0 +1,14 @@
+{
+	"protocol": 2,
+	"sender": "coordinator",
+	"host": "fixture-host",
+	"platform": "linux",
+	"cwd": "/workspace/fixture",
+	"posted": 1700000001000,
+	"expiry": 4102444800000,
+	"priority": "critical",
+	"category": "directive",
+	"origin": "user",
+	"targets": [{ "session": "fixture-reader" }],
+	"text": "ack this directive before continuing"
+}

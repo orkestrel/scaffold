@@ -50,12 +50,15 @@ import type { ParseArgsOptionsConfig } from 'node:util'
 import type { ChildProcess } from 'node:child_process'
 import type { Readable } from 'node:stream'
 import { spawn, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import {
 	closeSync,
 	existsSync,
+	lstatSync,
 	mkdirSync,
 	openSync,
+	readdirSync,
 	readFileSync,
 	realpathSync,
 	rmSync,
@@ -64,7 +67,8 @@ import {
 	writeFileSync,
 	writeSync,
 } from 'node:fs'
-import { basename, dirname, extname, isAbsolute, join, resolve as resolvePath } from 'node:path'
+import { hostname, userInfo } from 'node:os'
+import { basename, dirname, extname, isAbsolute, join, resolve, sep } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import { fileURLToPath } from 'node:url'
 import { parseArgs, stripVTControlCharacters } from 'node:util'
@@ -129,6 +133,479 @@ export const PID_VARIABLE = 'ORKESTREL_DETACH_PID'
 
 /** Holds the PowerShell text that prints the command line of the process {@link PID_VARIABLE} names. */
 export const COMMAND_LINE_COMMAND = `$p=Get-CimInstance Win32_Process -Filter ('ProcessId='+[UInt32]$env:${PID_VARIABLE});if($p){[Console]::Out.WriteLine($p.CommandLine)}`
+
+/** Lists the admitted agent roles in the orchestration hierarchy, frozen. */
+export const ROLES = Object.freeze([
+	'orchestrator',
+	'grok',
+	'analyst',
+	'astra',
+	'planner',
+	'reviewer',
+	'opus',
+	'neon',
+	'builder',
+	'checker',
+	'verifier',
+	'scout',
+	'distiller',
+	'researcher',
+	'orkestrel',
+] as const)
+
+/** Names an admitted agent role in the orchestration hierarchy. */
+export type Role = (typeof ROLES)[number]
+
+/** Holds the variable that carries the active session identity to child processes. */
+export const SESSION_VARIABLE = 'ORKESTREL_SESSION'
+
+/** Holds the variable that carries the active orchestration role to child processes. */
+export const ROLE_VARIABLE = 'ORKESTREL_ROLE'
+
+/** Holds the variable that marks a spawned process as a dispatched subagent. */
+export const SUBAGENT_VARIABLE = 'ORKESTREL_SUBAGENT'
+
+/** Holds the wire schema version read from peer-board messages. */
+export const BOARD_PROTOCOL = 2
+
+/** Lists the admitted urgency tiers on peer-board messages, frozen. */
+export const BOARD_PRIORITIES = Object.freeze(['critical', 'active', 'passive'] as const)
+
+/** Names an urgency tier on a peer-board message. */
+export type BoardPriority = (typeof BOARD_PRIORITIES)[number]
+
+/** Lists the admitted categories on peer-board messages, frozen. */
+export const BOARD_CATEGORIES = Object.freeze([
+	'stop',
+	'hold',
+	'directive',
+	'solo',
+	'window',
+	'withdraw',
+	'handoff',
+	'request',
+	'alert',
+] as const)
+
+/** Names a category on a peer-board message. */
+export type BoardCategory = (typeof BOARD_CATEGORIES)[number]
+
+/** Describes one targeting scope on a peer-board message: a session, checkout, or repository. */
+export interface BoardAddress {
+	readonly session?: string
+	readonly checkout?: string
+	readonly repository?: string
+}
+
+/** Describes the reader identity, working directory, and optional repository root for peer-board scans. */
+export interface BoardReader {
+	readonly session?: string
+	readonly cwd: string
+	readonly repository?: string
+}
+
+/** Describes one active peer-board alert surfaced to a reader. */
+export interface BoardAlert {
+	readonly sequence: number
+	readonly sender: string
+	readonly priority: BoardPriority
+	readonly category?: BoardCategory
+	readonly topic?: string
+	readonly text?: string
+	readonly file?: string
+	readonly posted: number
+	readonly expiry: number
+}
+
+/** Describes the active alerts and matching stop directive found on the peer board. */
+export interface BoardAlertResult {
+	readonly alerts: readonly BoardAlert[]
+	readonly stop?: BoardAlert
+}
+
+/**
+ * Reads active peer-board alerts matching a reader context, failing open when the store is absent or unreadable.
+ *
+ * @param root - The board root or sibling lane root directory.
+ * @param reader - The reader identity, working directory, and optional repository root.
+ * @param now - The current timestamp in epoch milliseconds. Default: `Date.now()`.
+ * @returns The matching active alerts sorted ascending by sequence and the latest matching stop directive.
+ */
+export function readBoardAlerts(
+	root: string,
+	reader: BoardReader,
+	now: number = Date.now(),
+): BoardAlertResult {
+	try {
+		if (root === '' || reader.cwd === '' || !Number.isFinite(now)) return { alerts: [] }
+		const directMessages = join(root, 'messages')
+		const siblingMessages = join(dirname(root), 'board', 'messages')
+		const messagesDir = existsSync(directMessages)
+			? directMessages
+			: existsSync(siblingMessages)
+				? siblingMessages
+				: undefined
+		if (messagesDir === undefined) return { alerts: [] }
+		if (messagesDir === siblingMessages) {
+			const parentStat = lstatSync(dirname(root))
+			if (parentStat.isSymbolicLink() || !parentStat.isDirectory()) return { alerts: [] }
+		}
+		const boardRoot = dirname(messagesDir)
+		const rootStat = lstatSync(boardRoot)
+		if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) return { alerts: [] }
+		const messagesStat = lstatSync(messagesDir)
+		if (messagesStat.isSymbolicLink() || !messagesStat.isDirectory()) return { alerts: [] }
+		const localHost = hostname()
+		const sequencePattern = /^(\d{12})\.json$/u
+		const acked = new Set<number>()
+		const seen = new Set<number>()
+		if (reader.session !== undefined && reader.session !== '') {
+			const sessionHash = createHash('sha256').update(reader.session).digest('hex')
+			const sessionDir = join(boardRoot, 'sessions', sessionHash)
+			if (existsSync(sessionDir)) {
+				const sessionStat = lstatSync(sessionDir)
+				if (!sessionStat.isSymbolicLink() && sessionStat.isDirectory()) {
+					const cursorDirs: ReadonlyArray<readonly [string, Set<number>]> = [
+						['acked', acked],
+						['seen', seen],
+					]
+					for (const [sub, target] of cursorDirs) {
+						const dir = join(sessionDir, sub)
+						if (!existsSync(dir)) continue
+						const dirStat = lstatSync(dir)
+						if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) continue
+						for (const name of readdirSync(dir)) {
+							const match = sequencePattern.exec(name)
+							if (match?.[1] === undefined) continue
+							const filePath = join(dir, name)
+							const fileStat = lstatSync(filePath)
+							if (!fileStat.isSymbolicLink() && fileStat.isFile()) {
+								target.add(Number(match[1]))
+							}
+						}
+					}
+				}
+			}
+		}
+		const entries: Array<{
+			readonly sequence: number
+			readonly sender: string
+			readonly priority: BoardPriority
+			readonly category?: BoardCategory
+			readonly topic?: string
+			readonly text?: string
+			readonly file?: string
+			readonly posted: number
+			readonly expiry: number
+			readonly targets?: readonly BoardAddress[]
+			readonly mentions?: readonly string[]
+			readonly supersedes: readonly number[]
+			readonly retracts?: number
+		}> = []
+		const retracted = new Set<number>()
+		const superseded = new Set<number>()
+		for (const name of readdirSync(messagesDir)) {
+			const match = sequencePattern.exec(name)
+			if (match?.[1] === undefined) continue
+			const sequence = Number(match[1])
+			const filePath = join(messagesDir, name)
+			try {
+				const stats = lstatSync(filePath)
+				if (stats.isSymbolicLink() || !stats.isFile()) continue
+				const raw: unknown = JSON.parse(readFileSync(filePath, 'utf8'))
+				if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) continue
+				if (!('protocol' in raw) || raw.protocol !== BOARD_PROTOCOL) continue
+				if (!('host' in raw) || raw.host !== localHost) continue
+				if (!('platform' in raw) || typeof raw.platform !== 'string') continue
+				if (!('cwd' in raw) || typeof raw.cwd !== 'string') continue
+				if (!('sender' in raw) || typeof raw.sender !== 'string' || raw.sender === '') continue
+				if (!('posted' in raw) || typeof raw.posted !== 'number' || !Number.isFinite(raw.posted)) {
+					continue
+				}
+				if (!('expiry' in raw) || typeof raw.expiry !== 'number' || !Number.isFinite(raw.expiry)) {
+					continue
+				}
+				if (
+					!('priority' in raw) ||
+					typeof raw.priority !== 'string' ||
+					!BOARD_PRIORITIES.some((value) => value === raw.priority)
+				) {
+					continue
+				}
+				const category =
+					'category' in raw && typeof raw.category === 'string'
+						? BOARD_CATEGORIES.find((value) => value === raw.category)
+						: undefined
+				if ('category' in raw && raw.category !== undefined && category === undefined) continue
+				if ('topic' in raw && raw.topic !== undefined && typeof raw.topic !== 'string') continue
+				if ('text' in raw && raw.text !== undefined && typeof raw.text !== 'string') continue
+				if ('file' in raw && raw.file !== undefined && typeof raw.file !== 'string') continue
+				if (
+					'supersedes' in raw &&
+					raw.supersedes !== undefined &&
+					(!Array.isArray(raw.supersedes) ||
+						!raw.supersedes.every(
+							(item): item is number =>
+								typeof item === 'number' && Number.isSafeInteger(item) && item > 0,
+						))
+				) {
+					continue
+				}
+				const supersedes =
+					'supersedes' in raw && Array.isArray(raw.supersedes)
+						? raw.supersedes.filter(
+								(item): item is number =>
+									typeof item === 'number' && Number.isSafeInteger(item) && item > 0,
+							)
+						: []
+				if (
+					'retracts' in raw &&
+					raw.retracts !== undefined &&
+					!(
+						typeof raw.retracts === 'number' &&
+						Number.isSafeInteger(raw.retracts) &&
+						raw.retracts > 0
+					)
+				) {
+					continue
+				}
+				const retracts =
+					'retracts' in raw &&
+					typeof raw.retracts === 'number' &&
+					Number.isSafeInteger(raw.retracts) &&
+					raw.retracts > 0
+						? raw.retracts
+						: undefined
+				if ('targets' in raw && raw.targets !== undefined && !Array.isArray(raw.targets)) continue
+				const rawTargets = 'targets' in raw && Array.isArray(raw.targets) ? raw.targets : undefined
+				const parsedTargets =
+					rawTargets === undefined
+						? []
+						: rawTargets.map((candidate): BoardAddress | undefined => {
+								if (
+									typeof candidate !== 'object' ||
+									candidate === null ||
+									Array.isArray(candidate)
+								) {
+									return undefined
+								}
+								const targetSession =
+									'session' in candidate && typeof candidate.session === 'string'
+										? candidate.session
+										: undefined
+								const targetCheckout =
+									'checkout' in candidate && typeof candidate.checkout === 'string'
+										? candidate.checkout
+										: undefined
+								const targetRepo =
+									'repository' in candidate && typeof candidate.repository === 'string'
+										? candidate.repository
+										: undefined
+								if (
+									targetSession === undefined &&
+									targetCheckout === undefined &&
+									targetRepo === undefined
+								) {
+									return undefined
+								}
+								return {
+									...(targetSession === undefined ? {} : { session: targetSession }),
+									...(targetCheckout === undefined ? {} : { checkout: targetCheckout }),
+									...(targetRepo === undefined ? {} : { repository: targetRepo }),
+								}
+							})
+				if (parsedTargets.some((target) => target === undefined)) continue
+				const targets = parsedTargets.filter(
+					(target): target is BoardAddress => target !== undefined,
+				)
+				const mentions =
+					'mentions' in raw &&
+					Array.isArray(raw.mentions) &&
+					raw.mentions.every((item): item is string => typeof item === 'string')
+						? raw.mentions
+						: undefined
+				for (const item of supersedes) superseded.add(item)
+				if (retracts !== undefined) retracted.add(retracts)
+				const priority: BoardPriority =
+					raw.priority === 'critical'
+						? 'critical'
+						: raw.priority === 'active'
+							? 'active'
+							: 'passive'
+				entries.push({
+					sequence,
+					sender: raw.sender,
+					priority,
+					...(category === undefined ? {} : { category }),
+					...('topic' in raw && typeof raw.topic === 'string' ? { topic: raw.topic } : {}),
+					...('text' in raw && typeof raw.text === 'string' ? { text: raw.text } : {}),
+					...('file' in raw && typeof raw.file === 'string' ? { file: raw.file } : {}),
+					posted: raw.posted,
+					expiry: raw.expiry,
+					...(targets.length === 0 ? {} : { targets }),
+					...(mentions === undefined ? {} : { mentions }),
+					supersedes,
+					...(retracts === undefined ? {} : { retracts }),
+				})
+			} catch {
+				// Ignore individual malformed or unreadable message files.
+			}
+		}
+		const normalizedCwd =
+			[reader.cwd].map((target) => {
+				try {
+					return realpathSync.native(target)
+				} catch {
+					return resolve(target)
+				}
+			})[0] ?? resolve(reader.cwd)
+		const normalizedRepo =
+			reader.repository === undefined || reader.repository === ''
+				? undefined
+				: [reader.repository].map((target) => {
+						try {
+							return realpathSync.native(target)
+						} catch {
+							return resolve(target)
+						}
+					})[0]
+		const alerts: BoardAlert[] = []
+		for (const entry of entries) {
+			if (entry.retracts !== undefined) continue
+			if (retracted.has(entry.sequence) || superseded.has(entry.sequence)) continue
+			if (entry.expiry <= now) continue
+			if (entry.priority === 'passive') continue
+			if (entry.priority === 'critical' && acked.has(entry.sequence)) continue
+			if (entry.priority === 'active' && (seen.has(entry.sequence) || acked.has(entry.sequence))) {
+				continue
+			}
+			const matchesTarget =
+				entry.targets === undefined ||
+				entry.targets.length === 0 ||
+				entry.targets.some((target) => {
+					if (
+						target.session !== undefined &&
+						reader.session !== undefined &&
+						target.session === reader.session
+					) {
+						return true
+					}
+					if (target.checkout !== undefined) {
+						const normalizedTarget =
+							[target.checkout].map((candidate) => {
+								try {
+									return realpathSync.native(candidate)
+								} catch {
+									return resolve(candidate)
+								}
+							})[0] ?? resolve(target.checkout)
+						if (
+							normalizedCwd === normalizedTarget ||
+							normalizedCwd.startsWith(`${normalizedTarget}${sep}`) ||
+							normalizedTarget.startsWith(`${normalizedCwd}${sep}`)
+						) {
+							return true
+						}
+					}
+					if (target.repository !== undefined && normalizedRepo !== undefined) {
+						const targetRepo =
+							[target.repository].map((candidate) => {
+								try {
+									return realpathSync.native(candidate)
+								} catch {
+									return resolve(candidate)
+								}
+							})[0] ?? resolve(target.repository)
+						if (targetRepo === normalizedRepo) return true
+					}
+					return false
+				})
+			const matchesMention =
+				reader.session !== undefined &&
+				entry.mentions !== undefined &&
+				entry.mentions.includes(reader.session)
+			if (!matchesTarget && !matchesMention) continue
+			alerts.push({
+				sequence: entry.sequence,
+				sender: entry.sender,
+				priority: entry.priority,
+				...(entry.category === undefined ? {} : { category: entry.category }),
+				...(entry.topic === undefined ? {} : { topic: entry.topic }),
+				...(entry.text === undefined ? {} : { text: entry.text }),
+				...(entry.file === undefined ? {} : { file: entry.file }),
+				posted: entry.posted,
+				expiry: entry.expiry,
+			})
+		}
+		alerts.sort((left, right) => left.sequence - right.sequence)
+		const stop = alerts.filter((alert) => alert.category === 'stop').at(-1)
+		return stop === undefined ? { alerts } : { alerts, stop }
+	} catch {
+		return { alerts: [] }
+	}
+}
+
+/**
+ * Reads an environment variable by case-folded name, returning undefined when absent or empty.
+ *
+ * @param env - Environment mapping.
+ * @param name - Variable name.
+ * @returns Non-empty variable value, or undefined.
+ */
+export function readEnvVariable(
+	env: Readonly<Record<string, string | undefined>>,
+	name: string,
+): string | undefined {
+	const target = name.toLowerCase()
+	const entry = Object.entries(env).find(
+		([key, value]) => key.toLowerCase() === target && value !== undefined && value !== '',
+	)
+	return entry?.[1]
+}
+
+/**
+ * Resolves the peer-board root directory from `ORKESTREL_BOARD_ROOT` or the user's home directory.
+ *
+ * @param env - Environment mapping. Default: `process.env`.
+ * @returns Resolved peer-board root path.
+ */
+export function resolveBoardRoot(
+	env: Readonly<Record<string, string | undefined>> = process.env,
+): string {
+	const override = readEnvVariable(env, 'ORKESTREL_BOARD_ROOT')
+	return override !== undefined
+		? resolve(override)
+		: join(userInfo().homedir, '.orkestrel', 'board')
+}
+
+/**
+ * Renders one peer-board alert as a sanitized single-line stderr message.
+ *
+ * @param alert - Active peer-board alert.
+ * @returns Formatted stderr line.
+ */
+export function renderBoardAlert(alert: BoardAlert): string {
+	return `launch: alert sequence=${String(alert.sequence)} priority=${alert.priority} category=${alert.category ?? alert.priority} sender=${JSON.stringify(sanitizeStreamLine(alert.sender))} text=${JSON.stringify(sanitizeStreamLine(alert.text ?? ''))}`
+}
+
+/**
+ * Builds the child environment propagating `ORKESTREL_SESSION`, `ORKESTREL_ROLE`, and `ORKESTREL_SUBAGENT='1'`.
+ *
+ * @param base - Base environment inherited by the launched command.
+ * @returns Merged environment with canonical Orkestrel propagation variables.
+ */
+export function buildChildEnvironment(
+	base: Readonly<Record<string, string | undefined>>,
+): Readonly<Record<string, string | undefined>> {
+	const session = readEnvVariable(base, SESSION_VARIABLE)
+	const role = readEnvVariable(base, ROLE_VARIABLE)
+	const added: Record<string, string> = {
+		[SUBAGENT_VARIABLE]: '1',
+		...(session === undefined ? {} : { [SESSION_VARIABLE]: session }),
+		...(role === undefined ? {} : { [ROLE_VARIABLE]: role }),
+	}
+	return buildEnvironment(base, added)
+}
 
 /** Holds the variable `lane.ts` sets for its launcher, which --detach refuses. */
 export const LANE_VARIABLE = 'ORKESTREL_LANE'
@@ -365,19 +842,21 @@ export interface ResolvedCommand {
 }
 
 /**
- * Resolves an npm or npx command to the Node binary running its JavaScript entry.
+ * Resolves a command to its direct Windows `.exe` binary or Node JavaScript entry when available.
  *
  * @remarks
- * Windows refuses to spawn the `npm` and `npx` `.cmd` shims without a shell, so on `win32` alone a
- * command named `npm`, `npm.cmd`, `npx`, or `npx.cmd` runs as `execPath` over the `npm-cli.js` or
- * `npx-cli.js` entry under `node_modules/npm/bin/`, read beside a path-qualified command first and
- * beside `execPath` second. Every other command, and an npm command with no entry at either place,
- * returns unchanged.
+ * On `win32`, `npm` and `npx` (`.cmd` or bare) resolve to `npm-cli.js` / `npx-cli.js` beside the
+ * command or `execPath`; workspace developer tools (`tsc`, `vitest`, `oxlint`, `oxfmt`, `pnpm`,
+ * `scaffold`) resolve directly to their Node JS entry under `cwd/node_modules/` or `dist/bin/`;
+ * other bare executables check `<dir>/<name>.exe` then `<dir>/<name>.cmd` node-shim entries along `PATH`.
  *
  * @param command - The executable the launch names.
  * @param args - The command's arguments.
  * @param platform - The host platform. Default: `process.platform`.
  * @param execPath - The Node binary that runs a resolved entry. Default: `process.execPath`.
+ * @param cwd - The working directory checked for local `node_modules/` binaries. Default: `process.cwd()`.
+ * @param pathEnv - The `PATH` of the environment the command runs in, searched for a bare
+ * executable. Default: `process.env.PATH`.
  * @returns The executable to spawn and its arguments.
  */
 export function resolveCommand(
@@ -385,17 +864,67 @@ export function resolveCommand(
 	args: readonly string[],
 	platform: NodeJS.Platform = process.platform,
 	execPath: string = process.execPath,
+	cwd: string = process.cwd(),
+	pathEnv: string | undefined = process.env.PATH,
 ): ResolvedCommand {
-	const name = basename(command)
-		.toLowerCase()
-		.replace(/\.cmd$/u, '')
-	if (platform !== 'win32' || (name !== 'npm' && name !== 'npx')) return { command, args }
-	const roots =
-		basename(command) === command ? [dirname(execPath)] : [dirname(command), dirname(execPath)]
-	const cli = roots
-		.map((root) => join(root, 'node_modules', 'npm', 'bin', `${name}-cli.js`))
-		.find((path) => existsSync(path))
-	return cli === undefined ? { command, args } : { command: execPath, args: [cli, ...args] }
+	if (platform !== 'win32') return { command, args }
+	const lowerBase = basename(command).toLowerCase()
+	const name = lowerBase.replace(/\.cmd$/u, '')
+	if (name === 'npm' || name === 'npx') {
+		const roots =
+			basename(command) === command ? [dirname(execPath)] : [dirname(command), dirname(execPath)]
+		const cli = roots
+			.map((root) => join(root, 'node_modules', 'npm', 'bin', `${name}-cli.js`))
+			.find((path) => existsSync(path))
+		return cli === undefined ? { command, args } : { command: execPath, args: [cli, ...args] }
+	}
+	const jsCandidates: ReadonlyMap<string, readonly string[]> = new Map([
+		['tsc', [join(cwd, 'node_modules', 'typescript', 'bin', 'tsc')]],
+		['vitest', [join(cwd, 'node_modules', 'vitest', 'vitest.mjs')]],
+		['oxlint', [join(cwd, 'node_modules', 'oxlint', 'bin', 'oxlint')]],
+		['oxfmt', [join(cwd, 'node_modules', 'oxfmt', 'bin', 'oxfmt')]],
+		[
+			'pnpm',
+			[
+				join(cwd, 'node_modules', 'pnpm', 'bin', 'pnpm.cjs'),
+				join(dirname(execPath), 'node_modules', 'pnpm', 'bin', 'pnpm.cjs'),
+			],
+		],
+		[
+			'scaffold',
+			[
+				join(cwd, 'node_modules', '@orkestrel', 'scaffold', 'dist', 'bin', 'main.js'),
+				join(cwd, 'dist', 'bin', 'main.js'),
+			],
+		],
+	])
+	const directJs = (jsCandidates.get(name) ?? []).find((candidate) => existsSync(candidate))
+	if (directJs !== undefined) return { command: execPath, args: [directJs, ...args] }
+	if (basename(command) !== command || extname(command) !== '') return { command, args }
+	const pathEntries = (pathEnv ?? '')
+		.split(';')
+		.map((entry) => entry.trim())
+		.filter((entry) => entry !== '')
+	for (const entry of pathEntries) {
+		const exePath = join(entry, `${name}.exe`)
+		if (existsSync(exePath)) return { command: exePath, args }
+	}
+	for (const entry of pathEntries) {
+		const cmdPath = join(entry, `${name}.cmd`)
+		if (!existsSync(cmdPath)) continue
+		try {
+			const shim = readFileSync(cmdPath, 'utf8')
+			const match = /"%~dp0\\([^"\r\n]+\.(?:js|mjs|cjs))"/iu.exec(shim)
+			if (match?.[1] !== undefined) {
+				const target = resolve(entry, match[1].replaceAll('\\', '/'))
+				if (existsSync(target)) return { command: execPath, args: [target, ...args] }
+			}
+		} catch {
+			// Fall back to direct `.cmd` path if shim text cannot be read.
+		}
+		return { command: cmdPath, args }
+	}
+	return { command, args }
 }
 
 /**
@@ -417,7 +946,14 @@ export function startCommand(
 	errors: number,
 	placement?: Placement,
 ): ChildProcess | Exit {
-	const resolved = resolveCommand(command, args)
+	const resolved = resolveCommand(
+		command,
+		args,
+		process.platform,
+		process.execPath,
+		placement?.cwd,
+		placement?.env === undefined ? undefined : (readEnvVariable(placement.env, 'PATH') ?? ''),
+	)
 	try {
 		return spawn(resolved.command, resolved.args, {
 			stdio: ['ignore', journal, errors],
@@ -464,7 +1000,14 @@ export function startAttachedCommand(
 	journal: number,
 	placement?: Placement,
 ): ChildProcess | Exit {
-	const resolved = resolveCommand(command, args)
+	const resolved = resolveCommand(
+		command,
+		args,
+		process.platform,
+		process.execPath,
+		placement?.cwd,
+		placement?.env === undefined ? undefined : (readEnvVariable(placement.env, 'PATH') ?? ''),
+	)
 	try {
 		return spawn(resolved.command, resolved.args, {
 			stdio: ['ignore', journal, 'pipe'],
@@ -559,9 +1102,9 @@ export class ErrorsMirror {
  * @returns How it ended: its code and signal, or the error that stopped it.
  */
 export function waitForExit(child: ChildProcess): Promise<Exit> {
-	return new Promise((resolve) => {
-		child.on('error', (error) => resolve({ code: null, signal: null, error: error.message }))
-		child.on('close', (code, signal) => resolve({ code, signal, error: undefined }))
+	return new Promise((resolveExit) => {
+		child.on('error', (error) => resolveExit({ code: null, signal: null, error: error.message }))
+		child.on('close', (code, signal) => resolveExit({ code, signal, error: undefined }))
 	})
 }
 
@@ -606,7 +1149,7 @@ export function renderCommandLine(args: readonly string[]): string {
 export function buildEnvironment(
 	base: Readonly<Record<string, string | undefined>>,
 	added: Readonly<Record<string, string>>,
-): Record<string, string | undefined> {
+): Readonly<Record<string, string | undefined>> {
 	const claimed = new Set(Object.keys(added).map((name) => name.toLowerCase()))
 	return {
 		...Object.fromEntries(
@@ -914,7 +1457,7 @@ export function writeText(path: string, text: string, flag: 'w' | 'a'): void {
  * @returns True when the resolved paths are equal under the host's folding; false otherwise.
  */
 export function matchesSameFile(left: string, right: string, platform: string): boolean {
-	const [first, second] = [resolvePath(left), resolvePath(right)]
+	const [first, second] = [resolve(left), resolve(right)]
 	return platform === 'win32' ? first.toLowerCase() === second.toLowerCase() : first === second
 }
 
@@ -965,7 +1508,7 @@ export function startWatcher(
 	if (mode === undefined) return undefined
 	const base = dirname(fileURLToPath(import.meta.url))
 	const extension = extname(fileURLToPath(import.meta.url))
-	const script = resolvePath(base, `watch${extension}`)
+	const script = resolve(base, `watch${extension}`)
 	const args = [
 		script,
 		`--${mode}`,
@@ -1019,19 +1562,41 @@ export async function finishWatcher(watcher: ChildProcess | undefined): Promise<
  */
 export async function runLaunch(launch: Launch): Promise<number> {
 	const { journal, errors, status, placement } = launch
+	const effectiveCwd = placement.cwd ?? process.cwd()
+	const childEnv = buildChildEnvironment(placement.env ?? process.env)
+	const session = readEnvVariable(childEnv, SESSION_VARIABLE)
+	const boardRoot = resolveBoardRoot(childEnv)
+	const boardReader: BoardReader = {
+		...(session === undefined ? {} : { session }),
+		cwd: effectiveCwd,
+	}
+	const preBoard = readBoardAlerts(boardRoot, boardReader)
+	for (const alert of preBoard.alerts) {
+		console.error(renderBoardAlert(alert))
+	}
+	if (preBoard.stop !== undefined) {
+		console.error(
+			`launch: refused by active board stop sequence=${String(preBoard.stop.sequence)} sender=${JSON.stringify(sanitizeStreamLine(preBoard.stop.sender))} text=${JSON.stringify(sanitizeStreamLine(preBoard.stop.text ?? ''))}`,
+		)
+		return 75
+	}
+	const childPlacement: Placement = { cwd: placement.cwd, env: childEnv }
 	const capMilliseconds = launch.cap > 0 ? computeCapMilliseconds(launch.cap) : undefined
 	mkdirSync(dirname(journal), { recursive: true })
 	mkdirSync(dirname(errors), { recursive: true })
 	if (status)
-		writeFileSync(`${journal}.status-before.txt`, readGitStatus(placement.cwd, placement.env))
+		writeFileSync(
+			`${journal}.status-before.txt`,
+			readGitStatus(childPlacement.cwd, childPlacement.env),
+		)
 	const journalFd = openSync(journal, 'w')
 	const errorsFd = openSync(errors, 'w')
 	rmSync(`${journal}.pid`, { force: true })
 	if (launch.detached) rmSync(`${journal}.summary.json`, { force: true })
 	const started = Date.now()
 	const launched = launch.detached
-		? startCommand(launch.command, launch.args, journalFd, errorsFd, placement)
-		: startAttachedCommand(launch.command, launch.args, journalFd, placement)
+		? startCommand(launch.command, launch.args, journalFd, errorsFd, childPlacement)
+		: startAttachedCommand(launch.command, launch.args, journalFd, childPlacement)
 	const child = 'error' in launched ? undefined : launched
 	const mirror =
 		!launch.detached && child !== undefined
@@ -1079,10 +1644,14 @@ export async function runLaunch(launch: Launch): Promise<number> {
 		journal,
 		errors,
 		summary: launch.detached ? `${summary}\n` : undefined,
-		status: status ? readGitStatus(placement.cwd, placement.env) : undefined,
+		status: status ? readGitStatus(childPlacement.cwd, childPlacement.env) : undefined,
 		trailer: `${exit.error === undefined ? '' : `launch: the command could not start: ${exit.error}\n`}\nexit=${exit.error === undefined ? (exit.code ?? 'null') : '127'} signal=${exit.signal ?? 'none'} capped=${capped} duration_ms=${durationMs}\n`,
 	})
 	await finishWatcher(watcher)
+	const postBoard = readBoardAlerts(boardRoot, boardReader)
+	for (const alert of postBoard.alerts) {
+		console.error(renderBoardAlert(alert))
+	}
 	console.log(summary)
 	if (exit.error !== undefined) return 127
 	return capped ? 124 : (exit.code ?? 1)
@@ -1115,6 +1684,21 @@ export async function runDetach(
 			`launch: --detach has no proven procedure on ${JSON.stringify(platform)}; .agents/platforms/posix.md § Processes records none, so run the command attached and keep the session in its turn`,
 		)
 		return 69
+	}
+	const detachEnv = buildEnvironment(process.env, handoff.variables)
+	const detachSession = readEnvVariable(detachEnv, SESSION_VARIABLE)
+	const preBoard = readBoardAlerts(resolveBoardRoot(detachEnv), {
+		...(detachSession === undefined ? {} : { session: detachSession }),
+		cwd: handoff.cwd,
+	})
+	for (const alert of preBoard.alerts) {
+		console.error(renderBoardAlert(alert))
+	}
+	if (preBoard.stop !== undefined) {
+		console.error(
+			`launch: refused by active board stop sequence=${String(preBoard.stop.sequence)} sender=${JSON.stringify(sanitizeStreamLine(preBoard.stop.sender))} text=${JSON.stringify(sanitizeStreamLine(preBoard.stop.text ?? ''))}`,
+		)
+		return 75
 	}
 	const launcherFile = `${journal}.launcher.pid`
 	const earlier = readPid(launcherFile)
@@ -1384,16 +1968,24 @@ export async function main(argv: readonly string[]): Promise<number> {
 			cwd: process.cwd(),
 			cap,
 			status,
-			journal: resolvePath(journal),
-			errors: resolvePath(errors),
-			variables: collectVariables(names, process.env),
+			journal: resolve(journal),
+			errors: resolve(errors),
+			variables: collectVariables(
+				[...names, SESSION_VARIABLE, ROLE_VARIABLE, 'ORKESTREL_BOARD_ROOT'],
+				process.env,
+			),
 		},
 		process.platform,
 	)
 }
 
 if (process.argv[1] !== undefined && realpathSync(process.argv[1]) === import.meta.filename) {
-	main(process.argv.slice(2)).then((code) => {
-		process.exitCode = code
-	})
+	main(process.argv.slice(2))
+		.then((code) => {
+			process.exitCode = code
+		})
+		.catch((error: unknown) => {
+			console.error(`launch: ${error instanceof Error ? error.message : String(error)}`)
+			process.exitCode = 1
+		})
 }

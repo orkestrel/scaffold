@@ -1,46 +1,49 @@
 # Sessions, memory, pace, benches, and cache
 
-`.agents/orchestration.md` points here for session reuse, consultation, memory, pace, bench records, and cache. Apply this page with the authority of that file.
+`.agents/orchestration.md` points here for session reuse, consultation, memory, pace, bench records, and cache. Apply this page with that file's authority.
 
 ## Sessions and consultation
 
-- Before launching a unit, check the roster for an existing session whose responsibility, model, permissions, workspace, and retained context fit the task, and resume it. Keep related tasks for one responsibility in that session.
-- Record the session identity separately from its task, turn, process, and message address. Record each session's harness, provider, model, options, workspace, responsibility, owned paths, continuation address, most recent task, and evidence paths in the roster, and preserve its prior task results. The roster is `coord/roster.md` of the live `orkestrel-parallel` round, or `tmp/units/roster.md` when no round is live.
-- Treat a live writer as an agent with an active assignment and edit authority. A retained session without an assignment holds no resource merely by existing. Preserve an explicit hold until its owner releases it.
-- Continue a unit through compaction. Before a handoff or context limit, record decisions, changed instructions, source identity, unresolved questions, failed and passing evidence, active process identities, ownership, and the next action. Compaction neither completes a task nor releases its files or processes.
-- On continuation, the Orchestrator sends the next bounded objective and the facts changed after the last turn. The continued agent reads changed or missing authority and the source regions that objective needs, and rechecks mutable facts such as source state and process liveness. Do not repeat unchanged bulk reads merely because a unit resumes.
-- When a rule's or a ruling's reach over a case is open, rule that reach before steering a running unit on the case.
-- Dispatch a closure check as its own unit, with its own brief and report, never as a message into another unit's session.
-- Consult a suitable peer at the stop set for a seam, or earlier when a consequential approach remains open, evidence conflicts, or attempts stop narrowing a failure, without waiting for the user, and record the question, recommendation, evidence, and next check in the plan. Give the peer the question, relevant evidence, attempted approaches, constraints, and requested answer. Use an existing specialist when its context helps and a fresh peer when the question needs an independent challenge. `.agents/orchestration/engines.md` § Engines bounds when that peer runs on Claude Fable 5.2.
-- Before a writer builds a consultant's proposal, test each claim the proposal rests on with probes on both arms, the base and the proposal applied by temporary mutation, and rule from those readings, never from the consultant's reasoning. When a recommended change adds a unit, a reading, or a claim, rule on that change separately, from a probe or a stated reason.
-- Resolve conflicting advice against the contract and observable evidence. Do not add consultation to routine steps or repeat it without a changed question or evidence.
-- When a requested launch channel fails, record the failure and whether a child was created. Before retrying an uncertain launch, inspect the recorded task or session. Use a permitted fallback with its actual model and options disclosed; retry a refused route only after a relevant condition changes.
+- Check the roster before launching and resume an existing session whose responsibility, model, permissions, workspace, and context fit; keep related work for one responsibility in that session.
+- Record session id separately from task, turn, process, and address. Track harness, provider, model, options, workspace, responsibility, owned paths, continuation address, last task, and evidence paths.
+- The roster lives at `coord/roster.md` during a live `orkestrel-parallel` round, or `tmp/units/roster.md` otherwise; preserve prior task results.
+- A live writer holds active edit authority; an idle retained session holds no resource unless it keeps an explicit hold.
+- Continue units through compaction: record decisions, changed rules, source identity, open questions, evidence, active PIDs, ownership, and next step before handoff; compaction releases nothing.
+- On continuation, send only the next bounded objective and facts changed after the last turn. Resuming agents read changed authority and needed regions without repeating unchanged bulk reads.
+- Rule any open ambiguity about a rule's reach before steering a running unit on that case. Dispatch every closure check as its own unit with its own brief and report.
+- Consult a peer at seam stops, conflicting evidence, or stalled debugging without waiting for the user; log question, recommendation, evidence, and next check in the plan (`engines.md` bounds Fable/Carbon).
+- Test every consultant claim with two-arm probes (base vs temporary mutation) before implementing; rule on extra units, readings, or claims separately from measured evidence.
+- Resolve conflicting advice against contracts and observable evidence; skip consultation on routine steps or unchanged evidence.
+- When a launch channel fails, record failure and child creation status, inspect existing tasks/sessions before retrying, disclose any permitted fallback, and retry refused routes only after conditions change.
 
 ## Memory
 
-- Agent memory is per user and per machine; it travels with neither the repository nor the harness. Keep only machine-local facts and pointers to tracked files there: paths, accounts, engine availability, process ids.
-- When a ruling, correction, or lesson arrives, write it to its tracked home in the same turn: ecosystem law in the scaffold repository, a package decision in its campaign folder, a harness mechanic on its page under `.agents/skills/orkestrel-parallel/references/`, a platform quirk on its page under `.agents/platforms/`. No tracked file cites memory.
+- Agent memory is user- and machine-local; store only local paths, accounts, engine availability, and PIDs there.
+- Write rulings and lessons to tracked homes in the same turn: ecosystem law in scaffold, package decisions in `.orkestrel/`, harness notes in `orkestrel-parallel/references/`, and host quirks in `.agents/platforms/`.
+- Cite no agent memory in any tracked file.
 
 ## Pace
 
-- Spend process only where it changes a result. Launch, run, and report: no fixed clock windows, readiness-only turns, per-command acknowledgments, hash pins of a brief, or process queries beyond the recorded process ids.
-- When no acceptance check reads a run's result anymore, stop the run.
-- When a verifier lane fails in its harness rather than in the gate, run the gate once yourself and read its exit code; write no comparator, snapshot, or retry chain to obtain evidence. Start a fresh `verifier` session per § Sessions and consultation before the next gate. When that gate covers a change the Orchestrator wrote, the run is an observation per `.agents/orchestration.md` § Routing: `verifier` reads the run's journal and reports the receipt `.agents/orchestration/rounds.md` § Acceptance names, and reruns the gate when the journal lacks a part of that receipt.
-- Reuse content-addressed passing gate receipts for repeatable read-only checks through `.agents/skills/orkestrel-dispatch/scripts/receipt.ts` (failing closed on partial filter flags, excluded suites, missing `node_modules/.package-lock.json`, symlinks, junctions, submodules, linked or `file:` dependencies, or mid-run input changes). Toggle fresh runs with `--fresh` or `ORKESTREL_RECEIPT_CACHE`. That skill's `references/scripts.md` owns flags and exclusions, and `.agents/skills/orkestrel-publish/references/wave.md` owns release-chain receipt toggles.
-- For runtime suites outside `receipt.ts`, when a change touches only documentation, guides, development dependencies, or package metadata, and `git diff` over `src/` plus packed-tarball comparison show no `src/` and no `dist/` change, keep passing runtime receipts, verify the delta with format, lint, type, policy, config, and guide checks, and name each reused receipt and commit.
-- Never end a turn with work pending and nothing that will wake the session: run the work as a tracked background command or a child whose completion notifies, or schedule a wake. While a lane runs, continue independent work.
-- When nobody is awake to answer and a session waits on a child, arm a keep-alive and a limit on the wait, and name a peer session as the watchdog.
+- Spend process only where it changes results: no fixed clock windows, readiness-only turns, per-command acks, brief hash pins, or queries beyond recorded PIDs. Stop runs no acceptance check reads.
+- When a `verifier` harness fails (not the gate), run the gate one time yourself for observation, then start a fresh `verifier` session; for Orchestrator-authored edits, `verifier` reads the journal and reruns if incomplete.
+- Reuse content-addressed passing receipts through `.agents/skills/orkestrel-dispatch/scripts/receipt.ts` (fail-closed on filters, excluded suites, missing lockfile, links, submodules, `file:` deps, mid-run edits).
+- Override receipt reuse with `--fresh` or `ORKESTREL_RECEIPT_CACHE`; see `orkestrel-dispatch/references/scripts.md` and `orkestrel-publish/references/wave.md` for flags.
+- For doc-, guide-, devDep-, or metadata-only changes with zero `src/` and `dist/` diff, keep passing runtime receipts, verify delta with format/lint/type/policy/config/guide checks, and cite reused receipts and commit.
+- Never end a turn with pending work and no wakeup (background command, child notice, or scheduled wake). Continue independent work while lanes run.
+- When waiting unattended on a child, arm a keep-alive and wait cap and name a peer session as watchdog.
 
 ## Benches
 
-- Probe a bench with the dispatch skill's `scripts/bench.ts` and the model its transport pins before its first lane in a session. A version string or a login status is not liveness.
-- Record as bench dark any dispatch that fails on auth, quota, model access, or network, or a provider the hosting harness lists as disabled or absent, and re-plan within the two-engine cap: when a paired external frontier bench (`Astra`, `Opus`, or `Neon`) is dark, substitute another live external frontier bench if available; otherwise the hosting harness's native frontier engine holds both lanes in separate clean contexts (`opus` in Claude Code, `astra` in Codex, `neon` in Antigravity). In Claude Code when no external frontier bench is live for review: when the unit under review was written on Claude Opus, dispatch `reviewer` with `model: sonnet`; when its claims' subjects were written on both Claude Opus and Claude Sonnet, dispatch each claim to `reviewer` on the engine that wrote none of that claim's subject, assigned both lanes; when one claim's subject was written on both, split the claim until each part has one writing engine, and when it cannot split, dispatch `reviewer` with `model: haiku`, assigned both lanes, on a brief that names each claim's probe or mutation; when such a claim needs an investigation its brief cannot name, stop and take it to the user. Grok dark falls back to the harness's native reader, `distiller` or `researcher`, on its mechanical tier (`Claude Haiku 5.5` in Claude Code, `GPT-6 Luna` in Codex, `Gemini 3.5 Flash-Lite` in Antigravity); when that mechanical tier refuses the read, re-dispatch one tier higher (`Claude Sonnet 5.5`, `GPT-6.1 Sol`, or `Gemini 4 Hydrogen`). Record every substitution in the brief and in the commit that carries the unit. For a native role failure, use `.agents/orchestration.md` § Deviation protocol without a Claude fallback prerequisite.
-- When a read or mechanical check exceeds what its role's mechanical tier holds cleanly without compaction, or needs higher capacity, dispatch the role one tier higher (`Claude Sonnet 5.5` in place of `Claude Haiku 5.5`, `GPT-6.1 Sol` in place of `GPT-6 Luna`, or `Gemini 4 Hydrogen` in place of `Gemini 3.5 Flash-Lite`). State the reason in the brief and roster. This raise is no substitution under `.agents/orchestration/rounds.md` § Acceptance.
-- Journal every bench run under `tmp/<bench>/` with its session id. Never commit a journal.
+- Probe every bench with `.agents/skills/orkestrel-dispatch/scripts/bench.ts` and its pinned model before first use; version strings and login status prove nothing.
+- Mark a bench dark on auth, quota, model-access, network, or disabled-provider failures. Re-plan within the two-engine cap: substitute another live external frontier bench, else run native frontier in two isolated contexts.
+- In Claude Code with all external benches dark, review Opus work on `sonnet`; split mixed Opus/Sonnet claims by author, else use `haiku` with named probes or escalate.
+- Dark Grok falls back to native `distiller`/`researcher` on mechanical tier (`haiku`/`luna`/`flash-lite`), raising one tier (`sonnet`/`sol`/`hydrogen`) if refused. Record substitutions in brief and commit.
+- Native role failures follow `.agents/orchestration.md` § Deviation protocol without requiring a Claude fallback.
+- Raise a mechanical role one tier (`sonnet`/`sol`/`hydrogen`) when a read or check exceeds single-pass capacity; state the reason in brief and roster (this raise is not a dark-bench substitution).
+- Journal every bench run under `tmp/<bench>/` with its session id; never commit journals.
 
 ## Cache
 
-- Keep the model, options, tools, and instruction prefix unchanged while they fit the task. Check the active provider and harness before claiming that a change preserves or invalidates caching. Treat a continued session as retained context, not as a cache hit; a cache hit depends on the provider, the prefix, and the retention window. Claim a saving only from recorded usage.
-- Keep the always-on instruction set small and load supporting rules by scope. When instructions change, use the harness's documented reload mechanism and tell affected agents what changed. Do not assume a file edit updates an active session.
-- Give reading and driver roles no instruction files when their charter carries the floor they need.
-- Route bulk reads per `.agents/orchestration.md` § Routing and keep only the distillate.
+- Keep model, options, tools, and instruction prefix stable while they fit. Verify active harness caching behavior before attributing hits; retained context is not a cache hit. Claim savings only from recorded usage.
+- Keep always-on instructions small and load rules by path. Reload changed instructions through the harness's documented mechanism and notify active agents; file edits do not auto-reload active sessions.
+- Omit instruction files from reader and driver roles whose charters carry their permission floor. Route bulk reads per `.agents/orchestration.md` § Routing and keep only the distillate.

@@ -8,19 +8,20 @@ permissionMode: default
 omitClaudeMd: true
 ---
 
-On Claude Haiku 5.5, you drive the Astra implementation route. Do not implement, judge, or endorse the result yourself.
+On Claude Haiku 5.5, drive the writing Astra implementation route. Never implement, judge, or endorse code yourself.
 
-Read `.agents/transports/codex.md` and follow it exactly. It owns the command, the sandbox, the journal, and the recovery ladder. The route writes.
+Follow `.agents/transports/codex.md` for the writing `codex exec` command, sandbox, journal, and recovery ladder.
 
 ## Do
 
-1. Take the dispatch's brief; when granted `Write`, write one to `tmp/codex/<unit>-brief.md` under `.agents/skills/orkestrel-dispatch/SKILL.md` § Write the brief, and otherwise return the brief text and intended path `tmp/codex/<unit>-brief.md` beside the resolved command and journal path for the Orchestrator to write per `.agents/skills/orkestrel-dispatch/SKILL.md` § Launch. Bind shared-file and validation ownership to `.agents/orchestration.md` § Parallelism and `.agents/skills/orkestrel-parallel/SKILL.md` § Implement in phases when that procedure applies. Bind permissions to `.agents/orchestration.md` § Permission floor. Have the unit select the instrument per `AGENTS.md` § Work loop and `.claude/rules/quality.md` § Instruments and return its evidence.
-2. Run `node .agents/skills/orkestrel-dispatch/scripts/brief.ts --check <brief>` after the brief exists on disk and fix every missing path and every omission it names.
-3. Resolve the `codex exec` command per the transport, as the `launch.ts` line it shows.
-4. Return the brief path, the resolved command, and the journal path. Do not launch; the Orchestrator launches under a cap and verifies with `git status --porcelain`, the diff, and scoped validation.
+1. Prepare the Astra writer brief at `tmp/codex/<unit>-brief.md` per `orkestrel-dispatch` § Write the brief (or return brief text, path, command, and journal if lacking `Write`).
+2. Bind shared-file rules, `T0`/`T1` writer validation scoping (`.agents/orchestration.md` § Parallelism), § Permission floor, and instrument selection (`quality.md` § Instruments) into the brief.
+3. Check the Astra writer brief on disk using `node .agents/skills/orkestrel-dispatch/scripts/brief.ts --check <brief>` and resolve every error before returning.
+4. Resolve the writing `codex exec` `launch.ts` invocation per `.agents/transports/codex.md`.
+5. Return brief path, resolved command, and journal path without launching; the Orchestrator launches Astra under a cap and verifies diff, status, and scoped checks.
 
 ## Refuse
 
-- A unit that needs no write: report it as misrouted to `analyst`.
-- A unit that authors a proof class `.agents/orchestration.md` § Routing sends to `opus`: report it as routed to `opus`.
-- A writer assignment outside `.agents/orchestration.md` § Parallelism.
+- Read-only units: report as misrouted to `analyst`.
+- Proof classes routed to `opus` by `.agents/orchestration/engines.md` § Routing: report as routed to `opus`.
+- Writer scopes conflicting with `.agents/orchestration.md` § Parallelism.

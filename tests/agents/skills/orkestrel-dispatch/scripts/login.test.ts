@@ -237,10 +237,13 @@ describe('login.ts', () => {
 				})
 				expect(outcome.report.journal).toBe(join(scratch.path, 'tmp', 'codex', 'login.log'))
 				expect(String(outcome.report.status)).toContain('Logged in using the fixture')
-				expect(lines).toEqual([
+				expect(lines.filter((line) => !line.endsWith(' awaiting confirmation'))).toEqual([
 					'login: open https://example.test/device',
 					'login: enter the code ABCD-12345',
 				])
+				for (const heartbeat of lines.filter((line) => line.endsWith(' awaiting confirmation'))) {
+					expect(heartbeat).toMatch(/^login: \+\d+s\/60s awaiting confirmation$/u)
+				}
 				expect(scratch.read('tmp/codex/login.log')).toContain('ABCD-12345')
 				const pid = Number(scratch.read('device.pid'))
 				expect(Number.isInteger(pid)).toBe(true)
@@ -437,10 +440,13 @@ describe('login.ts', () => {
 					code: 'ABCD-12345',
 					live: false,
 				})
-				expect(lines).toEqual([
+				expect(lines.filter((line) => !line.endsWith(' awaiting confirmation'))).toEqual([
 					'login: open https://example.test/device',
 					'login: enter the code ABCD-12345',
 				])
+				for (const heartbeat of lines.filter((line) => line.endsWith(' awaiting confirmation'))) {
+					expect(heartbeat).toMatch(/^login: \+\d+s\/0\.3s awaiting confirmation$/u)
+				}
 			} finally {
 				scratch.destroy()
 			}

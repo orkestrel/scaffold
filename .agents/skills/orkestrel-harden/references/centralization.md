@@ -62,7 +62,7 @@ Before acceptance, prove:
 - no duplicate or rename-only wrapper remains;
 - every move updated imports, barrels, guides, and tests;
 - test helpers are consolidated without over-generalizing one-off setup;
-- the policy sweep passes `.claude/rules/workspace.md` § Text integrity, and a reading of the diff
+- the policy sweep passes `.claude/rules/policy.md` § Text integrity, and a reading of the diff
   finds no mojibake or accidental trailing debris.
 
 Review the complete diff after formatting. Formatting cannot substitute for the structural

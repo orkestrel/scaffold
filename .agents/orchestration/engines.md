@@ -1,74 +1,73 @@
 # Engines, roles, and routing
 
-`.agents/orchestration.md` points here for the engine tiers, the role map, and the routing detail. Apply this page with the authority of that file.
+`.agents/orchestration.md` points here for engine tiers, role maps, and routing rules. Apply this page with that file's authority.
 
 ## Engines
 
-Name the harness family and its access route: Claude through Claude Code or the Claude CLI; Codex through Codex native agents or the Codex CLI; Cursor through the Cursor CLI, with Grok 4.7 Extra High for the Grok bench; Antigravity through Antigravity native subagents or the Antigravity CLI (`agy`). Classify GPT-6 Astra, GPT-6.1 Sol, and GPT-6 Luna as Codex-family engines, and classify Gemini 4 Carbon, Gemini 4 Neon, Gemini 4 Hydrogen, and Gemini 3.5 Flash-Lite as Gemini-family engines, including when another harness hosts the Orchestrator.
+Access: Claude (Claude Code/CLI); Codex (Codex native/CLI); Cursor (Cursor CLI, Grok 4.7 Extra High); Antigravity (native subagents/`agy` CLI). Astra/Sol/Luna are Codex-family and Carbon/Neon/Hydrogen/Flash-Lite are Gemini-family on every host.
 
-| Engine                | Job                                                                          | Posture                                                                                                                                                |
-| --------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Claude Fable 5.2      | orchestration in Claude Code, deep-round subjective lane, and consultation   | dispatched read-only alone; never a writer, a fork, or a Workflow node                                                                                 |
-| Cursor Grok           | context absorption, distillation, broad mapping, exploration                 | as a bench: read-only; returns evidence, never decisions                                                                                               |
-| Claude Opus 5.5       | subjective design, design-fit review, implementation                         | proposes, audits, implements; never accepts its own work                                                                                               |
-| GPT-6 Astra           | objective analysis, correctness audit, implementation                        | proposes, audits, implements; never accepts its own work                                                                                               |
-| Claude Sonnet 5.5     | bounded implementation of a closed shape, ecosystem reconciliation           | executes a fully specified brief                                                                                                                       |
-| Claude Haiku 5.5      | bench drivers, small precise tasks, exact lookups, conformance, gates        | executes a fully specified brief; edits no source                                                                                                      |
-| GPT-6.1 Sol           | a fully specified unit with a closed shape                                   | executes a fully specified brief                                                                                                                       |
-| GPT-6 Luna            | mechanical units, drivers, small precise tasks, gates, exact lookups         | executes a fully specified brief                                                                                                                       |
-| Gemini 4 Carbon       | orchestration in Antigravity, deep-round objective lane, and consultation    | orchestrates, or carries a read-only deep-round lane or consultation on bounded design seams; never dispatched as a writer; never accepts its own work |
-| Gemini 4 Neon         | orchestration, subjective or objective design, audit, review, implementation | proposes, audits, implements; never accepts its own work                                                                                               |
-| Gemini 4 Hydrogen     | bounded implementation of a closed shape, ecosystem reconciliation           | executes a fully specified brief                                                                                                                       |
-| Gemini 3.5 Flash-Lite | bench drivers, small precise tasks, exact lookups, conformance, gates        | executes a fully specified brief; edits no source                                                                                                      |
+| Engine                | Job                                            | Posture                                  |
+| --------------------- | ---------------------------------------------- | ---------------------------------------- |
+| Claude Fable 5.2      | Claude orchestration, deep subjective, consult | read-only; no writer, fork, Workflow     |
+| Cursor Grok           | absorption, distillation, mapping, exploration | read-only bench; evidence only           |
+| Claude Opus 5.5       | subjective design, review, implementation      | proposes, audits, builds; no self-accept |
+| GPT-6 Astra           | objective analysis, audit, implementation      | proposes, audits, builds; no self-accept |
+| Claude Sonnet 5.5     | closed-shape build, ecosystem reconcile        | executes specified brief                 |
+| Claude Haiku 5.5      | drivers, lookups, conformance, gates           | executes brief; edits no source          |
+| GPT-6.1 Sol           | closed-shape implementation                    | executes specified brief                 |
+| GPT-6 Luna            | mechanical units, drivers, lookups, gates      | executes specified brief                 |
+| Gemini 4 Carbon       | Antigravity orchestration, deep objective      | read-only deep/consult; no writer        |
+| Gemini 4 Neon         | orchestration, design, audit, review, build    | proposes, audits, builds; no self-accept |
+| Gemini 4 Hydrogen     | closed-shape build, ecosystem reconcile        | executes specified brief                 |
+| Gemini 3.5 Flash-Lite | drivers, lookups, conformance, gates           | executes brief; edits no source          |
 
-Dispatch Claude Fable 5.2 only as one lane of a deep round, as a consultant for a bounded design question at the stop the Orchestrator set for a seam, or for the wording and coherence pass or the design questions the user names.
+| Tier           | Claude                | Codex                          | Gemini                               |
+| -------------- | --------------------- | ------------------------------ | ------------------------------------ |
+| Deep / consult | Fable 5.2 (`fable`)   | Astra (`gpt-6-astra`, `xhigh`) | Carbon (`gemini-4-carbon`)           |
+| Frontier       | Opus 5.5 (`opus`)     | Astra (`gpt-6-astra`, `high`)  | Neon (`gemini-4-neon`, `high`)       |
+| Closed-shape   | Sonnet 5.5 (`sonnet`) | Sol (`gpt-6.1-sol`)            | Hydrogen (`gemini-4-hydrogen`)       |
+| Mechanical     | Haiku 5.5 (`haiku`)   | Luna (`gpt-6-luna`)            | Flash-Lite (`gemini-3.5-flash-lite`) |
 
-| Tier                                        | Claude                       | Codex                                | Gemini                                          |
-| ------------------------------------------- | ---------------------------- | ------------------------------------ | ----------------------------------------------- |
-| Deep orchestration, deep round, and consult | Claude Fable 5.2 (`fable`)   | GPT-6 Astra (`gpt-6-astra`, `xhigh`) | Gemini 4 Carbon (`gemini-4-carbon`)             |
-| Frontier design, audit, and implementation  | Claude Opus 5.5 (`opus`)     | GPT-6 Astra (`gpt-6-astra`, `high`)  | Gemini 4 Neon (`gemini-4-neon`, `high`)         |
-| Closed-shape implementation and reconcile   | Claude Sonnet 5.5 (`sonnet`) | GPT-6.1 Sol (`gpt-6.1-sol`)          | Gemini 4 Hydrogen (`gemini-4-hydrogen`)         |
-| Mechanical tasks, gates, lookups, drivers   | Claude Haiku 5.5 (`haiku`)   | GPT-6 Luna (`gpt-6-luna`)            | Gemini 3.5 Flash-Lite (`gemini-3.5-flash-lite`) |
-
-Each harness orchestrates on its own frontier engine (`Claude Fable 5.2` or `Claude Opus 5.5` in Claude Code, `GPT-6 Astra` in Codex, `Cursor Grok` in Cursor, `Gemini 4 Carbon` or `Gemini 4 Neon` in Antigravity) and maps roles from its column in § Roles. The Orchestrator owns the plan, every decision, integration, and acceptance.
-
-Run a design round or high-stakes decision as a deep round on **Claude Fable 5.2** and **Gemini 4 Carbon** (one clean read-only lane each, blind to the other) when usage allows and one of these holds: the user names a deep round, a decision fixes a cross-package contract or protocol, a decision cannot be undone (such as publication or breaking wire removal), or a frontier design round at the same seam left an unresolved design question. Keep routine design, audit, review, falsification, and verification on the frontier pair (`Claude Opus 5.5` + `Gemini 4 Neon` or `GPT-6 Astra`). When a deep engine refuses on usage, quota, or session unavailability, record it dark per `.agents/orchestration/sessions.md` § Benches and seat its fallback in that lane: Claude Opus 5.5 for Claude Fable 5.2; for Gemini 4 Carbon, Gemini 4 Neon, then GPT-6 Astra at `xhigh`. When Antigravity hosts, reach Carbon first through an active `/swarm` worker (`gemini-4-carbon-high`), then `invoke_subagent` `Model: "inherit"` when the parent session runs Carbon, then `agy` CLI when installed; record Carbon dark if all three are unavailable.
-
-Outliers: Codex (`GPT-6 Astra` / `GPT-6.1 Sol` / `GPT-6 Luna`) and Antigravity (`Gemini 4 Carbon` or `Gemini 4 Neon` / `Gemini 4 Hydrogen` / `Gemini 3.5 Flash-Lite`) execute mapped native roles without probing an external frontier bench unless cross-family pairing is dispatched; Claude Code drives external frontier benches (`astra`/`analyst`, `neon`) unless dark.
+- Each harness orchestrates on its frontier engine (Fable/Opus, Astra, Grok, Carbon/Neon) and maps roles from § Roles.
+- Dispatch Fable 5.2 only for deep-round lanes, seam-stop consultations, or user-named wording/design questions.
+- Run a deep round (blind read-only Fable 5.2 + Carbon) when usage allows for user request, cross-package contract/protocol, irreversible action, or unresolved frontier seam.
+- Keep routine design, audit, review, falsify, and verification on the frontier pair (`Opus 5.5` + `Neon` or `Astra`).
+- If a deep engine is dark, log it per `sessions.md` § Benches and seat its fallback: `Opus 5.5` for Fable; `Neon` then `Astra` `xhigh` for Carbon.
+- On Antigravity, reach Carbon through `/swarm` (`gemini-4-carbon-high`), `invoke_subagent` `Model: "inherit"` under Carbon parent, or `agy` CLI; mark dark if all three fail.
+- Codex and Antigravity run native mapped roles without probing external benches unless cross-family pairing is dispatched; Claude Code drives external frontier benches unless dark.
 
 ## Roles
 
-| Role         | Job                                                            | Capability              | Claude       | Codex       | Gemini            |
-| ------------ | -------------------------------------------------------------- | ----------------------- | ------------ | ----------- | ----------------- |
-| `grok`       | absorption, distillation, broad mapping, exploration           | reader                  | haiku driver | luna driver | flash-lite driver |
-| `analyst`    | objective design argument or correctness audit on Astra        | objective               | haiku driver | astra       | neon              |
-| `astra`      | objective, constraint-heavy implementation on Astra            | objective               | haiku driver | astra       | neon              |
-| `planner`    | subjective design                                              | subjective              | opus         | astra       | neon              |
-| `reviewer`   | design-fit or correctness review                               | subjective              | opus         | astra       | neon              |
-| `opus`       | subjective implementation (API shape, naming, guide voice)     | subjective              | opus         | astra       | neon              |
-| `neon`       | frontier implementation on Gemini 4 Neon                       | subjective or objective | haiku driver | astra       | neon              |
-| `builder`    | a fully specified unit with a closed shape, app layer included | closed-shape            | sonnet       | sol         | hydrogen          |
-| `checker`    | mechanical conformance against criteria and rules              | mechanical              | haiku        | luna        | flash-lite        |
-| `verifier`   | gates and evidence commands, exit-code truth                   | mechanical              | haiku        | luna        | flash-lite        |
-| `scout`      | exact bounded lookup; marking a supplied list against criteria | mechanical              | haiku        | luna        | flash-lite        |
-| `distiller`  | bulk reading when the Cursor bench is dark                     | reader                  | haiku        | luna        | flash-lite        |
-| `researcher` | primary-source research when the Cursor bench is dark          | reader                  | haiku        | luna        | flash-lite        |
-| `orkestrel`  | ecosystem reconciliation over supplied evidence                | reader                  | sonnet       | sol         | hydrogen          |
+| Role         | Job                                   | Capability   | Claude       | Codex       | Gemini            |
+| ------------ | ------------------------------------- | ------------ | ------------ | ----------- | ----------------- |
+| `grok`       | absorption, mapping, exploration      | reader       | haiku driver | luna driver | flash-lite driver |
+| `analyst`    | objective design or audit on Astra    | objective    | haiku driver | astra       | neon              |
+| `astra`      | objective constraint-heavy build      | objective    | haiku driver | astra       | neon              |
+| `planner`    | subjective design and consultation    | subjective   | opus         | astra       | neon              |
+| `reviewer`   | design-fit or correctness review      | subjective   | opus         | astra       | neon              |
+| `opus`       | subjective build (API, naming, voice) | subjective   | opus         | astra       | neon              |
+| `neon`       | frontier build on Gemini 4 Neon       | subj/obj     | haiku driver | astra       | neon              |
+| `builder`    | fully specified closed-shape unit     | closed-shape | sonnet       | sol         | hydrogen          |
+| `checker`    | mechanical conformance audit          | mechanical   | haiku        | luna        | flash-lite        |
+| `verifier`   | gates and evidence, exit-code truth   | mechanical   | haiku        | luna        | flash-lite        |
+| `scout`      | exact lookup; mark supplied lists     | mechanical   | haiku        | luna        | flash-lite        |
+| `distiller`  | bulk reading when Cursor is dark      | reader       | haiku        | luna        | flash-lite        |
+| `researcher` | primary research when Cursor is dark  | reader       | haiku        | luna        | flash-lite        |
+| `orkestrel`  | ecosystem reconcile on supplied files | reader       | sonnet       | sol         | hydrogen          |
 
-- The capability column names the lane a role holds by default and the one a dispatch may assign (`reviewer`: subjective by default, objective when assigned; `orkestrel`: reader).
-- Read the word `census` by its qualifier: the `map.ts --census` flag counts a term, the `discovery.ts` script lists test collection, `.agents/skills/orkestrel-harden/references/bindings.md` sweeps a binding key, and a class census under `.agents/orchestration/plan.md` § Depth, breadth, and machinery lists one defect class across packages.
-- `planner` carries the subjective lane and `analyst` (or `planner` assigned the objective lane on Carbon) carries the objective lane of a deep round, each on the engine the dispatch names; `planner` also carries the read-only consultation § Engines admits for Claude Fable 5.2 or Gemini 4 Carbon.
-- On a harness with no column, map each capability to an engine in the roster and route by that map; add the harness's column here when it carries campaign work.
-- `.agents/transports/<harness>.md` owns each bench's invocation, sandbox, journal, and recovery. `.claude/agents/`, `.codex/agents/`, and `.gemini/agents/` hold one file per role.
+- Capability names default lane (`reviewer` accepts objective). `planner` holds subjective deep/consult lanes; `analyst` (or objective `planner` on Carbon) holds objective.
+- Qualify `census`: `map.ts --census` counts terms; `discovery.ts` lists tests; `bindings.md` sweeps keys; `plan.md` class census maps one defect class across packages.
+- Unlisted harnesses map capabilities in roster and add a column when carrying campaigns. `.agents/transports/<harness>.md` owns bench transport; `.claude/agents/`, `.codex/agents/`, `.gemini/agents/` hold charters.
 
 ## Routing
 
-- Route a unit that creates or changes a cross-process or filesystem protocol (a lock, a marker, an atomic publish, termination handling, or a retry class) to `astra`, `opus`, or `neon`; a unit that leaves its mechanism open is not closed-shape, however closed its public shape looks.
-- Route all context absorption, distillation, broad mapping, and exploratory or fishing reads to `grok` on Cursor Grok 4.7 Extra High: terrain, prior art, diff sweeps, scattered sources. Keep decision-bearing reading with the decision owner. Fall back to `distiller` or `researcher` only when the Cursor bench is dark, and record the fallback; ease or cost never authorizes a fallback.
-- Keep small tedious precise tasks native: Claude Haiku in Claude, Codex Luna in Codex, Gemini 3.5 Flash-Lite in Antigravity. Use `scout` for an exact bounded lookup; keep bench drivers, `checker`, and `verifier` on their mapped native engines. A bounded file scope does not turn context absorption or exploratory reading into a native lookup.
-- Route a unit that authors path-containment, import-resolution-boundary, unescaped-input, or credential-exposure proofs to `opus` from the start where `opus` runs on Claude, and record the Codex bench dark for that unit only. Under native Codex roles, report a harness refusal through `.agents/orchestration.md` § Deviation protocol.
-- Route an independent rescore that needs a scorer written from a definition to `astra` in a clean context, blind to the scorer under test; `verifier` runs it into a result file, and `checker` compares that file with the reported table.
-- Route a measurement unit that writes its instrument to a writer role, `opus`, `astra`, `neon`, or `builder`, never to `verifier`, which writes no source.
-- The Orchestrator runs a release visit and its installing chain, because they install and commit and `verifier` may not. `verifier` reruns the gates on the committed result when `.agents/orchestration.md` § Size gate names them.
-- Record mechanical source adoption as Orchestrator integration or a writer unit. Reserve the runner name for a verifier that made no source repair.
-- Under the Codex or Gemini native mapping, put falsify lanes on the frontier or closed-shape tier at high effort or high thinking (`Astra` or `Sol`, or `Neon` or `Hydrogen`); keep the mechanical tier (`Luna` or `Flash-Lite`) for gates, verifier runs, and small bounded mechanical checks, raising `checker` to `Sol` or `Hydrogen` when a check exceeds single-pass capacity, and never assigning the mechanical tier a lane that resolves runtime claims.
+- Route cross-process or filesystem protocol units (locks, markers, atomic publish, termination, retry classes) to `astra`, `opus`, or `neon`; open mechanisms are never closed-shape.
+- Route absorption, distillation, broad mapping, and exploratory reads to `grok` (Cursor Grok 4.7 Extra High); keep decision-bearing reading with the decision owner.
+- Fall back from `grok` to `distiller` or `researcher` only when Cursor is dark, and record it; convenience or cost never authorizes fallback.
+- Keep small mechanical tasks native (`haiku`, `luna`, `flash-lite`) for `scout`, drivers, `checker`, and `verifier`. Bounded scope does not turn absorption into a native lookup.
+- Route path-containment, import-boundary, unescaped-input, and credential proofs to Claude `opus` (marking Codex dark for that unit); native Codex reports refusals as deviations.
+- Route independent scorer rewrites to blind `astra`; `verifier` runs to a result file; `checker` compares against the reported table.
+- Route measurement-instrument authoring to a writer (`opus`, `astra`, `neon`, `builder`), never `verifier`.
+- Orchestrator runs release visits and install chains (commits/installs); `verifier` reruns size-gate checks on the committed result.
+- Record mechanical source adoption as Orchestrator integration or a writer unit; reserve `verifier` for zero-edit gate runs.
+- On native Codex/Gemini, run falsify lanes on frontier or closed-shape high-thinking (`Astra`/`Sol`, `Neon`/`Hydrogen`); keep mechanical tiers off runtime-claim lanes, raising `checker` if needed.

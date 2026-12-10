@@ -1,6 +1,6 @@
 # Document one package
 
-This reference governs the guide pass for one package, the Document pass of `AGENTS.md` § Work loop, which fixes when it starts. `.claude/rules/documentation.md` holds the law for guides, parity, and examples, and `.claude/rules/typescript.md` § Comments and API documentation holds the TSDoc shape. This file holds the steps and restates none of them.
+This reference governs the guide pass for one package, the Document pass of `AGENTS.md` § Work loop, which fixes when it starts. `.claude/rules/documentation.md` holds the law for guides, parity, and examples, and `.claude/rules/typescript.md` § TSDoc holds the TSDoc shape. This file holds the steps and restates none of them.
 
 ## Take the worklist
 
@@ -12,7 +12,7 @@ This reference governs the guide pass for one package, the Document pass of `AGE
 
 1. **Guide.** Update every guide the package owns: the `## Surface` and `## Methods` rows, patterns, limitations, and the `guides/README.md` indexes when a guide is added or removed.
 2. **README.** Set the pitch equal to the guide's tagline; keep the install and link lines in step with the shipped exports.
-3. **TSDoc.** Give each export the change touched the block `.claude/rules/typescript.md` § Comments and API documentation fixes, with fictional descriptive data in its `@example`.
+3. **TSDoc.** Give each export the change touched the block `.claude/rules/typescript.md` § TSDoc fixes, with fictional descriptive data in its `@example`.
 4. **Fences.** Import through the published specifier and run each example; read what it returns before writing the comment beside it.
 5. **Ergonomics.** Where the guide claims authoring ergonomics, pair the executed example with an independent reader who receives only the authored declaration, and test that reader's interpretation.
 

@@ -362,53 +362,7 @@ export const HOST_INVENTORY_PATH = 'host.json'
  * whose keeper alone claims the name. `.claude/rules/names.md` § Fleet name ownership rule 5
  * governs when a transfer is declared and removed.
  */
-export const SURFACE_TRANSFERS: readonly SurfaceTransfer[] = Object.freeze([
-	Object.freeze({ name: 'DEFLATE_BLOCK', keeper: 'image', roadmap: 218 }),
-	Object.freeze({ name: 'DEFLATE_CHAIN_LIMIT', keeper: 'image', roadmap: 218 }),
-	Object.freeze({ name: 'DEFLATE_HASH_MULTIPLIER', keeper: 'image', roadmap: 218 }),
-	Object.freeze({ name: 'DEFLATE_HASH_SHIFT', keeper: 'image', roadmap: 218 }),
-	Object.freeze({ name: 'DEFLATE_MATCH_LIMIT', keeper: 'image', roadmap: 218 }),
-	Object.freeze({ name: 'DEFLATE_NICE_LENGTH', keeper: 'image', roadmap: 218 }),
-	Object.freeze({ name: 'DEFLATE_TOO_FAR', keeper: 'image', roadmap: 218 }),
-	Object.freeze({ name: 'DEFLATE_WINDOW', keeper: 'image', roadmap: 218 }),
-	Object.freeze({ name: 'JPEGBits', keeper: 'image', roadmap: 218 }),
-	Object.freeze({ name: 'JPEGComponent', keeper: 'image', roadmap: 218 }),
-	Object.freeze({ name: 'JPEGFrame', keeper: 'image', roadmap: 218 }),
-	Object.freeze({ name: 'JPEGHuffman', keeper: 'image', roadmap: 218 }),
-	Object.freeze({ name: 'JPEGScan', keeper: 'image', roadmap: 218 }),
-	Object.freeze({ name: 'JPEGTables', keeper: 'image', roadmap: 218 }),
-	Object.freeze({ name: 'JPEG_ARITHMETIC', keeper: 'image', roadmap: 218 }),
-	Object.freeze({ name: 'JPEG_FAST_BITS', keeper: 'image', roadmap: 218 }),
-	Object.freeze({ name: 'JPEG_IDCT', keeper: 'image', roadmap: 218 }),
-	Object.freeze({ name: 'JPEG_LOSSLESS', keeper: 'image', roadmap: 218 }),
-	Object.freeze({ name: 'JPEG_MARKERS', keeper: 'image', roadmap: 218 }),
-	Object.freeze({ name: 'JPEG_TAGS', keeper: 'image', roadmap: 218 }),
-	Object.freeze({ name: 'JPEG_YCBCR', keeper: 'image', roadmap: 218 }),
-	Object.freeze({ name: 'JPEG_ZIGZAG', keeper: 'image', roadmap: 218 }),
-	Object.freeze({ name: 'PNGFile', keeper: 'image', roadmap: 218 }),
-	Object.freeze({ name: 'PNGHeader', keeper: 'image', roadmap: 218 }),
-	Object.freeze({ name: 'PNG_ADAM7', keeper: 'image', roadmap: 218 }),
-	Object.freeze({ name: 'PNG_CHANNELS', keeper: 'image', roadmap: 218 }),
-	Object.freeze({ name: 'PNG_DEPTH_SCALES', keeper: 'image', roadmap: 218 }),
-	Object.freeze({ name: 'PNG_DIMENSION_LIMIT', keeper: 'image', roadmap: 218 }),
-	Object.freeze({ name: 'PNG_FILTERS', keeper: 'image', roadmap: 218 }),
-	Object.freeze({ name: 'PNG_SAMPLE_LIMIT', keeper: 'image', roadmap: 218 }),
-	Object.freeze({ name: 'PNG_SIGNATURE', keeper: 'image', roadmap: 218 }),
-	Object.freeze({ name: 'RESAMPLE_LIMIT', keeper: 'image', roadmap: 218 }),
-	Object.freeze({ name: 'RESAMPLE_PRECISION', keeper: 'image', roadmap: 218 }),
-	Object.freeze({ name: 'Raster', keeper: 'image', roadmap: 218 }),
-	Object.freeze({ name: 'ResampleKernel', keeper: 'image', roadmap: 218 }),
-	Object.freeze({ name: 'checkRaster', keeper: 'image', roadmap: 218 }),
-	Object.freeze({ name: 'computeAdler32', keeper: 'image', roadmap: 218 }),
-	Object.freeze({ name: 'computeBicubicWeights', keeper: 'image', roadmap: 218 }),
-	Object.freeze({ name: 'computeResampleValue', keeper: 'image', roadmap: 218 }),
-	Object.freeze({ name: 'readJPEGHeader', keeper: 'image', roadmap: 218 }),
-	Object.freeze({ name: 'readPNGFile', keeper: 'image', roadmap: 218 }),
-	Object.freeze({ name: 'readPNGHeader', keeper: 'image', roadmap: 218 }),
-	Object.freeze({ name: 'readPNGPixels', keeper: 'image', roadmap: 218 }),
-	Object.freeze({ name: 'readPNGSample', keeper: 'image', roadmap: 218 }),
-	Object.freeze({ name: 'unfilterPNG', keeper: 'image', roadmap: 218 }),
-])
+export const SURFACE_TRANSFERS: readonly SurfaceTransfer[] = Object.freeze([])
 
 /**
  * Lists the vendored paths whose present bytes belong to each workspace, frozen.
@@ -931,6 +885,7 @@ export const BROWSER_ENTRIES: readonly string[] = Object.freeze([
 	'@orkestrel/console',
 	'@orkestrel/database',
 	'@orkestrel/form',
+	'@orkestrel/image',
 	'@orkestrel/infer',
 	'@orkestrel/mcp',
 	'@orkestrel/pdf',
@@ -1033,7 +988,7 @@ export const SHOWCASE_OVERRIDES: Readonly<Record<string, Readonly<Record<string,
 /** Lists the development dependencies a private server application adds. */
 export const APP_SERVER_DEV_DEPENDENCIES: Readonly<Record<string, string>> = Object.freeze({
 	'@orkestrel/emitter': manifest.dependencies['@orkestrel/emitter'],
-	'@orkestrel/middleware': '^0.0.41',
+	'@orkestrel/middleware': '^0.0.42',
 	'@orkestrel/router': '^0.0.28',
 	'@orkestrel/server': '^0.0.34',
 })

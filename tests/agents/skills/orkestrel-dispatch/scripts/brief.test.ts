@@ -1,4 +1,5 @@
-import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { hostname } from 'node:os'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { createScratch } from '@orkestrel/test/server'
@@ -10,15 +11,18 @@ import {
 	WORKSPACE_ROOT,
 } from '../../../../setupServer.js'
 import {
+	BOARD_PROTOCOL,
 	CANON,
 	CHARTER,
 	CHECKPOINT_LABEL,
 	CONTRACT_TOKEN,
 	EXECUTORS,
 	OPTIONS,
+	ROLES,
 	extractAcceptanceItems,
 	extractCheckpoint,
 	extractDeclared,
+	extractDeferralRows,
 	extractItem,
 	extractPaths,
 	extractSection,
@@ -31,6 +35,7 @@ import {
 	matchesSource,
 	parseArguments,
 	parseConfig,
+	readBoardAlerts,
 	readCanon,
 	readNamespaces,
 	readsAsPath,
@@ -41,9 +46,13 @@ import {
 	scanCharter,
 	scanCheckpoint,
 	scanContract,
+	scanDeferralProblems,
 	scanExecutor,
 	scanLadder,
 	scanOmissions,
+	scanRole,
+	scanVerifierChunk,
+	scanWriterGate,
 	SCOPED_PROOF,
 	SOURCE_PATTERN,
 	TEMPLATE,
@@ -53,6 +62,11 @@ import {
 
 const ROLE =
 	'## Role and engine\n\n`opus` on Opus 5.5. Executor: NATIVE_SUBAGENT.\n\n## Execution\n\nPerform the assignment yourself and spawn nothing.\n'
+
+const VERIFIER_ROLE =
+	'## Role and engine\n\n`verifier` on Sonnet 5.5. Executor: NATIVE_SUBAGENT.\n\n## Execution\n\nPerform the assignment yourself and spawn nothing.\n'
+
+const ROLE_ABSENT = `an admitted role under "## Role and engine": one of ${ROLES.join(', ')}`
 
 const SECTIONS = `${ROLE}\n## Acceptance criteria\n\n**Checkpoint.** none.\n`
 
@@ -375,7 +389,7 @@ describe('brief.ts', () => {
 		}
 	})
 
-	it('accepts a brief written from the template on its sections after one executor and one checkpoint are chosen', () => {
+	it('accepts a brief written from the template on its sections after one role, one executor, and one checkpoint are chosen', () => {
 		const scratch = createScratch({ prefix: 'orkestrel-brief-template-' })
 		try {
 			expect(
@@ -389,13 +403,16 @@ describe('brief.ts', () => {
 			expect(unchosen.json).toMatchObject({
 				omitted: [
 					'one executor under "## Role and engine", not NATIVE_SUBAGENT, CHILD_TASK, BENCH_ENGINE, BRIDGE_DRIVER',
+					ROLE_ABSENT,
 					'one checkpoint after "**Checkpoint.**": A, B after <ratification record>, or none, not "A | B after RATIFICATION | none"',
 				],
 			})
 			const written = scratch.read('tmp/units/demo-brief.md') ?? ''
 			scratch.write(
 				'tmp/units/demo-brief.md',
-				written.replace(/Executor: [A-Z_ |]+\./u, 'Executor: CHILD_TASK.'),
+				written
+					.replace('ROLE on ENGINE', '`reviewer` on ENGINE')
+					.replace(/Executor: [A-Z_ |]+\./u, 'Executor: CHILD_TASK.'),
 			)
 			const executor = runSkillScript(BRIEF_SCRIPT, ['--check', 'tmp/units/demo-brief.md'], {
 				cwd: scratch.path,
@@ -464,7 +481,7 @@ describe('brief.ts', () => {
 		const scratch = createScratch({ prefix: 'orkestrel-brief-ladder-' })
 		try {
 			scratch.write('src/types.ts', '')
-			scratch.write('whole.md', `${ROLE}\n${IMPLEMENTATION}`)
+			scratch.write('whole.md', `${VERIFIER_ROLE}\n${IMPLEMENTATION}`)
 			const whole = runSkillScript(BRIEF_SCRIPT, ['--check', 'whole.md'], { cwd: scratch.path })
 			expect(whole.status).toBe(0)
 			expect(whole.json).toMatchObject({
@@ -474,7 +491,8 @@ describe('brief.ts', () => {
 			})
 			scratch.write(
 				'contract.md',
-				ROLE + IMPLEMENTATION.replace('- **Law.** `src/types.ts`.', '- **Law.** `AGENTS.md`.'),
+				VERIFIER_ROLE +
+					IMPLEMENTATION.replace('- **Law.** `src/types.ts`.', '- **Law.** `AGENTS.md`.'),
 			)
 			const contract = runSkillScript(BRIEF_SCRIPT, ['--check', 'contract.md'], {
 				cwd: scratch.path,
@@ -482,7 +500,10 @@ describe('brief.ts', () => {
 			expect(contract.status).toBe(3)
 			expect(contract.json).toMatchObject({ missing: [], omitted: [CONTRACT_ABSENT] })
 			expect(contract.stderr).toContain('omits a types.ts contract path')
-			scratch.write('unscoped.md', ROLE + IMPLEMENTATION.replace(/^1\. `npx vitest[^\n]*\n/mu, ''))
+			scratch.write(
+				'unscoped.md',
+				VERIFIER_ROLE + IMPLEMENTATION.replace(/^1\. `npx vitest[^\n]*\n/mu, ''),
+			)
 			const unscoped = runSkillScript(BRIEF_SCRIPT, ['--check', 'unscoped.md'], {
 				cwd: scratch.path,
 			})
@@ -490,7 +511,7 @@ describe('brief.ts', () => {
 			expect(unscoped.json).toMatchObject({ missing: [], omitted: [SCOPED_ABSENT] })
 			scratch.write(
 				'wide.md',
-				ROLE + IMPLEMENTATION.replace('1. `npx', '0. `npm test` exits 0.\n1. `npx'),
+				VERIFIER_ROLE + IMPLEMENTATION.replace('1. `npx', '0. `npm test` exits 0.\n1. `npx'),
 			)
 			const wide = runSkillScript(BRIEF_SCRIPT, ['--check', 'wide.md'], { cwd: scratch.path })
 			expect(wide.status).toBe(3)
@@ -500,7 +521,7 @@ describe('brief.ts', () => {
 			})
 			scratch.write(
 				'build.md',
-				ROLE + IMPLEMENTATION.replace('1. `npx', '0. `npm run build` exits 0.\n1. `npx'),
+				VERIFIER_ROLE + IMPLEMENTATION.replace('1. `npx', '0. `npm run build` exits 0.\n1. `npx'),
 			)
 			const build = runSkillScript(BRIEF_SCRIPT, ['--check', 'build.md'], { cwd: scratch.path })
 			expect(build.status).toBe(3)
@@ -535,14 +556,14 @@ describe('brief.ts', () => {
 				'## Context\n\n- **Law.** `src/types.ts`.\n\n## Scope\n\n- **Owned.** `src/core/Greeter.ts` and `tests/src/core/Greeter.test.ts`.\n\n## Acceptance criteria\n\n'
 			scratch.write(
 				'wide.md',
-				`${ROLE}\n${owned}1. \`npm test\` exits 0.\n\n**Checkpoint.** none.\n`,
+				`${VERIFIER_ROLE}\n${owned}1. \`npm test\` exits 0.\n\n**Checkpoint.** none.\n`,
 			)
 			const wide = runSkillScript(BRIEF_SCRIPT, ['--check', 'wide.md'], { cwd: scratch.path })
 			expect(wide.status).toBe(3)
 			expect(wide.json).toMatchObject({ missing: [], omitted: [SCOPED_ABSENT] })
 			scratch.write(
 				'ordered.md',
-				`${ROLE}\n${owned.replace('- **Law.**', '- **Evidence.** `npm test` exits 1.\n- **Law.**')}1. \`npx vitest run --project src:core tests/src/core/Greeter.test.ts\` exits 0.\n2. \`npm test\` exits 0.\n\n**Checkpoint.** none.\n`,
+				`${VERIFIER_ROLE}\n${owned.replace('- **Law.**', '- **Evidence.** `npm test` exits 1.\n- **Law.**')}1. \`npx vitest run --project src:core tests/src/core/Greeter.test.ts\` exits 0.\n2. \`npm test\` exits 0.\n\n**Checkpoint.** none.\n`,
 			)
 			const ordered = runSkillScript(BRIEF_SCRIPT, ['--check', 'ordered.md'], { cwd: scratch.path })
 			expect(ordered.status).toBe(0)
@@ -1114,6 +1135,278 @@ describe('brief.ts', () => {
 			}
 			expect(Object.keys(LANES)).toEqual(['units', 'cursor', 'codex', 'claude', 'gemini'])
 			expect(existsSync(TEMPLATE)).toBe(true)
+		})
+	})
+
+	describe('role, writer gate, verifier chunking, deferrals, and board alerts', () => {
+		it('refuses a brief with an unlisted role in Role and engine and extracts admitted roles case-sensitively', () => {
+			expect(
+				scanRole(
+					'## Role and engine\n\n`builder` on Opus 5.5. Executor: NATIVE_SUBAGENT.\n',
+					ROLES,
+				),
+			).toEqual({
+				roles: ['builder'],
+				errors: [],
+			})
+			expect(
+				scanRole(
+					'## Role and engine\n\n`unknown` on Opus 5.5. Executor: NATIVE_SUBAGENT.\n',
+					ROLES,
+				),
+			).toEqual({
+				roles: [],
+				errors: [ROLE_ABSENT],
+			})
+			expect(scanRole('## Execution\n\nNo role heading.\n', ROLES)).toEqual({
+				roles: [],
+				errors: [],
+			})
+			const scratch = createScratch({ prefix: 'orkestrel-brief-role-' })
+			try {
+				scratch.write(
+					'unlisted.md',
+					'## Role and engine\n\n`ghost` on Opus 5.5. Executor: NATIVE_SUBAGENT.\n\n## Execution\n\nPerform the assignment yourself and spawn nothing.\n\n**Checkpoint.** none.\n',
+				)
+				const run = runSkillScript(BRIEF_SCRIPT, ['--check', 'unlisted.md'], { cwd: scratch.path })
+				expect(run.status).toBe(3)
+				expect(run.json).toMatchObject({ omitted: [ROLE_ABSENT] })
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('reads the role from the role line alone, so runner prose elsewhere never clears the writer gate', () => {
+			const reporting =
+				'## Role and engine\n\n**Role.** `builder`, executor CHILD_TASK, `.claude/agents/builder.md`; reports to the orchestrator.\n\n**Continuity.** Report to the verifier and the orchestrator.\n\n## Acceptance criteria\n\n1. `npm test` exits 0.\n\n**Checkpoint.** none.\n'
+			expect(scanRole(reporting, ROLES)).toEqual({ roles: ['builder'], errors: [] })
+			expect(scanWriterGate(reporting, scanRole(reporting, ROLES).roles)).toEqual([
+				'a non-runner (builder) brief forbids wide gate "npm test"',
+			])
+			const unlabeled =
+				'## Role and engine\n\n`builder` on Sonnet 5.5. Executor: CHILD_TASK.\n\nThe orchestrator reads the report.\n'
+			expect(scanRole(unlabeled, ROLES)).toEqual({ roles: ['builder'], errors: [] })
+			expect(
+				scanRole('## Role and engine\n\n**Role.** `builder` or `reviewer` on Sonnet 5.5.\n', ROLES),
+			).toEqual({
+				roles: [],
+				errors: ['one role under "## Role and engine", not reviewer, builder'],
+			})
+			expect(
+				scanRole(
+					'## Role and engine\n\n**Charter.** `.claude/agents/builder.md`; the `builder` role.\n',
+					ROLES,
+				),
+			).toEqual({ roles: [], errors: [ROLE_ABSENT] })
+			const scratch = createScratch({ prefix: 'orkestrel-brief-role-prose-' })
+			try {
+				scratch.write('reporting.md', reporting)
+				const run = runSkillScript(BRIEF_SCRIPT, ['--check', 'reporting.md'], {
+					cwd: scratch.path,
+				})
+				expect(run.status).toBe(3)
+				expect(run.stderr).toContain('forbids wide gate "npm test"')
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('refuses wide gates in non-runner briefs and permits scoped checks and runner briefs', () => {
+			for (const gate of [
+				'npm test',
+				'npm run prepublishOnly',
+				'npm run build',
+				'npm run test:distribution',
+				'npm run test:tree',
+				'npm run test:policy',
+				'npm run test:skills',
+				'npm run test',
+				'npm t',
+				'node --run test',
+				'npx vitest run --config vite.config.ts',
+				'npx vitest run --config vite.config.ts --project skills',
+				'journey',
+				'study',
+				'capture',
+			]) {
+				const content = `${ROLE}\n## Acceptance criteria\n\n1. \`${gate}\` exits 0.\n\n**Checkpoint.** none.\n`
+				expect({ gate, writer: scanWriterGate(content, ['opus']).length }).toEqual({
+					gate,
+					writer: 1,
+				})
+				expect({ gate, verifier: scanWriterGate(content, ['verifier']) }).toEqual({
+					gate,
+					verifier: [],
+				})
+				expect({ gate, orchestrator: scanWriterGate(content, ['orchestrator']) }).toEqual({
+					gate,
+					orchestrator: [],
+				})
+			}
+			const scopedContent = `${ROLE}\n## Acceptance criteria\n\n1. \`npm run check:skills\` exits 0.\n2. \`npx vitest run --project skills tests/a.test.ts\` exits 0.\n3. \`npx vitest run --config vite.config.ts --project skills tests/agents/a.test.ts\` exits 0.\n4. \`npx vitest run --config vite.config.ts --project src:core tests/src/a.spec.ts\` exits 0.\n5. \`node --experimental-strip-types tests/guides.test.ts\` exits 0.\n6. \`npm run test:guides\` exits 0.\n7. \`npm run test:skills -- tests/a.test.ts\` exits 0.\n8. The writer reports to the orchestrator.\n\n**Checkpoint.** none.\n`
+			expect(scanWriterGate(scopedContent, ['builder'])).toEqual([])
+			const scratch = createScratch({ prefix: 'orkestrel-brief-writer-gate-' })
+			try {
+				scratch.write(
+					'writer-wide.md',
+					`${ROLE}\n## Acceptance criteria\n\n1. \`npm run build\` exits 0.\n\n**Checkpoint.** none.\n`,
+				)
+				const run = runSkillScript(BRIEF_SCRIPT, ['--check', 'writer-wide.md'], {
+					cwd: scratch.path,
+				})
+				expect(run.status).toBe(3)
+				expect(run.stderr).toContain('forbids wide gate "npm run build"')
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('requires a chunking bound when a verifier brief names a monolithic suite', () => {
+			for (const suite of ['journey', 'study', 'capture', 'browser', 'prepublishOnly']) {
+				const unchunked = `${VERIFIER_ROLE}\n## Acceptance criteria\n\n1. Run \`${suite}\` suite.\n\n**Checkpoint.** none.\n`
+				expect(scanVerifierChunk(unchunked, ['verifier'])).toHaveLength(1)
+				expect(scanVerifierChunk(unchunked, ['orchestrator'])).toEqual([])
+				expect(scanVerifierChunk(`${unchunked}\nUse \`--shard 1/4\`.\n`, ['verifier'])).toEqual([])
+				expect(scanVerifierChunk(`${unchunked}\nRun subset A only.\n`, ['verifier'])).toEqual([])
+				expect(
+					scanVerifierChunk(`${unchunked}\nApproved under window 42.\n`, ['verifier']),
+				).toEqual([])
+			}
+			const scratch = createScratch({ prefix: 'orkestrel-brief-verifier-chunk-' })
+			try {
+				scratch.write(
+					'unchunked.md',
+					`${VERIFIER_ROLE}\n## Acceptance criteria\n\n1. \`npm run prepublishOnly\` exits 0.\n\n**Checkpoint.** none.\n`,
+				)
+				const refused = runSkillScript(BRIEF_SCRIPT, ['--check', 'unchunked.md'], {
+					cwd: scratch.path,
+				})
+				expect(refused.status).toBe(3)
+				expect(refused.stderr).toContain('chunking bound (--shard, subset, or window)')
+				scratch.write(
+					'chunked.md',
+					`${VERIFIER_ROLE}\n## Acceptance criteria\n\n1. \`npm run prepublishOnly\` runs inside window 12.\n\n**Checkpoint.** none.\n`,
+				)
+				const accepted = runSkillScript(BRIEF_SCRIPT, ['--check', 'chunked.md'], {
+					cwd: scratch.path,
+				})
+				expect(accepted.status).toBe(0)
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('validates an optional --deferrals file alongside --check and refuses --deferrals alone', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-brief-deferrals-' })
+			try {
+				scratch.write('ok.md', SECTIONS)
+				scratch.write(
+					'valid-plan.md',
+					'## Deferrals\n\n| Id | Subject | Opened | Trigger | Reviewed | Disposition | Evidence |\n| --- | --- | --- | --- | --- | --- | --- |\n| D-1 | Item | 2026-12-01 | Next wave opens | R-01 | HOLD (count=1) | Carried |\n',
+				)
+				scratch.write(
+					'bad-plan.md',
+					'## Deferrals\n\n| Id | Subject | Opened | Trigger | Reviewed | Disposition | Evidence |\n| --- | --- | --- | --- | --- | --- | --- |\n| D-2 | Item | 2026-12-01 | later | R-01 | HOLD (count=3) | Carried |\n',
+				)
+				expect(extractDeferralRows(scratch.read('valid-plan.md') ?? '')).toHaveLength(1)
+				expect(
+					scanDeferralProblems(extractDeferralRows(scratch.read('bad-plan.md') ?? '')),
+				).toHaveLength(2)
+				const ok = runSkillScript(
+					BRIEF_SCRIPT,
+					['--check', 'ok.md', '--deferrals', 'valid-plan.md'],
+					{ cwd: scratch.path },
+				)
+				expect(ok.status).toBe(0)
+				expect(ok.json).toMatchObject({ deferrals: [] })
+				const bad = runSkillScript(
+					BRIEF_SCRIPT,
+					['--check', 'ok.md', '--deferrals', 'bad-plan.md'],
+					{ cwd: scratch.path },
+				)
+				expect(bad.status).toBe(3)
+				expect(bad.stderr).toContain('HOLD trigger is empty or vague')
+				expect(bad.stderr).toContain('HOLD count=3 reached 3')
+				const missingFile = runSkillScript(
+					BRIEF_SCRIPT,
+					['--check', 'ok.md', '--deferrals', 'absent.md'],
+					{ cwd: scratch.path },
+				)
+				expect(missingFile.status).toBe(3)
+				const alone = runSkillScript(BRIEF_SCRIPT, ['--deferrals', 'valid-plan.md'], {
+					cwd: scratch.path,
+				})
+				expect(alone.status).toBe(64)
+				expect(alone.stderr).toContain('--deferrals requires --check')
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('surfaces active critical board alerts in JSON and stderr and exits 4 on a matching stop directive', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-brief-board-' })
+			try {
+				scratch.write('ok.md', SECTIONS)
+				const boardRoot = join(scratch.path, 'board')
+				const messagesDir = join(boardRoot, 'messages')
+				mkdirSync(messagesDir, { recursive: true })
+				const now = Date.now()
+				writeFileSync(
+					join(messagesDir, '000000000001.json'),
+					JSON.stringify({
+						protocol: BOARD_PROTOCOL,
+						sender: 'coord',
+						host: hostname(),
+						platform: process.platform,
+						cwd: scratch.path,
+						posted: now - 1000,
+						expiry: now + 60_000,
+						priority: 'critical',
+						category: 'directive',
+						text: 'freeze edits on src',
+						targets: [{ checkout: scratch.path }],
+					}),
+				)
+				const direct = readBoardAlerts(boardRoot, { cwd: scratch.path }, now)
+				expect(direct.alerts).toHaveLength(1)
+				expect(direct.stop).toBeUndefined()
+				const advisory = runSkillScript(BRIEF_SCRIPT, ['--check', 'ok.md'], {
+					cwd: scratch.path,
+					env: { ORKESTREL_BOARD_ROOT: boardRoot },
+				})
+				expect(advisory.status).toBe(0)
+				expect(advisory.stderr).toContain('brief: alert sequence=1 priority=critical')
+				expect(advisory.json).toMatchObject({
+					alerts: [{ sequence: 1, priority: 'critical', category: 'directive' }],
+				})
+				writeFileSync(
+					join(messagesDir, '000000000002.json'),
+					JSON.stringify({
+						protocol: BOARD_PROTOCOL,
+						sender: 'coord',
+						host: hostname(),
+						platform: process.platform,
+						cwd: scratch.path,
+						posted: now - 500,
+						expiry: now + 60_000,
+						priority: 'critical',
+						category: 'stop',
+						text: 'halt dispatch now',
+						targets: [{ session: 'brief-session' }],
+					}),
+				)
+				const stopped = runSkillScript(BRIEF_SCRIPT, ['--check', 'ok.md'], {
+					cwd: scratch.path,
+					env: { ORKESTREL_BOARD_ROOT: boardRoot, ORKESTREL_SESSION: 'brief-session' },
+				})
+				expect(stopped.status).toBe(4)
+				expect(stopped.stderr).toContain('brief: refused by active board stop sequence=2')
+				expect(stopped.json).toMatchObject({
+					stop: { sequence: 2, category: 'stop' },
+				})
+			} finally {
+				scratch.destroy()
+			}
 		})
 	})
 

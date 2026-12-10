@@ -8,11 +8,13 @@ import {
 	symlinkSync,
 	writeFileSync,
 } from 'node:fs'
+import { hostname } from 'node:os'
 import { join } from 'node:path'
 import type { ScratchInterface } from '@orkestrel/test/server'
 import { createScratch } from '@orkestrel/test/server'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
+	BOARD_PROTOCOL,
 	OPTIONS,
 	RECEIPT_MAX_AGE_MS,
 	buildKeyMaterial,
@@ -23,6 +25,7 @@ import {
 	main,
 	parseJSON,
 	pruneReceipts,
+	readBoardAlerts,
 	readGitState,
 	scanUntrackedDirectorySymlinks,
 } from '../../../../../.agents/skills/orkestrel-dispatch/scripts/receipt.ts'
@@ -1593,6 +1596,98 @@ describe('receipt.ts', () => {
 			symlinkSync(outside.path, join(repo, 'src', 'junc'), 'junction')
 			const untrackedScan = scanUntrackedDirectorySymlinks(repo, 'src/junc', new Set())
 			expect(untrackedScan.success).toBe(false)
+		})
+
+		it('prints active critical board alerts to stderr and blocks cached green hits during an active stop directive', () => {
+			const repo = createFixtureRepo()
+			const boardScratch = allocateScratch('receipt-board-')
+			const boardRoot = join(boardScratch.path, 'board')
+			const messagesDir = join(boardRoot, 'messages')
+			mkdirSync(messagesDir, { recursive: true })
+
+			const seed = runReceipt(repo, ['--json', '--', 'npm', 'run', 'format:check'], {
+				ORKESTREL_BOARD_ROOT: boardRoot,
+			})
+			expect(seed.status).toBe(0)
+			expect(expectReportView(seed).outcome).toBe('miss')
+			expect(readRuns(repo)).toHaveLength(1)
+
+			const now = Date.now()
+			writeFileSync(
+				join(messagesDir, '000000000001.json'),
+				JSON.stringify({
+					protocol: BOARD_PROTOCOL,
+					sender: 'coord',
+					host: hostname(),
+					platform: process.platform,
+					cwd: repo,
+					posted: now - 1000,
+					expiry: now + 60_000,
+					priority: 'critical',
+					category: 'directive',
+					text: 'inspect board before release',
+					targets: [{ checkout: repo }],
+				}),
+				'utf8',
+			)
+			const hitWithCritical = runReceipt(repo, ['--json', '--', 'npm', 'run', 'format:check'], {
+				ORKESTREL_BOARD_ROOT: boardRoot,
+			})
+			expect(hitWithCritical.status).toBe(0)
+			expect(hitWithCritical.stderr).toContain('receipt: alert sequence=1 priority=critical')
+			expect(expectReportView(hitWithCritical).outcome).toBe('hit')
+			expect(expectReportView(hitWithCritical).reused).toBe(true)
+			expect(readRuns(repo)).toHaveLength(1)
+
+			writeFileSync(
+				join(messagesDir, '000000000002.json'),
+				JSON.stringify({
+					protocol: BOARD_PROTOCOL,
+					sender: 'coord',
+					host: hostname(),
+					platform: process.platform,
+					cwd: repo,
+					posted: now - 500,
+					expiry: now + 60_000,
+					priority: 'critical',
+					category: 'stop',
+					text: 'hold all cached green hits',
+					targets: [{ session: 'receipt-sess' }],
+				}),
+				'utf8',
+			)
+			expect(
+				readBoardAlerts(boardRoot, { session: 'receipt-sess', cwd: repo }, now).stop?.sequence,
+			).toBe(2)
+
+			const explainStopped = runReceipt(
+				repo,
+				['--explain', '--json', '--', 'npm', 'run', 'format:check'],
+				{ ORKESTREL_BOARD_ROOT: boardRoot, ORKESTREL_SESSION: 'receipt-sess' },
+			)
+			expect(explainStopped.status).toBe(0)
+			expect(explainStopped.stderr).toContain('receipt: alert sequence=2 priority=critical')
+			expect(expectReportView(explainStopped).outcome).toBe('uncacheable')
+			expect(expectReportView(explainStopped).reused).toBe(false)
+
+			const execStopped = runReceipt(repo, ['--json', '--', 'npm', 'run', 'format:check'], {
+				ORKESTREL_BOARD_ROOT: boardRoot,
+				ORKESTREL_SESSION: 'receipt-sess',
+			})
+			expect(execStopped.status).toBe(0)
+			expect(execStopped.stderr).toContain('receipt: alert sequence=2 priority=critical')
+			expect(expectReportView(execStopped).outcome).toBe('uncacheable')
+			expect(expectReportView(execStopped).reused).toBe(false)
+			expect(readRuns(repo)).toHaveLength(2)
+
+			const otherSession = runReceipt(repo, ['--json', '--', 'npm', 'run', 'format:check'], {
+				ORKESTREL_BOARD_ROOT: boardRoot,
+				ORKESTREL_SESSION: 'other-sess',
+			})
+			expect(otherSession.status).toBe(0)
+			expect(expectReportView(otherSession).outcome).toBe('hit')
+			expect(expectReportView(otherSession).reused).toBe(true)
+			expect(readRuns(repo)).toHaveLength(2)
 		})
 	})
 })

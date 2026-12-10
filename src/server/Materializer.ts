@@ -1232,30 +1232,16 @@ export class Materializer implements MaterializerInterface {
 		)
 		const rows: string[][] = entries.map((entry) => {
 			if (entry.lookup !== 'found') {
-				return [`\`${entry.name}\``, this.#cell(entry.note), '', '', '']
+				return [`\`${entry.name}\``, this.#cell(entry.note), '']
 			}
 			const layer = placed.get(entry.name)
-			// A range such as `^4.1.12 || ^5.0.5` carries pipes, which a table row reads as cell
-			// boundaries even inside a code span, so each one is escaped.
-			const edges = entry.dependencies
-				.map(
-					(dependency) => `\`${dependency.name}\` \`${dependency.range.replaceAll('|', '\\|')}\``,
-				)
-				.join(', ')
-			const peers = entry.peers
-				.map(
-					(dependency) => `\`${dependency.name}\` \`${dependency.range.replaceAll('|', '\\|')}\``,
-				)
-				.join(', ')
 			return [
 				`\`${entry.name}\``,
 				`\`${entry.version}\``,
 				layer === undefined ? '' : `L${String(layer)}`,
-				edges,
-				peers,
 			]
 		})
-		const headers = ['Package', 'Version', 'Layer', 'Runtime dependencies', 'Peer dependencies']
+		const headers = ['Package', 'Version', 'Layer']
 		const widths = headers.map((header, column) =>
 			Math.max(3, header.length, ...rows.map((row) => row[column]?.length ?? 0)),
 		)
@@ -1265,6 +1251,31 @@ export class Materializer implements MaterializerInterface {
 					`| ${row.map((cell, column) => cell.padEnd(widths[column] ?? cell.length)).join(' | ')} |`,
 			)
 			.join('\n')
+		const bullets = entries.flatMap((entry) => {
+			if (entry.lookup !== 'found') return []
+			// A range such as `^4.1.12 || ^5.0.5` carries pipes, so each pipe stays escaped.
+			const groups = [
+				entry.dependencies.length > 0
+					? `runtime ${entry.dependencies
+							.map(
+								(dependency) =>
+									`\`${dependency.name}\` \`${dependency.range.replaceAll('|', '\\|')}\``,
+							)
+							.join(', ')}`
+					: undefined,
+				entry.peers.length > 0
+					? `peer ${entry.peers
+							.map(
+								(dependency) =>
+									`\`${dependency.name}\` \`${dependency.range.replaceAll('|', '\\|')}\``,
+							)
+							.join(', ')}`
+					: undefined,
+			].filter((group): group is string => group !== undefined)
+			return groups.length === 0 ? [] : [`- \`${entry.name}\`: ${groups.join('; ')}`]
+		})
+		const body =
+			bullets.length === 0 ? table : `${table}\n\n### Dependencies\n\n${bullets.join('\n')}`
 		return (text: string) => {
 			const start = text.indexOf(CATALOG_START_MARKER)
 			const end = text.indexOf(CATALOG_END_MARKER, start + CATALOG_START_MARKER.length)
@@ -1273,7 +1284,7 @@ export class Materializer implements MaterializerInterface {
 					path: CATALOG_AGENT_PATH,
 				})
 			}
-			return `${text.slice(0, start + CATALOG_START_MARKER.length)}\n\n${table}\n\n${text.slice(end)}`
+			return `${text.slice(0, start + CATALOG_START_MARKER.length)}\n\n${body}\n\n${text.slice(end)}`
 		}
 	}
 

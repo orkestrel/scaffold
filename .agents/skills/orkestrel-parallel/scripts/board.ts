@@ -1,34 +1,40 @@
 // Coordinate peer sessions on one host through an append-only local message board.
 // Run from any directory with Node type stripping:
-//   node .agents/skills/orkestrel-parallel/scripts/board.ts --post --text TEXT [--as NAME] [--category CATEGORY] [--topic WORD] [--session NAME | --checkout DIR | --repository DIR] [--file PATH] [--ttl SECONDS] [--root DIR] [--json]
-//   node .agents/skills/orkestrel-parallel/scripts/board.ts --read [--as NAME] [--urgent] [--topic WORD] [--after SEQUENCE] [--all] [--cwd DIR] [--root DIR] [--json] [--out FILE]
+//   node .agents/skills/orkestrel-parallel/scripts/board.ts --post --text TEXT [--as NAME] [--category CATEGORY] [--priority PRIORITY] [--origin ORIGIN] [--topic WORD] [--to NAME ...] [--checkout DIR] [--repository DIR] [--file PATH] [--ttl SECONDS] [--supersede SEQUENCE] [--strict] [--plain] [--root DIR] [--json]
+//   node .agents/skills/orkestrel-parallel/scripts/board.ts --read [--as NAME] [--priority PRIORITY] [--topic WORD] [--after SEQUENCE] [--all] [--peek] [--cwd DIR] [--root DIR] [--json] [--out FILE]
 //   node .agents/skills/orkestrel-parallel/scripts/board.ts --retract SEQUENCE [--as NAME] [--root DIR] [--json]
 //   node .agents/skills/orkestrel-parallel/scripts/board.ts --status [--root DIR] [--json] [--out FILE]
-//   node .agents/skills/orkestrel-parallel/scripts/board.ts --wait [--as NAME] [--after SEQUENCE] [--cwd DIR] [--cap SECONDS] [--root DIR] [--json]
-//   node .agents/skills/orkestrel-parallel/scripts/board.ts --hook HARNESS [--cwd DIR] [--root DIR]
+//   node .agents/skills/orkestrel-parallel/scripts/board.ts --wait [--as NAME] [--after SEQUENCE] [--all] [--peek] [--cwd DIR] [--cap SECONDS] [--root DIR] [--json]
+//   node .agents/skills/orkestrel-parallel/scripts/board.ts --watch [--as NAME] [--after SEQUENCE] [--all] [--peek] [--cwd DIR] [--cap SECONDS] [--root DIR] [--json]
+//   node .agents/skills/orkestrel-parallel/scripts/board.ts --check [--as NAME] [--cwd DIR] [--root DIR] [--json]
+//   node .agents/skills/orkestrel-parallel/scripts/board.ts --ack SEQUENCE [--as NAME] [--root DIR] [--json]
+//   node .agents/skills/orkestrel-parallel/scripts/board.ts --join [--as NAME] [--cwd DIR] [--root DIR] [--json]
+//   node .agents/skills/orkestrel-parallel/scripts/board.ts --hook HARNESS [--as NAME] [--cwd DIR] [--root DIR]
 // Storage defaults to `~/.orkestrel/board`; `--root DIR` overrides it for isolated runs and tests.
-// Limits: sanitized single-line `text` is capped at 240 UTF-8 bytes (`BOARD_MAX_TEXT_BYTES`) and
-// serialized stage JSON at 4,096 UTF-8 bytes (`BOARD_MAX_STAGE_BYTES`); sequence filenames are
+// Limits: sanitized single-line `text` is capped at 1,024 UTF-8 bytes (`BOARD_MAX_TEXT_BYTES`) and
+// serialized stage JSON at 8,192 UTF-8 bytes (`BOARD_MAX_STAGE_BYTES`); sequence filenames are
 // 12 digits (`<12-digit>.json`).
-// Lifetimes: `--ttl` defaults to 900 s for `solo` and `withdraw`, 7,200 s for `window`, `hold`, and
-// `stop`, and 86,400 s for passive notices, up to a 604,800 s (7 d) ceiling; `--wait --cap` defaults
-// to 300 s up to a 2,147,483 s ceiling.
+// Lifetimes: `--ttl` defaults to 900 s for `solo` and `withdraw`, 7,200 s for `window`, `hold`,
+// `stop`, `directive`, `handoff`, `request`, and `alert`, and 86,400 s when `--category` is
+// omitted, up to a 604,800 s (7 d) ceiling; `--wait --cap` defaults to 300 s up to a 2,147,483 s
+// ceiling.
 // Retention: write-side pruning on `--post` and `--retract` keeps up to 512 entries (preserving all
-// unexpired urgent entries and settled or superseding lock pairs), evicts orphaned `.stage` files
-// older than 60 s, and removes inactive session cursor directories untouched for 7 d (604,800 s).
-// Wire protocol (`protocol: 1`): entries store optional `supersedes` (sequence array when `--category`
-// or `--topic` matches an active post by the same sender and address) and `retracts` (target sequence
-// on `--retract` tombstones, retained for at least 60 s or the target expiry).
+// unexpired critical and active entries and settled or superseding lock pairs), evicts orphaned
+// `.stage` files older than 60 s, and removes inactive session cursor directories untouched for
+// 7 d (604,800 s).
+// Wire protocol (`protocol: 2`): entries store `priority`, optional `origin`, `targets`, `mentions`,
+// `supersedes`, and `retracts` (target sequence on `--retract` tombstones, retained for at least
+// 60 s or the target expiry).
 // `--read` and `--status` perform zero store mutations (`--out FILE` writes the file and prints only
-// `board: wrote FILE` to stdout). `--wait` wakes only on unseen urgent entries addressed to the
-// reader (excluding self-posts), persisting `seen/`. `--hook claude` fails open in 3,000 ms, omits
-// `seen/` suppression on `SessionStart` with `source: "compact"`, and prints alerts only after
+// `board: wrote FILE` to stdout). `--wait` wakes on unseen matching entries addressed to the reader
+// (excluding self-posts), persisting `seen/`. `--hook` fails open in 3,000 ms, replays un-acked
+// critical entries on `SessionStart` with `source: "compact"`, and prints alerts only after
 // persisting `seen/`.
-// Exit: 0 on completion (and fail-open on `--hook claude` faults); 2 on `--hook claude` Stop with
-// >=1 persisted urgent alert; 64 on CLI usage, validation, stage-size, or secret-exclusion refusal;
-// 75 on symlinked/unreadable store root, failed `--out` or `seen/` write, retract ownership or
-// missing-entry failure, post/retract/wait I/O failure, or termination signal during `--wait`;
-// 124 on `--wait` cap elapsed.
+// Exit: 0 on completion (and fail-open on `--hook` faults); 2 on `--check` alerts or `--hook claude`
+// Stop with >=1 persisted alert; 64 on CLI usage, validation, stage-size, secret-exclusion, or
+// `--strict` target refusal; 75 on symlinked/unreadable store root, failed `--out` or `seen/`
+// write, retract ownership or missing-entry failure, post/retract/wait I/O failure, or termination
+// signal during `--wait`; 124 on `--wait` cap elapsed.
 import type { Server, Socket } from 'node:net'
 import type { ParseArgsOptionsConfig } from 'node:util'
 import { createHash, randomUUID } from 'node:crypto'
@@ -47,7 +53,7 @@ import {
 	statSync,
 	writeFileSync,
 } from 'node:fs'
-import { lstat, mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readdir, readFile, utimes, writeFile } from 'node:fs/promises'
 import { connect, createServer } from 'node:net'
 import { hostname, tmpdir, userInfo } from 'node:os'
 import {
@@ -63,25 +69,47 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { parseArgs, stripVTControlCharacters } from 'node:util'
 
 /** Holds the wire schema version carried by board messages and waiter descriptors. */
-export const BOARD_PROTOCOL = 1
+export const BOARD_PROTOCOL = 2
 
 /** Names the environment variable that provides fallback session identity when `--as` is omitted. */
 export const BOARD_SESSION_VARIABLE = 'ORKESTREL_SESSION'
 
-/** Lists the admitted urgent categories for board posts, frozen. */
+/** Names the environment variable that, beside a live solo hold, admits `lane.ts` `--category solo` notices. */
+export const BOARD_LANE_SOLO_VARIABLE = 'ORKESTREL_LANE_SOLO'
+
+/** Names the environment variable carrying the lane queue root whose `holds/` folder admits `--category solo`. */
+export const BOARD_LANE_ROOT_VARIABLE = 'ORKESTREL_LANE_ROOT'
+
+/** Matches a `lane.ts` solo hold filename under the lane root `holds/` folder. */
+export const BOARD_SOLO_HOLD_PATTERN = /^solo-\d+\.hold$/u
+
+/** Holds the `lane.ts` hold record protocol a live solo hold must carry. */
+export const BOARD_HOLD_PROTOCOL = 2
+
+/** Lists the priority tiers carried by board messages, frozen. */
+export const BOARD_PRIORITIES = Object.freeze(['critical', 'active', 'passive'] as const)
+
+/** Lists the admitted message categories for board posts, frozen. */
 export const BOARD_CATEGORIES = Object.freeze([
+	'stop',
+	'hold',
+	'directive',
 	'solo',
 	'window',
 	'withdraw',
-	'hold',
-	'stop',
+	'handoff',
+	'request',
+	'alert',
 ] as const)
 
-/** Lists the admitted addressing scopes for board posts, frozen. */
-export const BOARD_SCOPES = Object.freeze(['session', 'checkout', 'repository'] as const)
+/** Lists the lock categories that auto-supersede prior active posts without a topic, frozen. */
+export const BOARD_LOCK_CATEGORIES = Object.freeze(['solo', 'window', 'withdraw'] as const)
+
+/** Lists the admitted origins of a board post, frozen. */
+export const BOARD_ORIGINS = Object.freeze(['user', 'agent'] as const)
 
 /** Lists the admitted hook harness names for `--hook`, frozen. */
-export const BOARD_HOOK_HARNESSES = Object.freeze(['claude'] as const)
+export const BOARD_HOOK_HARNESSES = Object.freeze(['claude', 'gemini', 'generic'] as const)
 
 /** Lists the subdirectories created under a board root, frozen. */
 export const BOARD_STORE_SUBDIRS = Object.freeze([
@@ -90,30 +118,33 @@ export const BOARD_STORE_SUBDIRS = Object.freeze([
 	'waiters',
 	'sockets',
 	'sessions',
+	'roster',
 ] as const)
 
 /** Lists the POSIX and Node termination signals handled by `--wait` cleanup, frozen. */
 export const BOARD_SIGNAL_NAMES = Object.freeze(['SIGINT', 'SIGTERM', 'SIGHUP'] as const)
 
-/** Holds default TTL durations in seconds per category and passive notices, frozen. */
-export const BOARD_DEFAULT_TTL_SECONDS: Readonly<Record<BoardCategory | 'notice', number>> =
-	Object.freeze({
-		solo: 900,
-		withdraw: 900,
-		window: 7_200,
-		hold: 7_200,
-		stop: 7_200,
-		notice: 86_400,
-	})
+/** Holds default TTL durations in seconds per category, frozen. */
+export const BOARD_DEFAULT_TTL_SECONDS: Readonly<Record<BoardCategory, number>> = Object.freeze({
+	stop: 7_200,
+	hold: 7_200,
+	directive: 7_200,
+	solo: 900,
+	window: 7_200,
+	withdraw: 900,
+	handoff: 7_200,
+	request: 7_200,
+	alert: 7_200,
+})
 
 /** Holds the maximum TTL duration in seconds (7 days). */
 export const BOARD_MAX_TTL_SECONDS = 604_800
 
 /** Holds the maximum sanitized UTF-8 byte length permitted for `--text`. */
-export const BOARD_MAX_TEXT_BYTES = 240
+export const BOARD_MAX_TEXT_BYTES = 1_024
 
 /** Holds the maximum serialized stage JSON byte length permitted on disk. */
-export const BOARD_MAX_STAGE_BYTES = 4_096
+export const BOARD_MAX_STAGE_BYTES = 8_192
 
 /** Holds the maximum wait cap in seconds accepted by `--cap`. */
 export const BOARD_MAX_CAP_SECONDS = 2_147_483
@@ -136,8 +167,14 @@ export const BOARD_SESSION_MAX_AGE_MS = 604_800_000
 /** Holds the timeout in milliseconds for knocking a single waiter endpoint. */
 export const BOARD_KNOCK_TIMEOUT_MS = 250
 
-/** Holds the fail-open timeout guard in milliseconds for `--hook claude`. */
+/** Holds the fail-open timeout guard in milliseconds for `--hook`. */
 export const BOARD_HOOK_TIMEOUT_MS = 3_000
+
+/** Holds the opt-in `PreToolUse` throttle interval in milliseconds. */
+export const BOARD_PRETOOLUSE_THROTTLE_MS = 30_000
+
+/** Holds the inactivity threshold in milliseconds after which a roster member is warned stale. */
+export const BOARD_ROSTER_STALE_MS = 600_000
 
 /** Holds the retry count for transient `EPERM` or `EBUSY` failures during `linkSync`. */
 export const BOARD_LINK_RETRIES = 5
@@ -174,6 +211,28 @@ export const BOARD_TOPIC_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/u
 
 /** Matches a sequence-numbered message or cursor filename and captures its digits. */
 export const BOARD_SEQUENCE_PATTERN = /^(\d{12})\.json$/u
+
+/** Matches a roster heartbeat filename (`<15-digit-epochMs>-<uuid>.json`). */
+export const BOARD_ROSTER_PATTERN = /^(\d{15})-([0-9a-f-]+)\.json$/u
+
+/** Lists JSDoc tags excluded from `@mention` extraction. */
+export const BOARD_JSDOC_TAGS: ReadonlySet<string> = new Set([
+	'param',
+	'returns',
+	'remarks',
+	'throws',
+	'deprecated',
+	'example',
+	'see',
+	'link',
+	'type',
+	'override',
+	'default',
+	'internal',
+])
+
+/** Lists broadcast `@mention` keywords that escalate uncategorized posts without targeting one session. */
+export const BOARD_BROADCAST_MENTIONS: ReadonlySet<string> = new Set(['all', 'everyone'])
 
 /** Lists Windows reserved device stems rejected in session identity slugs. */
 export const BOARD_RESERVED_NAMES: ReadonlySet<string> = new Set([
@@ -273,7 +332,7 @@ export const BOARD_SECRET_TEXT_RULES: readonly BoardSecretRule[] = Object.freeze
 
 /** Holds the usage synopsis printed on CLI usage errors. */
 export const USAGE =
-	'usage: board.ts --post --text TEXT [--as NAME] [--category CATEGORY] [--topic WORD] [--session NAME | --checkout DIR | --repository DIR] [--file PATH] [--ttl SECONDS] [--root DIR] [--json] | board.ts --read [--as NAME] [--urgent] [--topic WORD] [--after SEQUENCE] [--all] [--cwd DIR] [--root DIR] [--json] [--out FILE] | board.ts --retract SEQUENCE [--as NAME] [--root DIR] [--json] | board.ts --status [--root DIR] [--json] [--out FILE] | board.ts --wait [--as NAME] [--after SEQUENCE] [--cwd DIR] [--cap SECONDS] [--root DIR] [--json] | board.ts --hook claude [--cwd DIR] [--root DIR]'
+	'usage: board.ts --post --text TEXT [--as NAME] [--category CATEGORY] [--priority PRIORITY] [--origin ORIGIN] [--topic WORD] [--to NAME ...] [--checkout DIR] [--repository DIR] [--file PATH] [--ttl SECONDS] [--supersede SEQUENCE] [--strict] [--plain] [--root DIR] [--json] | board.ts --read [--as NAME] [--priority PRIORITY] [--topic WORD] [--after SEQUENCE] [--all] [--peek] [--cwd DIR] [--root DIR] [--json] [--out FILE] | board.ts --retract SEQUENCE [--as NAME] [--root DIR] [--json] | board.ts --status [--root DIR] [--json] [--out FILE] | board.ts --wait [--as NAME] [--after SEQUENCE] [--all] [--peek] [--cwd DIR] [--cap SECONDS] [--root DIR] [--json] | board.ts --watch [--as NAME] [--after SEQUENCE] [--all] [--peek] [--cwd DIR] [--cap SECONDS] [--root DIR] [--json] | board.ts --check [--as NAME] [--cwd DIR] [--root DIR] [--json] | board.ts --ack SEQUENCE [--as NAME] [--root DIR] [--json] | board.ts --join [--as NAME] [--cwd DIR] [--root DIR] [--json] | board.ts --hook claude|gemini|generic [--as NAME] [--cwd DIR] [--root DIR]'
 
 /** Declares every CLI flag read by `parseArgs` in strict mode. */
 export const OPTIONS: ParseArgsOptionsConfig = Object.freeze({
@@ -282,31 +341,43 @@ export const OPTIONS: ParseArgsOptionsConfig = Object.freeze({
 	retract: Object.freeze({ type: 'string' }),
 	status: Object.freeze({ type: 'boolean' }),
 	wait: Object.freeze({ type: 'boolean' }),
+	watch: Object.freeze({ type: 'boolean' }),
+	check: Object.freeze({ type: 'boolean' }),
+	ack: Object.freeze({ type: 'string' }),
+	join: Object.freeze({ type: 'boolean' }),
 	hook: Object.freeze({ type: 'string' }),
 	root: Object.freeze({ type: 'string' }),
 	as: Object.freeze({ type: 'string' }),
 	text: Object.freeze({ type: 'string' }),
 	category: Object.freeze({ type: 'string' }),
 	topic: Object.freeze({ type: 'string' }),
-	session: Object.freeze({ type: 'string' }),
+	to: Object.freeze({ type: 'string', multiple: true }),
 	checkout: Object.freeze({ type: 'string' }),
 	repository: Object.freeze({ type: 'string' }),
 	file: Object.freeze({ type: 'string' }),
 	ttl: Object.freeze({ type: 'string' }),
-	urgent: Object.freeze({ type: 'boolean' }),
+	priority: Object.freeze({ type: 'string' }),
+	origin: Object.freeze({ type: 'string' }),
+	supersede: Object.freeze({ type: 'string' }),
 	after: Object.freeze({ type: 'string' }),
 	all: Object.freeze({ type: 'boolean' }),
+	peek: Object.freeze({ type: 'boolean' }),
+	strict: Object.freeze({ type: 'boolean' }),
+	plain: Object.freeze({ type: 'boolean' }),
 	cwd: Object.freeze({ type: 'string' }),
 	cap: Object.freeze({ type: 'string' }),
 	json: Object.freeze({ type: 'boolean' }),
 	out: Object.freeze({ type: 'string' }),
 })
 
-/** Names an urgent message category. */
+/** Names a board message priority tier. */
+export type BoardPriority = (typeof BOARD_PRIORITIES)[number]
+
+/** Names a board message category. */
 export type BoardCategory = (typeof BOARD_CATEGORIES)[number]
 
-/** Names an addressing scope. */
-export type BoardScope = (typeof BOARD_SCOPES)[number]
+/** Names the origin of a board post. */
+export type BoardOrigin = (typeof BOARD_ORIGINS)[number]
 
 /** Names an admitted hook harness identifier. */
 export type BoardHookHarness = (typeof BOARD_HOOK_HARNESSES)[number]
@@ -317,10 +388,18 @@ export interface BoardSecretRule {
 	readonly pattern: RegExp
 }
 
-/** Describes the target scope and identifier of a directed message. */
+/** Describes one target selector of a directed board message. */
 export interface BoardAddress {
-	readonly scope: BoardScope
-	readonly target: string
+	readonly session?: string
+	readonly checkout?: string
+	readonly repository?: string
+}
+
+/** Describes the reader identity and directory context matched against board entries. */
+export interface BoardReader {
+	readonly session?: string
+	readonly cwd: string
+	readonly repository?: string
 }
 
 /** Describes the JSON record stored in a staged or published board entry. */
@@ -333,13 +412,36 @@ export interface BoardMessage {
 	readonly repository?: string
 	readonly posted: number
 	readonly expiry: number
+	readonly priority: BoardPriority
 	readonly category?: BoardCategory
+	readonly origin?: BoardOrigin
 	readonly topic?: string
-	readonly address?: BoardAddress
+	readonly targets?: readonly BoardAddress[]
+	readonly mentions?: readonly string[]
 	readonly text?: string
 	readonly file?: string
 	readonly supersedes?: readonly number[]
 	readonly retracts?: number
+}
+
+/** Describes a session's derived read and critical-acknowledgement cursor state. */
+export interface BoardCursor {
+	readonly sequence: number
+	readonly acked: readonly number[]
+}
+
+/** Describes a peer session registered in the board roster. */
+export interface BoardMember {
+	readonly name: string
+	readonly cwd?: string
+	readonly joined: number
+}
+
+/** Describes `@mention` targets extracted from board post text. */
+export interface BoardMentionResult {
+	readonly targets: readonly BoardAddress[]
+	readonly mentions: readonly string[]
+	readonly broadcast: boolean
 }
 
 /** Describes a published board message paired with its directory sequence number. */
@@ -366,7 +468,7 @@ export interface BoardStatus {
 	readonly host: string
 	readonly messages: number
 	readonly active: number
-	readonly urgent: number
+	readonly critical: number
 	readonly passive: number
 	readonly expired: number
 	readonly settled: number
@@ -389,6 +491,13 @@ export type BoardResult<T> =
 	| { readonly success: true; readonly value: T }
 	| { readonly success: false; readonly error: string }
 
+/** Describes a roster member paired with its derived liveness timestamp and staleness flag. */
+export interface BoardRosterEntry {
+	readonly member: BoardMember
+	readonly heartbeat: number
+	readonly stale: boolean
+}
+
 /** Describes resolved paths for every subdirectory inside a board store. */
 export interface BoardStore {
 	readonly root: string
@@ -397,6 +506,7 @@ export interface BoardStore {
 	readonly waiters: string
 	readonly sockets: string
 	readonly sessions: string
+	readonly roster: string
 }
 
 /** Describes validated parameters for a `--post` execution. */
@@ -405,11 +515,17 @@ export interface BoardPostOptions {
 	readonly sender: string
 	readonly cwd: string
 	readonly text: string
+	readonly priority: BoardPriority
 	readonly category?: BoardCategory
+	readonly origin?: BoardOrigin
 	readonly topic?: string
-	readonly address?: BoardAddress
+	readonly targets?: readonly BoardAddress[]
+	readonly mentions?: readonly string[]
 	readonly file?: string
 	readonly ttl: number
+	readonly supersede?: number
+	readonly strict: boolean
+	readonly plain: boolean
 	readonly json: boolean
 }
 
@@ -418,10 +534,11 @@ export interface BoardReadOptions {
 	readonly root: string
 	readonly cwd: string
 	readonly session?: string
-	readonly urgent: boolean
+	readonly priority?: BoardPriority
 	readonly topic?: string
 	readonly after?: number
 	readonly all: boolean
+	readonly peek?: boolean
 	readonly json: boolean
 	readonly out?: string
 }
@@ -449,7 +566,45 @@ export interface BoardWaitOptions {
 	readonly session: string
 	readonly cwd: string
 	readonly after?: number
+	readonly all?: boolean
+	readonly peek?: boolean
 	readonly cap: number
+	readonly json: boolean
+}
+
+/** Describes validated parameters for a `--watch` execution. */
+export interface BoardWatchOptions {
+	readonly root: string
+	readonly session: string
+	readonly cwd: string
+	readonly after?: number
+	readonly all?: boolean
+	readonly peek?: boolean
+	readonly cap: number
+	readonly json: boolean
+}
+
+/** Describes validated parameters for a `--check` execution. */
+export interface BoardCheckOptions {
+	readonly root: string
+	readonly cwd: string
+	readonly session?: string
+	readonly json: boolean
+}
+
+/** Describes validated parameters for an `--ack` execution. */
+export interface BoardAckOptions {
+	readonly root: string
+	readonly session: string
+	readonly sequence: number
+	readonly json: boolean
+}
+
+/** Describes validated parameters for a `--join` execution. */
+export interface BoardJoinOptions {
+	readonly root: string
+	readonly session: string
+	readonly cwd: string
 	readonly json: boolean
 }
 
@@ -458,6 +613,7 @@ export interface BoardHookOptions {
 	readonly harness: BoardHookHarness
 	readonly root: string
 	readonly cwd: string
+	readonly session?: string
 }
 
 /** Describes counts produced by knocking registered waiter endpoints. */
@@ -493,7 +649,7 @@ export interface BoardEndpoint {
 }
 
 /**
- * Delivers one urgent sequence notification to a waiter IPC endpoint within a bounded timeout.
+ * Delivers one sequence notification to a waiter IPC endpoint within a bounded timeout.
  */
 export class BoardKnockAttempt {
 	readonly #endpoint: string
@@ -554,7 +710,7 @@ export class BoardKnockAttempt {
 }
 
 /**
- * Hosts a local IPC server that wakes a waiter on matching urgent messages, cap timeout, or abort signal.
+ * Hosts a local IPC server that wakes a waiter on matching board messages, cap timeout, or abort signal.
  */
 export class BoardWaitServer {
 	readonly #server: Server
@@ -649,6 +805,144 @@ export class BoardWaitServer {
 	}
 
 	#finish(result: BoardResult<readonly BoardEntry[]>): void {
+		if (this.#finished) return
+		this.#finished = true
+		this.#result = result
+		if (this.#timer !== undefined) {
+			clearTimeout(this.#timer)
+			this.#timer = undefined
+		}
+		if (this.#abortSignal !== undefined) {
+			this.#abortSignal.removeEventListener('abort', this.#onAbort)
+			this.#abortSignal = undefined
+		}
+		this.#resolve?.(result)
+	}
+}
+
+/**
+ * Hosts a long-lived local IPC server that streams matching board entries as NDJSON until cap timeout or abort.
+ */
+export class BoardWatchServer {
+	readonly #server: Server
+	readonly #sockets = new Set<Socket>()
+	readonly #delivered = new Set<number>()
+	readonly #scan: () => BoardResult<readonly BoardEntry[]>
+	readonly #emit: (entry: BoardEntry) => string | undefined
+	readonly #onAbort = (): void => {
+		this.#finish({ success: true, value: undefined })
+	}
+	#timer: ReturnType<typeof setTimeout> | undefined
+	#abortSignal: AbortSignal | undefined
+	#resolve: ((result: BoardResult<undefined>) => void) | undefined
+	#result: BoardResult<undefined> = { success: true, value: undefined }
+	#finished = false
+
+	constructor(
+		scan: () => BoardResult<readonly BoardEntry[]>,
+		emit: (entry: BoardEntry) => string | undefined,
+	) {
+		this.#scan = scan
+		this.#emit = emit
+		this.#server = createServer((socket) => this.#onConnection(socket))
+	}
+
+	/**
+	 * Starts listening on the given IPC endpoint.
+	 *
+	 * @param endpoint - Named pipe on Windows or Unix domain socket path on POSIX.
+	 */
+	async start(endpoint: string): Promise<void> {
+		this.#server.listen(endpoint)
+		await once(this.#server, 'listening')
+	}
+
+	/**
+	 * Scans and emits any matching entries not yet delivered during this watch session.
+	 *
+	 * @returns Success or error message when scanning or emitting fails.
+	 */
+	flush(): BoardResult<undefined> {
+		if (this.#finished) return this.#result
+		const scanned = this.#scan()
+		if (!scanned.success) {
+			this.#finish(scanned)
+			return scanned
+		}
+		for (const entry of scanned.value) {
+			if (this.#delivered.has(entry.sequence)) continue
+			const emitError = this.#emit(entry)
+			if (emitError !== undefined) {
+				const failed: BoardResult<undefined> = { success: false, error: emitError }
+				this.#finish(failed)
+				return failed
+			}
+			this.#delivered.add(entry.sequence)
+		}
+		return { success: true, value: undefined }
+	}
+
+	/**
+	 * Parks until the cap timer elapses, the signal aborts, or a scan or emit error occurs.
+	 *
+	 * @param capMs - Maximum duration to stream in milliseconds.
+	 * @param signal - Optional abort signal for termination cleanup.
+	 * @returns Success on normal completion or abort, or error when scan/emit failed.
+	 */
+	park(capMs: number, signal?: AbortSignal): Promise<BoardResult<undefined>> {
+		if (this.#finished || signal?.aborted === true) {
+			this.#finish(this.#finished ? this.#result : { success: true, value: undefined })
+			return Promise.resolve(this.#result)
+		}
+		return new Promise((resolve) => {
+			this.#resolve = resolve
+			if (signal !== undefined) {
+				this.#abortSignal = signal
+				signal.addEventListener('abort', this.#onAbort, { once: true })
+			}
+			this.#timer = setTimeout(() => this.#finish({ success: true, value: undefined }), capMs)
+		})
+	}
+
+	/**
+	 * Closes the IPC server, clears the active timeout, detaches abort listeners, and destroys open sockets.
+	 */
+	async stop(): Promise<void> {
+		if (this.#timer !== undefined) {
+			clearTimeout(this.#timer)
+			this.#timer = undefined
+		}
+		if (this.#abortSignal !== undefined) {
+			this.#abortSignal.removeEventListener('abort', this.#onAbort)
+			this.#abortSignal = undefined
+		}
+		for (const socket of this.#sockets) {
+			socket.destroy()
+		}
+		this.#sockets.clear()
+		if (this.#server.listening) {
+			this.#server.close()
+			await once(this.#server, 'close')
+		}
+	}
+
+	#onConnection(socket: Socket): void {
+		this.#sockets.add(socket)
+		socket.on('error', () => undefined)
+		socket.on('data', () => undefined)
+		socket.on('close', () => {
+			this.#sockets.delete(socket)
+			this.flush()
+		})
+		socket.on('end', () => {
+			this.flush()
+		})
+		setImmediate(() => {
+			this.flush()
+		})
+	}
+
+	#finish(result: BoardResult<undefined>): void {
 		if (this.#finished) return
 		this.#finished = true
 		this.#result = result
@@ -976,7 +1270,17 @@ export function isValidTopic(value: unknown): value is string {
 }
 
 /**
- * Checks whether a value belongs to the urgent category union.
+ * Checks whether a value belongs to the priority union.
+ *
+ * @param value - Candidate priority.
+ * @returns True if in `BOARD_PRIORITIES`; false otherwise.
+ */
+export function isBoardPriority(value: unknown): value is BoardPriority {
+	return BOARD_PRIORITIES.some((priority) => priority === value)
+}
+
+/**
+ * Checks whether a value belongs to the category union.
  *
  * @param value - Candidate category.
  * @returns True if in `BOARD_CATEGORIES`; false otherwise.
@@ -986,13 +1290,52 @@ export function isBoardCategory(value: unknown): value is BoardCategory {
 }
 
 /**
- * Checks whether a value belongs to the addressing scope union.
+ * Checks whether a value belongs to the singleton lock category subset.
  *
- * @param value - Candidate scope.
- * @returns True if in `BOARD_SCOPES`; false otherwise.
+ * @param value - Candidate category.
+ * @returns True if in `BOARD_LOCK_CATEGORIES`; false otherwise.
  */
-export function isBoardScope(value: unknown): value is BoardScope {
-	return BOARD_SCOPES.some((scope) => scope === value)
+export function isBoardLockCategory(
+	value: unknown,
+): value is (typeof BOARD_LOCK_CATEGORIES)[number] {
+	return BOARD_LOCK_CATEGORIES.some((category) => category === value)
+}
+
+/**
+ * Checks whether a value conforms to `BoardMember`.
+ *
+ * @param value - Parsed JSON value.
+ * @returns True if `name`, optional `cwd`, and finite `joined` fields match; false otherwise.
+ */
+export function isBoardMember(value: unknown): value is BoardMember {
+	if (!isPlainObject(value)) return false
+	return (
+		typeof value.name === 'string' &&
+		value.name !== '' &&
+		(value.cwd === undefined || typeof value.cwd === 'string') &&
+		typeof value.joined === 'number' &&
+		Number.isFinite(value.joined)
+	)
+}
+
+/**
+ * Checks whether a value belongs to the post origin union.
+ *
+ * @param value - Candidate origin.
+ * @returns True if in `BOARD_ORIGINS`; false otherwise.
+ */
+export function isBoardOrigin(value: unknown): value is BoardOrigin {
+	return BOARD_ORIGINS.some((origin) => origin === value)
+}
+
+/**
+ * Checks whether a value belongs to the hook harness union.
+ *
+ * @param value - Candidate hook harness.
+ * @returns True if in `BOARD_HOOK_HARNESSES`; false otherwise.
+ */
+export function isBoardHookHarness(value: unknown): value is BoardHookHarness {
+	return BOARD_HOOK_HARNESSES.some((harness) => harness === value)
 }
 
 /**
@@ -1009,14 +1352,22 @@ export function isPlainObject(value: unknown): value is Record<string, unknown> 
  * Checks whether a value conforms to `BoardAddress`.
  *
  * @param value - Parsed JSON value.
- * @returns True if `scope` and non-empty `target` are valid; false otherwise.
+ * @returns True if at least one non-empty `session`, `checkout`, or `repository` string is present
+ * and no selector carries an invalid value; false otherwise.
  */
 export function isBoardAddress(value: unknown): value is BoardAddress {
+	if (!isPlainObject(value)) return false
+	const hasSession = typeof value.session === 'string' && value.session !== ''
+	const hasCheckout = typeof value.checkout === 'string' && value.checkout !== ''
+	const hasRepository = typeof value.repository === 'string' && value.repository !== ''
+	const invalidSession = value.session !== undefined && !hasSession
+	const invalidCheckout = value.checkout !== undefined && !hasCheckout
+	const invalidRepository = value.repository !== undefined && !hasRepository
 	return (
-		isPlainObject(value) &&
-		isBoardScope(value.scope) &&
-		typeof value.target === 'string' &&
-		value.target !== ''
+		!invalidSession &&
+		!invalidCheckout &&
+		!invalidRepository &&
+		(hasSession || hasCheckout || hasRepository)
 	)
 }
 
@@ -1041,10 +1392,17 @@ export function isBoardMessage(value: unknown): value is BoardMessage {
 		Number.isFinite(value.posted) &&
 		typeof value.expiry === 'number' &&
 		Number.isFinite(value.expiry) &&
+		isBoardPriority(value.priority) &&
 		(value.repository === undefined || typeof value.repository === 'string') &&
 		(value.category === undefined || isBoardCategory(value.category)) &&
+		(value.origin === undefined || isBoardOrigin(value.origin)) &&
 		(value.topic === undefined || typeof value.topic === 'string') &&
-		(value.address === undefined || isBoardAddress(value.address)) &&
+		(value.targets === undefined ||
+			(Array.isArray(value.targets) &&
+				value.targets.every((entry: unknown) => isBoardAddress(entry)))) &&
+		(value.mentions === undefined ||
+			(Array.isArray(value.mentions) &&
+				value.mentions.every((entry: unknown) => typeof entry === 'string'))) &&
 		(value.text === undefined || typeof value.text === 'string') &&
 		(value.file === undefined || typeof value.file === 'string') &&
 		(value.supersedes === undefined ||
@@ -1381,6 +1739,7 @@ export function createStoreDirectories(root: string): BoardResult<BoardStore> {
 		waiters: join(root, 'waiters'),
 		sockets: join(root, 'sockets'),
 		sessions: join(root, 'sessions'),
+		roster: join(root, 'roster'),
 	}
 	try {
 		for (const dir of [
@@ -1390,6 +1749,7 @@ export function createStoreDirectories(root: string): BoardResult<BoardStore> {
 			store.waiters,
 			store.sockets,
 			store.sessions,
+			store.roster,
 		]) {
 			mkdirSync(dir, { recursive: true, mode: 0o700 })
 			const stat = lstatSync(dir)
@@ -1414,6 +1774,16 @@ export function createStoreDirectories(root: string): BoardResult<BoardStore> {
  */
 export function padSequence(sequence: number): string {
 	return String(sequence).padStart(BOARD_SEQUENCE_WIDTH, '0')
+}
+
+/**
+ * Formats an epoch millisecond timestamp as a zero-padded 15-digit string.
+ *
+ * @param epochMs - Timestamp in epoch milliseconds.
+ * @returns Zero-padded 15-digit string.
+ */
+export function padEpochMs(epochMs: number): string {
+	return String(Math.max(0, Math.floor(epochMs))).padStart(15, '0')
 }
 
 /**
@@ -1535,6 +1905,42 @@ export function readMaxSequence(messagesDir: string): number {
 export function computeSessionSeenPath(root: string, sessionId: string): string {
 	const hash = createHash('sha256').update(sessionId).digest('hex')
 	return join(root, 'sessions', hash, 'seen')
+}
+
+/**
+ * Computes the hashed per-session `acked/` directory path.
+ *
+ * @param root - Board root directory.
+ * @param sessionId - Validated session identity.
+ * @returns Path to `sessions/<sha256>/acked`.
+ */
+export function computeSessionAckedPath(root: string, sessionId: string): string {
+	const hash = createHash('sha256').update(sessionId).digest('hex')
+	return join(root, 'sessions', hash, 'acked')
+}
+
+/**
+ * Computes the hashed per-session `checked` throttle marker path.
+ *
+ * @param root - Board root directory.
+ * @param sessionId - Validated session identity.
+ * @returns Path to `sessions/<sha256>/checked`.
+ */
+export function computeSessionCheckedPath(root: string, sessionId: string): string {
+	const hash = createHash('sha256').update(sessionId).digest('hex')
+	return join(root, 'sessions', hash, 'checked')
+}
+
+/**
+ * Computes the hashed per-member `roster/` directory path.
+ *
+ * @param root - Board root directory.
+ * @param name - Validated session identity slug.
+ * @returns Path to `roster/<sha256>`.
+ */
+export function computeMemberRosterDir(root: string, name: string): string {
+	const hash = createHash('sha256').update(name).digest('hex')
+	return join(root, 'roster', hash)
 }
 
 /**
@@ -1708,6 +2114,362 @@ export async function tryWriteSeenAsync(
 }
 
 /**
+ * Reads the set of acknowledged critical sequences recorded in a session's `acked/` directory.
+ *
+ * @param root - Board root directory.
+ * @param identity - Session identity.
+ * @returns Set of acknowledged sequences (empty when absent safely), or undefined on symlink or read failure.
+ */
+export function readAckedSequences(
+	root: string,
+	identity: string,
+): ReadonlySet<number> | undefined {
+	const rootSafe = inspectSafeRoot(root)
+	if (!rootSafe.success) return undefined
+	if (!rootSafe.value) return new Set()
+	const ackedDir = computeSessionAckedPath(root, identity)
+	const sessionSafe = inspectSafeDirectory(dirname(ackedDir))
+	if (!sessionSafe.success) return undefined
+	if (!sessionSafe.value) return new Set()
+	const ackedSafe = inspectSafeDirectory(ackedDir)
+	if (!ackedSafe.success) return undefined
+	if (!ackedSafe.value) return new Set()
+	const listing = readDirectoryNames(ackedDir)
+	if (!listing.success) return undefined
+	return new Set(
+		listing.value.flatMap((name) => {
+			const match = BOARD_SEQUENCE_PATTERN.exec(name)
+			return match?.[1] === undefined ? [] : [Number(match[1])]
+		}),
+	)
+}
+
+/**
+ * Reads asynchronously the set of acknowledged critical sequences recorded in a session's `acked/` directory.
+ *
+ * @param root - Board root directory.
+ * @param identity - Session identity.
+ * @returns Set of acknowledged sequences (empty when absent safely), or undefined on symlink or read failure.
+ */
+export async function readAckedSequencesAsync(
+	root: string,
+	identity: string,
+): Promise<ReadonlySet<number> | undefined> {
+	const rootSafe = await inspectSafeRootAsync(root)
+	if (!rootSafe.success) return undefined
+	if (!rootSafe.value) return new Set()
+	const ackedDir = computeSessionAckedPath(root, identity)
+	const sessionSafe = await inspectSafeDirectoryAsync(dirname(ackedDir))
+	if (!sessionSafe.success) return undefined
+	if (!sessionSafe.value) return new Set()
+	const ackedSafe = await inspectSafeDirectoryAsync(ackedDir)
+	if (!ackedSafe.success) return undefined
+	if (!ackedSafe.value) return new Set()
+	const listing = await readDirectoryNamesAsync(ackedDir)
+	if (!listing.success) return undefined
+	return new Set(
+		listing.value.flatMap((name) => {
+			const match = BOARD_SEQUENCE_PATTERN.exec(name)
+			return match?.[1] === undefined ? [] : [Number(match[1])]
+		}),
+	)
+}
+
+/**
+ * Persists critical-acknowledgement marker files exclusively (`wx`) for each acknowledged sequence.
+ *
+ * @param root - Board root directory.
+ * @param sessionId - Validated session identity.
+ * @param sequences - Sequence numbers acknowledged by the session.
+ * @returns True if every marker succeeded or already existed safely; false on permission/symlink error.
+ */
+export function tryWriteAcked(
+	root: string,
+	sessionId: string,
+	sequences: readonly number[],
+): boolean {
+	if (sequences.length === 0) return true
+	const rootSafe = inspectSafeRoot(root)
+	if (!rootSafe.success) return false
+	const ackedDir = computeSessionAckedPath(root, sessionId)
+	const sessionDir = dirname(ackedDir)
+	try {
+		const sessionSafe = inspectSafeDirectory(sessionDir)
+		if (!sessionSafe.success) return false
+		if (!sessionSafe.value) {
+			mkdirSync(sessionDir, { recursive: true, mode: 0o700 })
+			const createdSessionSafe = inspectSafeDirectory(sessionDir)
+			if (!createdSessionSafe.success || !createdSessionSafe.value) return false
+		}
+		const ackedSafe = inspectSafeDirectory(ackedDir)
+		if (!ackedSafe.success) return false
+		if (!ackedSafe.value) {
+			mkdirSync(ackedDir, { recursive: true, mode: 0o700 })
+			const createdAckedSafe = inspectSafeDirectory(ackedDir)
+			if (!createdAckedSafe.success || !createdAckedSafe.value) return false
+		}
+		const recorded = Date.now()
+		for (const sequence of sequences) {
+			const markerPath = join(ackedDir, `${padSequence(sequence)}.json`)
+			try {
+				writeFileSync(markerPath, `${JSON.stringify({ acked: recorded })}\n`, {
+					flag: 'wx',
+					mode: 0o600,
+				})
+			} catch (error) {
+				if (readErrorCode(error) !== 'EEXIST') return false
+				const markerStat = lstatSync(markerPath)
+				if (markerStat.isSymbolicLink() || !markerStat.isFile()) return false
+			}
+		}
+		return true
+	} catch {
+		return false
+	}
+}
+
+/**
+ * Derives a session's read and critical-acknowledgement cursor directly from `seen/` and `acked/` markers.
+ *
+ * @param root - Board root directory.
+ * @param identity - Session identity.
+ * @returns Derived cursor with highest seen sequence and sorted acknowledged sequences, or undefined on failure.
+ */
+export function readBoardCursor(root: string, identity: string): BoardCursor | undefined {
+	const seen = readSeenSequences(root, identity)
+	if (seen === undefined) return undefined
+	const acked = readAckedSequences(root, identity)
+	if (acked === undefined) return undefined
+	const sequence = Array.from(seen).reduce((max, item) => (item > max ? item : max), 0)
+	return {
+		sequence,
+		acked: Array.from(acked).toSorted((left, right) => left - right),
+	}
+}
+
+/**
+ * Evaluates and updates the opt-in `PreToolUse` `30_000 ms` throttle marker under `sessions/<hash>/checked`.
+ *
+ * @param root - Board root directory.
+ * @param sessionId - Resolved hook session identity.
+ * @param now - Current epoch timestamp in milliseconds.
+ * @param signal - Optional abort signal.
+ * @returns `'throttled'` when checked within `BOARD_PRETOOLUSE_THROTTLE_MS`, `'proceed'` after touching, or `'failed'`.
+ */
+export async function tryTouchCheckedAsync(
+	root: string,
+	sessionId: string,
+	now: number = Date.now(),
+	signal?: AbortSignal,
+): Promise<'throttled' | 'proceed' | 'failed'> {
+	if (matchesAbortedSignal(signal)) return 'failed'
+	const rootSafe = await inspectSafeRootAsync(root)
+	if (!rootSafe.success || !rootSafe.value || matchesAbortedSignal(signal)) return 'failed'
+	const checkedPath = computeSessionCheckedPath(root, sessionId)
+	const sessionDir = dirname(checkedPath)
+	const sessionSafe = await inspectSafeDirectoryAsync(sessionDir)
+	if (!sessionSafe.success || matchesAbortedSignal(signal)) return 'failed'
+	try {
+		if (!sessionSafe.value) {
+			await mkdir(sessionDir, { recursive: true, mode: 0o700 })
+			const createdSafe = await inspectSafeDirectoryAsync(sessionDir)
+			if (!createdSafe.success || !createdSafe.value) return 'failed'
+		}
+		try {
+			const stat = await lstat(checkedPath)
+			if (stat.isSymbolicLink() || !stat.isFile()) return 'failed'
+			if (now - stat.mtimeMs < BOARD_PRETOOLUSE_THROTTLE_MS) return 'throttled'
+			const stamp = new Date(now)
+			await utimes(checkedPath, stamp, stamp)
+			return 'proceed'
+		} catch (error) {
+			if (readErrorCode(error) !== 'ENOENT') return 'failed'
+		}
+		try {
+			await writeFile(checkedPath, '', {
+				flag: 'wx',
+				mode: 0o600,
+				...(signal === undefined ? {} : { signal }),
+			})
+			return 'proceed'
+		} catch (error) {
+			if (readErrorCode(error) !== 'EEXIST') return 'failed'
+			const stat = await lstat(checkedPath)
+			if (stat.isSymbolicLink() || !stat.isFile()) return 'failed'
+			if (now - stat.mtimeMs < BOARD_PRETOOLUSE_THROTTLE_MS) return 'throttled'
+			const stamp = new Date(now)
+			await utimes(checkedPath, stamp, stamp)
+			return 'proceed'
+		}
+	} catch {
+		return 'failed'
+	}
+}
+
+/**
+ * Reads joined peer members from `roster/` and derives each member's liveness from heartbeat and session marker timestamps.
+ *
+ * @param root - Board root directory.
+ * @param now - Current epoch timestamp in milliseconds. Default: `Date.now()`.
+ * @returns Roster entries sorted ascending by member name, or an error when unsafe or unreadable.
+ */
+export function readRosterMembers(
+	root: string,
+	now: number = Date.now(),
+): BoardResult<readonly BoardRosterEntry[]> {
+	const rootSafe = inspectSafeRoot(root)
+	if (!rootSafe.success) return rootSafe
+	if (!rootSafe.value) return { success: true, value: [] }
+	const rosterDir = join(root, 'roster')
+	const rosterSafe = inspectSafeDirectory(rosterDir)
+	if (!rosterSafe.success) return rosterSafe
+	if (!rosterSafe.value) return { success: true, value: [] }
+	const hashListing = readDirectoryNames(rosterDir)
+	if (!hashListing.success) return hashListing
+	const entries = hashListing.value.flatMap((hashName): readonly BoardRosterEntry[] => {
+		const memberDir = join(rosterDir, hashName)
+		const memberSafe = inspectSafeDirectory(memberDir)
+		if (!memberSafe.success || !memberSafe.value) return []
+		const files = readDirectoryNames(memberDir)
+		if (!files.success) return []
+		const members = files.value.flatMap((fileName): readonly BoardMember[] => {
+			if (!BOARD_ROSTER_PATTERN.test(fileName)) return []
+			const parsed = readSafeJSONFile(join(memberDir, fileName))
+			return isBoardMember(parsed) ? [parsed] : []
+		})
+		const latest = members.reduce<BoardMember | undefined>(
+			(best, candidate) =>
+				best === undefined || candidate.joined > best.joined ? candidate : best,
+			undefined,
+		)
+		if (latest === undefined) return []
+		const sessionMtime = readSessionLatestMtime(join(root, 'sessions', hashName))
+		const heartbeat = Math.max(latest.joined, sessionMtime ?? 0)
+		return [{ member: latest, heartbeat, stale: now - heartbeat > BOARD_ROSTER_STALE_MS }]
+	})
+	return {
+		success: true,
+		value: entries.toSorted((left, right) => left.member.name.localeCompare(right.member.name)),
+	}
+}
+
+/**
+ * Extracts `@mention` session targets and broadcast flags from post text.
+ *
+ * @param text - Sanitized board message text.
+ * @returns Extracted targets, mention names, and whether a broadcast mention was present.
+ */
+export function extractBoardMentions(text: string): BoardMentionResult {
+	const tokenPattern = /@([A-Za-z0-9._:-]+)/gu
+	const rawMatches = Array.from(text.matchAll(tokenPattern))
+	const parsed = rawMatches.reduce<{
+		readonly boundary: number
+		readonly leading: boolean
+		readonly targets: readonly BoardAddress[]
+		readonly targetNames: ReadonlySet<string>
+		readonly mentions: readonly string[]
+		readonly mentionNames: ReadonlySet<string>
+		readonly broadcast: boolean
+	}>(
+		(state, match) => {
+			const start = match.index
+			const fullMatch = match[0]
+			const rawToken = match[1] ?? ''
+			const end = start + fullMatch.length
+			const prevChar = start > 0 ? text.slice(start - 1, start) : ''
+			const nextChar = text.slice(end, end + 1)
+			const precededByWordOrEmail = prevChar !== '' && /[A-Za-z0-9._%+\-/]/u.test(prevChar)
+			const followedBySlash = nextChar === '/'
+			if (precededByWordOrEmail || followedBySlash) {
+				return { ...state, leading: false }
+			}
+			const slug = rawToken.replace(/[:.]+$/u, '')
+			if (slug === '' || BOARD_JSDOC_TAGS.has(slug.toLowerCase())) {
+				return { ...state, leading: false }
+			}
+			const isBroadcastToken = BOARD_BROADCAST_MENTIONS.has(slug)
+			if (!isBroadcastToken && !isValidIdentity(slug)) {
+				return { ...state, leading: false }
+			}
+			const gap = text.slice(state.boundary, start)
+			const isLeading = state.leading && /^[\s,;:]*$/u.test(gap)
+			if (isBroadcastToken) {
+				return {
+					...state,
+					boundary: isLeading ? end : state.boundary,
+					leading: isLeading,
+					broadcast: true,
+				}
+			}
+			if (isLeading) {
+				if (state.targetNames.has(slug)) {
+					return { ...state, boundary: end, leading: true }
+				}
+				return {
+					...state,
+					boundary: end,
+					leading: true,
+					targets: [...state.targets, { session: slug }],
+					targetNames: new Set([...state.targetNames, slug]),
+				}
+			}
+			if (state.targetNames.has(slug) || state.mentionNames.has(slug)) {
+				return { ...state, leading: false }
+			}
+			return {
+				...state,
+				leading: false,
+				mentions: [...state.mentions, slug],
+				mentionNames: new Set([...state.mentionNames, slug]),
+			}
+		},
+		{
+			boundary: 0,
+			leading: true,
+			targets: [],
+			targetNames: new Set<string>(),
+			mentions: [],
+			mentionNames: new Set<string>(),
+			broadcast: false,
+		},
+	)
+	return {
+		targets: parsed.targets,
+		mentions: parsed.mentions,
+		broadcast: parsed.broadcast,
+	}
+}
+
+/**
+ * Checks whether a board entry's target addresses or mid-text mentions match the reader context.
+ *
+ * @param entry - Published board entry.
+ * @param reader - Reader identity, working directory, and optional git repository.
+ * @returns True when the entry is broadcast or matches at least one target or mention; false otherwise.
+ */
+export function matchesBoardEntry(entry: BoardEntry, reader: BoardReader): boolean {
+	const targets = entry.message.targets
+	if (targets === undefined || targets.length === 0) return true
+	if (
+		targets.some((target) =>
+			matchesAddress(
+				target,
+				reader.cwd === '' ? undefined : reader.cwd,
+				reader.repository,
+				reader.session,
+			),
+		)
+	) {
+		return true
+	}
+	return (
+		reader.session !== undefined &&
+		entry.message.mentions !== undefined &&
+		entry.message.mentions.includes(reader.session)
+	)
+}
+
+/**
  * Checks whether a message's optional address matches the reader context.
  *
  * @param address - Message address, or undefined for host-wide broadcast.
@@ -1723,13 +2485,20 @@ export function matchesAddress(
 	readerSession: string | undefined,
 ): boolean {
 	if (address === undefined) return true
-	if (address.scope === 'session') {
-		return readerSession !== undefined && readerSession === address.target
+	if (address.session !== undefined && readerSession !== address.session) return false
+	if (
+		address.checkout !== undefined &&
+		(readerCwd === undefined || !sharesDirectory(readerCwd, address.checkout))
+	) {
+		return false
 	}
-	if (address.scope === 'checkout') {
-		return readerCwd !== undefined && sharesDirectory(readerCwd, address.target)
+	if (
+		address.repository !== undefined &&
+		(readerRepo === undefined || readerRepo !== normalizeNative(address.repository))
+	) {
+		return false
 	}
-	return readerRepo !== undefined && readerRepo === normalizeNative(address.target)
+	return true
 }
 
 /**
@@ -1747,7 +2516,7 @@ export function filterActiveEntries(
 		readonly cwd?: string
 		readonly session?: string
 		readonly topic?: string
-		readonly urgent?: boolean
+		readonly priority?: BoardPriority
 		readonly after?: number
 		readonly seen?: ReadonlySet<number>
 		readonly exclude?: string
@@ -1777,10 +2546,23 @@ export function filterActiveEntries(
 			if (options.exclude !== undefined && message.sender === options.exclude) {
 				return false
 			}
-			if (options.urgent === true && message.category === undefined) return false
+			if (
+				options.priority !== undefined &&
+				(options.priority === 'critical'
+					? message.priority !== 'critical'
+					: options.priority === 'active'
+						? message.priority === 'passive'
+						: message.priority !== 'passive')
+			) {
+				return false
+			}
 			if (options.topic !== undefined && message.topic !== options.topic) return false
 			if (options.all === true) return true
-			return matchesAddress(message.address, options.cwd, readerRepo, options.session)
+			return matchesBoardEntry(entry, {
+				cwd: options.cwd ?? '',
+				...(options.session === undefined ? {} : { session: options.session }),
+				...(readerRepo === undefined ? {} : { repository: readerRepo }),
+			})
 		})
 		.toSorted((left, right) => left.sequence - right.sequence)
 }
@@ -1790,7 +2572,7 @@ export function filterActiveEntries(
  *
  * @param left - First address.
  * @param right - Second address.
- * @returns True if both are absent or carry equal scope and target; false otherwise.
+ * @returns True if both are absent or carry equal selectors; false otherwise.
  */
 export function matchesSameAddress(
 	left: BoardAddress | undefined,
@@ -1800,8 +2582,9 @@ export function matchesSameAddress(
 	return (
 		left !== undefined &&
 		right !== undefined &&
-		left.scope === right.scope &&
-		left.target === right.target
+		left.session === right.session &&
+		left.checkout === right.checkout &&
+		left.repository === right.repository
 	)
 }
 
@@ -1809,11 +2592,12 @@ export function matchesSameAddress(
  * Collects prior in-force entry sequences to auto-supersede on `--post`.
  *
  * @remarks
- * Casual passive notices with neither `--category` nor `--topic` never supersede earlier entries.
+ * Without `--topic`, only lock categories (`solo`, `window`, `withdraw`) auto-supersede prior active entries.
+ * All other posts supersede only when `--topic` matches or when `--supersede` is supplied explicitly.
  *
  * @param entries - All parsed entries from `messages/`.
- * @param options - Sender, host, time, category, topic, and address of the incoming post.
- * @returns Ascending sequence numbers to supersede, or empty when neither category nor topic is set.
+ * @param options - Sender, host, time, category, topic, and target addresses of the incoming post.
+ * @returns Ascending sequence numbers to supersede, or empty when auto-supersession does not apply.
  */
 export function findSupersedeTargets(
 	entries: readonly BoardEntry[],
@@ -1823,22 +2607,26 @@ export function findSupersedeTargets(
 		readonly sender: string
 		readonly category?: BoardCategory
 		readonly topic?: string
-		readonly address?: BoardAddress
+		readonly targets?: readonly BoardAddress[]
 	},
 ): readonly number[] {
-	if (options.category === undefined && options.topic === undefined) return []
+	if (options.topic === undefined && !isBoardLockCategory(options.category)) return []
+	const expected = options.targets ?? []
 	return filterActiveEntries(entries, {
 		now: options.now,
 		host: options.host,
 		all: true,
 	})
-		.filter(
-			(entry) =>
+		.filter((entry) => {
+			const candidate = entry.message.targets ?? []
+			return (
 				entry.message.sender === options.sender &&
 				entry.message.category === options.category &&
 				entry.message.topic === options.topic &&
-				matchesSameAddress(entry.message.address, options.address),
-		)
+				candidate.length === expected.length &&
+				candidate.every((target, index) => matchesSameAddress(target, expected[index]))
+			)
+		})
 		.map((entry) => entry.sequence)
 }
 
@@ -1945,9 +2733,10 @@ export async function linkStageFile(
  * Commits a superseding post atomically, recomputing `supersedes` and rewriting the stage file on `EEXIST`.
  *
  * @param dirs - Resolved store directories.
- * @param message - Message record carrying `category` or `topic`.
+ * @param message - Message record carrying a lock category or `topic`.
  * @param nextSeq - Candidate sequence number to claim.
  * @param retries - Sequence collision retry tally.
+ * @param explicitSupersede - Optional explicit `--supersede` target preserved across retries.
  * @returns Published sequence, retry count, and committed `supersedes` list.
  */
 export async function commitSupersedingAttempt(
@@ -1955,6 +2744,7 @@ export async function commitSupersedingAttempt(
 	message: BoardMessage,
 	nextSeq: number,
 	retries = 0,
+	explicitSupersede?: number,
 ): Promise<BoardStageResult> {
 	const stageJSON = `${JSON.stringify(message)}\n`
 	if (Buffer.byteLength(stageJSON, 'utf8') > BOARD_MAX_STAGE_BYTES) {
@@ -1971,14 +2761,17 @@ export async function commitSupersedingAttempt(
 	if (!existing.success) {
 		throw new Error(existing.error)
 	}
-	const recomputed = findSupersedeTargets(existing.value, {
+	const autoTargets = findSupersedeTargets(existing.value, {
 		now: Math.max(message.posted, Date.now()),
 		host: message.host,
 		sender: message.sender,
 		...(message.category === undefined ? {} : { category: message.category }),
 		...(message.topic === undefined ? {} : { topic: message.topic }),
-		...(message.address === undefined ? {} : { address: message.address }),
+		...(message.targets === undefined ? {} : { targets: message.targets }),
 	})
+	const recomputed = Array.from(
+		new Set([...autoTargets, ...(explicitSupersede === undefined ? [] : [explicitSupersede])]),
+	).toSorted((left, right) => left - right)
 	const { supersedes: _omittedSupersedes, ...restMessage } = message
 	const updatedMessage: BoardMessage =
 		recomputed.length === 0 ? restMessage : { ...restMessage, supersedes: recomputed }
@@ -1991,6 +2784,7 @@ export async function commitSupersedingAttempt(
 		updatedMessage,
 		Math.max(nextSeq + 1, observedMax + 1, existingMax + 1),
 		retries + 1,
+		explicitSupersede,
 	)
 }
 
@@ -2000,15 +2794,23 @@ export async function commitSupersedingAttempt(
  * @param dirs - Resolved store directories.
  * @param message - Validated message record without sequence field.
  * @param initialSeq - Optional starting sequence number from an earlier `messages/` snapshot.
+ * @param explicitSupersede - Optional explicit `--supersede` target preserved across retries.
  * @returns Published sequence number, collision retry count, and committed `supersedes` list.
  */
 export async function commitMessageStage(
 	dirs: BoardStore,
 	message: BoardMessage,
 	initialSeq?: number,
+	explicitSupersede?: number,
 ): Promise<BoardStageResult> {
-	if (message.category !== undefined || message.topic !== undefined) {
-		return commitSupersedingAttempt(dirs, message, initialSeq ?? readMaxSequence(dirs.messages) + 1)
+	if (message.topic !== undefined || isBoardLockCategory(message.category)) {
+		return commitSupersedingAttempt(
+			dirs,
+			message,
+			initialSeq ?? readMaxSequence(dirs.messages) + 1,
+			0,
+			explicitSupersede,
+		)
 	}
 	const stageJSON = `${JSON.stringify(message)}\n`
 	if (Buffer.byteLength(stageJSON, 'utf8') > BOARD_MAX_STAGE_BYTES) {
@@ -2082,7 +2884,7 @@ export function readPathMtime(entryPath: string): number | undefined {
  * Computes the newest modification timestamp across a physical non-symlink session directory tree.
  *
  * @param sessionDir - Path to `sessions/<hash>`.
- * @returns Newest `mtimeMs` observed, or undefined when symlinked or unreadable.
+ * @returns Newest `mtimeMs` observed across `seen/`, `acked/`, and `checked`, or undefined when symlinked or unreadable.
  */
 export function readSessionLatestMtime(sessionDir: string): number | undefined {
 	const sessionSafe = inspectSafeDirectory(sessionDir)
@@ -2090,21 +2892,29 @@ export function readSessionLatestMtime(sessionDir: string): number | undefined {
 	const seenDir = join(sessionDir, 'seen')
 	const seenSafe = inspectSafeDirectory(seenDir)
 	if (!seenSafe.success) return undefined
+	const ackedDir = join(sessionDir, 'acked')
+	const ackedSafe = inspectSafeDirectory(ackedDir)
+	if (!ackedSafe.success) return undefined
 	try {
 		const rootStat = lstatSync(sessionDir)
-		if (!seenSafe.value) return rootStat.mtimeMs
-		const seenListing = readDirectoryNames(seenDir)
-		if (!seenListing.success) return undefined
-		const seenMtimes = seenListing.value.flatMap((name) => {
-			const mtime = readPathMtime(join(seenDir, name))
-			return mtime === undefined ? [] : [mtime]
-		})
-		const seenDirMtime = readPathMtime(seenDir)
-		return Math.max(
-			rootStat.mtimeMs,
-			...(seenDirMtime === undefined ? [] : [seenDirMtime]),
-			...seenMtimes,
-		)
+		const mtimes: number[] = [rootStat.mtimeMs]
+		for (const [subDir, present] of [
+			[seenDir, seenSafe.value],
+			[ackedDir, ackedSafe.value],
+		] as const) {
+			if (!present) continue
+			const subListing = readDirectoryNames(subDir)
+			if (!subListing.success) return undefined
+			const subDirMtime = readPathMtime(subDir)
+			if (subDirMtime !== undefined) mtimes.push(subDirMtime)
+			for (const name of subListing.value) {
+				const mtime = readPathMtime(join(subDir, name))
+				if (mtime !== undefined) mtimes.push(mtime)
+			}
+		}
+		const checkedMtime = readPathMtime(join(sessionDir, 'checked'))
+		if (checkedMtime !== undefined) mtimes.push(checkedMtime)
+		return Math.max(...mtimes)
 	} catch {
 		return undefined
 	}
@@ -2126,7 +2936,7 @@ export function collectEntryTargets(entry: BoardEntry): readonly number[] {
 /**
  * Traverses settled targets transitively reachable from expired entries.
  *
- * @param localEntries - Local-host protocol-1 entries.
+ * @param localEntries - Local-host protocol-2 entries.
  * @param now - Current epoch timestamp in milliseconds.
  * @returns Target sequences whose settling chain is expired.
  */
@@ -2256,7 +3066,7 @@ export function evictBoardStore(dirs: BoardStore, now: number, host: string): Bo
 	const excessAfterSettled = Math.max(0, afterSettled.length - BOARD_MAX_ENTRIES)
 	const phaseECandidates = afterSettled.filter(
 		(entry) =>
-			entry.message.category === undefined &&
+			entry.message.priority === 'passive' &&
 			typeof entry.message.retracts !== 'number' &&
 			!retractedTargets.has(entry.sequence) &&
 			!supersededTargets.has(entry.sequence) &&
@@ -2394,6 +3204,88 @@ export function readSafeJSONFile(filePath: string): unknown {
 }
 
 /**
+ * Checks whether a local OS process id is live using signal `0`.
+ *
+ * @param pid - Positive integer process id from a hold record.
+ * @returns True when `pid` is a positive safe integer reachable by signal `0` (`EPERM` included); false otherwise.
+ */
+export function isProcessAlive(pid: number): boolean {
+	if (!Number.isSafeInteger(pid) || pid < 1) return false
+	try {
+		process.kill(pid, 0)
+		return true
+	} catch (error) {
+		return readErrorCode(error) === 'EPERM'
+	}
+}
+
+/**
+ * Checks whether a parsed hold record is a live `lane.ts` solo hold for one host with positive integer sequence and pid.
+ *
+ * @param value - Parsed hold file JSON.
+ * @param host - Hostname the hold must name.
+ * @returns True if the record carries protocol 2, lane `solo`, a positive integer `sequence`, positive integer `pid`, a non-empty `token`, and `host`; false otherwise.
+ */
+export function matchesLiveSoloHold(value: unknown, host: string): boolean {
+	return (
+		isPlainObject(value) &&
+		value.protocol === BOARD_HOLD_PROTOCOL &&
+		value.lane === 'solo' &&
+		typeof value.sequence === 'number' &&
+		Number.isSafeInteger(value.sequence) &&
+		value.sequence >= 1 &&
+		typeof value.pid === 'number' &&
+		Number.isSafeInteger(value.pid) &&
+		value.pid >= 1 &&
+		typeof value.token === 'string' &&
+		value.token !== '' &&
+		value.host === host
+	)
+}
+
+/**
+ * Resolves the lane queue root whose `holds/` folder admits `--category solo`.
+ *
+ * @param boardRoot - Resolved board root.
+ * @param laneRoot - Lane queue root from `ORKESTREL_LANE_ROOT`, or undefined.
+ * @returns `laneRoot` when non-empty; the `lane` folder beside `boardRoot` otherwise.
+ */
+export function resolveLaneRoot(boardRoot: string, laneRoot?: string): string {
+	return laneRoot !== undefined && laneRoot !== '' ? laneRoot : join(dirname(boardRoot), 'lane')
+}
+
+/**
+ * Checks whether a lane queue root holds a live solo hold record for this host.
+ *
+ * @param boardRoot - Resolved board root.
+ * @param laneRoot - Lane queue root from `ORKESTREL_LANE_ROOT`, or undefined for the sibling `lane` folder.
+ * @param host - Hostname the hold must name. Default: `hostname()`.
+ * @returns True if a regular non-symlink `holds/solo-*.hold` file satisfies `matchesLiveSoloHold`; false otherwise.
+ */
+export function hasLiveSoloHold(
+	boardRoot: string,
+	laneRoot?: string,
+	host: string = hostname(),
+): boolean {
+	const holdsDir = join(resolveLaneRoot(boardRoot, laneRoot), 'holds')
+	const listing = readDirectoryNames(holdsDir)
+	return (
+		listing.success &&
+		listing.value
+			.filter((name) => BOARD_SOLO_HOLD_PATTERN.test(name))
+			.some((name) => {
+				const parsed = readSafeJSONFile(join(holdsDir, name))
+				return (
+					isPlainObject(parsed) &&
+					matchesLiveSoloHold(parsed, host) &&
+					typeof parsed.pid === 'number' &&
+					isProcessAlive(parsed.pid)
+				)
+			})
+	)
+}
+
+/**
  * Reads and validates a regular non-symlink board message file safely.
  *
  * @param filePath - Message file path to inspect and parse.
@@ -2438,7 +3330,7 @@ export async function readSafeMessageFileAsync(
  *
  * @param root - Board root directory.
  * @param waiterFile - Full path to `waiters/<token>.json`.
- * @param sequence - Newly posted urgent sequence number.
+ * @param sequence - Newly posted sequence number.
  * @returns Outcome classification (`knocked`, `dead`, or `failed`).
  */
 export async function knockWaiter(
@@ -2467,10 +3359,10 @@ export async function knockWaiter(
 }
 
 /**
- * Knocks every registered waiter descriptor under `waiters/` after an urgent post.
+ * Knocks every registered waiter descriptor under `waiters/` after a board post.
  *
  * @param root - Board root directory.
- * @param sequence - Newly posted urgent sequence number.
+ * @param sequence - Newly posted sequence number.
  * @returns Counts of knocked waiters and removed dead descriptors.
  */
 export async function knockWaiters(root: string, sequence: number): Promise<BoardKnockSummary> {
@@ -2494,8 +3386,16 @@ export async function knockWaiters(root: string, sequence: number): Promise<Boar
  * @returns Single formatted line with no trailing newline.
  */
 export function renderEntryLine(entry: BoardEntry): string {
-	const label = entry.message.category ?? 'notice'
-	const scope = entry.message.address?.scope ?? 'host'
+	const label = entry.message.category ?? entry.message.priority
+	const firstTarget = entry.message.targets?.[0]
+	const scope =
+		firstTarget === undefined
+			? 'host'
+			: firstTarget.session !== undefined
+				? 'session'
+				: firstTarget.checkout !== undefined
+					? 'checkout'
+					: 'repository'
 	const sender = JSON.stringify(sliceUTF8Bytes(sanitizeBoardText(entry.message.sender), 128))
 	const text = JSON.stringify(
 		sliceUTF8Bytes(sanitizeBoardText(entry.message.text ?? ''), BOARD_MAX_TEXT_BYTES),
@@ -2510,19 +3410,27 @@ export function renderEntryLine(entry: BoardEntry): string {
 }
 
 /**
- * Formats one urgent board entry as a sanitized Claude hook alert line.
+ * Formats one board entry as a sanitized hook or check alert line.
  *
- * @param entry - Published urgent entry.
+ * @param entry - Published critical or active entry.
  * @returns Single sanitized alert line with no trailing newline.
  */
 export function renderAlertLine(entry: BoardEntry): string {
-	const category = entry.message.category ?? 'notice'
-	const scope = entry.message.address?.scope ?? 'host'
+	const label = entry.message.category ?? entry.message.priority
+	const firstTarget = entry.message.targets?.[0]
+	const scope =
+		firstTarget === undefined
+			? 'host'
+			: firstTarget.session !== undefined
+				? 'session'
+				: firstTarget.checkout !== undefined
+					? 'checkout'
+					: 'repository'
 	const sender = JSON.stringify(sliceUTF8Bytes(sanitizeBoardText(entry.message.sender), 128))
 	const text = JSON.stringify(
 		sliceUTF8Bytes(sanitizeBoardText(entry.message.text ?? ''), BOARD_MAX_TEXT_BYTES),
 	)
-	return `board: alert sequence=${String(entry.sequence)} category=${category} sender=${sender} scope=${scope} text=${text}`
+	return `board: alert sequence=${String(entry.sequence)} category=${label} sender=${sender} scope=${scope} text=${text}`
 }
 
 /**
@@ -2533,7 +3441,7 @@ export function renderAlertLine(entry: BoardEntry): string {
  */
 export function renderStatusText(status: BoardStatus): string {
 	const presence = status.exists ? 'present' : 'absent'
-	return `board: status ${presence} root=${quoteText(status.root)} active=${String(status.active)} urgent=${String(status.urgent)} passive=${String(status.passive)} expired=${String(status.expired)} settled=${String(status.settled)} corrupt=${String(status.corrupt)} waiters=${String(status.waiters)} stages=${String(status.stages)} sessions=${String(status.sessions)}`
+	return `board: status ${presence} root=${quoteText(status.root)} active=${String(status.active)} critical=${String(status.critical)} passive=${String(status.passive)} expired=${String(status.expired)} settled=${String(status.settled)} corrupt=${String(status.corrupt)} waiters=${String(status.waiters)} stages=${String(status.stages)} sessions=${String(status.sessions)}`
 }
 
 /**
@@ -2561,7 +3469,7 @@ export function readBoardStatus(
 				host,
 				messages: 0,
 				active: 0,
-				urgent: 0,
+				critical: 0,
 				passive: 0,
 				expired: 0,
 				settled: 0,
@@ -2601,7 +3509,7 @@ export function readBoardStatus(
 				retracted.has(entry.sequence) ||
 				superseded.has(entry.sequence)),
 	).length
-	const activeEntries = validEntries.filter(
+	const liveEntries = validEntries.filter(
 		(entry) =>
 			entry.message.protocol === BOARD_PROTOCOL &&
 			entry.message.host === host &&
@@ -2610,8 +3518,9 @@ export function readBoardStatus(
 			!retracted.has(entry.sequence) &&
 			!superseded.has(entry.sequence),
 	)
-	const urgentCount = activeEntries.filter((entry) => entry.message.category !== undefined).length
-	const passiveCount = activeEntries.length - urgentCount
+	const activeCount = liveEntries.filter((entry) => entry.message.priority === 'active').length
+	const criticalCount = liveEntries.filter((entry) => entry.message.priority === 'critical').length
+	const passiveCount = liveEntries.filter((entry) => entry.message.priority === 'passive').length
 
 	const waitersListing = readDirectoryNames(join(root, 'waiters'))
 	if (!waitersListing.success) return waitersListing
@@ -2628,8 +3537,8 @@ export function readBoardStatus(
 			exists: true,
 			host,
 			messages: messageFiles.length,
-			active: activeEntries.length,
-			urgent: urgentCount,
+			active: activeCount,
+			critical: criticalCount,
 			passive: passiveCount,
 			expired: expiredCount,
 			settled: settledCount,
@@ -2670,14 +3579,15 @@ export function writeOutputFile(
 }
 
 /**
- * Scans active urgent entries matching a waiter outside its `seen/` set and excluding self-posts.
+ * Scans matching board entries for a waiter outside its `seen/` and `acked/` sets and excluding self-posts.
  *
  * @param messagesDir - Path to `messages/`.
  * @param root - Board root directory.
  * @param session - Waiter session identity.
  * @param cwd - Waiter working directory.
  * @param after - Optional explicit sequence floor from `--after`.
- * @returns Matching urgent entries in ascending sequence order, or an error when cursor or messages cannot be read.
+ * @param all - If `true`, includes `passive` entries; if `false`, matches `critical` and `active` entries only.
+ * @returns Matching entries in ascending sequence order, or an error when cursor or messages cannot be read.
  */
 export function scanWaitMatches(
 	messagesDir: string,
@@ -2685,6 +3595,7 @@ export function scanWaitMatches(
 	session: string,
 	cwd: string,
 	after?: number,
+	all = false,
 ): BoardResult<readonly BoardEntry[]> {
 	const seen = readSeenSequences(root, session)
 	if (seen === undefined) {
@@ -2693,6 +3604,14 @@ export function scanWaitMatches(
 			error: `cannot inspect seen cursor directory for ${quoteText(session)}`,
 		}
 	}
+	const acked = readAckedSequences(root, session)
+	if (acked === undefined) {
+		return {
+			success: false,
+			error: `cannot inspect acked cursor directory for ${quoteText(session)}`,
+		}
+	}
+	const delivered = new Set([...seen, ...acked])
 	const listing = readMessagesDirectory(messagesDir)
 	if (!listing.success) return listing
 	return {
@@ -2702,9 +3621,9 @@ export function scanWaitMatches(
 			host: hostname(),
 			cwd,
 			session,
-			urgent: true,
+			...(all ? {} : { priority: 'active' }),
 			...(after === undefined ? {} : { after }),
-			seen,
+			seen: delivered,
 			exclude: session,
 		}),
 	}
@@ -2730,9 +3649,16 @@ export async function executePost(options: BoardPostOptions): Promise<number> {
 		...(repository === undefined ? {} : { repository }),
 		posted: now,
 		expiry: now + options.ttl * 1_000,
+		priority: options.priority,
 		...(options.category === undefined ? {} : { category: options.category }),
+		...(options.origin === undefined ? {} : { origin: options.origin }),
 		...(options.topic === undefined ? {} : { topic: options.topic }),
-		...(options.address === undefined ? {} : { address: options.address }),
+		...(options.targets === undefined || options.targets.length === 0
+			? {}
+			: { targets: options.targets }),
+		...(options.mentions === undefined || options.mentions.length === 0
+			? {}
+			: { mentions: options.mentions }),
 		text: options.text,
 		...(options.file === undefined ? {} : { file: options.file }),
 	}
@@ -2748,6 +3674,39 @@ export async function executePost(options: BoardPostOptions): Promise<number> {
 		process.stderr.write(`board: ${safeCheck.error}\n`)
 		return 75
 	}
+	const targetSessions = (options.targets ?? [])
+		.map((target) => target.session)
+		.filter((name): name is string => name !== undefined)
+	if (targetSessions.length > 0) {
+		const rosterResult = readRosterMembers(options.root, now)
+		if (!rosterResult.success) {
+			process.stderr.write(`board: ${rosterResult.error}\n`)
+			return 75
+		}
+		const rosterByName = new Map(rosterResult.value.map((entry) => [entry.member.name, entry]))
+		const unknownTargets = targetSessions.filter((name) => !rosterByName.has(name))
+		const joinedNames =
+			rosterResult.value.length === 0
+				? '(none)'
+				: rosterResult.value.map((entry) => entry.member.name).join(', ')
+		if (unknownTargets.length > 0) {
+			if (options.strict) {
+				process.stderr.write(
+					`board: unknown target ${unknownTargets.map(quoteText).join(', ')}; joined roster: ${joinedNames}\n`,
+				)
+				return 64
+			}
+			process.stderr.write(
+				`board: warning: target ${unknownTargets.map(quoteText).join(', ')} not in roster (joined: ${joinedNames})\n`,
+			)
+		}
+		for (const name of targetSessions) {
+			const entry = rosterByName.get(name)
+			if (entry !== undefined && entry.stale) {
+				process.stderr.write(`board: stale: ${name}\n`)
+			}
+		}
+	}
 	const messagesDir = join(options.root, 'messages')
 	const maxBefore = safeCheck.value ? readMaxSequence(messagesDir) : 0
 	const existing = safeCheck.value
@@ -2757,14 +3716,17 @@ export async function executePost(options: BoardPostOptions): Promise<number> {
 		process.stderr.write(`board: ${existing.error}\n`)
 		return 75
 	}
-	const supersedes = findSupersedeTargets(existing.value, {
+	const autoSupersedes = findSupersedeTargets(existing.value, {
 		now,
 		host,
 		sender: options.sender,
 		...(options.category === undefined ? {} : { category: options.category }),
 		...(options.topic === undefined ? {} : { topic: options.topic }),
-		...(options.address === undefined ? {} : { address: options.address }),
+		...(options.targets === undefined ? {} : { targets: options.targets }),
 	})
+	const supersedes = Array.from(
+		new Set([...autoSupersedes, ...(options.supersede === undefined ? [] : [options.supersede])]),
+	).toSorted((left, right) => left - right)
 	const message: BoardMessage =
 		supersedes.length === 0 ? baseMessage : { ...baseMessage, supersedes }
 	const serialized = `${JSON.stringify(message)}\n`
@@ -2786,11 +3748,8 @@ export async function executePost(options: BoardPostOptions): Promise<number> {
 	)
 	const initialSeq = Math.max(maxBefore, existingMax) + 1
 	try {
-		const commit = await commitMessageStage(dirs, message, initialSeq)
-		const knock =
-			options.category === undefined
-				? { knocked: 0, removed: 0 }
-				: await knockWaiters(dirs.root, commit.sequence)
+		const commit = await commitMessageStage(dirs, message, initialSeq, options.supersede)
+		const knock = await knockWaiters(dirs.root, commit.sequence)
 		evictBoardStore(dirs, Date.now(), host)
 		if (options.json) {
 			process.stdout.write(
@@ -2804,7 +3763,7 @@ export async function executePost(options: BoardPostOptions): Promise<number> {
 			)
 		} else {
 			process.stdout.write(
-				`board: posted sequence=${String(commit.sequence)} ${options.category ?? 'notice'}\n`,
+				`board: posted sequence=${String(commit.sequence)} ${options.category ?? options.priority}\n`,
 			)
 		}
 		return 0
@@ -2846,7 +3805,7 @@ export function executeRead(options: BoardReadOptions): number {
 		cwd: options.cwd,
 		...(options.session === undefined ? {} : { session: options.session }),
 		...(options.topic === undefined ? {} : { topic: options.topic }),
-		urgent: options.urgent,
+		...(options.priority === undefined ? {} : { priority: options.priority }),
 		...(options.after === undefined ? {} : { after: options.after }),
 		all: options.all,
 	})
@@ -2915,6 +3874,7 @@ export async function executeRetract(options: BoardRetractOptions): Promise<numb
 		cwd: normalizeNative(options.cwd),
 		posted: now,
 		expiry: Math.max(targetMessage.expiry, now + BOARD_RETRACT_MIN_TTL_MS),
+		priority: 'passive',
 		retracts: options.sequence,
 	}
 	try {
@@ -2943,10 +3903,21 @@ export async function executeRetract(options: BoardRetractOptions): Promise<numb
  * @returns Exit code (`0` or `75`).
  */
 export function executeStatus(options: BoardStatusOptions): number {
-	const statusResult = readBoardStatus(options.root)
+	const now = Date.now()
+	const statusResult = readBoardStatus(options.root, now)
 	if (!statusResult.success) {
 		process.stderr.write(`board: ${statusResult.error}\n`)
 		return 75
+	}
+	if (statusResult.value.exists) {
+		const rosterResult = readRosterMembers(options.root, now)
+		if (rosterResult.success) {
+			for (const entry of rosterResult.value) {
+				if (entry.stale) {
+					process.stderr.write(`board: stale: ${entry.member.name}\n`)
+				}
+			}
+		}
 	}
 	const jsonText = JSON.stringify(statusResult.value)
 	const plainText = renderStatusText(statusResult.value)
@@ -2985,7 +3956,7 @@ export function allocateEndpoint(root: string, token: string): BoardResult<Board
 }
 
 /**
- * Executes `--wait`, listening before scanning so urgent posts arriving concurrently never miss a wakeup.
+ * Executes `--wait`, listening before scanning so posts arriving concurrently never miss a wakeup.
  *
  * @param options - Validated wait parameters.
  * @returns Exit code (`0`, `75`, or `124`).
@@ -3006,8 +3977,16 @@ export async function executeWait(options: BoardWaitOptions): Promise<number> {
 	}
 	const token = randomUUID()
 	const waiterFile = join(dirs.waiters, `${token}.json`)
+	const includeAll = options.all === true
 	const server = new BoardWaitServer(() =>
-		scanWaitMatches(dirs.messages, dirs.root, options.session, options.cwd, options.after),
+		scanWaitMatches(
+			dirs.messages,
+			dirs.root,
+			options.session,
+			options.cwd,
+			options.after,
+			includeAll,
+		),
 	)
 	const endpointResult = allocateEndpoint(dirs.root, token)
 	if (!endpointResult.success) {
@@ -3036,6 +4015,7 @@ export async function executeWait(options: BoardWaitOptions): Promise<number> {
 			options.session,
 			options.cwd,
 			options.after,
+			includeAll,
 		)
 		if (signalGuard.signal.aborted) return 75
 		if (!immediate.success) {
@@ -3053,7 +4033,7 @@ export async function executeWait(options: BoardWaitOptions): Promise<number> {
 		}
 		const matched = waitResult.value
 		const capped = matched.length === 0
-		if (!capped) {
+		if (!capped && options.peek !== true) {
 			const saved = tryWriteSeen(
 				dirs.root,
 				options.session,
@@ -3091,6 +4071,255 @@ export async function executeWait(options: BoardWaitOptions): Promise<number> {
 }
 
 /**
+ * Executes `--watch`, streaming matching board entries as NDJSON over socket events until cap or signal.
+ *
+ * @param options - Validated watch parameters.
+ * @returns Exit code (`0` or `75`).
+ */
+export async function executeWatch(options: BoardWatchOptions): Promise<number> {
+	const dirsResult = createStoreDirectories(options.root)
+	if (!dirsResult.success) {
+		process.stderr.write(`board: ${dirsResult.error}\n`)
+		return 75
+	}
+	const dirs = dirsResult.value
+	const initialSeen = readSeenSequences(dirs.root, options.session)
+	if (initialSeen === undefined) {
+		process.stderr.write(
+			`board: cannot inspect seen cursor directory for ${quoteText(options.session)}\n`,
+		)
+		return 75
+	}
+	const token = randomUUID()
+	const waiterFile = join(dirs.waiters, `${token}.json`)
+	const includeAll = options.all === true
+	const isPeek = options.peek === true
+	const server = new BoardWatchServer(
+		() =>
+			scanWaitMatches(
+				dirs.messages,
+				dirs.root,
+				options.session,
+				options.cwd,
+				options.after,
+				includeAll,
+			),
+		(entry) => {
+			if (!isPeek && !tryWriteSeen(dirs.root, options.session, [entry.sequence])) {
+				return `failed to record seen markers for ${quoteText(options.session)}`
+			}
+			process.stdout.write(`${JSON.stringify({ event: 'entry', entry })}\n`)
+			return undefined
+		},
+	)
+	const endpointResult = allocateEndpoint(dirs.root, token)
+	if (!endpointResult.success) {
+		process.stderr.write(`board: cannot allocate watch endpoint: ${endpointResult.error}\n`)
+		return 75
+	}
+	const targetEndpoint = endpointResult.value
+	const signalGuard = new BoardSignalGuard()
+	signalGuard.start()
+
+	try {
+		await server.start(targetEndpoint.endpoint)
+		if (signalGuard.signal.aborted) return 0
+		const waiter: BoardWaiter = {
+			protocol: BOARD_PROTOCOL,
+			token,
+			endpoint: targetEndpoint.endpoint,
+			from: options.session,
+			cwd: normalizeNative(options.cwd),
+			created: Date.now(),
+		}
+		writeFileSync(waiterFile, `${JSON.stringify(waiter)}\n`, { flag: 'wx', mode: 0o600 })
+		const initialFlush = server.flush()
+		if (!initialFlush.success) {
+			process.stderr.write(`board: ${initialFlush.error}\n`)
+			return 75
+		}
+		const watchResult = await server.park(options.cap * 1_000, signalGuard.signal)
+		if (!watchResult.success) {
+			process.stderr.write(`board: ${watchResult.error}\n`)
+			return 75
+		}
+		return 0
+	} catch (error) {
+		process.stderr.write(`board: watch failed: ${readErrorCode(error)}\n`)
+		return 75
+	} finally {
+		signalGuard.stop()
+		tryRemoveSafe(waiterFile)
+		await server.stop()
+		if (process.platform !== 'win32') {
+			tryRemoveSafe(targetEndpoint.endpoint)
+		}
+		if (targetEndpoint.directory !== undefined) {
+			tryRemoveSafe(targetEndpoint.directory, true)
+		}
+	}
+}
+
+/**
+ * Executes `--check`, exiting `0` when clean or `2` after printing unseen `active` and all un-acked `critical` entries.
+ *
+ * @param options - Validated check parameters.
+ * @returns Exit code (`0`, `2`, or `75`).
+ */
+export function executeCheck(options: BoardCheckOptions): number {
+	const safeCheck = inspectSafeRoot(options.root)
+	if (!safeCheck.success) {
+		process.stderr.write(`board: ${safeCheck.error}\n`)
+		return 75
+	}
+	if (!safeCheck.value) {
+		if (options.json) process.stdout.write('{"alerts":[]}\n')
+		return 0
+	}
+	const entriesResult = readMessagesDirectory(join(options.root, 'messages'))
+	if (!entriesResult.success) {
+		process.stderr.write(`board: ${entriesResult.error}\n`)
+		return 75
+	}
+	const cursorId = options.session ?? normalizeNative(options.cwd)
+	const seen = readSeenSequences(options.root, cursorId)
+	if (seen === undefined) {
+		process.stderr.write(`board: cannot inspect seen cursor directory for ${quoteText(cursorId)}\n`)
+		return 75
+	}
+	const acked = readAckedSequences(options.root, cursorId)
+	if (acked === undefined) {
+		process.stderr.write(
+			`board: cannot inspect acked cursor directory for ${quoteText(cursorId)}\n`,
+		)
+		return 75
+	}
+	const candidates = filterActiveEntries(entriesResult.value, {
+		now: Date.now(),
+		host: hostname(),
+		cwd: options.cwd,
+		...(options.session === undefined ? {} : { session: options.session }),
+		priority: 'active',
+		...(options.session === undefined ? {} : { exclude: options.session }),
+	})
+	const alerts = candidates.filter((entry) =>
+		entry.message.priority === 'critical'
+			? !acked.has(entry.sequence)
+			: !seen.has(entry.sequence) && !acked.has(entry.sequence),
+	)
+	if (alerts.length === 0) {
+		if (options.json) process.stdout.write('{"alerts":[]}\n')
+		return 0
+	}
+	if (options.json) {
+		process.stdout.write(`${JSON.stringify({ alerts })}\n`)
+	} else {
+		process.stdout.write(`${alerts.map(renderAlertLine).join('\n')}\n`)
+	}
+	return 2
+}
+
+/**
+ * Executes `--ack`, persisting an immutable critical acknowledgement marker under `sessions/<hash>/acked/`.
+ *
+ * @param options - Validated ack parameters.
+ * @returns Exit code (`0` or `75`).
+ */
+export function executeAck(options: BoardAckOptions): number {
+	const safeCheck = inspectSafeRoot(options.root)
+	if (!safeCheck.success) {
+		process.stderr.write(`board: ${safeCheck.error}\n`)
+		return 75
+	}
+	if (!safeCheck.value) {
+		process.stderr.write(`board: sequence ${String(options.sequence)} not found\n`)
+		return 75
+	}
+	const targetPath = join(options.root, 'messages', `${padSequence(options.sequence)}.json`)
+	const targetMessage = readSafeMessageFile(targetPath)
+	if (targetMessage === undefined) {
+		process.stderr.write(`board: sequence ${String(options.sequence)} not found\n`)
+		return 75
+	}
+	const ackedSaved = tryWriteAcked(options.root, options.session, [options.sequence])
+	const seenSaved = ackedSaved && tryWriteSeen(options.root, options.session, [options.sequence])
+	if (!ackedSaved || !seenSaved) {
+		process.stderr.write(
+			`board: failed to record acknowledgement for ${quoteText(options.session)}\n`,
+		)
+		return 75
+	}
+	if (options.json) {
+		process.stdout.write(
+			`${JSON.stringify({ sequence: options.sequence, acked: true, session: options.session })}\n`,
+		)
+	} else {
+		process.stdout.write(
+			`board: acked sequence=${String(options.sequence)} session=${quoteText(options.session)}\n`,
+		)
+	}
+	return 0
+}
+
+/**
+ * Executes `--join`, writing an immutable heartbeat under `roster/<hash>/` and pruning older heartbeats best-effort.
+ *
+ * @param options - Validated join parameters.
+ * @returns Exit code (`0` or `75`).
+ */
+export function executeJoin(options: BoardJoinOptions): number {
+	const dirsResult = createStoreDirectories(options.root)
+	if (!dirsResult.success) {
+		process.stderr.write(`board: ${dirsResult.error}\n`)
+		return 75
+	}
+	const memberDir = computeMemberRosterDir(dirsResult.value.root, options.session)
+	const memberSafe = inspectSafeDirectory(memberDir)
+	if (!memberSafe.success) {
+		process.stderr.write(`board: ${memberSafe.error}\n`)
+		return 75
+	}
+	try {
+		if (!memberSafe.value) {
+			mkdirSync(memberDir, { recursive: true, mode: 0o700 })
+			const createdSafe = inspectSafeDirectory(memberDir)
+			if (!createdSafe.success || !createdSafe.value) {
+				process.stderr.write(`board: refusing unsafe roster directory ${quoteText(memberDir)}\n`)
+				return 75
+			}
+		}
+		const joined = Date.now()
+		const member: BoardMember = {
+			name: options.session,
+			cwd: normalizeNative(options.cwd),
+			joined,
+		}
+		const fileName = `${padEpochMs(joined)}-${randomUUID()}.json`
+		const filePath = join(memberDir, fileName)
+		writeFileSync(filePath, `${JSON.stringify(member)}\n`, { flag: 'wx', mode: 0o600 })
+		const existing = readDirectoryNames(memberDir)
+		if (existing.success) {
+			for (const name of existing.value) {
+				if (name !== fileName && name.endsWith('.json')) {
+					tryRemoveSafe(join(memberDir, name))
+				}
+			}
+		}
+		if (options.json) {
+			process.stdout.write(`${JSON.stringify({ member })}\n`)
+		} else {
+			process.stdout.write(
+				`board: joined ${quoteText(member.name)} cwd=${quoteText(member.cwd ?? '')}\n`,
+			)
+		}
+		return 0
+	} catch (error) {
+		process.stderr.write(`board: failed to join roster: ${readErrorCode(error)}\n`)
+		return 75
+	}
+}
+
+/**
  * Reads stdin UTF-8 text asynchronously, returning empty string on TTY, read errors, or abort.
  *
  * @param signal - Optional abort signal that unrefs and destroys stdin when triggered.
@@ -3101,31 +4330,55 @@ export function readStdinText(signal?: AbortSignal): Promise<string> {
 }
 
 /**
- * Resolves hook cursor identity from valid `ORKESTREL_SESSION` first, else bounded control-free `session_id`.
+ * Resolves hook cursor identity in strict priority order: `--as`, `ORKESTREL_SESSION`, `stdin.session_id`, then normalized `cwd`.
  *
  * @param rawSession - Candidate `session_id` value from hook stdin JSON.
  * @param env - Environment mapping.
- * @returns Resolved cursor identity string, or undefined when both are absent or invalid.
+ * @param explicitAs - Optional validated `--as` flag value.
+ * @param fallbackCwd - Optional working directory fallback when no explicit or stdin session is present.
+ * @returns Resolved cursor identity string, or undefined when all sources are absent or invalid.
  */
 export function resolveHookIdentity(
 	rawSession: unknown,
 	env: Readonly<Record<string, string | undefined>>,
+	explicitAs?: string,
+	fallbackCwd?: string,
 ): string | undefined {
+	if (explicitAs !== undefined && isValidIdentity(explicitAs)) {
+		return explicitAs
+	}
 	const envSession = readEnvValue(env, BOARD_SESSION_VARIABLE)
 	if (envSession !== undefined && isValidIdentity(envSession)) {
 		return envSession
 	}
-	return isValidHookSession(rawSession) ? rawSession : undefined
+	if (isValidHookSession(rawSession)) {
+		return rawSession
+	}
+	return fallbackCwd !== undefined && fallbackCwd !== '' ? normalizeNative(fallbackCwd) : undefined
 }
 
 /**
- * Evaluates a Claude hook invocation strictly fail-open using async stdin and filesystem I/O.
+ * Writes the empty JSON object response required by `--hook gemini` when no alerts are emitted.
+ *
+ * @param harness - Active hook harness identifier.
+ * @param signal - Optional abort signal guarding the timeout boundary.
+ * @returns Exit code `0`.
+ */
+export function writeEmptyHookResponse(harness: BoardHookHarness, signal?: AbortSignal): number {
+	if (harness === 'gemini' && !matchesAbortedSignal(signal)) {
+		process.stdout.write('{}\n')
+	}
+	return 0
+}
+
+/**
+ * Evaluates a hook invocation for `claude`, `gemini`, or `generic` strictly fail-open using async stdin and filesystem I/O.
  *
  * @param options - Validated hook parameters.
  * @param stdinText - Optional pre-supplied stdin input for in-process tests.
  * @param env - Environment mapping. Default: `process.env`.
  * @param signal - Optional abort signal enforcing the fail-open timeout bound.
- * @returns Exit code `0` or `2` (for `Stop` only after cursor persistence succeeds).
+ * @returns Exit code `0` or `2` (for `claude` `Stop` only after cursor persistence succeeds).
  */
 export async function executeClaudeHook(
 	options: BoardHookOptions,
@@ -3135,56 +4388,94 @@ export async function executeClaudeHook(
 ): Promise<number> {
 	try {
 		const rawInput = stdinText ?? (await readStdinText(signal))
-		if (matchesAbortedSignal(signal) || rawInput.trim() === '') return 0
-		const parsed = parseJSONSafe(rawInput)
-		if (!isPlainObject(parsed)) return 0
+		if (matchesAbortedSignal(signal)) return 0
+		const trimmed = rawInput.trim()
+		if (options.harness === 'claude' && trimmed === '') return 0
+		const parsed = trimmed === '' ? {} : parseJSONSafe(trimmed)
+		if (!isPlainObject(parsed)) return writeEmptyHookResponse(options.harness, signal)
 		const eventName =
 			typeof parsed.hook_event_name === 'string' ? parsed.hook_event_name : undefined
-		if (eventName !== 'SessionStart' && eventName !== 'UserPromptSubmit' && eventName !== 'Stop') {
+		if (
+			options.harness === 'claude' &&
+			eventName !== 'SessionStart' &&
+			eventName !== 'UserPromptSubmit' &&
+			eventName !== 'Stop' &&
+			eventName !== 'PreToolUse'
+		) {
 			return 0
 		}
-		const hookIdentity = resolveHookIdentity(parsed.session_id, env)
-		if (hookIdentity === undefined) return 0
-
 		const hookCwd = typeof parsed.cwd === 'string' && parsed.cwd !== '' ? parsed.cwd : options.cwd
+		const explicitSession = resolveHookIdentity(parsed.session_id, env, options.session)
+		const hookIdentity = resolveHookIdentity(parsed.session_id, env, options.session, hookCwd)
+		if (hookIdentity === undefined) return writeEmptyHookResponse(options.harness, signal)
+
 		const safeCheck = await inspectSafeRootAsync(options.root)
-		if (matchesAbortedSignal(signal) || !safeCheck.success || !safeCheck.value) return 0
+		if (matchesAbortedSignal(signal) || !safeCheck.success || !safeCheck.value) {
+			return writeEmptyHookResponse(options.harness, signal)
+		}
+		const now = Date.now()
+		if (eventName === 'PreToolUse') {
+			const throttle = await tryTouchCheckedAsync(options.root, hookIdentity, now, signal)
+			if (throttle !== 'proceed' || matchesAbortedSignal(signal)) {
+				return writeEmptyHookResponse(options.harness, signal)
+			}
+		}
 		const entriesResult = await readMessagesDirectoryAsync(join(options.root, 'messages'), signal)
-		if (matchesAbortedSignal(signal) || !entriesResult.success) return 0
+		if (matchesAbortedSignal(signal) || !entriesResult.success) {
+			return writeEmptyHookResponse(options.harness, signal)
+		}
 
-		const isCompact = eventName === 'SessionStart' && parsed.source === 'compact'
-		const seen = isCompact ? undefined : await readSeenSequencesAsync(options.root, hookIdentity)
-		if (matchesAbortedSignal(signal) || (!isCompact && seen === undefined)) return 0
-
-		const alerts = filterActiveEntries(entriesResult.value, {
-			now: Date.now(),
+		const seen = await readSeenSequencesAsync(options.root, hookIdentity)
+		const acked = await readAckedSequencesAsync(options.root, hookIdentity)
+		if (matchesAbortedSignal(signal) || seen === undefined || acked === undefined) {
+			return writeEmptyHookResponse(options.harness, signal)
+		}
+		const isReplay =
+			eventName === 'SessionStart' && (parsed.source === 'compact' || parsed.source === 'resume')
+		const candidates = filterActiveEntries(entriesResult.value, {
+			now,
 			host: hostname(),
 			cwd: hookCwd,
-			session: hookIdentity,
-			urgent: true,
-			...(seen === undefined ? {} : { seen }),
-			exclude: hookIdentity,
+			...(explicitSession === undefined ? {} : { session: explicitSession }),
+			priority: 'active',
+			...(explicitSession === undefined ? {} : { exclude: explicitSession }),
 		})
-		if (alerts.length === 0) return 0
+		const alerts = candidates.filter((entry) => {
+			if (isReplay) {
+				if (entry.message.priority === 'critical') return !acked.has(entry.sequence)
+				if (entry.message.category === 'solo' || entry.message.category === 'window') return true
+				return !seen.has(entry.sequence) && !acked.has(entry.sequence)
+			}
+			return !seen.has(entry.sequence) && !acked.has(entry.sequence)
+		})
+		if (alerts.length === 0) return writeEmptyHookResponse(options.harness, signal)
 
 		const rendered = [BOARD_HOOK_PREFIX, ...alerts.map(renderAlertLine)].join('\n')
-		const sequences = alerts.map((entry) => entry.sequence)
-		const saved = await tryWriteSeenAsync(options.root, hookIdentity, sequences, signal)
-		if (!saved || matchesAbortedSignal(signal)) return 0
+		const unseenSequences = alerts
+			.filter((entry) => !seen.has(entry.sequence))
+			.map((entry) => entry.sequence)
+		const saved = await tryWriteSeenAsync(options.root, hookIdentity, unseenSequences, signal)
+		if (!saved || matchesAbortedSignal(signal)) {
+			return writeEmptyHookResponse(options.harness, signal)
+		}
 
-		if (eventName === 'Stop') {
+		if (options.harness === 'gemini') {
+			process.stdout.write(`${JSON.stringify({ systemMessage: rendered })}\n`)
+			return 0
+		}
+		if (options.harness === 'claude' && eventName === 'Stop') {
 			process.stderr.write(`${rendered}\n`)
 			return 2
 		}
 		process.stdout.write(`${rendered}\n`)
 		return 0
 	} catch {
-		return 0
+		return writeEmptyHookResponse(options.harness, signal)
 	}
 }
 
 /**
- * Executes `--hook claude` wrapped in a `3_000 ms` fail-open timeout guard.
+ * Executes `--hook` wrapped in a `3_000 ms` fail-open timeout guard.
  *
  * @param options - Validated hook parameters.
  * @param stdinText - Optional pre-supplied stdin text for in-process tests.
@@ -3266,10 +4557,10 @@ export function resolveIdentity(
 }
 
 /**
- * Validates and resolves the optional addressing scope from `--session`, `--checkout`, or `--repository`.
+ * Validates and resolves the optional addressing scope from `--to`, `--checkout`, or `--repository`.
  *
  * @param cwd - Working directory for resolving relative paths.
- * @param rawSession - Optional `--session` value.
+ * @param rawSession - Optional `--to` session value.
  * @param rawCheckout - Optional `--checkout` value.
  * @param rawRepository - Optional `--repository` value.
  * @returns Resolved address (or undefined for broadcast), or usage error message.
@@ -3286,15 +4577,15 @@ export function resolvePostAddress(
 	if (scopeCount > 1) {
 		return {
 			success: false,
-			error: 'specify at most one of --session, --checkout, or --repository',
+			error: 'specify at most one of --to, --checkout, or --repository',
 		}
 	}
 	if (rawSession !== undefined) {
 		return isValidIdentity(rawSession)
-			? { success: true, value: { scope: 'session', target: rawSession } }
+			? { success: true, value: { session: rawSession } }
 			: {
 					success: false,
-					error: `--session takes a lowercase slug matching ${BOARD_SLUG_PATTERN.source} excluding Windows device names, not ${quoteText(rawSession)}`,
+					error: `--to takes a lowercase slug matching ${BOARD_SLUG_PATTERN.source} excluding Windows device names, not ${quoteText(rawSession)}`,
 				}
 	}
 	if (rawCheckout !== undefined) {
@@ -3312,7 +4603,7 @@ export function resolvePostAddress(
 				// Proceed with normalized path if stat fails.
 			}
 		}
-		return { success: true, value: { scope: 'checkout', target: normalizeNative(resolved) } }
+		return { success: true, value: { checkout: normalizeNative(resolved) } }
 	}
 	if (rawRepository !== undefined) {
 		if (rawRepository === '') return { success: false, error: '--repository must not be empty' }
@@ -3322,9 +4613,49 @@ export function resolvePostAddress(
 					success: false,
 					error: `--repository could not find a .git directory from ${quoteText(rawRepository)}`,
 				}
-			: { success: true, value: { scope: 'repository', target: common } }
+			: { success: true, value: { repository: common } }
 	}
 	return { success: true, value: undefined }
+}
+
+/**
+ * Validates and resolves one or more explicit addressing targets from repeatable `--to`, `--checkout`, or `--repository`.
+ *
+ * @param cwd - Working directory for resolving relative paths.
+ * @param rawTo - Repeated `--to` session values.
+ * @param rawCheckout - Optional `--checkout` value.
+ * @param rawRepository - Optional `--repository` value.
+ * @returns Resolved non-empty targets list (or undefined for broadcast), or usage error message.
+ */
+export function resolvePostTargets(
+	cwd: string,
+	rawTo: readonly string[],
+	rawCheckout?: string,
+	rawRepository?: string,
+): BoardResult<readonly BoardAddress[] | undefined> {
+	const scopeCount = [rawTo.length > 0 ? rawTo[0] : undefined, rawCheckout, rawRepository].filter(
+		(value) => value !== undefined,
+	).length
+	if (scopeCount > 1) {
+		return {
+			success: false,
+			error: 'specify at most one of --to, --checkout, or --repository',
+		}
+	}
+	if (rawTo.length > 0) {
+		const invalid = rawTo.find((name) => !isValidIdentity(name))
+		if (invalid !== undefined) {
+			return {
+				success: false,
+				error: `--to takes a lowercase slug matching ${BOARD_SLUG_PATTERN.source} excluding Windows device names, not ${quoteText(invalid)}`,
+			}
+		}
+		const unique = Array.from(new Set(rawTo))
+		return { success: true, value: unique.map((session) => ({ session })) }
+	}
+	const single = resolvePostAddress(cwd, undefined, rawCheckout, rawRepository)
+	if (!single.success) return single
+	return { success: true, value: single.value === undefined ? undefined : [single.value] }
 }
 
 /**
@@ -3340,23 +4671,22 @@ export function resolvePostOptions(
 	cwd: string,
 	env: Readonly<Record<string, string | undefined>>,
 ): BoardResult<BoardPostOptions> {
-	if (values.urgent === true) {
-		return {
-			success: false,
-			error: `--urgent is a read filter; pass --category (${BOARD_CATEGORIES.join(', ')}) to make a --post urgent`,
-		}
-	}
 	const disallowed = findDisallowedFlag(values, [
 		'post',
 		'text',
 		'as',
 		'category',
 		'topic',
-		'session',
+		'to',
 		'checkout',
 		'repository',
 		'file',
 		'ttl',
+		'priority',
+		'origin',
+		'supersede',
+		'strict',
+		'plain',
 		'root',
 		'json',
 	])
@@ -3407,12 +4737,58 @@ export function resolvePostOptions(
 	}
 	const category =
 		rawCategory !== undefined && isBoardCategory(rawCategory) ? rawCategory : undefined
+	const root = resolveRoot(rawRoot, cwd)
+	if (category === 'solo' && readEnvValue(env, BOARD_LANE_SOLO_VARIABLE) !== '1') {
+		return {
+			success: false,
+			error: `--category solo is reserved for lane.ts and requires ${BOARD_LANE_SOLO_VARIABLE}=1; use --category window or --category handoff`,
+		}
+	}
+	const laneRoot = readEnvValue(env, BOARD_LANE_ROOT_VARIABLE)
+	if (category === 'solo' && !hasLiveSoloHold(root, laneRoot)) {
+		return {
+			success: false,
+			error: `--category solo requires a live solo-*.hold record (protocol ${String(BOARD_HOLD_PROTOCOL)}, lane "solo", positive integer sequence, live process pid, non-empty token, host ${quoteText(hostname())}) under ${JSON.stringify(join(resolveLaneRoot(root, laneRoot), 'holds'))}; set ${BOARD_LANE_ROOT_VARIABLE} to the lane queue root or use --category window or --category handoff`,
+		}
+	}
+	const rawPriority = typeof values.priority === 'string' ? values.priority : undefined
+	if (rawPriority !== undefined && !isBoardPriority(rawPriority)) {
+		return {
+			success: false,
+			error: `--priority takes one of ${BOARD_PRIORITIES.join(', ')}, not ${quoteText(rawPriority)}`,
+		}
+	}
+	const plain = values.plain === true
+	const strict = values.strict === true
+	const mentionResult: BoardMentionResult = plain
+		? { targets: [], mentions: [], broadcast: false }
+		: extractBoardMentions(text)
+	const escalatedActive =
+		!plain &&
+		category === undefined &&
+		(mentionResult.targets.length > 0 || mentionResult.broadcast)
+	const priority: BoardPriority =
+		rawPriority !== undefined && isBoardPriority(rawPriority)
+			? rawPriority
+			: category === 'stop' || category === 'hold' || category === 'directive'
+				? 'critical'
+				: category !== undefined || escalatedActive
+					? 'active'
+					: 'passive'
+	const rawOrigin = typeof values.origin === 'string' ? values.origin : undefined
+	if (rawOrigin !== undefined && !isBoardOrigin(rawOrigin)) {
+		return {
+			success: false,
+			error: `--origin takes one of ${BOARD_ORIGINS.join(', ')}, not ${quoteText(rawOrigin)}`,
+		}
+	}
+	const origin = rawOrigin !== undefined && isBoardOrigin(rawOrigin) ? rawOrigin : undefined
 	const rawTopic = typeof values.topic === 'string' ? values.topic : undefined
 	if (rawTopic !== undefined) {
 		if (isBoardCategory(rawTopic) && category === undefined) {
 			return {
 				success: false,
-				error: `--topic cannot carry urgent category ${quoteText(rawTopic)} on a passive post; use --category ${rawTopic}`,
+				error: `--topic cannot carry category ${quoteText(rawTopic)} on a post without --category; use --category ${rawTopic}`,
 			}
 		}
 		if (!isValidTopic(rawTopic)) {
@@ -3428,11 +4804,39 @@ export function resolvePostOptions(
 			}
 		}
 	}
-	const rawSession = typeof values.session === 'string' ? values.session : undefined
+	const rawSupersede = typeof values.supersede === 'string' ? values.supersede : undefined
+	const supersede = rawSupersede === undefined ? undefined : parsePositiveInteger(rawSupersede)
+	if (rawSupersede !== undefined && supersede === undefined) {
+		return {
+			success: false,
+			error: `--supersede takes a positive integer sequence, not ${quoteText(rawSupersede)}`,
+		}
+	}
+	const rawTo = Array.isArray(values.to)
+		? values.to.filter((item): item is string => typeof item === 'string')
+		: []
 	const rawCheckout = typeof values.checkout === 'string' ? values.checkout : undefined
 	const rawRepository = typeof values.repository === 'string' ? values.repository : undefined
-	const addressResult = resolvePostAddress(cwd, rawSession, rawCheckout, rawRepository)
-	if (!addressResult.success) return addressResult
+	const explicitTargetsResult = resolvePostTargets(cwd, rawTo, rawCheckout, rawRepository)
+	if (!explicitTargetsResult.success) return explicitTargetsResult
+	const explicitTargets = explicitTargetsResult.value ?? []
+	const combinedTargets =
+		mentionResult.broadcast && explicitTargets.length === 0
+			? []
+			: [...explicitTargets, ...mentionResult.targets].filter(
+					(candidate, index, list) =>
+						list.findIndex((other) => matchesSameAddress(other, candidate)) === index,
+				)
+	const targets: readonly BoardAddress[] | undefined =
+		combinedTargets.length === 0 ? undefined : combinedTargets
+	const targetSessionSet = new Set(
+		combinedTargets
+			.map((target) => target.session)
+			.filter((name): name is string => name !== undefined),
+	)
+	const filteredMentions = mentionResult.mentions.filter((name) => !targetSessionSet.has(name))
+	const mentions: readonly string[] | undefined =
+		filteredMentions.length === 0 ? undefined : filteredMentions
 
 	const rawFile = typeof values.file === 'string' ? values.file : undefined
 	if (rawFile !== undefined) {
@@ -3455,19 +4859,25 @@ export function resolvePostOptions(
 			error: `--ttl takes an integer from 1 to ${String(BOARD_MAX_TTL_SECONDS)}, not ${quoteText(rawTTL)}`,
 		}
 	}
-	const ttl = parsedTTL ?? BOARD_DEFAULT_TTL_SECONDS[category ?? 'notice']
+	const ttl = parsedTTL ?? (category === undefined ? 86_400 : BOARD_DEFAULT_TTL_SECONDS[category])
 	return {
 		success: true,
 		value: {
-			root: resolveRoot(rawRoot, cwd),
+			root,
 			sender: identityResult.value,
 			cwd,
 			text,
+			priority,
 			...(category === undefined ? {} : { category }),
+			...(origin === undefined ? {} : { origin }),
 			...(rawTopic === undefined ? {} : { topic: rawTopic }),
-			...(addressResult.value === undefined ? {} : { address: addressResult.value }),
+			...(targets === undefined ? {} : { targets }),
+			...(mentions === undefined ? {} : { mentions }),
 			...(rawFile === undefined ? {} : { file: rawFile }),
 			ttl,
+			...(supersede === undefined ? {} : { supersede }),
+			strict,
+			plain,
 			json: values.json === true,
 		},
 	}
@@ -3489,10 +4899,11 @@ export function resolveReadOptions(
 	const disallowed = findDisallowedFlag(values, [
 		'read',
 		'as',
-		'urgent',
+		'priority',
 		'topic',
 		'after',
 		'all',
+		'peek',
 		'cwd',
 		'root',
 		'json',
@@ -3514,6 +4925,13 @@ export function resolveReadOptions(
 			? { success: true as const, value: undefined }
 			: resolveIdentity(rawAs, env, false)
 	if (!identityResult.success) return identityResult
+	const rawPriority = typeof values.priority === 'string' ? values.priority : undefined
+	if (rawPriority !== undefined && !isBoardPriority(rawPriority)) {
+		return {
+			success: false,
+			error: `--priority takes one of ${BOARD_PRIORITIES.join(', ')}, not ${quoteText(rawPriority)}`,
+		}
+	}
 	const rawTopic = typeof values.topic === 'string' ? values.topic : undefined
 	if (rawTopic !== undefined && !isValidTopic(rawTopic)) {
 		return {
@@ -3529,16 +4947,19 @@ export function resolveReadOptions(
 			error: `--after takes a non-negative integer sequence, not ${quoteText(rawAfter)}`,
 		}
 	}
+	const priority =
+		rawPriority !== undefined && isBoardPriority(rawPriority) ? rawPriority : undefined
 	return {
 		success: true,
 		value: {
 			root: resolveRoot(rawRoot, cwd),
 			cwd: rawCwd === undefined ? cwd : resolvePath(cwd, rawCwd),
 			...(identityResult.value === undefined ? {} : { session: identityResult.value }),
-			urgent: values.urgent === true,
+			...(priority === undefined ? {} : { priority }),
 			...(rawTopic === undefined ? {} : { topic: rawTopic }),
 			...(after === undefined ? {} : { after }),
 			all,
+			...(values.peek === true ? { peek: true } : {}),
 			json: values.json === true,
 			...(rawOut === undefined ? {} : { out: rawOut }),
 		},
@@ -3640,6 +5061,8 @@ export function resolveWaitOptions(
 		'wait',
 		'as',
 		'after',
+		'all',
+		'peek',
 		'cwd',
 		'cap',
 		'root',
@@ -3684,7 +5107,206 @@ export function resolveWaitOptions(
 			session: identityResult.value,
 			cwd: rawCwd === undefined ? cwd : resolvePath(cwd, rawCwd),
 			...(after === undefined ? {} : { after }),
+			...(values.all === true ? { all: true } : {}),
+			...(values.peek === true ? { peek: true } : {}),
 			cap,
+			json: values.json === true,
+		},
+	}
+}
+
+/**
+ * Validates and builds options for `--watch` mode.
+ *
+ * @param values - Parsed flag values.
+ * @param cwd - Working directory.
+ * @param env - Environment mapping.
+ * @returns Validated watch options or CLI usage refusal message.
+ */
+export function resolveWatchOptions(
+	values: BoardArguments['values'],
+	cwd: string,
+	env: Readonly<Record<string, string | undefined>>,
+): BoardResult<BoardWatchOptions> {
+	const disallowed = findDisallowedFlag(values, [
+		'watch',
+		'as',
+		'after',
+		'all',
+		'peek',
+		'cwd',
+		'cap',
+		'root',
+		'json',
+	])
+	if (disallowed !== undefined) {
+		return { success: false, error: `--${disallowed} is not valid with --watch` }
+	}
+	const rawRoot = typeof values.root === 'string' ? values.root : undefined
+	if (rawRoot === '') return { success: false, error: '--root must not be empty' }
+	const rawCwd = typeof values.cwd === 'string' ? values.cwd : undefined
+	if (rawCwd === '') return { success: false, error: '--cwd must not be empty' }
+	const identityResult = resolveIdentity(
+		typeof values.as === 'string' ? values.as : undefined,
+		env,
+		true,
+	)
+	if (!identityResult.success) return identityResult
+	if (identityResult.value === undefined) {
+		return { success: false, error: `--as or ${BOARD_SESSION_VARIABLE} is required` }
+	}
+	const rawAfter = typeof values.after === 'string' ? values.after : undefined
+	const after = rawAfter === undefined ? undefined : parseNonNegativeInteger(rawAfter)
+	if (rawAfter !== undefined && after === undefined) {
+		return {
+			success: false,
+			error: `--after takes a non-negative integer sequence, not ${quoteText(rawAfter)}`,
+		}
+	}
+	const rawCap = typeof values.cap === 'string' ? values.cap : undefined
+	const cap = rawCap === undefined ? BOARD_DEFAULT_CAP_SECONDS : parseCapSeconds(rawCap)
+	if (cap === undefined) {
+		return {
+			success: false,
+			error: `--cap takes a number of seconds above 0 up to ${String(BOARD_MAX_CAP_SECONDS)}, not ${quoteText(rawCap ?? '')}`,
+		}
+	}
+	return {
+		success: true,
+		value: {
+			root: resolveRoot(rawRoot, cwd),
+			session: identityResult.value,
+			cwd: rawCwd === undefined ? cwd : resolvePath(cwd, rawCwd),
+			...(after === undefined ? {} : { after }),
+			...(values.all === true ? { all: true } : {}),
+			...(values.peek === true ? { peek: true } : {}),
+			cap,
+			json: values.json === true,
+		},
+	}
+}
+
+/**
+ * Validates and builds options for `--check` mode.
+ *
+ * @param values - Parsed flag values.
+ * @param cwd - Working directory.
+ * @param env - Environment mapping.
+ * @returns Validated check options or CLI usage refusal message.
+ */
+export function resolveCheckOptions(
+	values: BoardArguments['values'],
+	cwd: string,
+	env: Readonly<Record<string, string | undefined>>,
+): BoardResult<BoardCheckOptions> {
+	const disallowed = findDisallowedFlag(values, ['check', 'as', 'cwd', 'root', 'json'])
+	if (disallowed !== undefined) {
+		return { success: false, error: `--${disallowed} is not valid with --check` }
+	}
+	const rawRoot = typeof values.root === 'string' ? values.root : undefined
+	if (rawRoot === '') return { success: false, error: '--root must not be empty' }
+	const rawCwd = typeof values.cwd === 'string' ? values.cwd : undefined
+	if (rawCwd === '') return { success: false, error: '--cwd must not be empty' }
+	const identityResult = resolveIdentity(
+		typeof values.as === 'string' ? values.as : undefined,
+		env,
+		false,
+	)
+	if (!identityResult.success) return identityResult
+	return {
+		success: true,
+		value: {
+			root: resolveRoot(rawRoot, cwd),
+			cwd: rawCwd === undefined ? cwd : resolvePath(cwd, rawCwd),
+			...(identityResult.value === undefined ? {} : { session: identityResult.value }),
+			json: values.json === true,
+		},
+	}
+}
+
+/**
+ * Validates and builds options for `--ack` mode.
+ *
+ * @param values - Parsed flag values.
+ * @param cwd - Working directory.
+ * @param env - Environment mapping.
+ * @returns Validated ack options or CLI usage refusal message.
+ */
+export function resolveAckOptions(
+	values: BoardArguments['values'],
+	cwd: string,
+	env: Readonly<Record<string, string | undefined>>,
+): BoardResult<BoardAckOptions> {
+	const disallowed = findDisallowedFlag(values, ['ack', 'as', 'root', 'json'])
+	if (disallowed !== undefined) {
+		return { success: false, error: `--${disallowed} is not valid with --ack` }
+	}
+	const rawRoot = typeof values.root === 'string' ? values.root : undefined
+	if (rawRoot === '') return { success: false, error: '--root must not be empty' }
+	const rawSeq = typeof values.ack === 'string' ? values.ack : undefined
+	const sequence = parsePositiveInteger(rawSeq)
+	if (sequence === undefined) {
+		return {
+			success: false,
+			error: `--ack takes a positive integer sequence, not ${quoteText(rawSeq ?? '')}`,
+		}
+	}
+	const identityResult = resolveIdentity(
+		typeof values.as === 'string' ? values.as : undefined,
+		env,
+		true,
+	)
+	if (!identityResult.success) return identityResult
+	if (identityResult.value === undefined) {
+		return { success: false, error: `--as or ${BOARD_SESSION_VARIABLE} is required` }
+	}
+	return {
+		success: true,
+		value: {
+			root: resolveRoot(rawRoot, cwd),
+			session: identityResult.value,
+			sequence,
+			json: values.json === true,
+		},
+	}
+}
+
+/**
+ * Validates and builds options for `--join` mode.
+ *
+ * @param values - Parsed flag values.
+ * @param cwd - Working directory.
+ * @param env - Environment mapping.
+ * @returns Validated join options or CLI usage refusal message.
+ */
+export function resolveJoinOptions(
+	values: BoardArguments['values'],
+	cwd: string,
+	env: Readonly<Record<string, string | undefined>>,
+): BoardResult<BoardJoinOptions> {
+	const disallowed = findDisallowedFlag(values, ['join', 'as', 'cwd', 'root', 'json'])
+	if (disallowed !== undefined) {
+		return { success: false, error: `--${disallowed} is not valid with --join` }
+	}
+	const rawRoot = typeof values.root === 'string' ? values.root : undefined
+	if (rawRoot === '') return { success: false, error: '--root must not be empty' }
+	const rawCwd = typeof values.cwd === 'string' ? values.cwd : undefined
+	if (rawCwd === '') return { success: false, error: '--cwd must not be empty' }
+	const identityResult = resolveIdentity(
+		typeof values.as === 'string' ? values.as : undefined,
+		env,
+		true,
+	)
+	if (!identityResult.success) return identityResult
+	if (identityResult.value === undefined) {
+		return { success: false, error: `--as or ${BOARD_SESSION_VARIABLE} is required` }
+	}
+	return {
+		success: true,
+		value: {
+			root: resolveRoot(rawRoot, cwd),
+			session: identityResult.value,
+			cwd: rawCwd === undefined ? cwd : resolvePath(cwd, rawCwd),
 			json: values.json === true,
 		},
 	}
@@ -3701,15 +5323,22 @@ export function resolveHookOptions(
 	values: BoardArguments['values'],
 	cwd: string,
 ): BoardResult<BoardHookOptions> {
-	const disallowed = findDisallowedFlag(values, ['hook', 'cwd', 'root'])
+	const disallowed = findDisallowedFlag(values, ['hook', 'as', 'cwd', 'root'])
 	if (disallowed !== undefined) {
 		return { success: false, error: `--${disallowed} is not valid with --hook` }
 	}
 	const rawHarness = typeof values.hook === 'string' ? values.hook : undefined
-	if (rawHarness !== 'claude') {
+	if (rawHarness === undefined || !isBoardHookHarness(rawHarness)) {
 		return {
 			success: false,
 			error: `--hook takes one of ${BOARD_HOOK_HARNESSES.join(', ')}, not ${quoteText(rawHarness ?? '')}`,
+		}
+	}
+	const rawAs = typeof values.as === 'string' ? values.as : undefined
+	if (rawAs !== undefined && !isValidIdentity(rawAs)) {
+		return {
+			success: false,
+			error: `--as takes a lowercase slug matching ${BOARD_SLUG_PATTERN.source} excluding Windows device names, not ${quoteText(rawAs)}`,
 		}
 	}
 	const rawRoot = typeof values.root === 'string' ? values.root : undefined
@@ -3722,6 +5351,7 @@ export function resolveHookOptions(
 			harness: rawHarness,
 			root: resolveRoot(rawRoot, cwd),
 			cwd: rawCwd === undefined ? cwd : resolvePath(cwd, rawCwd),
+			...(rawAs === undefined ? {} : { session: rawAs }),
 		},
 	}
 }
@@ -3753,11 +5383,15 @@ export async function main(
 		...(values.retract !== undefined ? ['--retract'] : []),
 		...(values.status === true ? ['--status'] : []),
 		...(values.wait === true ? ['--wait'] : []),
+		...(values.watch === true ? ['--watch'] : []),
+		...(values.check === true ? ['--check'] : []),
+		...(values.ack !== undefined ? ['--ack'] : []),
+		...(values.join === true ? ['--join'] : []),
 		...(values.hook !== undefined ? ['--hook'] : []),
 	]
 	if (modes.length === 0) {
 		process.stderr.write(
-			`board: specify one mode (--post, --read, --retract, --status, --wait, or --hook); ${USAGE}\n`,
+			`board: specify one mode (--post, --read, --retract, --status, --wait, --watch, --check, --ack, --join, or --hook); ${USAGE}\n`,
 		)
 		return 64
 	}
@@ -3804,6 +5438,38 @@ export async function main(
 			return 64
 		}
 		return executeWait(options.value)
+	}
+	if (values.watch === true) {
+		const options = resolveWatchOptions(values, cwd, env)
+		if (!options.success) {
+			process.stderr.write(`board: ${options.error}; ${USAGE}\n`)
+			return 64
+		}
+		return executeWatch(options.value)
+	}
+	if (values.check === true) {
+		const options = resolveCheckOptions(values, cwd, env)
+		if (!options.success) {
+			process.stderr.write(`board: ${options.error}; ${USAGE}\n`)
+			return 64
+		}
+		return executeCheck(options.value)
+	}
+	if (values.ack !== undefined) {
+		const options = resolveAckOptions(values, cwd, env)
+		if (!options.success) {
+			process.stderr.write(`board: ${options.error}; ${USAGE}\n`)
+			return 64
+		}
+		return executeAck(options.value)
+	}
+	if (values.join === true) {
+		const options = resolveJoinOptions(values, cwd, env)
+		if (!options.success) {
+			process.stderr.write(`board: ${options.error}; ${USAGE}\n`)
+			return 64
+		}
+		return executeJoin(options.value)
 	}
 	const options = resolveHookOptions(values, cwd)
 	if (!options.success) {

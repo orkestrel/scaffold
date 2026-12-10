@@ -477,7 +477,7 @@ When a study reports a measurement, hold the populations apart as the law states
 - **Refuse.** An old green result carried to a changed subject, because “none survives as a proof”. A labeling floor as a quality control, because that floor “cannot fail”. A label disagreement on equal products as a product difference, because that disagreement “is the labelers' own”. Semantic substitution from a lexical score, because its correlations did not earn that substitution. A population audit that asserts counts alone, because every count can hold while strata fail to cross, one value dominates, boundary values land together, or a ceiling under the bar makes the run measure the grid: in `@orkestrel/learn`, every count holds while all 200 ordinary messages are approvals and one pair of boundary values sits on 202 of 600 subjects. An audit with no negative control, because an audit proves itself by refusing the draw it was written to reject, so rerun it on the prior draw, per `.claude/rules/quality.md` § Instruments. A sum of sole-blocker rows as a bound, because removing one blocker changes which rows the others block and can add wrong rows: report each removal's row-level right and wrong, as `@orkestrel/learn` read `Superseded` gaining 126 right and adding 0 wrong and `Support` gaining 5 right and adding 1 wrong.
 - **Reading.** In the `@orkestrel/learn` package, on its study: “only the rubric contains population membership and expected outputs”. The answers-path scenario stays a specification, not a completed result, and no completed carrier is recorded.
 - **Example.** `@orkestrel/learn` `a6a25c4`: the removal of the regression study held at historical commit `87a6463`, because the subject changes and its assertions no longer apply.
-- **Law.** `.claude/rules/tests.md` § Expensive proofs.
+- **Law.** `.claude/rules/verification.md` § Expensive proofs.
 
 ### Prove truth assignment on a generated corpus
 
@@ -571,7 +571,7 @@ When a command or a setup import can contact a service, a private store, or othe
 - **Refuse.** Runtime metadata read from a private store, because admitted public APIs supply that metadata. A skipped green on a missing resource, because a missing resource is a stop or a red. A type mirror that copies unrelated private scratch, because a mirror holds required scratch inputs only. A resource cap read as a verdict, because a cap bounds work, not verdicts.
 - **Reading.** On `@orkestrel/ollama` runtime metadata: the public `/api/tags`, `/api/show`, and `/api/version` endpoints supply that metadata, no barred data is inspected, and model and version facts are those recorded, not current discovery.
 - **Example.** `@orkestrel/ollama` `6f8b522`: the live wave runs through the setup module of the `service` project.
-- **Law.** `.agents/orchestration.md` § Permission floor and `.claude/rules/tests.md` § Live-service tests.
+- **Law.** `.agents/orchestration.md` § Permission floor and `.claude/rules/verification.md` § Live-service tests.
 
 ### Distinguish source revision, packed bytes, registry resolution, and publication
 

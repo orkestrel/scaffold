@@ -7,105 +7,65 @@ description: Drive a rendered or externally driven surface to shipped quality th
 
 ## Read
 
-`AGENTS.md` § Authority and loading names the files every unit reads. This skill adds
-[capture-harness.md](references/capture-harness.md) before building, eyeballing, or trusting a
-portfolio, the authoritative `*/types.ts` for the surface, its components and partials, and the
-shipped resolved cascade of every stylesheet the surface loads. Preserve dirty and user-owned work.
+Load the files `AGENTS.md` § Authority and loading names together with [capture-harness.md](references/capture-harness.md) before building or trusting a portfolio, the surface's `*/types.ts`, its components and partials, and every loaded stylesheet's resolved cascade. Preserve dirty user-owned work.
 
 ## Judge the rendering, not the source
 
-A claim about a rendered surface is proven by capture, never by reading the code that was
-supposed to produce it. Source-reading review passes a component that renders nothing.
+Claims about rendered surfaces rest on captures, never on source reading alone.
 
-- Generate the portfolio from the journey suite's capture family wherever a Vitest
-  browser project can drive the surface, and from a spawned harness only where none
-  can ([capture-harness.md](references/capture-harness.md)).
-- The portfolio IS the review input: captures at every viewport and every theme the surface declares, an
-  accessibility snapshot, and an interaction log.
-- Source is corroboration for a mechanism, never the proof that the surface shows it.
-- A claim the portfolio cannot show is unproven, not passed. Say so.
-- Prove an externally driven surface's compatibility claim per the `orkestrel-harden` skill's
-  Production hardening → Use real implementations.
+- Generate the portfolio from the journey suite's capture family whenever Vitest Browser Mode can drive the surface, and from a spawned harness only otherwise ([capture-harness.md](references/capture-harness.md)).
+- Supply the complete portfolio to every review: captures across declared viewports and themes, an accessibility snapshot, and an interaction log.
+- Use source to corroborate mechanisms, never to prove rendered output; mark any claim the portfolio cannot show as unproven.
+- Prove externally driven compatibility claims per the `orkestrel-harden` skill's Production hardening → Use real implementations.
 
 ## Select the scope
 
 Choose the smallest scope that satisfies the request:
 
-- **Verdict:** one portfolio, one lane, no fixes.
-- **Round:** portfolio → independent verdicts → reconciliation → fix units → recapture → one
-  re-verdict on the repaired items → independent gates.
-
-A narrow verdict request does not authorize fixes. A polish request authorizes fixing every
-confirmed finding in scope and rebuilding the harness gaps the verdicts expose.
+- **Verdict:** one portfolio, one lane, no fixes; authorizes no edits.
+- **Round:** portfolio → independent verdicts → reconciliation → fix units → recapture → one re-verdict on repaired items → independent gates; authorizes fixing confirmed in-scope findings and harness gaps.
 
 ## Execute the round
 
-1. **Build the portfolio.** Produce the full evidence set with the harness reference, then
-   eyeball every artifact yourself before spending a verdict round on it.
-2. **Seed candidates.** Turn your own mid-integration observations into numbered
-   confirm-or-refute candidates inside the verdict brief.
-3. **Take independent verdicts** on the SAME portfolio, in the shape
-   § "Return the fixed verdict shape" fixes. Judgment runs as the two lanes
-   `.agents/orchestration.md` § Parallelism names: subjective design fit and objective state
-   truth. The mechanical inventory of copy, classes, icons, and accessibility attributes runs as a
-   `checker` lane. This is the surface variant of the review in `.agents/orchestration.md`
-   § Size gate, so its rules bind: each judgment lane is a fresh subagent with a clean context,
-   blind to the other until reconciliation, run once, and no lane is dropped because an engine is
-   dark. A narrow verdict request runs the selected lane once and stops.
-4. **Reconcile.** Confirmed findings get carriers; refuted findings close on the record with
-   the evidence that refuted them; conflicts get a dated ruling. Then walk the reconciled
-   list once and name the fix-brief item carrying each finding.
-5. **Dispatch serialized fix units,** objective lane first because it changes the ground
-   truth the subjective lane reads. Each unit records the failing proof before the
-   repair — the exact command and its red count — and the same command's green count
-   after. Commit each accepted unit before dispatching the next.
-6. **Defer each fix unit's review to the re-verdict.** No separate cross-audit runs; a fix that
-   adopted the verdict's prescription verbatim closes with the recapture alone.
-7. **Recapture,** repairing every harness gap the verdicts exposed. The re-verdict reads the
-   recaptured portfolio, never the old one.
-8. **Re-verdict the repaired items once.** Point the lanes at the recaptured portfolio and only at
-   the items the fix units repaired, plus regressions of an item already in the inventory. A
-   fresh preference about an item already converged is recorded for the user, not made this
-   round's blocker. An item still open after the re-verdict is reported open; the round ends.
-9. **Verify independently.** An independent runner executes the repository-prescribed
-   gates; a fixer's own report never establishes green.
+1. **Build the portfolio.** Generate all required captures per [capture-harness.md](references/capture-harness.md) and inspect every artifact yourself before launching a verdict round.
+2. **Seed candidates.** Convert mid-integration observations into numbered confirm-or-refute candidates in the verdict brief.
+3. **Run independent verdicts.** Dispatch two clean blind lanes on the same portfolio per `.agents/orchestration.md` § Parallelism and § Size gate (subjective design fit, objective state truth), plus `checker` for mechanical inventory.
+4. **Stop narrow requests.** A narrow verdict request runs its selected lane once and stops; never drop a lane because an engine is dark.
+5. **Reconcile.** Give confirmed findings carriers, close refuted items with evidence, rule conflicts on the record, and map every finding to a fix-brief item.
+6. **Dispatch serialized fixes.** Run objective fixes first (they shift ground truth); require pre-edit failing proof and post-edit green proof for each unit, committing each before the next.
+7. **Defer fix review to re-verdict.** Run no separate cross-audit per fix; verbatim verdict prescriptions close on recapture alone.
+8. **Recapture.** Fix every harness gap exposed by verdicts and recapture so the re-verdict reads fresh artifacts rather than prior ones.
+9. **Re-verdict repaired items.** Point lanes at the recaptured portfolio for repaired items and regressions only; log fresh preferences for the user without blocking, report still-open items, and close the round.
+10. **Verify independently.** Run repository gates through an independent `verifier`; fixer self-reports never establish green.
 
 ## Fix the treatment, not the symptom
 
-- Resolve every visual treatment in the shipped cascade before writing it; a dependency's
-  own default rules decide what a bare element renders as.
-- Prove a defect with a test that fails for that defect before the repair exists.
-- Do not narrow a selector, add a local exception, or restyle one instance to make a
-  capture pass while the underlying rule stays wrong.
-- When a law of the repository genuinely conflicts with the surface's required anatomy,
-  stop and report both horns with evidence. An improvised local exception voids an
-  enforced invariant.
+- Resolve every visual treatment in the shipped cascade before editing; dependency defaults determine how bare elements render.
+- Prove each defect with a failing test before fixing it, and never narrow selectors or add local exceptions while the underlying rule stays wrong.
+- When a repository law genuinely conflicts with required surface anatomy, stop and report both horns with evidence instead of improvising a local exception.
 
 ## Return the fixed verdict shape
 
 Every verdict returns:
 
-- one line per item, in the brief's numbering:
+- one line per brief item in order:
   - `RENDERED-PROVEN(<capture>)` — the artifact shows it;
-  - `REGRESSED(<capture>, <what regressed>)` — the artifact shows it is now worse;
-  - `REFUTED(<capture>, <what it shows>)` — the artifact shows a seeded candidate is false;
+  - `REGRESSED(<capture>, <what regressed>)` — the artifact shows degradation;
+  - `REFUTED(<capture>, <what it shows>)` — the artifact disproves a seeded candidate;
   - `NOT-EVIDENCED(<what the portfolio lacks>)` — the portfolio cannot decide it;
-- referrals to another lane, each with the specific evidence and no verdict attached;
-- exactly one final line: `CONVERGED` or `ANOTHER ROUND(<item list>)`.
+- referrals to another lane carrying specific evidence and no verdict;
+- one final line: `CONVERGED` or `ANOTHER ROUND(<item list>)`.
 
-Treat every `NOT-EVIDENCED` line as a harness question first and a product defect second.
-Triage it against the capture reference before it becomes a finding.
+Triage every `NOT-EVIDENCED` line against [capture-harness.md](references/capture-harness.md) as a harness question before logging a product defect.
 
 ## Accept the result
 
-Accept per `.agents/orchestration.md` § Acceptance. Refuse a source-only verdict, a self-audited
-fix unit, and a round without a terminal line. Completion requires:
+Accept per `.agents/orchestration.md` § Acceptance. Refuse source-only verdicts, self-audited fixes, and rounds missing a terminal line. Completion requires:
 
-- every confirmed finding fixed or explicitly ruled out of scope on the record;
-- a final portfolio whose captures show the accepted state;
-- red-then-green evidence for every defect unit;
-- every repaired item converged in the re-verdict against that final portfolio, and every open item named;
-- independent gate evidence.
+- every confirmed finding fixed or ruled out of scope on the record;
+- a final recaptured portfolio proving the accepted state;
+- red-then-green proof for every defect fix unit;
+- every repaired item converged in the re-verdict against the final portfolio, with any open item named;
+- independent gate evidence from `verifier`.
 
-Report what changed, which capture proves each change, the exact test and gate results, and
-any residual risk the portfolio genuinely cannot settle.
+Report changes, proving captures, exact test and gate results, and any residual risk the portfolio cannot settle.

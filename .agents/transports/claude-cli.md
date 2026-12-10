@@ -8,8 +8,11 @@ For harnesses that route work to the Claude Opus 5.5 bench or a Claude Fable 5.2
 node .agents/skills/orkestrel-dispatch/scripts/launch.ts --journal tmp/claude/<unit>.jsonl --errors tmp/claude/<unit>.err --cap <seconds> --status --watch claude -- claude -p "Read tmp/claude/<unit>-brief.md and execute it exactly. Your final message is the report it specifies." --model <alias> --effort high --name <unit> --output-format stream-json --verbose --include-partial-messages --strict-mcp-config --permission-mode <mode>
 ```
 
-- Pass `--model opus` for every frontier route, `--model fable` for deep rounds and consultations `.agents/orchestration.md` § Engines admits where usage allows, and `--model sonnet` for bounded closed-shape work. Never pass a fixed Claude model identifier.
-- For read-only print dispatches (`plan`, `design`, `audit`, `review`, `falsify`, `scout`), prefer `--tools "Read,Glob,Grep" --permission-mode dontAsk` over `--permission-mode plan` so Claude executes directly without interactive plan-subagent instructions. Pass `--permission-mode acceptEdits` or `auto` for bounded workspace writers per brief scope.
+- Pass `--model opus` for every frontier route, `--model fable` for deep rounds and consultations `.agents/orchestration.md` § Engines admits where usage allows, and `--model sonnet` for bounded closed-shape work.
+- Never pass a fixed Claude model identifier.
+- For read-only print dispatches (`plan`, `design`, `audit`, `review`, `falsify`, `scout`), prefer `--tools "Read,Glob,Grep" --permission-mode dontAsk` over `--permission-mode plan`.
+- That choice makes Claude execute directly without interactive plan-subagent instructions.
+- Pass `--permission-mode acceptEdits` or `auto` for bounded workspace writers per brief scope.
 - Pass `--strict-mcp-config` by default when the brief names no MCP server, and pass `--no-session-persistence` on one-shot probes and single-turn consultations. Retain session persistence when a lane may resume by session id.
 - Watch live milestones with `node .agents/skills/orkestrel-dispatch/scripts/watch.ts --claude tmp/claude/<unit>.jsonl`, or pass `--watch claude` to `launch.ts` on attached runs.
 - Write the brief to `tmp/claude/<unit>-brief.md` with `scripts/brief.ts --lane claude`; the prompt is a pointer to it.
@@ -19,6 +22,8 @@ node .agents/skills/orkestrel-dispatch/scripts/launch.ts --journal tmp/claude/<u
 
 ## Availability
 
-- Probe with `node .agents/skills/orkestrel-dispatch/scripts/bench.ts --claude [--model fable|opus]` before the first bench use in a session. `live: false` or a refusing `rate_limit_event` records the bench dark: return it at once with the fallback named, so the Orchestrator records Fable or Opus unavailable for the round. Where the binary is absent, name the install command for the `claude` CLI so the Orchestrator can put it to the user in the same turn.
+- Probe with `node .agents/skills/orkestrel-dispatch/scripts/bench.ts --claude [--model fable|opus]` before the first bench use in a session.
+- `live: false` or a refusing `rate_limit_event` records the bench dark: return it at once with the fallback named, so the Orchestrator records Fable or Opus unavailable for the round.
+- Where the binary is absent, name the install command for the `claude` CLI so the Orchestrator can put it to the user in the same turn.
 - Never install, authenticate, or substitute an API key, access token, or copied auth file.
 - Never route orchestration or acceptance across this bridge. Never read credentials, edit, or spawn another agent.

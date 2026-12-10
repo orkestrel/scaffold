@@ -7,107 +7,38 @@ description: Look back at a long campaign to learn from its mistakes and success
 
 ## Read
 
-`AGENTS.md` § Authority and loading names the files every unit reads. This skill adds the
-references the round needs: [instruction-audit.md](references/instruction-audit.md) before
-auditing the agent, rule, skill, and process layer; [field-testing.md](references/field-testing.md)
-before running or judging a live field pass of an agent-facing surface;
-[retention.md](references/retention.md) before retiring the campaign folder.
+Load the files `AGENTS.md` § Authority and loading names together with the debrief references needed: [instruction-audit.md](references/instruction-audit.md) before auditing agents, rules, skills, and process; [field-testing.md](references/field-testing.md) before live field passes; [retention.md](references/retention.md) before retiring the campaign folder.
 
-The debrief judges the artifact and the process that produced it. Record a practice that worked
-as a refinement.
+The debrief judges both the delivered artifact and the process that produced it, recording working practices as refinements.
 
 ## The debrief laws
 
-- **The campaign record is the primary source.** Dispatches, deviation reports, audit
-  verdicts, gate outputs, commit messages, and live transcripts are evidence; recollection
-  is not. Quote verbatim — a paraphrase cannot be re-verified later.
-- **Use it before you judge it.** Where the campaign built something consumable — a
-  package, an app, an agent-facing surface — drive it with representative real consumers
-  before writing findings about it. For agent-facing surfaces, follow
-  [field-testing.md](references/field-testing.md).
-- Assign every finding a bucket: fix now; a refinement class named in
-  [instruction-audit.md](references/instruction-audit.md) § Refinement classes; package promotion;
-  guide truth; roadmap; stays as-is with the reason; or dropped on the record with the refuting
-  evidence. For a refinement, use the class name verbatim.
-- **Fixes are re-proven by the evidence class that found them.** A defect found in live
-  use closes with live use; a process failure closes when the next campaign round runs
-  the corrected process.
-- **Portable versus resident.** Learnings reusable beyond the repository — process
-  doctrine, role charters, rules, skills — land in the portable canon and propagate
-  through the scaffold host inventory. Repository truth lands in the guide; forward work
-  in `ROADMAP.md`. Nothing load-bearing stays only in the campaign folder.
-- **The campaign folder is ephemeral.** Fold every surviving truth into its destination,
-  then retire the folder through [retention.md](references/retention.md): its checks close
-  the deletion and the owner's explicit go-ahead authorizes it, in that order. Never
-  silently, never as residue.
+- **Campaign record is primary.** Quote dispatches, deviations, verdicts, gate outputs, commits, and transcripts verbatim; recollection is not evidence.
+- **Use before judging.** Drive any consumable package, app, or agent surface with real consumers before filing findings ([field-testing.md](references/field-testing.md) for agent surfaces).
+- **Bucket every finding:** immediate fix, verbatim class from [instruction-audit.md](references/instruction-audit.md) § Refinement classes, package promotion, guide truth, roadmap, stays as-is, or dropped with evidence.
+- **Re-prove by defect class.** Close live-use defects with live use, and process failures when the next round runs the corrected process.
+- **Portable versus resident.** Land reusable canon (charters, rules, skills, process) in scaffold's host inventory, repo truth in guides, and future work in `ROADMAP.md`; leave nothing load-bearing only in `.orkestrel/`.
+- **Campaign folder is ephemeral.** Fold surviving truth to its home, then retire `.orkestrel/` through [retention.md](references/retention.md) (checks first, then owner go-ahead).
 
 ## Run the round
 
-1. **Scope and gather.** Name the campaign(s) under debrief. Assemble the record from the
-   campaign folder (`.claude/rules/campaign.md` § Layout): `plan.md`, `ledger.md`, `gaps.md`,
-   `ideas.md`, and the verdict files, plus the roster (`.agents/orchestration.md` § Sessions
-   and consultation), the deviations and recoveries it and the unit reports record, gate
-   history, and any live transcripts. State what evidence exists and what must be
-   produced fresh.
-2. **Field evidence.** Drive what was built with real consumers where a consumable
-   surface exists. Record every pass verbatim.
-3. **Artifact audits.** Layer and boundary truth: does app code belong a layer down in
-   src, does src carry application policy, does either duplicate a declared ecosystem
-   primitive? Package promotion: what grew into a reusable mechanism that belongs in an
-   existing package or justifies a new one, judged by the extraction signals in
-   `.agents/orchestration.md` § Depth, breadth, and machinery and mapped dependency-first
-   so promotion order is executable. Sweep test infrastructure both ways: name every
-   local test helper or fixture whose semantics an installed shared-package export already
-   covers (compare against the declarations each repository compiles with, and adopt
-   rather than keep), and name every instrument two or more packages built independently
-   (count a value set fed through one proof loop as one implementation, whether the set
-   sits beside the loop or its assertions are spelled out one by one). Every row ends
-   implement, repair, retain, or intentionally exclude, with evidence.
-4. **Process retrospective.** Walk the campaign record for both failure and success:
-   dispatches that deviated and why; recoveries that worked (codify the mechanism that
-   saved them); estimates versus observed durations; audit rounds that caught real
-   defects versus rounds that churned; anything the orchestrator absorbed that a dispatch
-   owned, or dispatched that the orchestrator owned. Record each unit's estimate beside its
-   observed duration as one table in the debrief record.
-5. **Instruction-set audit.** Audit the agents, rules, skills, and orchestration
-   contract themselves against the campaign record, using the blind-pass method in
-   [instruction-audit.md](references/instruction-audit.md). What confused an executor is
-   a defect in the instruction, not the executor.
-6. **Reconcile into the campaign folder.** Number the findings, attach verbatim
-   evidence, bucket every one. Where audit lanes disagree, rule each divergence on the
-   record with the reason.
-7. **Land the refinements.** Dispatch fix-now findings as bounded units under the
-   repository's engine contract; make the canon edits (charters, rules, skills,
-   orchestration contract) with the owner's direction where the root contract is
-   touched; re-prove per the re-proving law in § "The debrief laws".
-8. **Propagate.** Portable changes are made in the scaffold repository's host inventory,
-   staged, gated, and committed; editing one project's checkout propagates nothing. Push on
-   the user's go-ahead (`.agents/orchestration.md` § Acceptance). Verify the
-   generated-workspace proofs stay green so new projects inherit the refined canon.
-9. **Dispose.** Present the disposition map — finding table with carriers, the canon
-   delta, what remains open — and retire the campaign folder through
-   [retention.md](references/retention.md), which owns the checks, the go-ahead, the
-   `tmp/` sweep, and the prune commit's promotion record. When the round ends
-   `DEBRIEF: OPEN`, name in the disposition map, beside each open carrier, the stopgap every
-   brief carries until that carrier lands.
+1. **Scope and gather.** Name target campaigns and collect `.orkestrel/` files (`.claude/rules/campaign.md` § Layout), roster, deviations, recoveries, gate history, and transcripts, noting what needs fresh evidence.
+2. **Field evidence.** Drive consumable surfaces with real consumers and record every pass verbatim.
+3. **Layer and promotion audit.** Audit `app` vs `src` boundaries, ecosystem reuse, and promotion candidates using `.agents/orchestration.md` § Depth, breadth, and machinery mapped dependency-first.
+4. **Test-infrastructure sweep.** Flag local helpers covered by installed shared packages and instruments duplicated across two or more packages; mark every row implement, repair, retain, or exclude with evidence.
+5. **Process retrospective.** Audit deviations, effective recoveries, estimate-versus-observed durations (in one debrief table), productive vs churning audits, and misrouted orchestrator work.
+6. **Instruction-set audit.** Run blind passes on agents, rules, skills, and orchestration per [instruction-audit.md](references/instruction-audit.md); treat executor confusion as an instruction defect.
+7. **Reconcile.** Number findings in the campaign folder with verbatim evidence and buckets, ruling any lane divergence on the record.
+8. **Land refinements.** Dispatch immediate fixes as bounded units, apply canon edits with owner direction on root contracts, and re-prove per § The debrief laws.
+9. **Propagate.** Land portable updates in scaffold's host inventory, gate and commit them, push only on user go-ahead (`.agents/orchestration.md` § Acceptance), and verify generated-workspace proofs pass.
+10. **Dispose.** Present the disposition map (carriers, canon delta, open stopgaps if `DEBRIEF: OPEN`) and retire `.orkestrel/` per [retention.md](references/retention.md).
 
 ## Assign the lanes
 
-- Dispatch steps 3 and 4 as one read-only lane: `reviewer` holding the subjective lane, in a
-  clean context, on an engine that wrote none of the decisions it judges, per
-  `.agents/orchestration.md` § Engines. Name `orkestrel-debrief` in the dispatch, so this
-  return shape binds: numbered findings, most severe first, each with its verbatim evidence;
-  each artifact-audit row with its ruling; and exactly one terminal line,
-  `RETRO: <finding ids, or none>`.
-- Dispatch a sweep whose criteria are mechanical to `checker`, or to `scout` when it marks a
-  population a script listed.
-- Dispatch step 5's lanes per [instruction-audit.md](references/instruction-audit.md) § Blind
-  passes, one brief.
+- Dispatch steps 3–5 as one read-only `reviewer` lane (subjective, clean context, non-author engine per `.agents/orchestration.md` § Engines) naming `orkestrel-debrief`.
+- Require that lane to return numbered findings (most severe first with verbatim evidence), artifact-audit rulings, and one terminal line: `RETRO: <finding ids, or none>`.
+- Route mechanical sweeps to `checker` (or `scout` for scripted populations), and dispatch step 6 per [instruction-audit.md](references/instruction-audit.md) § Blind passes.
 
 ## Verdict shape
 
-Each round ends with one fixed report: the finding table (id, evidence pointer, bucket,
-carrier), the canon delta (files created or changed, per layer: agents, rules, skills,
-process, guide, roadmap), the re-proof evidence, and exactly one terminal line —
-`DEBRIEF: FOLDED` when every finding has a carrier and the propagation is committed in scaffold, or
-`DEBRIEF: OPEN` with the blocking items.
+End each round with one report containing the finding table (`id`, `evidence pointer`, `bucket`, `carrier`), canon delta by layer, re-proof evidence, and one terminal line: `DEBRIEF: FOLDED` (all findings carried and propagated in scaffold) or `DEBRIEF: OPEN` with blocking items.

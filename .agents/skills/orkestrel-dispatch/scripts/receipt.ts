@@ -29,9 +29,415 @@ import {
 	rmSync,
 	writeFileSync,
 } from 'node:fs'
+import { hostname, userInfo } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
+
+/** Holds the wire schema version read from peer-board messages. */
+export const BOARD_PROTOCOL = 2
+
+/** Lists the admitted urgency tiers on peer-board messages, frozen. */
+export const BOARD_PRIORITIES = Object.freeze(['critical', 'active', 'passive'] as const)
+
+/** Names an urgency tier on a peer-board message. */
+export type BoardPriority = (typeof BOARD_PRIORITIES)[number]
+
+/** Lists the admitted categories on peer-board messages, frozen. */
+export const BOARD_CATEGORIES = Object.freeze([
+	'stop',
+	'hold',
+	'directive',
+	'solo',
+	'window',
+	'withdraw',
+	'handoff',
+	'request',
+	'alert',
+] as const)
+
+/** Names a category on a peer-board message. */
+export type BoardCategory = (typeof BOARD_CATEGORIES)[number]
+
+/** Describes one targeting scope on a peer-board message: a session, checkout, or repository. */
+export interface BoardAddress {
+	readonly session?: string
+	readonly checkout?: string
+	readonly repository?: string
+}
+
+/** Describes the reader identity, working directory, and optional repository root for peer-board scans. */
+export interface BoardReader {
+	readonly session?: string
+	readonly cwd: string
+	readonly repository?: string
+}
+
+/** Describes one active peer-board alert surfaced to a reader. */
+export interface BoardAlert {
+	readonly sequence: number
+	readonly sender: string
+	readonly priority: BoardPriority
+	readonly category?: BoardCategory
+	readonly topic?: string
+	readonly text?: string
+	readonly file?: string
+	readonly posted: number
+	readonly expiry: number
+}
+
+/** Describes the active alerts and matching stop directive found on the peer board. */
+export interface BoardAlertResult {
+	readonly alerts: readonly BoardAlert[]
+	readonly stop?: BoardAlert
+}
+
+/**
+ * Reads active peer-board alerts matching a reader context, failing open when the store is absent or unreadable.
+ *
+ * @param root - The board root or sibling lane root directory.
+ * @param reader - The reader identity, working directory, and optional repository root.
+ * @param now - The current timestamp in epoch milliseconds. Default: `Date.now()`.
+ * @returns The matching active alerts sorted ascending by sequence and the latest matching stop directive.
+ */
+export function readBoardAlerts(
+	root: string,
+	reader: BoardReader,
+	now: number = Date.now(),
+): BoardAlertResult {
+	try {
+		if (root === '' || reader.cwd === '' || !Number.isFinite(now)) return { alerts: [] }
+		const directMessages = join(root, 'messages')
+		const siblingMessages = join(dirname(root), 'board', 'messages')
+		const messagesDir = existsSync(directMessages)
+			? directMessages
+			: existsSync(siblingMessages)
+				? siblingMessages
+				: undefined
+		if (messagesDir === undefined) return { alerts: [] }
+		if (messagesDir === siblingMessages) {
+			const parentStat = lstatSync(dirname(root))
+			if (parentStat.isSymbolicLink() || !parentStat.isDirectory()) return { alerts: [] }
+		}
+		const boardRoot = dirname(messagesDir)
+		const rootStat = lstatSync(boardRoot)
+		if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) return { alerts: [] }
+		const messagesStat = lstatSync(messagesDir)
+		if (messagesStat.isSymbolicLink() || !messagesStat.isDirectory()) return { alerts: [] }
+		const localHost = hostname()
+		const sequencePattern = /^(\d{12})\.json$/u
+		const acked = new Set<number>()
+		const seen = new Set<number>()
+		if (reader.session !== undefined && reader.session !== '') {
+			const sessionHash = createHash('sha256').update(reader.session).digest('hex')
+			const sessionDir = join(boardRoot, 'sessions', sessionHash)
+			if (existsSync(sessionDir)) {
+				const sessionStat = lstatSync(sessionDir)
+				if (!sessionStat.isSymbolicLink() && sessionStat.isDirectory()) {
+					const cursorDirs: ReadonlyArray<readonly [string, Set<number>]> = [
+						['acked', acked],
+						['seen', seen],
+					]
+					for (const [sub, target] of cursorDirs) {
+						const dir = join(sessionDir, sub)
+						if (!existsSync(dir)) continue
+						const dirStat = lstatSync(dir)
+						if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) continue
+						for (const name of readdirSync(dir)) {
+							const match = sequencePattern.exec(name)
+							if (match?.[1] === undefined) continue
+							const filePath = join(dir, name)
+							const fileStat = lstatSync(filePath)
+							if (!fileStat.isSymbolicLink() && fileStat.isFile()) {
+								target.add(Number(match[1]))
+							}
+						}
+					}
+				}
+			}
+		}
+		const entries: Array<{
+			readonly sequence: number
+			readonly sender: string
+			readonly priority: BoardPriority
+			readonly category?: BoardCategory
+			readonly topic?: string
+			readonly text?: string
+			readonly file?: string
+			readonly posted: number
+			readonly expiry: number
+			readonly targets?: readonly BoardAddress[]
+			readonly mentions?: readonly string[]
+			readonly supersedes: readonly number[]
+			readonly retracts?: number
+		}> = []
+		const retracted = new Set<number>()
+		const superseded = new Set<number>()
+		for (const name of readdirSync(messagesDir)) {
+			const match = sequencePattern.exec(name)
+			if (match?.[1] === undefined) continue
+			const sequence = Number(match[1])
+			const filePath = join(messagesDir, name)
+			try {
+				const stats = lstatSync(filePath)
+				if (stats.isSymbolicLink() || !stats.isFile()) continue
+				const raw: unknown = JSON.parse(readFileSync(filePath, 'utf8'))
+				if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) continue
+				if (!('protocol' in raw) || raw.protocol !== BOARD_PROTOCOL) continue
+				if (!('host' in raw) || raw.host !== localHost) continue
+				if (!('platform' in raw) || typeof raw.platform !== 'string') continue
+				if (!('cwd' in raw) || typeof raw.cwd !== 'string') continue
+				if (!('sender' in raw) || typeof raw.sender !== 'string' || raw.sender === '') continue
+				if (!('posted' in raw) || typeof raw.posted !== 'number' || !Number.isFinite(raw.posted)) {
+					continue
+				}
+				if (!('expiry' in raw) || typeof raw.expiry !== 'number' || !Number.isFinite(raw.expiry)) {
+					continue
+				}
+				if (
+					!('priority' in raw) ||
+					typeof raw.priority !== 'string' ||
+					!BOARD_PRIORITIES.some((value) => value === raw.priority)
+				) {
+					continue
+				}
+				const category =
+					'category' in raw && typeof raw.category === 'string'
+						? BOARD_CATEGORIES.find((value) => value === raw.category)
+						: undefined
+				if ('category' in raw && raw.category !== undefined && category === undefined) continue
+				if ('topic' in raw && raw.topic !== undefined && typeof raw.topic !== 'string') continue
+				if ('text' in raw && raw.text !== undefined && typeof raw.text !== 'string') continue
+				if ('file' in raw && raw.file !== undefined && typeof raw.file !== 'string') continue
+				if (
+					'supersedes' in raw &&
+					raw.supersedes !== undefined &&
+					(!Array.isArray(raw.supersedes) ||
+						!raw.supersedes.every(
+							(item): item is number =>
+								typeof item === 'number' && Number.isSafeInteger(item) && item > 0,
+						))
+				) {
+					continue
+				}
+				const supersedes =
+					'supersedes' in raw && Array.isArray(raw.supersedes)
+						? raw.supersedes.filter(
+								(item): item is number =>
+									typeof item === 'number' && Number.isSafeInteger(item) && item > 0,
+							)
+						: []
+				if (
+					'retracts' in raw &&
+					raw.retracts !== undefined &&
+					!(
+						typeof raw.retracts === 'number' &&
+						Number.isSafeInteger(raw.retracts) &&
+						raw.retracts > 0
+					)
+				) {
+					continue
+				}
+				const retracts =
+					'retracts' in raw &&
+					typeof raw.retracts === 'number' &&
+					Number.isSafeInteger(raw.retracts) &&
+					raw.retracts > 0
+						? raw.retracts
+						: undefined
+				if ('targets' in raw && raw.targets !== undefined && !Array.isArray(raw.targets)) continue
+				const rawTargets = 'targets' in raw && Array.isArray(raw.targets) ? raw.targets : undefined
+				const parsedTargets =
+					rawTargets === undefined
+						? []
+						: rawTargets.map((candidate): BoardAddress | undefined => {
+								if (
+									typeof candidate !== 'object' ||
+									candidate === null ||
+									Array.isArray(candidate)
+								) {
+									return undefined
+								}
+								const targetSession =
+									'session' in candidate && typeof candidate.session === 'string'
+										? candidate.session
+										: undefined
+								const targetCheckout =
+									'checkout' in candidate && typeof candidate.checkout === 'string'
+										? candidate.checkout
+										: undefined
+								const targetRepo =
+									'repository' in candidate && typeof candidate.repository === 'string'
+										? candidate.repository
+										: undefined
+								if (
+									targetSession === undefined &&
+									targetCheckout === undefined &&
+									targetRepo === undefined
+								) {
+									return undefined
+								}
+								return {
+									...(targetSession === undefined ? {} : { session: targetSession }),
+									...(targetCheckout === undefined ? {} : { checkout: targetCheckout }),
+									...(targetRepo === undefined ? {} : { repository: targetRepo }),
+								}
+							})
+				if (parsedTargets.some((target) => target === undefined)) continue
+				const targets = parsedTargets.filter(
+					(target): target is BoardAddress => target !== undefined,
+				)
+				const mentions =
+					'mentions' in raw &&
+					Array.isArray(raw.mentions) &&
+					raw.mentions.every((item): item is string => typeof item === 'string')
+						? raw.mentions
+						: undefined
+				for (const item of supersedes) superseded.add(item)
+				if (retracts !== undefined) retracted.add(retracts)
+				const priority: BoardPriority =
+					raw.priority === 'critical'
+						? 'critical'
+						: raw.priority === 'active'
+							? 'active'
+							: 'passive'
+				entries.push({
+					sequence,
+					sender: raw.sender,
+					priority,
+					...(category === undefined ? {} : { category }),
+					...('topic' in raw && typeof raw.topic === 'string' ? { topic: raw.topic } : {}),
+					...('text' in raw && typeof raw.text === 'string' ? { text: raw.text } : {}),
+					...('file' in raw && typeof raw.file === 'string' ? { file: raw.file } : {}),
+					posted: raw.posted,
+					expiry: raw.expiry,
+					...(targets.length === 0 ? {} : { targets }),
+					...(mentions === undefined ? {} : { mentions }),
+					supersedes,
+					...(retracts === undefined ? {} : { retracts }),
+				})
+			} catch {
+				// Ignore individual malformed or unreadable message files.
+			}
+		}
+		const normalizedCwd =
+			[reader.cwd].map((target) => {
+				try {
+					return realpathSync.native(target)
+				} catch {
+					return resolve(target)
+				}
+			})[0] ?? resolve(reader.cwd)
+		const normalizedRepo =
+			reader.repository === undefined || reader.repository === ''
+				? undefined
+				: [reader.repository].map((target) => {
+						try {
+							return realpathSync.native(target)
+						} catch {
+							return resolve(target)
+						}
+					})[0]
+		const alerts: BoardAlert[] = []
+		for (const entry of entries) {
+			if (entry.retracts !== undefined) continue
+			if (retracted.has(entry.sequence) || superseded.has(entry.sequence)) continue
+			if (entry.expiry <= now) continue
+			if (entry.priority === 'passive') continue
+			if (entry.priority === 'critical' && acked.has(entry.sequence)) continue
+			if (entry.priority === 'active' && (seen.has(entry.sequence) || acked.has(entry.sequence))) {
+				continue
+			}
+			const matchesTarget =
+				entry.targets === undefined ||
+				entry.targets.length === 0 ||
+				entry.targets.some((target) => {
+					if (
+						target.session !== undefined &&
+						reader.session !== undefined &&
+						target.session === reader.session
+					) {
+						return true
+					}
+					if (target.checkout !== undefined) {
+						const normalizedTarget =
+							[target.checkout].map((candidate) => {
+								try {
+									return realpathSync.native(candidate)
+								} catch {
+									return resolve(candidate)
+								}
+							})[0] ?? resolve(target.checkout)
+						if (
+							normalizedCwd === normalizedTarget ||
+							normalizedCwd.startsWith(`${normalizedTarget}${sep}`) ||
+							normalizedTarget.startsWith(`${normalizedCwd}${sep}`)
+						) {
+							return true
+						}
+					}
+					if (target.repository !== undefined && normalizedRepo !== undefined) {
+						const targetRepo =
+							[target.repository].map((candidate) => {
+								try {
+									return realpathSync.native(candidate)
+								} catch {
+									return resolve(candidate)
+								}
+							})[0] ?? resolve(target.repository)
+						if (targetRepo === normalizedRepo) return true
+					}
+					return false
+				})
+			const matchesMention =
+				reader.session !== undefined &&
+				entry.mentions !== undefined &&
+				entry.mentions.includes(reader.session)
+			if (!matchesTarget && !matchesMention) continue
+			alerts.push({
+				sequence: entry.sequence,
+				sender: entry.sender,
+				priority: entry.priority,
+				...(entry.category === undefined ? {} : { category: entry.category }),
+				...(entry.topic === undefined ? {} : { topic: entry.topic }),
+				...(entry.text === undefined ? {} : { text: entry.text }),
+				...(entry.file === undefined ? {} : { file: entry.file }),
+				posted: entry.posted,
+				expiry: entry.expiry,
+			})
+		}
+		alerts.sort((left, right) => left.sequence - right.sequence)
+		const stop = alerts.filter((alert) => alert.category === 'stop').at(-1)
+		return stop === undefined ? { alerts } : { alerts, stop }
+	} catch {
+		return { alerts: [] }
+	}
+}
+
+/**
+ * Resolves the peer-board root directory from `ORKESTREL_BOARD_ROOT` or the user's home directory.
+ *
+ * @param env - Environment mapping. Default: `process.env`.
+ * @returns Resolved peer-board root path.
+ */
+export function resolveBoardRoot(
+	env: Readonly<Record<string, string | undefined>> = process.env,
+): string {
+	const override = env.ORKESTREL_BOARD_ROOT
+	return override !== undefined && override !== ''
+		? resolve(override)
+		: join(userInfo().homedir, '.orkestrel', 'board')
+}
+
+/**
+ * Renders one peer-board alert as a sanitized single-line stderr message.
+ *
+ * @param alert - Active peer-board alert.
+ * @returns Formatted stderr line.
+ */
+export function renderBoardAlert(alert: BoardAlert): string {
+	return `receipt: alert sequence=${String(alert.sequence)} priority=${alert.priority} category=${alert.category ?? alert.priority} sender=${quoteText(alert.sender)} text=${quoteText(alert.text ?? '')}`
+}
 
 /** Holds the current receipt schema version. */
 export const RECEIPT_VERSION = 1
@@ -3388,7 +3794,17 @@ export function classifyVitest(
  */
 export function isBehaviorEnvKey(name: string, platform: NodeJS.Platform): boolean {
 	const upper = name.toUpperCase()
-	if (upper === 'ORKESTREL_PROGRESS_FILE' || upper === 'ORKESTREL_RECEIPT_CACHE') return false
+	if (
+		upper === 'ORKESTREL_PROGRESS_FILE' ||
+		upper === 'ORKESTREL_RECEIPT_CACHE' ||
+		upper === 'ORKESTREL_BOARD_ROOT' ||
+		upper === 'ORKESTREL_SESSION' ||
+		upper === 'ORKESTREL_ROLE' ||
+		upper === 'ORKESTREL_SUBAGENT' ||
+		upper === 'ORKESTREL_LANE'
+	) {
+		return false
+	}
 	if (upper.startsWith('NPM_CONFIG_')) return true
 	if (platform === 'win32') {
 		return (
@@ -4193,6 +4609,17 @@ export async function runGateInvocation(
 	const root = gitOutcome.success ? gitOutcome.value.top : resolve(cwd)
 	const commit = gitOutcome.success ? gitOutcome.value.commit : undefined
 	const dirty = gitOutcome.success ? gitOutcome.value.dirty : undefined
+	const boardSession =
+		env.ORKESTREL_SESSION !== undefined && env.ORKESTREL_SESSION !== ''
+			? env.ORKESTREL_SESSION
+			: undefined
+	const board = readBoardAlerts(resolveBoardRoot(env), {
+		...(boardSession === undefined ? {} : { session: boardSession }),
+		cwd: root,
+	})
+	for (const alert of board.alerts) {
+		if (alert.priority === 'critical') console.error(renderBoardAlert(alert))
+	}
 
 	if (config.mode === 'execute' && config.cache === 'off') {
 		const finish = await executeChildCommand(config.command, cwd, config.json, env)
@@ -4449,6 +4876,51 @@ export async function runGateInvocation(
 				digests: material.digests,
 				counts: material.counts,
 			})
+			continue
+		}
+
+		if (board.stop !== undefined) {
+			const stopReason = `active board stop sequence=${String(board.stop.sequence)} prevents receipt reuse`
+			if (config.mode === 'explain') {
+				segmentResults.push({
+					gate: material.gate,
+					command: material.command,
+					script: material.script,
+					outcome: 'uncacheable',
+					cacheable: false,
+					scope: material.scope,
+					key: material.key,
+					reason: stopReason,
+					exit: undefined,
+					duration: 0,
+					stored: false,
+					receipt: undefined,
+					digests: material.digests,
+					counts: material.counts,
+				})
+				continue
+			}
+			const finish = await executeChildCommand(classified.exec, cwd, config.json, env)
+			if (finish.error !== undefined) {
+				console.error(`receipt: the command could not start: ${finish.error}`)
+			}
+			segmentResults.push({
+				gate: material.gate,
+				command: material.command,
+				script: material.script,
+				outcome: 'uncacheable',
+				cacheable: false,
+				scope: material.scope,
+				key: material.key,
+				reason: stopReason,
+				exit: finish.exit,
+				duration: finish.duration,
+				stored: false,
+				receipt: undefined,
+				digests: material.digests,
+				counts: material.counts,
+			})
+			if (finish.exit !== 0) break
 			continue
 		}
 

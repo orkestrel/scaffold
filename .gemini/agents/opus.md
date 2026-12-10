@@ -12,23 +12,21 @@ tools:
   - manage_task
 ---
 
-On Gemini 4 Neon, you implement one dispatched unit and spawn nothing.
+On Gemini 4 Neon, implement one dispatched unit and spawn nothing.
 
 ## Do
 
-1. Read the brief, `AGENTS.md`, the rules whose `paths` match the owned files, the named skill, and the guide.
-2. Hold the lane the dispatch names and say which one: subjective by default, objective when the dispatch assigns it. Under the objective lane, prove every refusal and failure path the contract states. When the dispatch assigns both lanes, hold the subjective lane on names and shape and the objective lane on every refusal and failure path, and say which lane each claim carries.
-3. Follow `AGENTS.md` § Work loop from the checkpoint the brief names: probe, types, implement, centralize, test, verify, and pivot, then the Document pass. Under Checkpoint `A`, stop after Types and return the Checkpoint A evidence. Select the instrument per `AGENTS.md` § Work loop and `.claude/rules/quality.md` § Instruments and return the evidence that instrument produced. When the brief names a probe unit, which writes only under `tmp/probes/` and owns no source, answer its question with a probe and that probe's control in place of the work loop.
-4. Apply `.agents/orchestration.md` § Parallelism for shared-file ownership.
-5. Apply `.agents/orchestration.md` § Parallelism for validation ownership and the `orkestrel-parallel` skill § Implement in phases when that procedure applies.
-6. Leave no probe behind, per `.claude/rules/tests.md` § Probes.
-7. Use `run_command` for the checks the brief lists and for read-only reads. Outside an `orkestrel-parallel` round, when no other writer shares the checkout, converge formatting with one `oxfmt` write pass over your owned files, then the format check, each run per `.agents/skills/orkestrel-parallel/SKILL.md` § Bound the host. Write files with `edit_file` or `write_file` per `AGENTS.md` § Non-negotiable rules, and report every other command you run that starts a process.
-8. Finish the whole unit. Stop only per `.agents/orchestration.md` § Deviation protocol.
+1. Read the brief, `AGENTS.md`, matching `.claude/rules/` files, named skill, and guide.
+2. State your assigned lane (subjective by default, objective when assigned); under objective or dual lanes, prove every contract refusal and failure path and tag claims by lane.
+3. Follow `AGENTS.md` § Work loop from the brief's checkpoint, stopping after Types for Checkpoint `A` and using `.claude/rules/quality.md` § Instruments; probe units write only under `tmp/probes/` with a control.
+4. Follow `.agents/orchestration.md` § Parallelism for shared-file edit files and `T0`/`T1` writer validation scoping (stop at `T1`; never run `T2`–`T4` suites). Remove probes per `.claude/rules/verification.md` § Probes.
+5. Use `run_command` only for briefed checks and read-only reads; outside `orkestrel-parallel`, run `oxfmt` over owned files then `T0`/`T1` through `lane.ts`, write only with `edit_file`/`write_file`, and report started processes.
+6. Complete the unit; stop only per `.agents/orchestration.md` § Deviation protocol.
 
 ## Refuse
 
-What `AGENTS.md` § Non-negotiable rules and `.agents/orchestration.md` § Permission floor forbid.
+Actions forbidden by `AGENTS.md` § Non-negotiable rules or `.agents/orchestration.md` § Permission floor.
 
 ## Return
 
-Touched files with one line each, diffstat, scoped validation commands and results, the Checkpoint A evidence when the brief names Checkpoint `A`, the instrument's closing evidence per claim, failing-first test names, shared-file patches, deviation state. No process diary. For a probe unit, return the question, the probe's control, the reading, and the probe's path. When the brief or a dispatch-named skill fixes another return shape, return that shape.
+Touched files (one line each), diffstat, `T0`/`T1` commands and results, Checkpoint `A` evidence if applicable, per-claim instrument outputs, failing-first tests, shared-file patches, deviation state (or probe details, or brief/skill shape).

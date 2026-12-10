@@ -31,15 +31,19 @@ import { createScratch } from '@orkestrel/test/server'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
 	BOARD_CATEGORIES,
+	BOARD_HOLD_PROTOCOL,
 	BOARD_HOOK_PREFIX,
 	BOARD_HOOK_TIMEOUT_MS,
 	BOARD_LINK_RETRY_DELAY_MS,
 	BOARD_MAX_CAP_SECONDS,
 	BOARD_MAX_ENTRIES,
+	BOARD_MAX_STAGE_BYTES,
 	BOARD_MAX_TEXT_BYTES,
 	BOARD_MAX_TTL_SECONDS,
+	BOARD_PRETOOLUSE_THROTTLE_MS,
 	BOARD_PROTOCOL,
 	BOARD_RESERVED_NAMES,
+	BOARD_ROSTER_STALE_MS,
 	BOARD_SESSION_MAX_AGE_MS,
 	BOARD_STAGE_STALE_MS,
 	OPTIONS,
@@ -47,19 +51,30 @@ import {
 	createStoreDirectories,
 	evictBoardStore,
 	executeWait,
+	extractBoardMentions,
 	filterActiveEntries,
+	hasLiveSoloHold,
 	isBoardWaiter,
 	isPlainObject,
 	isValidIdentity,
 	knockWaiter,
 	linkStageFile,
 	main,
+	matchesBoardEntry,
+	matchesLiveSoloHold,
 	matchesSafeSocketPath,
+	normalizeNative,
+	readAckedSequences,
+	readBoardCursor,
+	readBoardStatus,
 	readMessagesDirectory,
+	readRosterMembers,
 	readSeenSequences,
 	readSessionLatestMtime,
 	renderEntryLine,
 	resolveGitCommonDir,
+	resolveHookIdentity,
+	resolveLaneRoot,
 	resolveRoot,
 	sanitizeBoardText,
 	sharesDirectory,
@@ -357,14 +372,18 @@ describe('board.ts', () => {
 			['multiline lf text on post', ['--post', '--as', 'a', '--text', 'line1\nline2']],
 			['multiline cr text on post', ['--post', '--as', 'a', '--text', 'line1\rline2']],
 			[
-				'oversized utf8 text over 240 bytes',
+				'oversized utf8 text over 1024 bytes',
 				['--post', '--as', 'a', '--text', buildLongText(BOARD_MAX_TEXT_BYTES + 1)],
 			],
 			[
-				'oversized multibyte utf8 text over 240 bytes',
-				['--post', '--as', 'a', '--text', '€'.repeat(81)],
+				'oversized multibyte utf8 text over 1024 bytes',
+				['--post', '--as', 'a', '--text', '€'.repeat(342)],
 			],
 			['invalid category on post', ['--post', '--as', 'a', '--text', 'hi', '--category', 'panic']],
+			[
+				'agent solo without lane env',
+				['--post', '--as', 'a', '--text', 'hi', '--category', 'solo'],
+			],
 			['passive topic using solo', ['--post', '--as', 'a', '--text', 'hi', '--topic', 'solo']],
 			['passive topic using window', ['--post', '--as', 'a', '--text', 'hi', '--topic', 'window']],
 			[
@@ -376,8 +395,14 @@ describe('board.ts', () => {
 			['invalid uppercase topic', ['--post', '--as', 'a', '--text', 'hi', '--topic', 'BadTopic']],
 			[
 				'conflicting address scopes',
-				['--post', '--as', 'a', '--text', 'hi', '--session', 'b', '--checkout', '.'],
+				['--post', '--as', 'a', '--text', 'hi', '--to', 'b', '--checkout', '.'],
 			],
+			[
+				'invalid supersede sequence zero',
+				['--post', '--as', 'a', '--text', 'hi', '--supersede', '0'],
+			],
+			['ack sequence zero', ['--ack', '0', '--as', 'a']],
+			['join without identity', ['--join']],
 			['ttl zero', ['--post', '--as', 'a', '--text', 'hi', '--ttl', '0']],
 			[
 				'ttl over seven days',
@@ -406,7 +431,7 @@ describe('board.ts', () => {
 			expect(existsSync(root)).toBe(false)
 		})
 
-		it('names --category when --urgent or urgent --topic is passed to --post', () => {
+		it('names --category when retired --urgent or category --topic is passed to --post', () => {
 			const scratch = allocateScratch('board-urgent-name-')
 			const root = join(scratch.path, 'board')
 			const urgentFlag = runBoard([
@@ -497,12 +522,13 @@ describe('board.ts', () => {
 						cwd: WORKSPACE_ROOT,
 						posted: 1,
 						expiry: 2,
+						priority: 'passive',
 						topic: 'safe\nboard:\u001b[31mspoof',
 						text: 'hello',
 					},
 				}),
 			).toBe(
-				'board: sequence=1 category=notice sender="peer" scope=host topic=safe board:spoof text="hello"',
+				'board: sequence=1 category=passive sender="peer" scope=host topic=safe board:spoof text="hello"',
 			)
 		})
 
@@ -622,14 +648,14 @@ describe('board.ts', () => {
 				'src/index.ts',
 			])
 			expect(run.status).toBe(0)
-			expect(run.stdout).toBe('board: posted sequence=1 notice\n')
+			expect(run.stdout).toBe('board: posted sequence=1 passive\n')
 		})
 
-		it('resolves the default board root under ~/.orkestrel/board and accepts 240-byte text with safe --file', () => {
+		it('resolves the default board root under ~/.orkestrel/board and accepts 1024-byte text with safe --file', () => {
 			expect(resolveRoot()).toBe(join(userInfo().homedir, '.orkestrel', 'board'))
 			const scratch = allocateScratch('board-defaults-')
 			const root = join(scratch.path, 'board')
-			const exact240 = buildLongText(BOARD_MAX_TEXT_BYTES)
+			const exactMax = buildLongText(BOARD_MAX_TEXT_BYTES)
 			const postRun = runBoard([
 				'--root',
 				root,
@@ -637,7 +663,7 @@ describe('board.ts', () => {
 				'--as',
 				'worker-a',
 				'--text',
-				`\u001b[32m${exact240}\u001b[0m`,
+				`\u001b[32m${exactMax}\u001b[0m`,
 				'--file',
 				'src/index.ts',
 				'--json',
@@ -647,7 +673,7 @@ describe('board.ts', () => {
 			expect(readRun.status).toBe(0)
 			const entries = readJSONEntries(readRun)
 			expect(entries).toHaveLength(1)
-			expect(entries[0]?.message.text).toBe(exact240)
+			expect(entries[0]?.message.text).toBe(exactMax)
 			expect(entries[0]?.message.file).toBe('src/index.ts')
 			expect((entries[0]?.message.expiry ?? 0) - (entries[0]?.message.posted ?? 0)).toBe(86_400_000)
 		})
@@ -658,20 +684,39 @@ describe('board.ts', () => {
 			['window', 7_200_000],
 			['hold', 7_200_000],
 			['stop', 7_200_000],
+			['directive', 7_200_000],
+			['handoff', 7_200_000],
+			['request', 7_200_000],
+			['alert', 7_200_000],
 		])('applies default ttl for category %s', (category, expectedMs) => {
 			const scratch = allocateScratch(`board-ttl-${category}-`)
 			const root = join(scratch.path, 'board')
-			const postRun = runBoard([
-				'--root',
-				root,
-				'--post',
-				'--as',
-				'worker-a',
-				'--category',
-				category,
-				'--text',
-				`category ${category}`,
-			])
+			scratch.write(
+				'lane/holds/solo-000000000001.hold',
+				JSON.stringify({
+					protocol: 2,
+					lane: 'solo',
+					sequence: 1,
+					token: 'ttl-hold-token',
+					pid: process.pid,
+					host: hostname(),
+					platform: process.platform,
+				}),
+			)
+			const postRun = runBoard(
+				[
+					'--root',
+					root,
+					'--post',
+					'--as',
+					'worker-a',
+					'--category',
+					category,
+					'--text',
+					`category ${category}`,
+				],
+				{ env: { ORKESTREL_LANE_SOLO: '1', ORKESTREL_LANE_ROOT: '' } },
+			)
 			expect(postRun.status).toBe(0)
 			const readRun = runBoard(['--root', root, '--read', '--json'])
 			expect(readRun.status).toBe(0)
@@ -679,10 +724,10 @@ describe('board.ts', () => {
 			expect((entries[0]?.message.expiry ?? 0) - (entries[0]?.message.posted ?? 0)).toBe(expectedMs)
 		})
 
-		it('refuses serialized stage JSON exceeding 4096 UTF-8 bytes with exit 64 before creating an absent store', () => {
+		it('refuses serialized stage JSON exceeding 8192 UTF-8 bytes with exit 64 before creating an absent store', () => {
 			const scratch = allocateScratch('board-stage-limit-')
 			const absentRoot = join(scratch.path, 'absent-board')
-			const hugeFile = `notes/${'a'.repeat(4_100)}.txt`
+			const hugeFile = `notes/${'a'.repeat(BOARD_MAX_STAGE_BYTES + 100)}.txt`
 			const absentRun = runBoard([
 				'--root',
 				absentRoot,
@@ -766,7 +811,7 @@ describe('board.ts', () => {
 							'--as',
 							'same-sender',
 							'--category',
-							'hold',
+							'window',
 							'--text',
 							`claim ${String(index)}`,
 							'--json',
@@ -791,7 +836,8 @@ describe('board.ts', () => {
 				posted: now - 500,
 				expiry: now + 60_000,
 				cwd: scratch.path,
-				category: 'hold',
+				priority: 'active',
+				category: 'window',
 				text: 'first claim',
 			})
 			const committed = await commitMessageStage(
@@ -804,7 +850,8 @@ describe('board.ts', () => {
 					cwd: scratch.path,
 					posted: now,
 					expiry: now + 60_000,
-					category: 'hold',
+					priority: 'active',
+					category: 'window',
 					text: 'second claim',
 				},
 				1,
@@ -824,9 +871,9 @@ describe('board.ts', () => {
 		it('advances sequence on EEXIST collision in linkStageFile', async () => {
 			const scratch = allocateScratch('board-eexist-')
 			const messagesDir = scratch.ensure('messages')
-			const stageFile = scratch.write('stage.json', '{"protocol":1}\n')
-			writeFileSync(join(messagesDir, '000000000001.json'), '{"protocol":1}\n', 'utf8')
-			writeFileSync(join(messagesDir, '000000000002.json'), '{"protocol":1}\n', 'utf8')
+			const stageFile = scratch.write('stage.json', '{"protocol":2}\n')
+			writeFileSync(join(messagesDir, '000000000001.json'), '{"protocol":2}\n', 'utf8')
+			writeFileSync(join(messagesDir, '000000000002.json'), '{"protocol":2}\n', 'utf8')
 			const result = await linkStageFile(stageFile, messagesDir, 1)
 			expect(result).toStrictEqual({ sequence: 3, retries: 1 })
 			expect(existsSync(join(messagesDir, '000000000003.json'))).toBe(true)
@@ -839,7 +886,7 @@ describe('board.ts', () => {
 			)
 			const scratch = allocateScratch('board-eperm-retry-')
 			const messagesDir = scratch.ensure('messages')
-			const stageFile = scratch.write('stage.json', '{"protocol":1}\n')
+			const stageFile = scratch.write('stage.json', '{"protocol":2}\n')
 			const restore = denyDirectoryWrite(messagesDir)
 			const started = performance.now()
 			try {
@@ -855,7 +902,7 @@ describe('board.ts', () => {
 			}
 		})
 
-		it('never supersedes casual un-topicd notices while superseding matching topic or category entries', () => {
+		it('never auto-supersedes casual or non-lock entries without --topic while superseding matching topic or lock categories', () => {
 			const scratch = allocateScratch('board-supersede-')
 			const root = join(scratch.path, 'board')
 			expect(
@@ -898,9 +945,9 @@ describe('board.ts', () => {
 					'--as',
 					'worker-a',
 					'--category',
-					'hold',
+					'window',
 					'--text',
-					'hold one',
+					'window one',
 				]).status,
 			).toBe(0)
 			expect(
@@ -911,9 +958,9 @@ describe('board.ts', () => {
 					'--as',
 					'worker-a',
 					'--category',
-					'hold',
+					'window',
 					'--text',
-					'hold two',
+					'window two',
 				]).status,
 			).toBe(0)
 			expect(
@@ -924,9 +971,9 @@ describe('board.ts', () => {
 					'--as',
 					'worker-b',
 					'--category',
-					'hold',
+					'window',
 					'--text',
-					'hold b',
+					'window b',
 				]).status,
 			).toBe(0)
 			expect(
@@ -937,11 +984,11 @@ describe('board.ts', () => {
 					'--as',
 					'worker-a',
 					'--category',
-					'hold',
-					'--session',
+					'window',
+					'--to',
 					'peer-1',
 					'--text',
-					'hold peer-1',
+					'window peer-1',
 				]).status,
 			).toBe(0)
 			expect(
@@ -952,11 +999,11 @@ describe('board.ts', () => {
 					'--as',
 					'worker-a',
 					'--category',
-					'hold',
-					'--session',
+					'window',
+					'--to',
 					'peer-2',
 					'--text',
-					'hold peer-2',
+					'window peer-2',
 				]).status,
 			).toBe(0)
 
@@ -967,10 +1014,10 @@ describe('board.ts', () => {
 				'casual one',
 				'casual two',
 				'topic two',
-				'hold two',
-				'hold b',
-				'hold peer-1',
-				'hold peer-2',
+				'window two',
+				'window b',
+				'window peer-1',
+				'window peer-2',
 			])
 			expect(entries[2]?.message.supersedes).toStrictEqual([3])
 			expect(entries[3]?.message.supersedes).toStrictEqual([5])
@@ -1026,7 +1073,7 @@ describe('board.ts', () => {
 					'second post',
 				])
 				expect(plainRetract.status).toBe(0)
-				expect(plainRetract.stdout).toBe('board: posted sequence=3 notice\n')
+				expect(plainRetract.stdout).toBe('board: posted sequence=3 passive\n')
 				const retractText = runBoard(['--root', root, '--retract', '3', '--as', 'owner-1'])
 				expect(retractText.status).toBe(0)
 				expect(retractText.stdout).toBe('board: retracted sequence=3 at sequence=4\n')
@@ -1153,6 +1200,7 @@ describe('board.ts', () => {
 			const sessionsDir = scratch.ensure('board/sessions')
 			const waitersDir = scratch.ensure('board/waiters')
 			const socketsDir = scratch.ensure('board/sockets')
+			const rosterDir = scratch.ensure('board/roster')
 			const now = Date.now()
 			for (const index of Array.from({ length: 515 }, (_item, offset) => offset + 1)) {
 				writeRawBoardMessage(messagesDir, index, {
@@ -1181,6 +1229,7 @@ describe('board.ts', () => {
 					sessions: sessionsDir,
 					waiters: waitersDir,
 					sockets: socketsDir,
+					roster: rosterDir,
 				},
 				now,
 				hostname(),
@@ -1389,22 +1438,23 @@ describe('board.ts', () => {
 			expect(plainRead.stdout).toContain('board: sequence=1 category=window')
 			expect(plainRead.stdout).not.toContain('seq=')
 
-			const urgentOut = join(scratch.path, 'out', 'urgent.json')
-			const urgentRead = runBoard([
+			const activeOut = join(scratch.path, 'out', 'active.json')
+			const activeRead = runBoard([
 				'--root',
 				populatedRoot,
 				'--read',
-				'--urgent',
+				'--priority',
+				'active',
 				'--json',
 				'--out',
-				urgentOut,
+				activeOut,
 			])
-			expect(urgentRead.status).toBe(0)
-			expect(urgentRead.stdout).toBe(`board: wrote ${urgentOut}\n`)
-			const urgentParsed: unknown = JSON.parse(readFileSync(urgentOut, 'utf8'))
+			expect(activeRead.status).toBe(0)
+			expect(activeRead.stdout).toBe(`board: wrote ${activeOut}\n`)
+			const activeParsed: unknown = JSON.parse(readFileSync(activeOut, 'utf8'))
 			expect(
-				isPlainObject(urgentParsed) && Array.isArray(urgentParsed.entries)
-					? urgentParsed.entries.length
+				isPlainObject(activeParsed) && Array.isArray(activeParsed.entries)
+					? activeParsed.entries.length
 					: 0,
 			).toBe(1)
 
@@ -1420,7 +1470,9 @@ describe('board.ts', () => {
 			expect(statusWrite.status).toBe(0)
 			expect(statusWrite.stdout).toBe(`board: wrote ${statusOut}\n`)
 			const statusFileParsed: unknown = JSON.parse(readFileSync(statusOut, 'utf8'))
-			expect(isPlainObject(statusFileParsed) ? statusFileParsed.active : undefined).toBe(2)
+			expect(isPlainObject(statusFileParsed) ? statusFileParsed.active : undefined).toBe(1)
+			expect(isPlainObject(statusFileParsed) ? statusFileParsed.critical : undefined).toBe(0)
+			expect(isPlainObject(statusFileParsed) ? statusFileParsed.passive : undefined).toBe(1)
 
 			const statusPlainOut = join(scratch.path, 'out', 'status-plain.txt')
 			const statusPlainWrite = runBoard([
@@ -1432,7 +1484,7 @@ describe('board.ts', () => {
 			])
 			expect(statusPlainWrite.status).toBe(0)
 			expect(statusPlainWrite.stdout).toBe(`board: wrote ${statusPlainOut}\n`)
-			expect(readFileSync(statusPlainOut, 'utf8')).toContain('active=2 urgent=1 passive=1')
+			expect(readFileSync(statusPlainOut, 'utf8')).toContain('active=1 critical=0 passive=1')
 
 			expect(readStoreSnapshot(populatedRoot)).toStrictEqual(snapshotBefore)
 
@@ -1517,7 +1569,7 @@ describe('board.ts', () => {
 
 			expect(
 				runBoard(
-					['--root', root, '--post', '--as', 'sender', '--session', 'target-a', '--text', 'for a'],
+					['--root', root, '--post', '--as', 'sender', '--to', 'target-a', '--text', 'for a'],
 					{ cwd: mainRepo },
 				).status,
 			).toBe(0)
@@ -1686,6 +1738,7 @@ describe('board.ts', () => {
 					cwd: scratch.path,
 					posted: now,
 					expiry: now + 60_000,
+					priority: 'critical',
 					category: 'hold',
 					text: 'symlinked secret',
 				})}\n`,
@@ -1853,6 +1906,18 @@ describe('board.ts', () => {
 					{ cwd: repoA },
 				).status,
 			).toBe(0)
+			scratch.write(
+				'lane/holds/solo-000000000001.hold',
+				JSON.stringify({
+					protocol: 2,
+					lane: 'solo',
+					sequence: 1,
+					token: 'self-solo-token',
+					pid: process.pid,
+					host: hostname(),
+					platform: process.platform,
+				}),
+			)
 			expect(
 				runBoard(
 					[
@@ -1864,9 +1929,9 @@ describe('board.ts', () => {
 						'--category',
 						'solo',
 						'--text',
-						'self urgent claim',
+						'self solo claim',
 					],
-					{ cwd: repoA },
+					{ cwd: repoA, env: { ORKESTREL_LANE_SOLO: '1', ORKESTREL_LANE_ROOT: '' } },
 				).status,
 			).toBe(0)
 
@@ -1985,6 +2050,18 @@ describe('board.ts', () => {
 		it('wakes parked waiter immediately on concurrent urgent --post without waking on unrelated or passive posts', async () => {
 			const scratch = allocateScratch('board-wait-wake-')
 			const root = join(scratch.path, 'board')
+			scratch.write(
+				'queue/holds/solo-000000000004.hold',
+				JSON.stringify({
+					protocol: 2,
+					lane: 'solo',
+					sequence: 4,
+					token: 'wake-hold-token',
+					pid: process.pid,
+					host: hostname(),
+					platform: process.platform,
+				}),
+			)
 			const waitProc = spawnWaitProcess(
 				[
 					'--root',
@@ -2021,13 +2098,16 @@ describe('board.ts', () => {
 					'poster',
 					'--category',
 					'solo',
-					'--session',
+					'--to',
 					'someone-else',
 					'--text',
 					'wrong recipient',
 					'--json',
 				],
-				{ cwd: scratch.path },
+				{
+					cwd: scratch.path,
+					env: { ORKESTREL_LANE_SOLO: '1', ORKESTREL_LANE_ROOT: join(scratch.path, 'queue') },
+				},
 			)
 			expect(otherSessionPost.status).toBe(0)
 
@@ -2342,7 +2422,7 @@ describe('board.ts', () => {
 		})
 
 		it.each(['SessionStart', 'UserPromptSubmit', 'Stop'])(
-			'exits 0 with no output on %s when identity is absent or seen cursor is blocked or unwritable',
+			'falls back to normalized cwd identity when session_id is absent and exits 0 when seen cursor is blocked or unwritable on %s',
 			(eventName) => {
 				const scratch = allocateScratch(`board-hook-guard-${eventName}-`)
 				const root = join(scratch.path, 'board')
@@ -2362,14 +2442,23 @@ describe('board.ts', () => {
 				)
 				expect(setupPost.status).toBe(0)
 
-				const missingIdRun = runHookProcess(
+				const fallbackRun = runHookProcess(
 					['--root', root, '--hook', 'claude'],
 					JSON.stringify({ hook_event_name: eventName, cwd: scratch.path }),
 					{ env: { ORKESTREL_SESSION: '' } },
 				)
-				expect(missingIdRun.status).toBe(0)
-				expect(missingIdRun.stdout).toBe('')
-				expect(missingIdRun.stderr).toBe('')
+				expect(fallbackRun.status).toBe(eventName === 'Stop' ? 2 : 0)
+				expect(eventName === 'Stop' ? fallbackRun.stderr : fallbackRun.stdout).toContain(
+					'board: alert sequence=1',
+				)
+				const fallbackRepeat = runHookProcess(
+					['--root', root, '--hook', 'claude'],
+					JSON.stringify({ hook_event_name: eventName, cwd: scratch.path }),
+					{ env: { ORKESTREL_SESSION: '' } },
+				)
+				expect(fallbackRepeat.status).toBe(0)
+				expect(fallbackRepeat.stdout).toBe('')
+				expect(fallbackRepeat.stderr).toBe('')
 
 				const fileBlockHash = hashSessionId('claude-file-blocked')
 				scratch.write(join('board', 'sessions', fileBlockHash, 'seen'), 'file-blocking-dir')
@@ -2512,6 +2601,1213 @@ describe('board.ts', () => {
 				JSON.stringify({ session_id: 'direct', hook_event_name: 'Stop', cwd: scratch.path }),
 			)
 			expect(directCode).toBe(0)
+		})
+	})
+
+	describe('protocol 2 mentions, multi-target, supersession, and solo refusal', () => {
+		it('refuses --category solo at exit 64 without both ORKESTREL_LANE_SOLO=1 and a live solo hold, then admits it with both', () => {
+			const scratch = allocateScratch('board-solo-gate-')
+			const root = join(scratch.path, 'board')
+			const holdless = runBoard(
+				['--root', root, '--post', '--as', 'agent-1', '--category', 'solo', '--text', 'no hold'],
+				{ cwd: scratch.path, env: { ORKESTREL_LANE_SOLO: '1', ORKESTREL_LANE_ROOT: '' } },
+			)
+			expect(holdless.status).toBe(64)
+			expect(holdless.stderr).toContain('--category solo requires a live solo-*.hold record')
+			expect(holdless.stderr).toContain(JSON.stringify(join(scratch.path, 'lane', 'holds')))
+			expect(existsSync(root)).toBe(false)
+
+			scratch.write(
+				'lane/holds/solo-000000000007.hold',
+				JSON.stringify({
+					protocol: 2,
+					lane: 'solo',
+					sequence: 7,
+					token: 'gate-hold-token',
+					pid: process.pid,
+					host: hostname(),
+					platform: process.platform,
+				}),
+			)
+			const refused = runBoard(
+				['--root', root, '--post', '--as', 'agent-1', '--category', 'solo', '--text', 'no solo'],
+				{ cwd: scratch.path, env: { ORKESTREL_LANE_SOLO: '', ORKESTREL_LANE_ROOT: '' } },
+			)
+			expect(refused.status).toBe(64)
+			expect(refused.stderr).toContain('--category solo is reserved for lane.ts')
+			expect(existsSync(root)).toBe(false)
+
+			const allowed = runBoard(
+				[
+					'--root',
+					root,
+					'--post',
+					'--as',
+					'lane-1',
+					'--category',
+					'solo',
+					'--origin',
+					'agent',
+					'--text',
+					'lane solo window',
+					'--json',
+				],
+				{ cwd: scratch.path, env: { ORKESTREL_LANE_SOLO: '1', ORKESTREL_LANE_ROOT: '' } },
+			)
+			expect(allowed.status).toBe(0)
+			const readRun = runBoard(['--root', root, '--read', '--json'])
+			expect(readRun.status).toBe(0)
+			const entries = readJSONEntries(readRun)
+			expect(entries).toHaveLength(1)
+			expect(entries[0]?.message.category).toBe('solo')
+			expect(entries[0]?.message.priority).toBe('active')
+			expect(entries[0]?.message.origin).toBe('agent')
+		})
+
+		it('admits --category solo from a hold under ORKESTREL_LANE_ROOT while the sibling lane folder is empty', () => {
+			const scratch = allocateScratch('board-solo-lane-root-')
+			const root = join(scratch.path, 'board')
+			scratch.ensure('lane/holds')
+			const laneRoot = join(scratch.path, 'root')
+			const sibling = runBoard(
+				['--root', root, '--post', '--as', 'lane-1', '--category', 'solo', '--text', 'sibling'],
+				{ cwd: scratch.path, env: { ORKESTREL_LANE_SOLO: '1', ORKESTREL_LANE_ROOT: laneRoot } },
+			)
+			expect(sibling.status).toBe(64)
+			expect(sibling.stderr).toContain(JSON.stringify(join(laneRoot, 'holds')))
+
+			scratch.write(
+				'root/holds/solo-000000000002.hold',
+				JSON.stringify({
+					protocol: 2,
+					lane: 'solo',
+					sequence: 2,
+					token: 'root-hold-token',
+					pid: process.pid,
+					host: hostname(),
+					platform: process.platform,
+				}),
+			)
+			const allowed = runBoard(
+				['--root', root, '--post', '--as', 'lane-1', '--category', 'solo', '--text', 'bench root'],
+				{ cwd: scratch.path, env: { ORKESTREL_LANE_SOLO: '1', ORKESTREL_LANE_ROOT: laneRoot } },
+			)
+			expect(allowed.status).toBe(0)
+			const deadChild = spawnSync(process.execPath, ['-e', 'process.exit(0)'])
+			expect(deadChild.status).toBe(0)
+			const deadPid = deadChild.pid
+			expect(deadPid).toBeGreaterThan(0)
+			scratch.write(
+				'root/holds/solo-000000000002.hold',
+				JSON.stringify({
+					protocol: 2,
+					lane: 'solo',
+					sequence: 2,
+					token: 'dead-hold-token',
+					pid: deadPid,
+					host: hostname(),
+					platform: process.platform,
+				}),
+			)
+			expect(hasLiveSoloHold(root, laneRoot)).toBe(false)
+			const staleRefused = runBoard(
+				['--root', root, '--post', '--as', 'lane-1', '--category', 'solo', '--text', 'stale hold'],
+				{ cwd: scratch.path, env: { ORKESTREL_LANE_SOLO: '1', ORKESTREL_LANE_ROOT: laneRoot } },
+			)
+			expect(staleRefused.status).toBe(64)
+			expect(staleRefused.stderr).toContain('--category solo requires a live solo-*.hold record')
+
+			const fallback = runBoard(
+				['--root', root, '--post', '--as', 'lane-2', '--category', 'solo', '--text', 'fallback'],
+				{ cwd: scratch.path, env: { ORKESTREL_LANE_SOLO: '1', ORKESTREL_LANE_ROOT: '' } },
+			)
+			expect(fallback.status).toBe(64)
+			expect(fallback.stderr).toContain(JSON.stringify(join(scratch.path, 'lane', 'holds')))
+		})
+
+		it.each([
+			[
+				'wrong protocol',
+				'solo-000000000001.hold',
+				'{"protocol":1,"lane":"solo","sequence":1,"token":"t","pid":1,"host":"HOST","platform":"win32"}',
+			],
+			[
+				'wrong lane',
+				'solo-000000000001.hold',
+				'{"protocol":2,"lane":"heavy","sequence":1,"token":"t","pid":1,"host":"HOST","platform":"win32"}',
+			],
+			[
+				'wrong host',
+				'solo-000000000001.hold',
+				'{"protocol":2,"lane":"solo","sequence":1,"token":"t","pid":1,"host":"other-host.invalid","platform":"win32"}',
+			],
+			[
+				'empty token',
+				'solo-000000000001.hold',
+				'{"protocol":2,"lane":"solo","sequence":1,"token":"","pid":1,"host":"HOST","platform":"win32"}',
+			],
+			[
+				'missing token',
+				'solo-000000000001.hold',
+				'{"protocol":2,"lane":"solo","sequence":1,"pid":1,"host":"HOST","platform":"win32"}',
+			],
+			[
+				'zero sequence',
+				'solo-000000000000.hold',
+				'{"protocol":2,"lane":"solo","sequence":0,"token":"t","pid":1,"host":"HOST","platform":"win32"}',
+			],
+			[
+				'fractional sequence',
+				'solo-000000000001.hold',
+				'{"protocol":2,"lane":"solo","sequence":1.5,"token":"t","pid":1,"host":"HOST","platform":"win32"}',
+			],
+			[
+				'string sequence',
+				'solo-000000000001.hold',
+				'{"protocol":2,"lane":"solo","sequence":"1","token":"t","pid":1,"host":"HOST","platform":"win32"}',
+			],
+			['malformed JSON', 'solo-000000000001.hold', '{"protocol":2,"lane":"solo"'],
+			['JSON array', 'solo-000000000001.hold', '[]'],
+			[
+				'heavy filename',
+				'heavy-000000000001.hold',
+				'{"protocol":2,"lane":"solo","sequence":1,"token":"t","pid":1,"host":"HOST","platform":"win32"}',
+			],
+			[
+				'non-hold suffix',
+				'solo-000000000001.json',
+				'{"protocol":2,"lane":"solo","sequence":1,"token":"t","pid":1,"host":"HOST","platform":"win32"}',
+			],
+		])('refuses --category solo at exit 64 when the only hold has %s', (_label, name, template) => {
+			const scratch = allocateScratch('board-solo-bad-hold-')
+			const root = join(scratch.path, 'board')
+			scratch.write(`lane/holds/${name}`, template.replace('HOST', hostname()))
+			const run = runBoard(
+				['--root', root, '--post', '--as', 'lane-1', '--category', 'solo', '--text', 'spoof'],
+				{ cwd: scratch.path, env: { ORKESTREL_LANE_SOLO: '1', ORKESTREL_LANE_ROOT: '' } },
+			)
+			expect(run.status).toBe(64)
+			expect(run.stderr).toContain('--category solo requires a live solo-*.hold record')
+			expect(existsSync(root)).toBe(false)
+		})
+
+		it('matches only protocol 2 solo hold records naming the given host with a positive integer sequence and non-empty token', () => {
+			const valid = {
+				protocol: BOARD_HOLD_PROTOCOL,
+				lane: 'solo',
+				sequence: 3,
+				token: 'hold-token',
+				pid: process.pid,
+				host: 'build-host',
+				platform: 'linux',
+			}
+			expect(matchesLiveSoloHold(valid, 'build-host')).toBe(true)
+			expect(matchesLiveSoloHold({ ...valid, pid: 0 }, 'build-host')).toBe(false)
+			expect(matchesLiveSoloHold({ ...valid, pid: -1 }, 'build-host')).toBe(false)
+			expect(matchesLiveSoloHold({ ...valid, pid: 1.5 }, 'build-host')).toBe(false)
+			expect(matchesLiveSoloHold({ ...valid, pid: '1' }, 'build-host')).toBe(false)
+			expect(matchesLiveSoloHold({ ...valid, pid: undefined }, 'build-host')).toBe(false)
+			expect(matchesLiveSoloHold(valid, 'other-host')).toBe(false)
+			expect(matchesLiveSoloHold({ ...valid, protocol: 1 }, 'build-host')).toBe(false)
+			expect(matchesLiveSoloHold({ ...valid, lane: 'light' }, 'build-host')).toBe(false)
+			expect(matchesLiveSoloHold({ ...valid, sequence: 0 }, 'build-host')).toBe(false)
+			expect(matchesLiveSoloHold({ ...valid, sequence: -1 }, 'build-host')).toBe(false)
+			expect(matchesLiveSoloHold({ ...valid, sequence: 2.5 }, 'build-host')).toBe(false)
+			expect(matchesLiveSoloHold({ ...valid, sequence: Number.NaN }, 'build-host')).toBe(false)
+			expect(matchesLiveSoloHold({ ...valid, token: '' }, 'build-host')).toBe(false)
+			expect(matchesLiveSoloHold({ ...valid, token: 7 }, 'build-host')).toBe(false)
+			expect(matchesLiveSoloHold(undefined, 'build-host')).toBe(false)
+			expect(matchesLiveSoloHold([valid], 'build-host')).toBe(false)
+		})
+
+		it('resolves the lane root from a non-empty override and falls back to the board sibling lane folder', () => {
+			const scratch = allocateScratch('board-lane-root-')
+			const boardRoot = join(scratch.path, 'board')
+			expect(resolveLaneRoot(boardRoot, join(scratch.path, 'queue'))).toBe(
+				join(scratch.path, 'queue'),
+			)
+			expect(resolveLaneRoot(boardRoot, '')).toBe(join(scratch.path, 'lane'))
+			expect(resolveLaneRoot(boardRoot)).toBe(join(scratch.path, 'lane'))
+		})
+
+		it('reports a live solo hold only for a matching solo-*.hold file under the resolved holds folder', () => {
+			const scratch = allocateScratch('board-live-hold-')
+			const boardRoot = join(scratch.path, 'board')
+			const record = JSON.stringify({
+				protocol: 2,
+				lane: 'solo',
+				sequence: 9,
+				token: 'live-token',
+				pid: process.pid,
+				host: 'build-host',
+				platform: 'linux',
+			})
+			expect(hasLiveSoloHold(boardRoot, undefined, 'build-host')).toBe(false)
+			scratch.write('lane/holds/heavy-000000000009.hold', record)
+			scratch.write('lane/holds/solo-000000000009.json', record)
+			scratch.ensure('lane/holds/solo-000000000008.hold')
+			expect(hasLiveSoloHold(boardRoot, undefined, 'build-host')).toBe(false)
+			scratch.write('lane/holds/solo-000000000009.hold', record)
+			expect(hasLiveSoloHold(boardRoot, undefined, 'build-host')).toBe(true)
+			expect(hasLiveSoloHold(boardRoot, '', 'build-host')).toBe(true)
+			expect(hasLiveSoloHold(boardRoot, undefined, 'other-host')).toBe(false)
+			expect(hasLiveSoloHold(boardRoot, join(scratch.path, 'queue'), 'build-host')).toBe(false)
+		})
+
+		it('preserves non-lock categories without --topic and applies explicit --supersede', () => {
+			const scratch = allocateScratch('board-explicit-supersede-')
+			const root = join(scratch.path, 'board')
+			expect(
+				runBoard([
+					'--root',
+					root,
+					'--post',
+					'--as',
+					'worker-a',
+					'--category',
+					'hold',
+					'--text',
+					'hold one',
+				]).status,
+			).toBe(0)
+			expect(
+				runBoard([
+					'--root',
+					root,
+					'--post',
+					'--as',
+					'worker-a',
+					'--category',
+					'hold',
+					'--text',
+					'hold two',
+				]).status,
+			).toBe(0)
+			expect(
+				runBoard([
+					'--root',
+					root,
+					'--post',
+					'--as',
+					'worker-a',
+					'--category',
+					'handoff',
+					'--text',
+					'handoff one',
+				]).status,
+			).toBe(0)
+			expect(
+				runBoard([
+					'--root',
+					root,
+					'--post',
+					'--as',
+					'worker-a',
+					'--category',
+					'handoff',
+					'--text',
+					'handoff two',
+				]).status,
+			).toBe(0)
+
+			const beforeExplicit = runBoard(['--root', root, '--read', '--all', '--json'])
+			expect(beforeExplicit.status).toBe(0)
+			expect(readJSONEntries(beforeExplicit).map((entry) => entry.sequence)).toStrictEqual([
+				1, 2, 3, 4,
+			])
+
+			const explicit = runBoard([
+				'--root',
+				root,
+				'--post',
+				'--as',
+				'worker-a',
+				'--category',
+				'hold',
+				'--supersede',
+				'1',
+				'--text',
+				'hold three replaces one',
+				'--json',
+			])
+			expect(explicit.status).toBe(0)
+			expect(isPlainObject(explicit.json) ? explicit.json.supersedes : undefined).toStrictEqual([1])
+
+			const afterExplicit = runBoard(['--root', root, '--read', '--all', '--json'])
+			expect(afterExplicit.status).toBe(0)
+			expect(readJSONEntries(afterExplicit).map((entry) => entry.sequence)).toStrictEqual([
+				2, 3, 4, 5,
+			])
+		})
+
+		it('extracts leading targets, mid-text mentions, and broadcasts while excluding JSDoc tags, emails, and npm scopes', () => {
+			expect(extractBoardMentions('@alpha, @beta: review with @gamma now')).toStrictEqual({
+				targets: [{ session: 'alpha' }, { session: 'beta' }],
+				mentions: ['gamma'],
+				broadcast: false,
+			})
+			expect(extractBoardMentions('@all pause builds')).toStrictEqual({
+				targets: [],
+				mentions: [],
+				broadcast: true,
+			})
+			expect(extractBoardMentions('heads up @everyone please check')).toStrictEqual({
+				targets: [],
+				mentions: [],
+				broadcast: true,
+			})
+			expect(
+				extractBoardMentions(
+					'see @param x @returns y @remarks z @throws e @deprecated old @example ex @see a @link b @type t @override m @default d @internal i alice@example.com @orkestrel/scaffold @types/node @Component @con',
+				),
+			).toStrictEqual({
+				targets: [],
+				mentions: [],
+				broadcast: false,
+			})
+			expect(extractBoardMentions('@alpha check @alpha and @beta.')).toStrictEqual({
+				targets: [{ session: 'alpha' }],
+				mentions: ['beta'],
+				broadcast: false,
+			})
+		})
+
+		it('extracts comma-joined mentions while still excluding emails, npm scopes, JSDoc tags, and word-joined tokens', () => {
+			expect(extractBoardMentions('@anvil,@forge stop the build')).toStrictEqual({
+				targets: [{ session: 'anvil' }, { session: 'forge' }],
+				mentions: [],
+				broadcast: false,
+			})
+			expect(extractBoardMentions('stop the build for @anvil,@forge;@smith now')).toStrictEqual({
+				targets: [],
+				mentions: ['anvil', 'forge', 'smith'],
+				broadcast: false,
+			})
+			expect(
+				extractBoardMentions(
+					'@anvil,@forge see @scope/pkg user@example.com @param x lane-@hyphen a+@plus a/@slash a%@percent',
+				),
+			).toStrictEqual({
+				targets: [{ session: 'anvil' }, { session: 'forge' }],
+				mentions: [],
+				broadcast: false,
+			})
+		})
+
+		it('routes repeatable --to, leading @mentions, mid-text mentions, @all escalation, and --plain suppression', () => {
+			const scratch = allocateScratch('board-mentions-cli-')
+			const root = join(scratch.path, 'board')
+
+			expect(
+				runBoard([
+					'--root',
+					root,
+					'--post',
+					'--as',
+					'lead',
+					'--to',
+					'alpha',
+					'--to',
+					'beta',
+					'--text',
+					'multi target cc @gamma',
+				]).status,
+			).toBe(0)
+			expect(
+				runBoard(['--root', root, '--post', '--as', 'lead', '--text', '@alpha please take over'])
+					.status,
+			).toBe(0)
+			expect(
+				runBoard(['--root', root, '--post', '--as', 'lead', '--text', '@all host freeze soon'])
+					.status,
+			).toBe(0)
+			expect(
+				runBoard([
+					'--root',
+					root,
+					'--post',
+					'--as',
+					'lead',
+					'--plain',
+					'--text',
+					'@alpha literal mention stays passive',
+				]).status,
+			).toBe(0)
+
+			const allEntries = readJSONEntries(runBoard(['--root', root, '--read', '--all', '--json']))
+			expect(allEntries).toHaveLength(4)
+			expect(allEntries[0]?.message.targets).toStrictEqual([
+				{ session: 'alpha' },
+				{ session: 'beta' },
+			])
+			expect(allEntries[0]?.message.mentions).toStrictEqual(['gamma'])
+			expect(allEntries[0]?.message.priority).toBe('passive')
+			expect(allEntries[1]?.message.targets).toStrictEqual([{ session: 'alpha' }])
+			expect(allEntries[1]?.message.priority).toBe('active')
+			expect(allEntries[2]?.message.targets).toBeUndefined()
+			expect(allEntries[2]?.message.priority).toBe('active')
+			expect(allEntries[3]?.message.targets).toBeUndefined()
+			expect(allEntries[3]?.message.mentions).toBeUndefined()
+			expect(allEntries[3]?.message.priority).toBe('passive')
+
+			const alphaEntries = readJSONEntries(
+				runBoard(['--root', root, '--read', '--as', 'alpha', '--json']),
+			)
+			expect(alphaEntries.map((entry) => entry.sequence)).toStrictEqual([1, 2, 3, 4])
+
+			const gammaEntries = readJSONEntries(
+				runBoard(['--root', root, '--read', '--as', 'gamma', '--json']),
+			)
+			expect(gammaEntries.map((entry) => entry.sequence)).toStrictEqual([1, 3, 4])
+
+			const deltaEntries = readJSONEntries(
+				runBoard(['--root', root, '--read', '--as', 'delta', '--json']),
+			)
+			expect(deltaEntries.map((entry) => entry.sequence)).toStrictEqual([3, 4])
+
+			const firstEntry = allEntries[0]
+			if (firstEntry === undefined) throw new Error('expected first entry')
+			expect(matchesBoardEntry(firstEntry, { cwd: scratch.path, session: 'gamma' })).toBe(true)
+			expect(matchesBoardEntry(firstEntry, { cwd: scratch.path, session: 'delta' })).toBe(false)
+		})
+	})
+
+	describe('protocol 2 roster, --join, --strict, and derived staleness', () => {
+		it('joins roster, prunes old heartbeats, enforces --strict, warns non-strict, and derives staleness from markers', () => {
+			const scratch = allocateScratch('board-roster-')
+			const root = join(scratch.path, 'board')
+
+			const joinAlpha1 = runBoard([
+				'--root',
+				root,
+				'--join',
+				'--as',
+				'alpha',
+				'--cwd',
+				scratch.path,
+				'--json',
+			])
+			expect(joinAlpha1.status).toBe(0)
+			expect(isPlainObject(joinAlpha1.json) && isPlainObject(joinAlpha1.json.member)).toBe(true)
+			const memberDir = join(root, 'roster', hashSessionId('alpha'))
+			expect(readdirSync(memberDir)).toHaveLength(1)
+
+			const joinAlpha2 = runBoard([
+				'--root',
+				root,
+				'--join',
+				'--as',
+				'alpha',
+				'--cwd',
+				scratch.path,
+			])
+			expect(joinAlpha2.status).toBe(0)
+			expect(joinAlpha2.stdout).toContain('board: joined "alpha"')
+			expect(readdirSync(memberDir)).toHaveLength(1)
+
+			const strictUnknown = runBoard([
+				'--root',
+				root,
+				'--post',
+				'--as',
+				'lead',
+				'--to',
+				'ghost',
+				'--strict',
+				'--text',
+				'refused target',
+			])
+			expect(strictUnknown.status).toBe(64)
+			expect(strictUnknown.stderr).toContain('ghost')
+			expect(strictUnknown.stderr).toContain('alpha')
+			expect(readdirSync(join(root, 'messages'))).toStrictEqual([])
+
+			const relaxedUnknown = runBoard([
+				'--root',
+				root,
+				'--post',
+				'--as',
+				'lead',
+				'--to',
+				'ghost',
+				'--text',
+				'warned target',
+			])
+			expect(relaxedUnknown.status).toBe(0)
+			expect(relaxedUnknown.stderr).toContain('warning')
+			expect(relaxedUnknown.stderr).toContain('alpha')
+
+			const staleDir = join(root, 'roster', hashSessionId('stale-peer'))
+			mkdirSync(staleDir, { recursive: true })
+			const staleTimestamp = Date.now() - BOARD_ROSTER_STALE_MS - 30_000
+			writeFileSync(
+				join(
+					staleDir,
+					`${String(staleTimestamp).padStart(15, '0')}-00000000-0000-4000-8000-000000000001.json`,
+				),
+				`${JSON.stringify({ name: 'stale-peer', cwd: scratch.path, joined: staleTimestamp })}\n`,
+				'utf8',
+			)
+			const rosterBefore = readRosterMembers(root)
+			expect(rosterBefore.success).toBe(true)
+			const staleEntry = (rosterBefore.success ? rosterBefore.value : []).find(
+				(entry) => entry.member.name === 'stale-peer',
+			)
+			expect(staleEntry?.stale).toBe(true)
+			expect(staleEntry?.heartbeat).toBe(staleTimestamp)
+
+			const postToStale = runBoard([
+				'--root',
+				root,
+				'--post',
+				'--as',
+				'lead',
+				'--to',
+				'stale-peer',
+				'--text',
+				'are you alive',
+			])
+			expect(postToStale.status).toBe(0)
+			expect(postToStale.stderr).toContain('stale: stale-peer')
+
+			const statusWithStale = runBoard(['--root', root, '--status'])
+			expect(statusWithStale.status).toBe(0)
+			expect(statusWithStale.stderr).toContain('stale: stale-peer')
+
+			expect(tryWriteSeen(root, 'stale-peer', [1])).toBe(true)
+			const rosterAfterSeen = readRosterMembers(root)
+			expect(rosterAfterSeen.success).toBe(true)
+			const refreshedEntry = (rosterAfterSeen.success ? rosterAfterSeen.value : []).find(
+				(entry) => entry.member.name === 'stale-peer',
+			)
+			expect(refreshedEntry?.stale).toBe(false)
+			expect(refreshedEntry?.heartbeat ?? 0).toBeGreaterThan(staleTimestamp)
+		})
+	})
+
+	describe('protocol 2 --check, --ack, --wait cursor/--peek/--all, and --watch', () => {
+		it('reports unseen active and un-acked critical via --check exit 2 and clears critical on --ack', () => {
+			const scratch = allocateScratch('board-check-ack-')
+			const root = join(scratch.path, 'board')
+
+			const cleanAbsent = runBoard(['--root', root, '--check', '--as', 'reader-1', '--json'])
+			expect(cleanAbsent.status).toBe(0)
+			expect(cleanAbsent.json).toStrictEqual({ alerts: [] })
+			expect(existsSync(root)).toBe(false)
+
+			expect(
+				runBoard(['--root', root, '--post', '--as', 'peer-1', '--text', 'passive note']).status,
+			).toBe(0)
+			expect(runBoard(['--root', root, '--check', '--as', 'reader-1']).status).toBe(0)
+
+			expect(
+				runBoard([
+					'--root',
+					root,
+					'--post',
+					'--as',
+					'peer-1',
+					'--category',
+					'directive',
+					'--text',
+					'critical directive',
+				]).status,
+			).toBe(0)
+			expect(
+				runBoard([
+					'--root',
+					root,
+					'--post',
+					'--as',
+					'peer-1',
+					'--category',
+					'handoff',
+					'--text',
+					'active handoff',
+				]).status,
+			).toBe(0)
+
+			const checkBoth = runBoard(['--root', root, '--check', '--as', 'reader-1', '--json'])
+			expect(checkBoth.status).toBe(2)
+			const alertsBoth =
+				isPlainObject(checkBoth.json) && Array.isArray(checkBoth.json.alerts)
+					? checkBoth.json.alerts
+					: []
+			expect(alertsBoth).toHaveLength(2)
+
+			expect(tryWriteSeen(root, 'reader-1', [2, 3])).toBe(true)
+			const checkAfterSeen = runBoard(['--root', root, '--check', '--as', 'reader-1', '--json'])
+			expect(checkAfterSeen.status).toBe(2)
+			const alertsAfterSeen =
+				isPlainObject(checkAfterSeen.json) && Array.isArray(checkAfterSeen.json.alerts)
+					? checkAfterSeen.json.alerts
+					: []
+			expect(alertsAfterSeen).toHaveLength(1)
+
+			const ackMissing = runBoard(['--root', root, '--ack', '999', '--as', 'reader-1'])
+			expect(ackMissing.status).toBe(75)
+
+			const ackRun = runBoard(['--root', root, '--ack', '2', '--as', 'reader-1', '--json'])
+			expect(ackRun.status).toBe(0)
+			expect(ackRun.json).toStrictEqual({ sequence: 2, acked: true, session: 'reader-1' })
+			expect(readBoardCursor(root, 'reader-1')).toStrictEqual({ sequence: 3, acked: [2] })
+
+			const checkAfterAck = runBoard(['--root', root, '--check', '--as', 'reader-1'])
+			expect(checkAfterAck.status).toBe(0)
+			expect(checkAfterAck.stdout).toBe('')
+		})
+
+		it('supports --wait zero-gap cursor, --peek without persisting seen, and --all for passive posts', async () => {
+			const scratch = allocateScratch('board-wait-p2-')
+			const root = join(scratch.path, 'board')
+			expect(
+				runBoard(
+					[
+						'--root',
+						root,
+						'--post',
+						'--as',
+						'poster',
+						'--category',
+						'handoff',
+						'--text',
+						'first handoff',
+					],
+					{ cwd: scratch.path },
+				).status,
+			).toBe(0)
+
+			const peekWait = await spawnSkillScript(
+				BOARD_SCRIPT,
+				[
+					'--root',
+					root,
+					'--wait',
+					'--as',
+					'waiter-p2',
+					'--peek',
+					'--cwd',
+					scratch.path,
+					'--cap',
+					'2',
+					'--json',
+				],
+				{ cwd: scratch.path },
+			)
+			expect(peekWait.status).toBe(0)
+			expect(readJSONEntries(peekWait).map((entry) => entry.sequence)).toStrictEqual([1])
+			expect(readSeenSequences(root, 'waiter-p2')).toStrictEqual(new Set())
+
+			const consumeFirst = await spawnSkillScript(
+				BOARD_SCRIPT,
+				[
+					'--root',
+					root,
+					'--wait',
+					'--as',
+					'waiter-p2',
+					'--cwd',
+					scratch.path,
+					'--cap',
+					'2',
+					'--json',
+				],
+				{ cwd: scratch.path },
+			)
+			expect(consumeFirst.status).toBe(0)
+			expect(readJSONEntries(consumeFirst).map((entry) => entry.sequence)).toStrictEqual([1])
+			expect(readSeenSequences(root, 'waiter-p2')).toStrictEqual(new Set([1]))
+
+			expect(
+				runBoard(
+					[
+						'--root',
+						root,
+						'--post',
+						'--as',
+						'poster',
+						'--category',
+						'request',
+						'--text',
+						'posted while disconnected',
+					],
+					{ cwd: scratch.path },
+				).status,
+			).toBe(0)
+
+			const zeroGapSecond = await spawnSkillScript(
+				BOARD_SCRIPT,
+				[
+					'--root',
+					root,
+					'--wait',
+					'--as',
+					'waiter-p2',
+					'--cwd',
+					scratch.path,
+					'--cap',
+					'2',
+					'--json',
+				],
+				{ cwd: scratch.path },
+			)
+			expect(zeroGapSecond.status).toBe(0)
+			expect(readJSONEntries(zeroGapSecond).map((entry) => entry.sequence)).toStrictEqual([2])
+			expect(readSeenSequences(root, 'waiter-p2')).toStrictEqual(new Set([1, 2]))
+
+			const allWaitProc = spawnWaitProcess(
+				[
+					'--root',
+					root,
+					'--wait',
+					'--as',
+					'waiter-p2',
+					'--all',
+					'--cwd',
+					scratch.path,
+					'--cap',
+					'10',
+					'--json',
+				],
+				{ cwd: scratch.path },
+			)
+			await waitForWaiterReady(root)
+			expect(
+				(
+					await spawnSkillScript(
+						BOARD_SCRIPT,
+						['--root', root, '--post', '--as', 'poster', '--text', 'passive wake'],
+						{ cwd: scratch.path },
+					)
+				).status,
+			).toBe(0)
+			const allWaitDone = await allWaitProc.result
+			expect(allWaitDone.status).toBe(0)
+			const parsedAll = readStdoutJSON(allWaitDone.stdout)
+			expect(Array.isArray(parsedAll?.entries) ? parsedAll.entries.length : 0).toBe(1)
+		})
+
+		it('streams initial and concurrent entries as NDJSON over socket events in --watch', async () => {
+			const scratch = allocateScratch('board-watch-')
+			const root = join(scratch.path, 'board')
+			expect(
+				runBoard(
+					[
+						'--root',
+						root,
+						'--post',
+						'--as',
+						'poster',
+						'--category',
+						'handoff',
+						'--text',
+						'initial stream item',
+					],
+					{ cwd: scratch.path },
+				).status,
+			).toBe(0)
+
+			const watchProc = spawnWaitProcess(
+				['--root', root, '--watch', '--as', 'watcher-1', '--cwd', scratch.path, '--cap', '1.5'],
+				{ cwd: scratch.path },
+			)
+			await waitForWaiterReady(root)
+			expect(
+				(
+					await spawnSkillScript(
+						BOARD_SCRIPT,
+						[
+							'--root',
+							root,
+							'--post',
+							'--as',
+							'poster',
+							'--category',
+							'alert',
+							'--text',
+							'live stream item',
+						],
+						{ cwd: scratch.path },
+					)
+				).status,
+			).toBe(0)
+
+			const watchDone = await watchProc.result
+			expect(watchDone.status).toBe(0)
+			const events = watchDone.stdout
+				.trim()
+				.split(/\r\n|\n/u)
+				.filter((line) => line !== '')
+				.map((line) => {
+					const parsed: unknown = JSON.parse(line)
+					return isPlainObject(parsed) ? parsed : {}
+				})
+			expect(events).toHaveLength(2)
+			expect(events[0]?.event).toBe('entry')
+			expect(events[1]?.event).toBe('entry')
+			expect(readSeenSequences(root, 'watcher-1')).toStrictEqual(new Set([1, 2]))
+			expect(readdirSync(join(root, 'waiters'))).toStrictEqual([])
+		})
+
+		it('excludes initial and live self-posts from --watch --all while streaming peer entries of every priority', async () => {
+			const scratch = allocateScratch('board-watch-self-')
+			const root = join(scratch.path, 'board')
+			expect(
+				runBoard(
+					[
+						'--root',
+						root,
+						'--post',
+						'--as',
+						'watcher-self',
+						'--category',
+						'handoff',
+						'--text',
+						'own initial handoff',
+					],
+					{ cwd: scratch.path },
+				).status,
+			).toBe(0)
+			expect(
+				runBoard(
+					[
+						'--root',
+						root,
+						'--post',
+						'--as',
+						'poster',
+						'--category',
+						'handoff',
+						'--text',
+						'peer initial handoff',
+					],
+					{ cwd: scratch.path },
+				).status,
+			).toBe(0)
+			expect(
+				runBoard(['--root', root, '--post', '--as', 'watcher-self', '--text', 'own passive'], {
+					cwd: scratch.path,
+				}).status,
+			).toBe(0)
+
+			const watchProc = spawnWaitProcess(
+				[
+					'--root',
+					root,
+					'--watch',
+					'--all',
+					'--as',
+					'watcher-self',
+					'--cwd',
+					scratch.path,
+					'--cap',
+					'1.5',
+				],
+				{ cwd: scratch.path },
+			)
+			await waitForWaiterReady(root)
+			expect(
+				(
+					await spawnSkillScript(
+						BOARD_SCRIPT,
+						[
+							'--root',
+							root,
+							'--post',
+							'--as',
+							'watcher-self',
+							'--category',
+							'alert',
+							'--text',
+							'own live alert',
+						],
+						{ cwd: scratch.path },
+					)
+				).status,
+			).toBe(0)
+			expect(
+				(
+					await spawnSkillScript(
+						BOARD_SCRIPT,
+						['--root', root, '--post', '--as', 'poster', '--text', 'peer live passive'],
+						{ cwd: scratch.path },
+					)
+				).status,
+			).toBe(0)
+
+			const watchDone = await watchProc.result
+			expect(watchDone.status).toBe(0)
+			const entries = watchDone.stdout
+				.trim()
+				.split(/\r\n|\n/u)
+				.filter((line) => line !== '')
+				.map((line): Record<string, unknown> => {
+					const parsed: unknown = JSON.parse(line)
+					return isPlainObject(parsed) && isPlainObject(parsed.entry) ? parsed.entry : {}
+				})
+			expect(entries.map((entry) => entry.sequence)).toStrictEqual([2, 5])
+			expect(
+				entries.map((entry) => (isPlainObject(entry.message) ? entry.message.sender : undefined)),
+			).toStrictEqual(['poster', 'poster'])
+			expect(readSeenSequences(root, 'watcher-self')).toStrictEqual(new Set([2, 5]))
+			expect(readdirSync(join(root, 'waiters'))).toStrictEqual([])
+		})
+	})
+
+	describe('protocol 2 hooks (claude, gemini, generic), compact/resume replay, and PreToolUse throttle', () => {
+		it('enforces hook identity precedence --as > ORKESTREL_SESSION > stdin.session_id > cwd', () => {
+			expect(
+				resolveHookIdentity('stdin-1', { ORKESTREL_SESSION: 'env-1' }, 'cli-1', '/tmp/a'),
+			).toBe('cli-1')
+			expect(
+				resolveHookIdentity('stdin-1', { ORKESTREL_SESSION: 'env-1' }, undefined, '/tmp/a'),
+			).toBe('env-1')
+			expect(resolveHookIdentity('stdin-1', {}, undefined, '/tmp/a')).toBe('stdin-1')
+			expect(resolveHookIdentity(undefined, {}, undefined, WORKSPACE_ROOT)).toBe(
+				normalizeNative(WORKSPACE_ROOT),
+			)
+		})
+
+		it('replays un-acked critical and active locks on compact/resume while skipping seen active and acked critical', () => {
+			const scratch = allocateScratch('board-hook-replay-')
+			const root = join(scratch.path, 'board')
+			expect(
+				runBoard(
+					[
+						'--root',
+						root,
+						'--post',
+						'--as',
+						'peer-1',
+						'--category',
+						'directive',
+						'--text',
+						'crit 1',
+					],
+					{ cwd: scratch.path },
+				).status,
+			).toBe(0)
+			expect(
+				runBoard(
+					['--root', root, '--post', '--as', 'peer-1', '--category', 'window', '--text', 'lock 2'],
+					{ cwd: scratch.path },
+				).status,
+			).toBe(0)
+			expect(
+				runBoard(
+					[
+						'--root',
+						root,
+						'--post',
+						'--as',
+						'peer-1',
+						'--category',
+						'handoff',
+						'--text',
+						'active 3',
+					],
+					{ cwd: scratch.path },
+				).status,
+			).toBe(0)
+
+			const initial = runHookProcess(
+				['--root', root, '--hook', 'claude', '--as', 'agent-replay', '--cwd', scratch.path],
+				JSON.stringify({ hook_event_name: 'SessionStart', cwd: scratch.path }),
+				{ env: { ORKESTREL_SESSION: '' } },
+			)
+			expect(initial.status).toBe(0)
+			expect(initial.stdout).toContain('sequence=1')
+			expect(initial.stdout).toContain('sequence=2')
+			expect(initial.stdout).toContain('sequence=3')
+
+			const compact = runHookProcess(
+				['--root', root, '--hook', 'claude', '--as', 'agent-replay', '--cwd', scratch.path],
+				JSON.stringify({ hook_event_name: 'SessionStart', source: 'compact', cwd: scratch.path }),
+				{ env: { ORKESTREL_SESSION: '' } },
+			)
+			expect(compact.status).toBe(0)
+			expect(compact.stdout).toContain('sequence=1')
+			expect(compact.stdout).toContain('sequence=2')
+			expect(compact.stdout).not.toContain('sequence=3')
+
+			expect(runBoard(['--root', root, '--ack', '1', '--as', 'agent-replay']).status).toBe(0)
+			const resume = runHookProcess(
+				['--root', root, '--hook', 'claude', '--as', 'agent-replay', '--cwd', scratch.path],
+				JSON.stringify({ hook_event_name: 'SessionStart', source: 'resume', cwd: scratch.path }),
+				{ env: { ORKESTREL_SESSION: '' } },
+			)
+			expect(resume.status).toBe(0)
+			expect(resume.stdout).not.toContain('sequence=1')
+			expect(resume.stdout).toContain('sequence=2')
+			expect(resume.stdout).not.toContain('sequence=3')
+		})
+
+		it('supports --hook gemini JSON contract and --hook generic stdout contract', () => {
+			const scratch = allocateScratch('board-hook-harnesses-')
+			const root = join(scratch.path, 'board')
+
+			const geminiAbsent = runHookProcess(
+				['--root', root, '--hook', 'gemini', '--cwd', scratch.path],
+				JSON.stringify({ session_id: 'gem-1', hook_event_name: 'SessionStart', cwd: scratch.path }),
+				{ env: { ORKESTREL_SESSION: '' } },
+			)
+			expect(geminiAbsent.status).toBe(0)
+			expect(geminiAbsent.stdout.trim()).toBe('{}')
+
+			expect(
+				runBoard(
+					[
+						'--root',
+						root,
+						'--post',
+						'--as',
+						'peer-1',
+						'--category',
+						'directive',
+						'--text',
+						'gem alert',
+					],
+					{ cwd: scratch.path },
+				).status,
+			).toBe(0)
+
+			const geminiHit = runHookProcess(
+				['--root', root, '--hook', 'gemini', '--cwd', scratch.path],
+				JSON.stringify({ session_id: 'gem-1', hook_event_name: 'SessionStart', cwd: scratch.path }),
+				{ env: { ORKESTREL_SESSION: '' } },
+			)
+			expect(geminiHit.status).toBe(0)
+			const geminiParsed: unknown = JSON.parse(geminiHit.stdout)
+			expect(isPlainObject(geminiParsed) && typeof geminiParsed.systemMessage === 'string').toBe(
+				true,
+			)
+			expect(
+				isPlainObject(geminiParsed) && typeof geminiParsed.systemMessage === 'string'
+					? geminiParsed.systemMessage
+					: '',
+			).toContain('board: alert sequence=1')
+
+			const geminiRepeat = runHookProcess(
+				['--root', root, '--hook', 'gemini', '--cwd', scratch.path],
+				JSON.stringify({ session_id: 'gem-1', hook_event_name: 'SessionStart', cwd: scratch.path }),
+				{ env: { ORKESTREL_SESSION: '' } },
+			)
+			expect(geminiRepeat.status).toBe(0)
+			expect(geminiRepeat.stdout.trim()).toBe('{}')
+
+			const genericHit = runHookProcess(
+				['--root', root, '--hook', 'generic', '--as', 'gen-1', '--cwd', scratch.path],
+				'',
+				{ env: { ORKESTREL_SESSION: '' } },
+			)
+			expect(genericHit.status).toBe(0)
+			expect(genericHit.stdout).toContain(BOARD_HOOK_PREFIX)
+			expect(genericHit.stdout).toContain('board: alert sequence=1')
+
+			const genericRepeat = runHookProcess(
+				['--root', root, '--hook', 'generic', '--as', 'gen-1', '--cwd', scratch.path],
+				'',
+				{ env: { ORKESTREL_SESSION: '' } },
+			)
+			expect(genericRepeat.status).toBe(0)
+			expect(genericRepeat.stdout).toBe('')
+		})
+
+		it('throttles opt-in PreToolUse checks at 30_000 ms via sessions/<hash>/checked', () => {
+			const scratch = allocateScratch('board-hook-pretooluse-')
+			const root = join(scratch.path, 'board')
+			expect(
+				runBoard(
+					[
+						'--root',
+						root,
+						'--post',
+						'--as',
+						'peer-1',
+						'--category',
+						'alert',
+						'--text',
+						'first tool alert',
+					],
+					{ cwd: scratch.path },
+				).status,
+			).toBe(0)
+
+			const payload = JSON.stringify({
+				session_id: 'tool-sess-1',
+				hook_event_name: 'PreToolUse',
+				cwd: scratch.path,
+			})
+			const first = runHookProcess(['--root', root, '--hook', 'claude'], payload, {
+				cwd: scratch.path,
+				env: { ORKESTREL_SESSION: '' },
+			})
+			expect(first.status).toBe(0)
+			expect(first.stdout).toContain('sequence=1')
+			const checkedFile = join(root, 'sessions', hashSessionId('tool-sess-1'), 'checked')
+			expect(existsSync(checkedFile)).toBe(true)
+
+			expect(
+				runBoard(
+					[
+						'--root',
+						root,
+						'--post',
+						'--as',
+						'peer-1',
+						'--category',
+						'alert',
+						'--text',
+						'second tool alert',
+					],
+					{ cwd: scratch.path },
+				).status,
+			).toBe(0)
+			const throttled = runHookProcess(['--root', root, '--hook', 'claude'], payload, {
+				cwd: scratch.path,
+				env: { ORKESTREL_SESSION: '' },
+			})
+			expect(throttled.status).toBe(0)
+			expect(throttled.stdout).toBe('')
+
+			const aged = new Date(Date.now() - BOARD_PRETOOLUSE_THROTTLE_MS - 1_000)
+			utimesSync(checkedFile, aged, aged)
+			const afterThrottle = runHookProcess(['--root', root, '--hook', 'claude'], payload, {
+				cwd: scratch.path,
+				env: { ORKESTREL_SESSION: '' },
+			})
+			expect(afterThrottle.status).toBe(0)
+			expect(afterThrottle.stdout).toContain('sequence=2')
+		})
+	})
+
+	describe('shared protocol 2 fixture store', () => {
+		it('covers stop, directive, handoff, passive, retracted, superseded, expired, seen, and acked states cleanly', () => {
+			const fixtureRoot = join(WORKSPACE_ROOT, 'tests', 'fixtures', 'boards', 'store')
+			const now = 1_800_000_000_000
+			const status = readBoardStatus(fixtureRoot, now, 'fixture-host')
+			expect(status.success).toBe(true)
+			if (!status.success) throw new Error(status.error)
+			expect(status.value.protocol).toBe(BOARD_PROTOCOL)
+			expect(status.value.corrupt).toBe(0)
+			expect(status.value.critical).toBe(3)
+			expect(status.value.active).toBe(3)
+			expect(status.value.passive).toBe(1)
+			expect(status.value.expired).toBe(1)
+			expect(status.value.settled).toBe(3)
+
+			expect(readSeenSequences(fixtureRoot, 'fixture-reader')).toStrictEqual(new Set([4]))
+			expect(readAckedSequences(fixtureRoot, 'fixture-reader')).toStrictEqual(new Set([2]))
+
+			const listing = readMessagesDirectory(join(fixtureRoot, 'messages'))
+			expect(listing.success).toBe(true)
+			const active = filterActiveEntries(listing.success ? listing.value : [], {
+				now,
+				host: 'fixture-host',
+				cwd: '/workspace/fixture',
+				session: 'fixture-reader',
+			})
+			expect(active.map((entry) => entry.sequence)).toStrictEqual([1, 2, 3, 4, 5, 6, 10])
 		})
 	})
 })

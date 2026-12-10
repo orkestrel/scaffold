@@ -5,207 +5,85 @@ paths:
 
 # TypeScript rules
 
-The non-negotiables and design laws in `AGENTS.md` apply without exception and are not restated here. This file adds only what TypeScript itself decides.
+The non-negotiables and design laws in `AGENTS.md` apply without exception; this file adds TypeScript-specific laws.
 
 ## Syntax and imports
 
-- Tabs for indentation.
-- No semicolons unless ASI requires one.
-- Single quotes.
-- ESM imports use explicit `.js` extensions for local TypeScript modules.
-- Place `import type` declarations before value imports.
-- Do not place blank lines between consecutive imports of the same kind.
-- Narrow an accepted `unknown` with a total guard rather than a conditional access.
-- A parameter property is a constructor parameter carrying any accessibility or `readonly` modifier.
-  Declare the `#` field and assign it in the constructor body.
+- Indent with tabs, use single quotes, and omit semicolons unless ASI requires one.
+- Use explicit `.js` extensions on local ESM TypeScript imports.
+- Place `import type` declarations before value imports with no blank lines between consecutive imports of the same kind.
+- Narrow accepted `unknown` inputs with total guards rather than conditional property access.
+- Avoid constructor parameter properties (any accessibility or `readonly` modifier on parameters); declare `#` fields and assign them in the constructor body.
 
 ## Types
 
-- Put every reusable or public interface/type alias in the nearest authoritative `*/types.ts`.
-- Public collection properties and return types use `readonly T[]`, `ReadonlyMap<K, V>`, or `ReadonlySet<T>`.
-- Mark every property of an interface or of a type alias's object type `readonly`. The `policy/no-mutable-property` lint rule enforces it in `src/` and `app/` and leaves an inline parameter type alone.
-- `as const` annotates a literal with its own type and never overrides the checker, so the assertion
-  ban does not reach it. Use it to derive a literal union from a value and to fix a tuple's arity and
-  element types. Do not write it on a value whose contract is already declared; annotate the
-  declaration instead. A class field that holds one literal keeps `as const`
-  (`readonly code = 'ABORT' as const`): the vendored lint gate's `prefer-as-const` rule refuses the
-  annotated form, and a field whose type is a union of literals is annotated as the preceding
-  sentence states.
+- Define every reusable or public interface or type alias in the nearest authoritative `*/types.ts`.
+- Type public collection properties and return values as `readonly T[]`, `ReadonlyMap<K, V>`, or `ReadonlySet<T>`.
+- Mark every property of an interface or type-alias object literal `readonly` (`policy/no-mutable-property` enforces this in `src/` and `app/`, leaving inline parameter types alone).
+- `as const` annotates a literal without overriding types: use it for literal unions, fixed tuples, and single-literal class fields (`readonly code = 'ABORT' as const` per `prefer-as-const`).
+- Do not write `as const` on values whose contract is already declared (including union-typed fields); annotate the declaration instead.
 
 ## Immutability
 
-- Never mutate caller-owned inputs.
-- Use copy-on-write for internal state.
-- Return copies or readonly views; never leak a mutable internal reference.
+- Never mutate caller-owned inputs (except § Bindings immutability exceptions for owning-operation logs and memos).
+- Use copy-on-write for internal state; return copies or readonly views without leaking mutable internal references.
 
 ## Bindings
 
-- **Variables.** Never write a `var` declaration. Declare each variable with the `const` keyword,
-  and write `let` only where the **Counted loops** bullet admits it. Never assign to a parameter or
-  a `catch` binding, whether by `=`, by a compound operator such as `+=` or `??=`, by `++` or `--`,
-  or as a destructuring target. The lint rules `no-var`, `prefer-const`, `policy/no-let`,
-  `no-param-reassign`, and `no-ex-assign` enforce this bullet and the `let` shapes of the next.
-- **Counted loops.** In a `for (…; …; …)` statement, declare the index with `let` in the head when
-  the update clause makes its only write; a bound that nothing writes can sit beside it in that
-  head. Declare an accumulator with `let` and a value in a block inside a function, before an
-  unlabeled loop of that form with only variable declarations between them; write it only in that
-  loop's body and read it only in that loop and after it. Never write an index or an accumulator
-  inside a nested function or class, never write an accumulator inside a `while`, `do…while`, or
-  `try` statement, and never read an accumulator from a nested function or class. Write a counted
-  loop only where its body computes from the index over a typed array, an array, or a string, and
-  iterate everything else with `for…of`.
-- **Derivation.** Outside a counted loop's accumulator, derive a value instead of accumulating it:
-  write the expression that produces it (`some`, `every`, `find`, `filter`, `map`, `reduce`, a
-  conditional expression), or extract a `{verb}{Noun}` helper that returns it. Build text from its
-  parts with `join` or a template literal, never with a fold whose step appends a part to the text
-  it carries.
-- **Iteration.** Iterate with `for…of` over `entries()` or an iterable instead of an index counter,
-  except in a counted loop.
-- **Try results.** Take a value out of a `try` block through a helper that runs the block and
-  returns the value. Treat a log that the block appends to as a log rather than such a value, and
-  apply the **Lists and logs** rule to it.
-- **Running values.** Treat a flag, a counter, a sum, a latest value, a one-slot cell, or text built
-  piece by piece as a running value. Treat carrying one by changing a record, an array, a `Map`, a
-  `Set`, or a recorder as a reassigned binding, whether a variable, a parameter, or a `reduce`
-  accumulator holds that collection, directly or through a property: derive the value, or keep it
-  where the **Per-call state** or **Entity state** rule places it. Treat a collection that holds at
-  most one entry and that code reads by position, such as `cell[0]`, `cell.at(-1)`, or
-  `const [entry] = cell`, as a one-slot cell. Treat selecting an entry by iteration order as a
-  position read, including an iterator read such as `values().next()` or `keys().next()`, and a key
-  obtained that way.
-- **Lists and logs.** Build a list from a list with `map`, `filter`, or `flatMap`, and a lookup with
-  `new Map(…)` or `new Set(…)` over a derived list. When a loop awaits or yields between steps, or
-  its step depends on earlier steps, append each step's readonly result to a log that the loop owns,
-  and derive every aggregate from the log, never from a running value. Apply these conditions whether
-  the loop pushes to the log or a `reduce` call returns it:
-  - let only the loop's own steps, in order, or the callbacks of one event source, in emission order,
-    append to the log, and apply the **Per-call state** rule to a list that concurrent paths append
-    to;
-  - let a step read the record before it and carry an aggregate computed from that record, such as a
-    running total;
-  - append each record final: never replace, rewrite, or remove a record the log holds, and never
-    append a record whose text extends an earlier record's text;
-  - treat a log, or a `Map` keyed by step, whose every read takes its last entry or its length as the
-    carrier of a latest value or a counter: derive that value from the source list, return it from a
-    bounded recursion, or carry it in a `reduce` accumulator;
-  - find a log's reads through its aliases, the calls it is passed to, and the callers it is returned
-    to, and never count passing or returning the log as a read of its history.
-- **Exemptions.** Exempt these from the **Running values**, **Lists and logs**, and **Per-call state**
-  rules:
-  - a traversal's worklist, which is a list, `Set`, or `Map` that a loop visits while its steps add
-    the entries left to visit, provided one step can add more than one entry. Treat a loop as a
-    traversal only when it reaches each node after its roots as a successor of a node it has already
-    reached, such as a child directory, a dependency, an amendment, or a child process. Count as one
-    step a complete iteration that removes or visits an entry of the worklist, its nested loops
-    included. Treat a worklist that no step can add more than one entry to as a cursor, and return
-    what it reaches from a bounded recursion. When only an input limit bounds the walk's depth, as
-    a linked chain's length does, walk it through an iterator created for the call instead, under
-    the **Per-call state** rule, with the cursor in that iterator's `#` field;
-  - a traversal's membership set or map, which the traversal reads to avoid revisiting a node or to
-    discover the nodes reachable from nodes it has recorded, whether or not it iterates that
-    collection, and to which the cursor condition never applies;
-  - a memo, which is a `Map` that caches a computation's result by its input or identity key for
-    reuse within one owning operation, writes each key once, and never changes a stored value. Never
-    key a memo by iteration position: treat a `Map` keyed by step as a log;
-  - a list or record that straight-line branches outside any loop append to, with no entry written
-    twice;
-  - a write that a platform API requires, such as `process.exitCode`, a DOM property, or a Vue `ref`
-    value, and one write per key into a fresh local object that builds a fixture a literal cannot
-    express, such as a cycle or a sparse array;
-  - a preallocated typed array written once per index, in index order, as the input a byte API
-    requires, such as zlib, a PNG encoder, or `Buffer`, which is a platform-API write, or as the
-    result a counted loop computes into a typed array its own function creates; write no index
-    twice;
-  - a null-prototype record (`{ __proto__: null }`) that a function creates and fills in a counted
-    loop over a list that function owns, with one own data property per key, each key written once,
-    as the record that function returns or freezes; never write into a record a caller passed or
-    that a parameter reaches;
-  - a copy that a traversal creates before it visits the copy's members, so that a cycle can reach
-    the copy, filled with one own property per key, each key written once, by the traversal step
-    that owns the copy;
-  - a counted loop's index and its accumulators, which the **Counted loops** bullet admits.
-- **Per-call state.** Keep state that the awaits or callbacks of one call change, other than a log,
-  in `#` fields of an entity created for that call. Treat a list that more than one concurrently
-  pending async path of one call appends to, such as the workers of a pool, as state of that call:
-  collect each path's result through `Promise.all` or `Promise.allSettled`, or keep the list in the
-  call's entity. Treat an iterator or an `AbortController` instance created for the call as that
-  entity for its own protocol, its cursor, its abort, and its first reason, and never treat an array,
-  a record, a `Map`, or a `Set` as that entity. Treat an entity created for one call, or for one unit
-  under the **Bound values** rule, as short-lived for that call or unit, and every other entity as
-  long-lived. Judge lifetime against the call or bound unit whose state you classify: treat an owner
-  that can serve another such call or unit as long-lived, even when that owner belongs to an enclosing
-  call or unit.
-- **Entity state.** Keep state that outlives one call in a `#` field on its owning class, never in
-  an array, a record, a `Map`, or a `Set` that a function holds in its closure and changes after the
-  call that created the function returns. Keep a composable's reactive state as
-  `.claude/rules/browser.md` states, and a middleware's changing state where
-  `.claude/rules/architecture.md` § Middleware places it.
-- **Call slots.** In a long-lived entity, never keep a call's own entity, context, promise, or
-  scratch value in a `#` field that the call sets when it starts or clears when it settles, for its
-  steps, its callbacks, a handler registered outside it, or a later call to reach while it runs:
-  treat that field as a reassigned binding, even when a refusal keeps the calls from overlapping.
-  Reach the call's entity through the **Registries** rule. Treat neither a bound value nor a latch,
-  under the **Bound values** rule, as a call slot.
-- **Unit resets.** In a long-lived entity, never let a method that binds or releases a unit of work
-  reset a `#` field other than the bound value's own field for the unit's later calls to change,
-  whether by assigning the field or by emptying the collection it holds: treat that field as a
-  reassigned binding. Treat an assignment as such a reset when it discards the preceding unit's state
-  and initializes state for another unit, even when its expression reads the old field. Keep that
-  state in `#` fields of the bound value.
-- **Bound values.** When a long-lived entity binds one unit of work at a time that later calls
-  continue, such as a goal, a session, or a lease, and holds that unit nowhere else, keep the unit's
-  value in one `#` field typed `T | undefined`, never in a collection:
-  - in the binding method, throw while the field holds a value and publish the incoming value, both
-    before the method's first suspension, and keep asynchronous initialization inside that value's
-    lifecycle;
-  - in a `start` method that restarts instead, call the bound value's own end method and publish the
-    incoming value before the method's first suspension, and await the previous value's end only
-    after publishing;
-  - set the field back to `undefined` in a later call, such as a `clear` method, the method that ends
-    the unit, or the entity's teardown, and never in the binding call's own settle path. Treat as a
-    later call only an independent invocation made after the binding invocation returned, never
-    cleanup that the binding invocation invokes or registers;
-  - narrow the field's `T | undefined` type by throwing, branching, or optional chaining before you
-    use the value as present, or return or forward it unnarrowed through a contract that admits
-    absence;
-  - keep state whose lifetime is the bound unit in `#` fields of the bound value, and keep state that
-    continues across units in the owning entity's `#` fields.
-
-  Treat an explicit bind-to-release lifecycle as a bound unit. Keep several units bound at once in a
-  registry under the **Registries** rule, read by key. Treat a field that selects an entry the entity
-  already holds, such as the id of its active conversation, as a selection, not a bound value. Treat a
-  field as a latch, not a bound value, when it can acquire a value only once during its owner's
-  lifetime, whether a repeated invocation throws or keeps that value.
-
-- **Registries.** Reach the entities of operations in flight, such as calls, streams, tickets, or
-  units bound at once, through a `readonly` `#` registry, a `Set` or a `Map`: add each entity when its
-  operation starts, delete it on every path that ends the operation, and clear the registry in bulk
-  only in the method that tears the entity down. Delete each settling operation's entry even when
-  that leaves the registry empty. Apply this rule to unfinished calls, streams, tickets, and
-  explicitly bound units, and never to a manager's population, a subscription, a cache, or a
-  persisted record merely because a collection holds it. Read a registry through its `size` property,
-  through every entry, or through the entry a key names. Take its entry by position, as
-  `const [entry] = registry` does, only while a refusal on every add caps the registry at one entry
-  and the call that added the entry deletes it on every path that settles that call, and handle the
-  empty registry at that read.
-- **Immutability exceptions.** As an exception to § Immutability, change in place the membership of a
-  registry that the **Registries** rule admits, and keep its field binding `readonly`. As an exception
-  to the § Immutability ban on mutating caller-owned inputs, let a helper that takes part in one
-  owning operation append to that operation's log under the **Lists and logs** rule, or insert into
-  its memo under the **Exemptions** rule, and mutate no other caller-owned input.
+- **Variables.** Never use `var`, never reassign parameters or `catch` bindings (by `=`, compound operators, `++`/`--`, or destructuring), and declare bindings with `const` except where **Counted loops** admits `let`.
+- Enforced by `no-var`, `prefer-const`, `policy/no-let`, `no-param-reassign`, and `no-ex-assign`.
+- **Counted loops.** Declare a `for (…; …; …)` index with `let` in the head when only the update clause writes it; an unwritten bound can sit beside it.
+- Declare a loop accumulator with `let` and an initializer directly before an unlabeled counted loop (only variable declarations between), written only in that loop body and read only in or after it.
+- Never write an index or accumulator inside a nested function or class, never write an accumulator inside `while`, `do…while`, or `try`, and never read an accumulator from a nested function or class.
+- Write a counted loop only when its body indexes a typed array, an array, or a string; iterate everything else with `for…of` (over `entries()` or an iterable).
+- **Derivation.** Outside counted-loop accumulators, derive values with expressions (`some`, `every`, `find`, `filter`, `map`, `reduce`, conditionals) or `{verb}{Noun}` helpers.
+- Build text with `join` or template literals, never incremental string folds.
+- **Try results.** Return a value produced inside `try` through a helper function; treat a log appended inside `try` under **Lists and logs**.
+- **Running values.** Never carry a flag, counter, sum, most recent value, one-slot cell, or incremental text by mutating a record, array, `Map`, `Set`, or recorder (including through a parameter or `reduce` accumulator).
+- Treat single-entry positional reads (`cell[0]`, `cell.at(-1)`, `const [entry] = cell`, `values().next()`, `keys().next()`) as one-slot cells; derive them or place them under **Per-call state** or **Entity state**.
+- **Lists and logs.** Derive lists with `map`, `filter`, or `flatMap`, and lookups with `new Map(…)` or `new Set(…)`.
+- When a loop awaits, yields, or depends on prior steps, append each step's readonly result to a loop-owned log and derive aggregates from the log:
+  - Allow only the loop's own ordered steps or one event source's callbacks to append; concurrent async paths require **Per-call state**.
+  - Steps can read the preceding record and carry an aggregate derived from it, appending each record final (never replace, remove, or extend an earlier record's text).
+  - Never treat a log or step-keyed `Map` read only for its last entry or length as a log (trace reads through aliases and callers; passing or returning the log is not a history read).
+- **Exemptions** from **Running values**, **Lists and logs**, and **Per-call state**:
+  - Traversal worklist (`Array`, `Set`, `Map`) where visiting a node can enqueue multiple successors (directories, dependencies, amendments, child processes).
+  - A single-successor chain is a cursor, not a worklist; walk it with bounded recursion or a per-call iterator `#` field.
+  - Traversal visited-membership `Set` or `Map` preventing revisits or tracking reachability.
+  - Memo `Map` caching results by input or identity key within one operation, writing each key once and never mutating stored values (never keyed by step index).
+  - Straight-line non-loop branch appends to a list or record writing each entry once.
+  - Required platform-API writes (`process.exitCode`, DOM properties, Vue `ref` values) and single-write construction of cyclic or sparse fixtures.
+  - Preallocated typed arrays written once per index in order for byte APIs (`zlib`, PNG, `Buffer`) or counted-loop outputs.
+  - Null-prototype records (`{ __proto__: null }`) created and filled once per key in a function-owned counted loop before returning or freezing (never caller-passed records).
+  - Cyclic traversal copies created before visiting members, with each own property written once by its owning step.
+  - Counted-loop indices and accumulators admitted under **Counted loops**.
+- **Per-call state.** Keep non-log state mutated across awaits or callbacks of one call in `#` fields of a short-lived call entity, or collect concurrent pool paths with `Promise.all`/`Promise.allSettled`.
+- Treat call-owned iterators and `AbortController` instances as per-call entities for their protocols, cursors, and aborts, never plain collections.
+- Judge lifetime against the call or bound unit: an owner serving multiple calls or units is long-lived.
+- **Entity state.** Keep state outliving one call in `#` fields on its owning class, never in closure-captured mutable collections (see `browser.md` for composables and `architecture.md` § Middleware for middleware).
+- **Call slots.** In long-lived entities, never store an in-flight call's entity, context, promise, or scratch value in a `#` field set on start and cleared on settle, even with overlap refusals.
+- Reach in-flight call entities through **Registries** instead; bound values and latches are distinct from call slots.
+- **Unit resets.** Never let a bind or release method reset another `#` field (by reassignment or clearing a collection) to hold the next unit's state; keep unit-lifetime state in `#` fields of the bound value.
+- **Bound values.** When a long-lived entity binds one unit at a time (goal, session, lease) stored nowhere else, hold it in one `#` field typed `T | undefined`:
+  - Throw if already set and publish the incoming value before the first suspension (keep async init in the bound value); on `start` restart, end the old value and publish before awaiting its end.
+  - Clear back to `undefined` only in a later independent call (`clear`, unit end, teardown), never in the binding call's own settle path or registered cleanup.
+  - Narrow `T | undefined` before present use (throw, branch, optional chain) or forward through an absence-admitting contract.
+  - Hold multiple concurrent bound units in a keyed registry; selections of existing entries and one-time latches are not bound values.
+- **Registries.** Track in-flight calls, streams, tickets, or concurrent bound units in a `readonly` `#` `Set` or `Map`: add on start, delete on every settling path (even when emptying), and bulk-clear only in teardown.
+- Apply **Registries** only to in-flight operations or bound units, never to manager populations, subscriptions, caches, or persisted records.
+- Read a registry by `size`, iteration, or key; take an entry by position only when add-refusals cap size at one and empty reads are handled.
+- **Immutability exceptions.** Mutating membership of an admitted `readonly` `#` registry, appending to an owning operation's log, and inserting into its memo are permitted exceptions to § Immutability.
 
 ## Errors and outcomes
 
 | Condition                            | Required strategy                           |
 | ------------------------------------ | ------------------------------------------- |
 | Programmer error or invalid argument | Throw an `AppError`                         |
-| I/O/network/external operation       | Return `Result<T, E>` or throw consistently |
+| I/O, network, or external operation  | Return `Result<T, E>` or throw consistently |
 | Optional missing lookup              | Return `undefined`                          |
 | Invalid input inside a guard         | Return `false`; never throw                 |
 
-Write a refusal message or a tool description an agent reads per `.claude/rules/documentation.md` § Agent-facing surfaces.
-
-Use the existing outcome contract from a declared dependency or the owning environment; do not redeclare it at each call site. When no such contract exists and adding a dependency is not authorized, define this once in the owning `types.ts`:
+Write agent-facing refusal messages per `.claude/rules/documentation.md` § Agent-facing surfaces. Reuse declared outcome contracts; define `Result` once in `types.ts` only when no declared contract exists:
 
 ```ts
 interface Success<T> {
@@ -221,61 +99,23 @@ interface Failure<E> {
 type Result<T, E = Error> = Success<T> | Failure<E>
 ```
 
-- Construct and narrow a locally defined `Result` through the owning environment's centralized helpers.
-- Error classes expose a machine-readable `code` and optional `context`.
-- Every public error class ships with a guard such as `isAppError` for safe `catch` narrowing.
-  Make the guard return true for a value that passes the brand and member checks the following
-  bullet prescribes, an instance of a subclass included, and false for a value that fails them, a
-  transparent `Proxy` object over a branded error included. Make those checks recognize an error
-  from any copy of the package that stamps the brand: another installed version, the other module
-  format, or an entry that bundles its own copy. Treat the brand as a recognition marker, never as
-  proof that the class's constructor ran. Never answer through the `instanceof` operator or the
-  `isInstance` function against the class.
-- Brand every public error class for that guard:
-  - key the brand `Symbol.for('<package>.<ClassName>')`, where `<package>` is the manifest's `name`
-    field and `<ClassName>` is the class identifier. When you rename the class, rename the key in
-    the same change, and keep no earlier key;
-  - in the constructor, define an own non-enumerable, non-writable property under that key whose
-    value is the error itself, so that a subclass instance holds its own identity there and a
-    transparent `Proxy` object over the error forwards its target's;
-  - in the guard, require an instance of the global `Error` whose prototype is not
-    `Error.prototype`, the own brand property whose value is the tested value itself, a `code` from
-    the class's declared codes where the class declares them, and each other member the class
-    declares, checked against its declared type, under the guard law in
-    `.claude/rules/patterns.md` § Validation and contracts; never require the class's `name`, which
-    a subclass replaces;
-  - check a member whose type the package declares against every value that type admits, a class
-    instance and a callable object carrying the declared members included. Check a member whose type
-    `@orkestrel/contract` defines, such as a JSON value, a fault, or an array of either, through that
-    package's guard for the type, which fixes its data shape: a plain record, own array indices, and
-    the enumerable members that JSON reads. The one exception is a number, where the guard accepts
-    any number the type admits;
-  - where `@orkestrel/contract` is declared, read through its `INTRINSICS` constant inside its
-    `holds` function.
-- Prove the guard in `tests/distribution.test.ts` against two copies of the packed package, each
-  copy's guard reading the other copy's error: the `require` entry against the `import` entry where
-  the package ships both, and the installed package against a copy of its files at a second path.
-  Assert that the loaded copies' error constructors are pairwise distinct, so that the proof cannot
-  pass on one module instance. Prove beside it that the guard accepts an instance of a subclass and refuses a look-alike error
-  with the same `code` and no brand, a transparent `Proxy` object over a branded error, and a plain
-  object that only carries the brand.
+- Construct and narrow local `Result` values through centralized environment helpers; expose a machine-readable `code` and optional `context` on error classes.
+- Ship every public error class with a cross-copy guard (such as `isAppError`) matching branded instances and subclasses across copies, formats, or bundles, and rejecting non-matches and transparent `Proxy` wrappers.
+- Never implement an error guard with `instanceof` or `isInstance` against the class; treat the brand as recognition, not proof the constructor ran.
+- Brand public error classes with `Symbol.for('<package>.<ClassName>')` (rename key atomically with the class, keeping no legacy key).
+- In the constructor, define an own non-enumerable, non-writable brand property whose value is `this` (preserving subclass identity and rejecting transparent `Proxy` forwarding).
+- In the guard, require an `Error` instance whose prototype is not `Error.prototype`, the own brand equal to the tested value, and a declared `code` when defined (never check `name`).
+- Validate every other declared error member per `.claude/rules/patterns.md` § Validation and contracts across all admitted values (class instances and callables included).
+- Check `@orkestrel/contract` member types (JSON values, faults, arrays) through that package's guards (accepting any valid `number`), reading `INTRINSICS` inside `holds` when declared.
+- Prove each error guard in `tests/distribution.test.ts` across two distinct packed copies (`require` vs `import` when both ship, and installed vs copied path) with pairwise-distinct constructors.
+- In that distribution proof, assert subclass pass and refusals for unbranded look-alikes, transparent `Proxy` wrappers, and plain branded objects.
 
-## Comments and API documentation
+## TSDoc
 
-- Every public export has TSDoc, because the package guide is built from it: a one-sentence summary; `@param`, `@returns`, or a thrown-error line only where the signature leaves the meaning open; and an `@example` of typical use, as short as it can be while still showing the call and its result.
-- The first sentence states what the symbol does in the third person with an `-s` verb — `Creates`,
-  `Returns`, `Checks whether` — and never repeats the symbol's name.
-- `policy/no-malformed-summary` reads that first sentence over every doc block a top-level export
-  declaration follows, and refuses an opening word that is not a third-person `-s` verb and a
-  sentence naming the declared symbol. A word ending in `s` that the rule's stop set does not name
-  passes whether or not it is a verb — a plural noun such as `Files` included — so read the sentence
-  in review as well.
-- Describe a boolean parameter as "If `true`, …; if `false`, …", and a boolean return as
-  "True if …; false otherwise".
-- Write a default as "Default: …" and a thrown error as "Thrown when …".
-- State a prerequisite and the failure behavior wherever the symbol has either.
-- `@deprecated` names the replacement first, then the reason.
-- Document an options object as one `@param`; describe its short fields under `@remarks`.
-- Private methods and overload-specific notes use single-line `//` comments, not public TSDoc.
-- Do not document speculative future product behavior unless requested.
-- Never use `@internal` to hide a method; make it `#` private.
+- Document every public export with TSDoc (package guides derive from it): one-sentence summary, `@param`/`@returns`/thrown lines only where signatures leave meaning open, and a short `@example` showing call and result.
+- Open the first sentence with a third-person `-s` verb (`Creates`, `Returns`, `Checks whether`) without repeating the symbol's name.
+- `policy/no-malformed-summary` enforces that opener over exported doc blocks; review plural nouns such as `Files` by hand.
+- Write boolean parameters as "If `true`, …; if `false`, …", boolean returns as "True if …; false otherwise", defaults as "Default: …", and throws as "Thrown when …".
+- State prerequisites and failure behavior where present; write `@deprecated` with replacement first, then reason.
+- Document an options object as one `@param` and describe its short keys under `@remarks`.
+- Use single-line `//` comments for private methods and overload notes; never document speculative behavior and never use `@internal` (use `#` fields and methods).

@@ -22,13 +22,13 @@ Lanes that Claude Code starts in its own session. `.claude/AGENTS.md` owns loadi
 
 - When independent review or a blind design round needs an agent, create it in a clean context on its assigned model; never `fork`, which inherits the session's model and context.
 - When a unit needs continuation, start a named custom role, never a one-shot `Explore` or `Plan` agent.
-- When a Workflow starts, record its `scriptPath` and `runId` before doing anything else. When a usage limit stops it (2026-10-21), launch no further lane, do independent hand work until the reset, then resume with `resumeFromRunId` rather than relaunching.
-- When a usage limit stops a writing agent, relaunch it from the edits it left in its checkout (2026-10-15 and 2026-10-16).
+- When a Workflow starts, record its `scriptPath` and `runId` before doing anything else. When a usage limit stops it, launch no further lane, do independent hand work until the reset, then resume with `resumeFromRunId` rather than relaunching.
+- When a usage limit stops a writing agent, relaunch it from the edits it left in its checkout.
 - When an in-process unit must build, test, or run gates, confirm its shell first; otherwise give it edits only and run its command list through a lane that holds a shell.
 - When an in-process agent must produce a report, check its tools first; when the harness refuses its file write, brief the agent to return the report as text, and the Orchestrator files it.
 - When an agent works outside the session root, give it absolute paths, and check the root's `git status` for strays after it returns.
 - When read-only fan-out runs on a host where child CLIs open windows, prefer in-process agents and Workflow nodes.
-- When the Edit or Write tool must write a literal Unicode escape (a backslash, the letter `u`, and four hexadecimal digits), write it per `.claude/rules/workspace.md` § Text integrity: the tools decode every such escape you type before matching or writing, so a typed escape for a backtick lands as a backtick (2026-10-27). Never fall back to a shell edit.
+- When the Edit or Write tool must write a literal Unicode escape (a backslash, the letter `u`, and four hexadecimal digits), write it per `.claude/rules/policy.md` § Text integrity: the tools decode every such escape you type before matching or writing, so a typed escape for a backtick lands as a backtick. Never fall back to a shell edit.
 - When a lane ticket can queue, launch it as a background command whose timeout covers the announced queue plus its `--cap`, and wait for its completion notice; a queued ticket's wait counts against the shell timeout (2026-11-21).
 - When a session writes a record or a file, follow `AGENTS.md` § Non-negotiable rules.
 - When an agent or a Workflow node returns, keep its brief and its report until acceptance closes, per `.agents/orchestration.md` § Cleanup; copy a report an `isolation: worktree` agent wrote into the session checkout's `tmp/units/` before its worktree goes.

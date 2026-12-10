@@ -41,8 +41,19 @@
 // mode. Exit 3 when a path, a section, an executor value, a charter path, a checkpoint, a contract
 // path, or a proof is missing or out of order, 2 when the canon root is absent, 64 on usage.
 import type { ParseArgsOptionsConfig } from 'node:util'
-import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
-import { dirname, extname, join, resolve } from 'node:path'
+import { createHash } from 'node:crypto'
+import {
+	existsSync,
+	lstatSync,
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	realpathSync,
+	statSync,
+	writeFileSync,
+} from 'node:fs'
+import { hostname, userInfo } from 'node:os'
+import { dirname, extname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
@@ -161,7 +172,655 @@ export function matchesCanon(canon: Canon): boolean {
 
 /** Holds the usage line printed when a call names no mode. */
 export const USAGE =
-	'usage: brief.ts --unit UNIT --lane units|cursor|codex|claude|gemini [--subject TEXT] | --check PATH'
+	'usage: brief.ts --unit UNIT --lane units|cursor|codex|claude|gemini [--subject TEXT] | --check PATH [--deferrals PATH]'
+
+/** Lists the admitted agent roles in the orchestration hierarchy, frozen. */
+export const ROLES = Object.freeze([
+	'orchestrator',
+	'grok',
+	'analyst',
+	'astra',
+	'planner',
+	'reviewer',
+	'opus',
+	'neon',
+	'builder',
+	'checker',
+	'verifier',
+	'scout',
+	'distiller',
+	'researcher',
+	'orkestrel',
+] as const)
+
+/** Names an admitted agent role in the orchestration hierarchy. */
+export type Role = (typeof ROLES)[number]
+
+/** Lists the roles permitted to run wide verification gates, frozen. */
+export const RUNNER_ROLES = Object.freeze(['orchestrator', 'verifier'] as const)
+
+/**
+ * Matches wide build, check, or test gates forbidden in non-runner unit briefs.
+ *
+ * @remarks
+ * `npm test`, `npm t`, `npm run test`, and `node --run test` always match because the `test` script
+ * chains every project; `npm run test:guides` is admitted at `T1`, and `npm run test:<suite>` or
+ * `vitest run` matches unless followed by a `.test` or `.spec` file.
+ */
+export const FORBIDDEN_WRITER_GATE_PATTERN: RegExp =
+	/\b(?:npm\s+(?:test(?![\w:-])|t(?![\w:-])|run\s+(?:test(?![\w:-])|build(?![\w:-])|prepublishOnly\b|check(?![\w:-])|lint:check(?![\w:-])|format:check(?![\w:-])|test:(?!guides(?![\w:-]))[A-Za-z0-9:_-]+(?![\w:-])(?!\s+--\s+\S+\.(?:test|spec)\.[cm]?[jt]sx?\b)))|node\s+--run(?:\s+|=)test(?![\w:-])|vitest\s+run\s+--project\s+(?:browser|distribution|studies)\b|vitest\s+run\b(?![^\n`]*\.(?:test|spec)\.[cm]?[jt]sx?\b)|prepublishOnly\b|test:(?:distribution|tree|policy|studies|browser|sheet)(?![\w:-])(?!\s+--\s+\S+\.(?:test|spec)\.[cm]?[jt]sx?\b)|(?:journey|journeys|study|studies|capture|captures)\b)/iu
+
+/** Holds the wire schema version read from peer-board messages. */
+export const BOARD_PROTOCOL = 2
+
+/** Lists the admitted urgency tiers on peer-board messages, frozen. */
+export const BOARD_PRIORITIES = Object.freeze(['critical', 'active', 'passive'] as const)
+
+/** Names an urgency tier on a peer-board message. */
+export type BoardPriority = (typeof BOARD_PRIORITIES)[number]
+
+/** Lists the admitted categories on peer-board messages, frozen. */
+export const BOARD_CATEGORIES = Object.freeze([
+	'stop',
+	'hold',
+	'directive',
+	'solo',
+	'window',
+	'withdraw',
+	'handoff',
+	'request',
+	'alert',
+] as const)
+
+/** Names a category on a peer-board message. */
+export type BoardCategory = (typeof BOARD_CATEGORIES)[number]
+
+/** Describes one targeting scope on a peer-board message: a session, checkout, or repository. */
+export interface BoardAddress {
+	readonly session?: string
+	readonly checkout?: string
+	readonly repository?: string
+}
+
+/** Describes the reader identity, working directory, and optional repository root for peer-board scans. */
+export interface BoardReader {
+	readonly session?: string
+	readonly cwd: string
+	readonly repository?: string
+}
+
+/** Describes one active peer-board alert surfaced to a reader. */
+export interface BoardAlert {
+	readonly sequence: number
+	readonly sender: string
+	readonly priority: BoardPriority
+	readonly category?: BoardCategory
+	readonly topic?: string
+	readonly text?: string
+	readonly file?: string
+	readonly posted: number
+	readonly expiry: number
+}
+
+/** Describes the active alerts and matching stop directive found on the peer board. */
+export interface BoardAlertResult {
+	readonly alerts: readonly BoardAlert[]
+	readonly stop?: BoardAlert
+}
+
+/**
+ * Reads active peer-board alerts matching a reader context, failing open when the store is absent or unreadable.
+ *
+ * @param root - The board root or sibling lane root directory.
+ * @param reader - The reader identity, working directory, and optional repository root.
+ * @param now - The current timestamp in epoch milliseconds. Default: `Date.now()`.
+ * @returns The matching active alerts sorted ascending by sequence and the latest matching stop directive.
+ */
+export function readBoardAlerts(
+	root: string,
+	reader: BoardReader,
+	now: number = Date.now(),
+): BoardAlertResult {
+	try {
+		if (root === '' || reader.cwd === '' || !Number.isFinite(now)) return { alerts: [] }
+		const directMessages = join(root, 'messages')
+		const siblingMessages = join(dirname(root), 'board', 'messages')
+		const messagesDir = existsSync(directMessages)
+			? directMessages
+			: existsSync(siblingMessages)
+				? siblingMessages
+				: undefined
+		if (messagesDir === undefined) return { alerts: [] }
+		if (messagesDir === siblingMessages) {
+			const parentStat = lstatSync(dirname(root))
+			if (parentStat.isSymbolicLink() || !parentStat.isDirectory()) return { alerts: [] }
+		}
+		const boardRoot = dirname(messagesDir)
+		const rootStat = lstatSync(boardRoot)
+		if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) return { alerts: [] }
+		const messagesStat = lstatSync(messagesDir)
+		if (messagesStat.isSymbolicLink() || !messagesStat.isDirectory()) return { alerts: [] }
+		const localHost = hostname()
+		const sequencePattern = /^(\d{12})\.json$/u
+		const acked = new Set<number>()
+		const seen = new Set<number>()
+		if (reader.session !== undefined && reader.session !== '') {
+			const sessionHash = createHash('sha256').update(reader.session).digest('hex')
+			const sessionDir = join(boardRoot, 'sessions', sessionHash)
+			if (existsSync(sessionDir)) {
+				const sessionStat = lstatSync(sessionDir)
+				if (!sessionStat.isSymbolicLink() && sessionStat.isDirectory()) {
+					const cursorDirs: ReadonlyArray<readonly [string, Set<number>]> = [
+						['acked', acked],
+						['seen', seen],
+					]
+					for (const [sub, target] of cursorDirs) {
+						const dir = join(sessionDir, sub)
+						if (!existsSync(dir)) continue
+						const dirStat = lstatSync(dir)
+						if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) continue
+						for (const name of readdirSync(dir)) {
+							const match = sequencePattern.exec(name)
+							if (match?.[1] === undefined) continue
+							const filePath = join(dir, name)
+							const fileStat = lstatSync(filePath)
+							if (!fileStat.isSymbolicLink() && fileStat.isFile()) {
+								target.add(Number(match[1]))
+							}
+						}
+					}
+				}
+			}
+		}
+		const entries: Array<{
+			readonly sequence: number
+			readonly sender: string
+			readonly priority: BoardPriority
+			readonly category?: BoardCategory
+			readonly topic?: string
+			readonly text?: string
+			readonly file?: string
+			readonly posted: number
+			readonly expiry: number
+			readonly targets?: readonly BoardAddress[]
+			readonly mentions?: readonly string[]
+			readonly supersedes: readonly number[]
+			readonly retracts?: number
+		}> = []
+		const retracted = new Set<number>()
+		const superseded = new Set<number>()
+		for (const name of readdirSync(messagesDir)) {
+			const match = sequencePattern.exec(name)
+			if (match?.[1] === undefined) continue
+			const sequence = Number(match[1])
+			const filePath = join(messagesDir, name)
+			try {
+				const stats = lstatSync(filePath)
+				if (stats.isSymbolicLink() || !stats.isFile()) continue
+				const raw: unknown = JSON.parse(readFileSync(filePath, 'utf8'))
+				if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) continue
+				if (!('protocol' in raw) || raw.protocol !== BOARD_PROTOCOL) continue
+				if (!('host' in raw) || raw.host !== localHost) continue
+				if (!('platform' in raw) || typeof raw.platform !== 'string') continue
+				if (!('cwd' in raw) || typeof raw.cwd !== 'string') continue
+				if (!('sender' in raw) || typeof raw.sender !== 'string' || raw.sender === '') continue
+				if (!('posted' in raw) || typeof raw.posted !== 'number' || !Number.isFinite(raw.posted)) {
+					continue
+				}
+				if (!('expiry' in raw) || typeof raw.expiry !== 'number' || !Number.isFinite(raw.expiry)) {
+					continue
+				}
+				if (
+					!('priority' in raw) ||
+					typeof raw.priority !== 'string' ||
+					!BOARD_PRIORITIES.some((value) => value === raw.priority)
+				) {
+					continue
+				}
+				const category =
+					'category' in raw && typeof raw.category === 'string'
+						? BOARD_CATEGORIES.find((value) => value === raw.category)
+						: undefined
+				if ('category' in raw && raw.category !== undefined && category === undefined) continue
+				if ('topic' in raw && raw.topic !== undefined && typeof raw.topic !== 'string') continue
+				if ('text' in raw && raw.text !== undefined && typeof raw.text !== 'string') continue
+				if ('file' in raw && raw.file !== undefined && typeof raw.file !== 'string') continue
+				if (
+					'supersedes' in raw &&
+					raw.supersedes !== undefined &&
+					(!Array.isArray(raw.supersedes) ||
+						!raw.supersedes.every(
+							(item): item is number =>
+								typeof item === 'number' && Number.isSafeInteger(item) && item > 0,
+						))
+				) {
+					continue
+				}
+				const supersedes =
+					'supersedes' in raw && Array.isArray(raw.supersedes)
+						? raw.supersedes.filter(
+								(item): item is number =>
+									typeof item === 'number' && Number.isSafeInteger(item) && item > 0,
+							)
+						: []
+				if (
+					'retracts' in raw &&
+					raw.retracts !== undefined &&
+					!(
+						typeof raw.retracts === 'number' &&
+						Number.isSafeInteger(raw.retracts) &&
+						raw.retracts > 0
+					)
+				) {
+					continue
+				}
+				const retracts =
+					'retracts' in raw &&
+					typeof raw.retracts === 'number' &&
+					Number.isSafeInteger(raw.retracts) &&
+					raw.retracts > 0
+						? raw.retracts
+						: undefined
+				if ('targets' in raw && raw.targets !== undefined && !Array.isArray(raw.targets)) continue
+				const rawTargets = 'targets' in raw && Array.isArray(raw.targets) ? raw.targets : undefined
+				const parsedTargets =
+					rawTargets === undefined
+						? []
+						: rawTargets.map((candidate): BoardAddress | undefined => {
+								if (
+									typeof candidate !== 'object' ||
+									candidate === null ||
+									Array.isArray(candidate)
+								) {
+									return undefined
+								}
+								const targetSession =
+									'session' in candidate && typeof candidate.session === 'string'
+										? candidate.session
+										: undefined
+								const targetCheckout =
+									'checkout' in candidate && typeof candidate.checkout === 'string'
+										? candidate.checkout
+										: undefined
+								const targetRepo =
+									'repository' in candidate && typeof candidate.repository === 'string'
+										? candidate.repository
+										: undefined
+								if (
+									targetSession === undefined &&
+									targetCheckout === undefined &&
+									targetRepo === undefined
+								) {
+									return undefined
+								}
+								return {
+									...(targetSession === undefined ? {} : { session: targetSession }),
+									...(targetCheckout === undefined ? {} : { checkout: targetCheckout }),
+									...(targetRepo === undefined ? {} : { repository: targetRepo }),
+								}
+							})
+				if (parsedTargets.some((target) => target === undefined)) continue
+				const targets = parsedTargets.filter(
+					(target): target is BoardAddress => target !== undefined,
+				)
+				const mentions =
+					'mentions' in raw &&
+					Array.isArray(raw.mentions) &&
+					raw.mentions.every((item): item is string => typeof item === 'string')
+						? raw.mentions
+						: undefined
+				for (const item of supersedes) superseded.add(item)
+				if (retracts !== undefined) retracted.add(retracts)
+				const priority: BoardPriority =
+					raw.priority === 'critical'
+						? 'critical'
+						: raw.priority === 'active'
+							? 'active'
+							: 'passive'
+				entries.push({
+					sequence,
+					sender: raw.sender,
+					priority,
+					...(category === undefined ? {} : { category }),
+					...('topic' in raw && typeof raw.topic === 'string' ? { topic: raw.topic } : {}),
+					...('text' in raw && typeof raw.text === 'string' ? { text: raw.text } : {}),
+					...('file' in raw && typeof raw.file === 'string' ? { file: raw.file } : {}),
+					posted: raw.posted,
+					expiry: raw.expiry,
+					...(targets.length === 0 ? {} : { targets }),
+					...(mentions === undefined ? {} : { mentions }),
+					supersedes,
+					...(retracts === undefined ? {} : { retracts }),
+				})
+			} catch {
+				// Ignore individual malformed or unreadable message files.
+			}
+		}
+		const normalizedCwd =
+			[reader.cwd].map((target) => {
+				try {
+					return realpathSync.native(target)
+				} catch {
+					return resolve(target)
+				}
+			})[0] ?? resolve(reader.cwd)
+		const normalizedRepo =
+			reader.repository === undefined || reader.repository === ''
+				? undefined
+				: [reader.repository].map((target) => {
+						try {
+							return realpathSync.native(target)
+						} catch {
+							return resolve(target)
+						}
+					})[0]
+		const alerts: BoardAlert[] = []
+		for (const entry of entries) {
+			if (entry.retracts !== undefined) continue
+			if (retracted.has(entry.sequence) || superseded.has(entry.sequence)) continue
+			if (entry.expiry <= now) continue
+			if (entry.priority === 'passive') continue
+			if (entry.priority === 'critical' && acked.has(entry.sequence)) continue
+			if (entry.priority === 'active' && (seen.has(entry.sequence) || acked.has(entry.sequence))) {
+				continue
+			}
+			const matchesTarget =
+				entry.targets === undefined ||
+				entry.targets.length === 0 ||
+				entry.targets.some((target) => {
+					if (
+						target.session !== undefined &&
+						reader.session !== undefined &&
+						target.session === reader.session
+					) {
+						return true
+					}
+					if (target.checkout !== undefined) {
+						const normalizedTarget =
+							[target.checkout].map((candidate) => {
+								try {
+									return realpathSync.native(candidate)
+								} catch {
+									return resolve(candidate)
+								}
+							})[0] ?? resolve(target.checkout)
+						if (
+							normalizedCwd === normalizedTarget ||
+							normalizedCwd.startsWith(`${normalizedTarget}${sep}`) ||
+							normalizedTarget.startsWith(`${normalizedCwd}${sep}`)
+						) {
+							return true
+						}
+					}
+					if (target.repository !== undefined && normalizedRepo !== undefined) {
+						const targetRepo =
+							[target.repository].map((candidate) => {
+								try {
+									return realpathSync.native(candidate)
+								} catch {
+									return resolve(candidate)
+								}
+							})[0] ?? resolve(target.repository)
+						if (targetRepo === normalizedRepo) return true
+					}
+					return false
+				})
+			const matchesMention =
+				reader.session !== undefined &&
+				entry.mentions !== undefined &&
+				entry.mentions.includes(reader.session)
+			if (!matchesTarget && !matchesMention) continue
+			alerts.push({
+				sequence: entry.sequence,
+				sender: entry.sender,
+				priority: entry.priority,
+				...(entry.category === undefined ? {} : { category: entry.category }),
+				...(entry.topic === undefined ? {} : { topic: entry.topic }),
+				...(entry.text === undefined ? {} : { text: entry.text }),
+				...(entry.file === undefined ? {} : { file: entry.file }),
+				posted: entry.posted,
+				expiry: entry.expiry,
+			})
+		}
+		alerts.sort((left, right) => left.sequence - right.sequence)
+		const stop = alerts.filter((alert) => alert.category === 'stop').at(-1)
+		return stop === undefined ? { alerts } : { alerts, stop }
+	} catch {
+		return { alerts: [] }
+	}
+}
+
+/**
+ * Resolves the peer-board root directory from `ORKESTREL_BOARD_ROOT` or the user's home directory.
+ *
+ * @param env - Environment mapping. Default: `process.env`.
+ * @returns Resolved peer-board root path.
+ */
+export function resolveBoardRoot(
+	env: Readonly<Record<string, string | undefined>> = process.env,
+): string {
+	const override = env.ORKESTREL_BOARD_ROOT
+	return override !== undefined && override !== ''
+		? resolve(override)
+		: join(userInfo().homedir, '.orkestrel', 'board')
+}
+
+/**
+ * Renders one peer-board alert as a single-line stderr message.
+ *
+ * @param alert - Active peer-board alert.
+ * @returns Formatted stderr line.
+ */
+export function renderBoardAlert(alert: BoardAlert): string {
+	return `brief: alert sequence=${String(alert.sequence)} priority=${alert.priority} category=${alert.category ?? alert.priority} sender=${JSON.stringify(alert.sender)} text=${JSON.stringify(alert.text ?? '')}`
+}
+
+/** Lists the admitted deferral dispositions, frozen. */
+export const DEFERRAL_DISPOSITIONS = Object.freeze(['PROMOTE', 'HOLD', 'KILL'] as const)
+
+/** Names an admitted deferral disposition. */
+export type DeferralDisposition = (typeof DEFERRAL_DISPOSITIONS)[number]
+
+/**
+ * Describes one parsed row from a Markdown deferrals table.
+ *
+ * @remarks
+ * `disposition` is undefined when the cell names no admitted disposition, and `raw` then holds the
+ * cell text.
+ */
+export interface DeferralRow {
+	readonly id: string
+	readonly subject: string
+	readonly opened: string
+	readonly trigger: string
+	readonly reviewed: string
+	readonly disposition?: DeferralDisposition
+	readonly raw?: string
+	readonly count?: number
+	readonly evidence: string
+	readonly line?: number
+}
+
+/** Describes one validation problem found in a deferrals table. */
+export interface DeferralProblem {
+	readonly id: string
+	readonly message: string
+	readonly line?: number
+}
+
+/** Describes the outcome of checking a Markdown deferrals file. */
+export interface DeferralResult {
+	readonly path: string
+	readonly rows: readonly DeferralRow[]
+	readonly problems: readonly DeferralProblem[]
+}
+
+/**
+ * Extracts deferral rows from Markdown text containing a `## Deferrals` table.
+ *
+ * @param content - The Markdown document text.
+ * @returns The parsed deferral rows in document order, empty when the section or table is absent.
+ */
+export function extractDeferralRows(content: string): readonly DeferralRow[] {
+	const lines = content.split(/\r\n|\n/u)
+	const headingIndex = lines.findIndex((line) => line.trim() === '## Deferrals')
+	if (headingIndex === -1) return []
+	const rows: DeferralRow[] = []
+	let seenHeader = false
+	let seenSeparator = false
+	for (let index = headingIndex + 1; index < lines.length; index++) {
+		const line = lines[index] ?? ''
+		const trimmed = line.trim()
+		if (/^##\s/u.test(trimmed)) break
+		if (!trimmed.startsWith('|')) {
+			if (seenHeader) break
+			continue
+		}
+		const cells = trimmed
+			.replace(/^\|/u, '')
+			.replace(/\|$/u, '')
+			.split('|')
+			.map((cell) => cell.trim())
+		if (!seenHeader) {
+			if (cells.length >= 7 && cells[0]?.toLowerCase() === 'id') seenHeader = true
+			continue
+		}
+		if (!seenSeparator) {
+			if (cells.every((cell) => /^:?-{3,}:?$/u.test(cell))) {
+				seenSeparator = true
+				continue
+			}
+			break
+		}
+		const [
+			id = '',
+			subject = '',
+			opened = '',
+			trigger = '',
+			reviewed = '',
+			rawDisposition = '',
+			evidence = '',
+		] = cells
+		const dispositionUpper = rawDisposition.trim().toUpperCase()
+		const disposition =
+			dispositionUpper === 'PROMOTE'
+				? 'PROMOTE'
+				: dispositionUpper === 'KILL'
+					? 'KILL'
+					: /^HOLD(?:\s*\([^)]*\))?$/u.test(dispositionUpper)
+						? 'HOLD'
+						: undefined
+		const countMatch = disposition === 'HOLD' ? /\bcount\s*=\s*(\d+)/iu.exec(rawDisposition) : null
+		const count = countMatch?.[1] === undefined ? undefined : Number(countMatch[1])
+		rows.push({
+			id,
+			subject,
+			opened,
+			trigger,
+			reviewed,
+			...(disposition === undefined ? { raw: rawDisposition } : { disposition }),
+			...(count === undefined ? {} : { count }),
+			evidence,
+			line: index + 1,
+		})
+	}
+	return rows
+}
+
+/** Describes optional enforcement switches passed when scanning deferral rows. */
+export interface DeferralOptions {
+	readonly final?: boolean
+}
+
+/**
+ * Scans extracted deferral rows for invalid dispositions, vague triggers, exceeded hold counts, unscheduled promotions, and closeout violations.
+ *
+ * @remarks
+ * Under `final`, every open `PROMOTE`, `HOLD`, or `KILL` row is a problem.
+ *
+ * @param rows - The parsed deferral rows to inspect.
+ * @param options - Optional check switches, including closeout enforcement.
+ * @returns The validation problems found, in row order.
+ */
+export function scanDeferralProblems(
+	rows: readonly DeferralRow[],
+	options?: DeferralOptions,
+): readonly DeferralProblem[] {
+	const vagueTrigger = /\b(?:later|soon|tbd|eventually|someday|pending)\b/iu
+	const isFinal = options?.final === true
+	return rows.flatMap((row) => {
+		const id = row.id === '' ? '(missing id)' : row.id
+		const position = row.line === undefined ? {} : { line: row.line }
+		const messages = [
+			row.id === '' ? 'missing deferral id' : undefined,
+			row.subject === '' ? 'missing deferral subject' : undefined,
+			row.opened === '' ? 'missing opened date' : undefined,
+			row.disposition === undefined
+				? `invalid disposition ${JSON.stringify(row.raw ?? '')}; expected PROMOTE, HOLD (count=N), or KILL`
+				: undefined,
+			row.disposition === 'HOLD' && (row.trigger === '' || vagueTrigger.test(row.trigger))
+				? `HOLD trigger is empty or vague: ${JSON.stringify(row.trigger)}`
+				: undefined,
+			row.disposition !== 'HOLD'
+				? undefined
+				: row.count === undefined || !Number.isInteger(row.count) || row.count < 1
+					? 'HOLD disposition must include HOLD (count=N) with N >= 1'
+					: row.count >= 3
+						? `HOLD count=${String(row.count)} reached 3; rule PROMOTE or KILL`
+						: undefined,
+			row.disposition === 'HOLD' && isFinal
+				? 'open HOLD row remains in final closeout check; execute, refute, or move to ROADMAP.md'
+				: undefined,
+			row.disposition === 'PROMOTE' && row.evidence === ''
+				? 'PROMOTE row must cite its target step or unit in Evidence'
+				: undefined,
+			row.disposition === 'PROMOTE' && isFinal
+				? 'unexecuted PROMOTE row remains in final closeout check'
+				: undefined,
+			row.disposition === 'KILL' && row.evidence === ''
+				? 'KILL row must record empirical refutation in Evidence'
+				: undefined,
+			row.disposition === 'KILL' && isFinal
+				? 'KILL row must be removed after recording refutation before final closeout'
+				: undefined,
+		]
+		return messages.flatMap((message) =>
+			message === undefined ? [] : [{ id, message, ...position }],
+		)
+	})
+}
+
+/**
+ * Checks whether Markdown text carries a `## Deferrals` heading with a 7-column header and separator.
+ *
+ * @param content - The Markdown document text.
+ * @returns `'ok'` when the heading and table exist, `'section'` when the heading is absent, or `'table'` when malformed.
+ */
+export function scanDeferralStructure(content: string): 'ok' | 'section' | 'table' {
+	const lines = content.split(/\r\n|\n/u)
+	const headingIndex = lines.findIndex((line) => line.trim() === '## Deferrals')
+	if (headingIndex === -1) return 'section'
+	let seenHeader = false
+	for (let index = headingIndex + 1; index < lines.length; index++) {
+		const trimmed = (lines[index] ?? '').trim()
+		if (/^##\s/u.test(trimmed)) break
+		if (!trimmed.startsWith('|')) {
+			if (seenHeader) break
+			continue
+		}
+		const cells = trimmed
+			.replace(/^\|/u, '')
+			.replace(/\|$/u, '')
+			.split('|')
+			.map((cell) => cell.trim())
+		if (!seenHeader) {
+			if (cells.length >= 7 && cells[0]?.toLowerCase() === 'id') seenHeader = true
+			continue
+		}
+		return cells.every((cell) => /^:?-{3,}:?$/u.test(cell)) ? 'ok' : 'table'
+	}
+	return 'table'
+}
 
 /** Declares every flag the script reads, for `parseArgs`. */
 export const OPTIONS: ParseArgsOptionsConfig = Object.freeze({
@@ -169,6 +828,7 @@ export const OPTIONS: ParseArgsOptionsConfig = Object.freeze({
 	lane: Object.freeze({ type: 'string' }),
 	subject: Object.freeze({ type: 'string' }),
 	check: Object.freeze({ type: 'string' }),
+	deferrals: Object.freeze({ type: 'string' }),
 })
 
 /** Describes the arguments `parseArgs` read: each flag's value by name, and the positionals. */
@@ -536,6 +1196,111 @@ export function scanLadder(content: string, checkpoint: string | undefined): rea
 		: []
 }
 
+/** Describes the admitted roles and role errors found in a unit brief. */
+export interface RoleScanResult {
+	readonly roles: readonly Role[]
+	readonly errors: readonly string[]
+}
+
+/**
+ * Extracts the acceptance criteria text scanned for writer gates and verifier chunking.
+ *
+ * @param content - The brief text.
+ * @returns The numbered acceptance items when present, else the criteria body before boilerplate labels, or the whole text when no criteria heading exists.
+ */
+export function extractCriteriaText(content: string): string {
+	const section = extractSection(content, '## Acceptance criteria')
+	if (section === undefined) return content
+	const items = extractAcceptanceItems(content)
+	if (items !== '') return items
+	const lines = section.split(/\r\n|\n/u)
+	const stop = lines.findIndex((line) => /^\*\*[A-Z][^*]*\*\*/u.test(line.trim()))
+	return (stop === -1 ? lines : lines.slice(0, stop)).join('\n').trim()
+}
+
+/**
+ * Scans the role line of the `## Role and engine` section for exactly one admitted role name.
+ *
+ * @remarks
+ * The role line is the `**Role.**` line, else the section's first non-empty line unless that line
+ * opens another bold label such as `**Charter.**`. Backticked role names on that line decide; bare
+ * words decide only when no backticked role appears. Prose elsewhere in the section never names the
+ * role.
+ *
+ * @param content - The brief text.
+ * @param roles - The admitted roles to match.
+ * @returns The one matched role, or no role and one error when the line names none or several.
+ */
+export function scanRole(content: string, roles: readonly Role[]): RoleScanResult {
+	const body = extractSection(content, '## Role and engine')
+	if (body === undefined || roles.length === 0) return { roles: [], errors: [] }
+	const lines = body
+		.split(/\r\n|\n/u)
+		.map((line) => line.trim())
+		.filter((line) => line !== '')
+	const labeled = lines.find((line) => line.startsWith('**Role.**'))
+	const first = lines[0] ?? ''
+	const text = labeled ?? (first.startsWith('**') ? '' : first)
+	const quoted = new Set([...text.matchAll(/`([^`]+)`/gu)].map((match) => match[1] ?? ''))
+	const words = new Set(text.split(/[^A-Za-z0-9_]+/u))
+	const backticked = roles.filter((role) => quoted.has(role))
+	const matched = backticked.length > 0 ? backticked : roles.filter((role) => words.has(role))
+	if (matched.length === 1) return { roles: matched, errors: [] }
+	return {
+		roles: [],
+		errors: [
+			matched.length === 0
+				? `an admitted role under "## Role and engine": one of ${roles.join(', ')}`
+				: `one role under "## Role and engine", not ${matched.join(', ')}`,
+		],
+	}
+}
+
+/**
+ * Scans a non-runner brief for forbidden wide verification gates.
+ *
+ * @param content - The brief text.
+ * @param roles - The roles declared by the brief.
+ * @returns One description per forbidden gate found.
+ */
+export function scanWriterGate(content: string, roles: readonly Role[]): readonly string[] {
+	if (roles.some((role) => RUNNER_ROLES.some((runner) => runner === role))) return []
+	const target = extractCriteriaText(content)
+	if (target === '') return []
+	const matches = [
+		...new Set(
+			[...target.matchAll(new RegExp(FORBIDDEN_WRITER_GATE_PATTERN.source, 'giu'))].map(
+				(match) => match[0],
+			),
+		),
+	]
+	const label = roles.length === 0 ? 'non-runner' : roles.join(', ')
+	return matches.map(
+		(gate) => `a non-runner (${label}) brief forbids wide gate ${JSON.stringify(gate)}`,
+	)
+}
+
+/**
+ * Scans a verifier brief for unchunked monolithic suites lacking sharding or window bounds.
+ *
+ * @param content - The brief text.
+ * @param roles - The roles declared by the brief.
+ * @returns One description per chunking violation found.
+ */
+export function scanVerifierChunk(content: string, roles: readonly Role[]): readonly string[] {
+	if (!roles.includes('verifier')) return []
+	const target = extractCriteriaText(content)
+	if (target === '') return []
+	const monolithPattern =
+		/\b(?:journey|journeys|study|studies|capture|captures|browser|prepublishOnly)\b/giu
+	const found = [...new Set([...target.matchAll(monolithPattern)].map((match) => match[0]))]
+	if (found.length === 0) return []
+	if (/(?:--shard\b|\bsubset\b|\bwindow\b|--window\b)/iu.test(content)) return []
+	return [
+		`a chunking bound (--shard, subset, or window) for verifier brief naming ${found.map((item) => JSON.stringify(item)).join(', ')}`,
+	]
+}
+
 /**
  * Extracts the declared outputs a brief names: the files its unit creates.
  *
@@ -606,15 +1371,13 @@ export function writeBrief(values: Arguments['values']): number {
 }
 
 /**
- * Checks that every path a brief names exists or is a declared output, and that the brief keeps every required section, an executor value, a child task's charter path, a chosen checkpoint, and, for a unit that owns implementation source, a contract path and its proof in narrow-to-wide order.
+ * Checks that every path a brief names exists or is a declared output, and that the brief keeps every required section, an admitted role, an executor value, a child task's charter path, a chosen checkpoint, role-scoped verification gates, optional deferrals, and board alerts.
  *
  * @param path - The brief file.
- * @returns The exit code: 0 when every path exists or is declared and nothing is omitted, 3 when a
- * path is missing or a section, an executor value, a charter path, a checkpoint, a contract path,
- * or a proof is omitted or out of order, 2 when the brief names a law path and the canon root holds
- * no `MARKER` file, 64 when the brief is not a file.
+ * @param deferralsPath - Optional deferrals Markdown file path to validate alongside the brief.
+ * @returns The exit code: 0 when valid, 3 when paths, sections, roles, scoping, or deferrals fail, 4 on a matching board `stop`, 2 when the canon root is absent, 64 when the brief is not a file.
  */
-export function checkBrief(path: string): number {
+export function checkBrief(path: string, deferralsPath?: string): number {
 	if (statSync(path, { throwIfNoEntry: false })?.isFile() !== true) {
 		console.error(`brief: ${path} is not a file`)
 		return 64
@@ -638,14 +1401,47 @@ export function checkBrief(path: string): number {
 	)
 	const missing = absent.filter((candidate) => !outputs.has(candidate))
 	const declared = absent.filter((candidate) => outputs.has(candidate))
+	const roleScan = scanRole(content, ROLES)
 	const omitted = [
 		...scanOmissions(content, REQUIREMENTS),
 		...scanExecutor(content, EXECUTORS),
+		...roleScan.errors,
 		...scanCharter(content),
 		...scanCheckpoint(content),
 		...scanContract(content, paths),
 		...scanLadder(content, extractCheckpoint(content)),
+		...scanWriterGate(content, roleScan.roles),
+		...scanVerifierChunk(content, roleScan.roles),
 	]
+	const deferralProblems: readonly DeferralProblem[] =
+		deferralsPath === undefined
+			? []
+			: [deferralsPath].flatMap((file) => {
+					if (statSync(file, { throwIfNoEntry: false })?.isFile() !== true) {
+						return [{ id: '(file)', message: `cannot read deferrals file ${JSON.stringify(file)}` }]
+					}
+					const text = readFileSync(file, 'utf8')
+					const structure = scanDeferralStructure(text)
+					if (structure === 'section') {
+						return [{ id: '(section)', message: 'missing "## Deferrals" section' }]
+					}
+					if (structure === 'table') {
+						return [{ id: '(table)', message: 'missing or malformed "## Deferrals" table' }]
+					}
+					return scanDeferralProblems(extractDeferralRows(text))
+				})
+	const session =
+		process.env.ORKESTREL_SESSION !== undefined && process.env.ORKESTREL_SESSION !== ''
+			? process.env.ORKESTREL_SESSION
+			: undefined
+	const board = readBoardAlerts(resolveBoardRoot(process.env), {
+		...(session === undefined ? {} : { session }),
+		cwd: process.cwd(),
+	})
+	const criticalAlerts = board.alerts.filter((alert) => alert.priority === 'critical')
+	for (const alert of criticalAlerts) {
+		console.error(renderBoardAlert(alert))
+	}
 	console.log(
 		JSON.stringify({
 			brief: path,
@@ -653,20 +1449,32 @@ export function checkBrief(path: string): number {
 			missing,
 			declared,
 			omitted,
+			alerts: criticalAlerts,
+			...(board.stop === undefined ? {} : { stop: board.stop }),
+			...(deferralsPath === undefined ? {} : { deferrals: deferralProblems }),
 			canon: CANON.root,
 		}),
 	)
+	if (board.stop !== undefined) {
+		console.error(
+			`brief: refused by active board stop sequence=${String(board.stop.sequence)} sender=${JSON.stringify(board.stop.sender)} text=${JSON.stringify(board.stop.text ?? '')}`,
+		)
+		return 4
+	}
 	if (omitted.length > 0) console.error(`brief: ${path} omits ${omitted.join('; ')}`)
-	return missing.length === 0 && omitted.length === 0 ? 0 : 3
+	if (deferralProblems.length > 0) {
+		console.error(
+			`brief: deferrals ${deferralsPath ?? ''} failed: ${deferralProblems.map((problem) => `[${problem.id}] ${problem.message}`).join('; ')}`,
+		)
+	}
+	return missing.length === 0 && omitted.length === 0 && deferralProblems.length === 0 ? 0 : 3
 }
 
 /**
  * Runs the script on its arguments.
  *
  * @param argv - The arguments after the script path.
- * @returns The exit code: 0 on success, 3 when a named path, a required section, an executor value,
- * a child task's charter path, a checkpoint, a contract path, or a proof is missing or out of
- * order, 2 when a checked brief names a law path and no canon sits at the canon root, 64 on usage.
+ * @returns The exit code: 0 on success, 3 when a named path, a required section, a role, scoping, or deferrals fail, 4 on an active matching board `stop`, 2 when a checked brief names a law path and no canon sits at the canon root, 64 on usage.
  */
 export function main(argv: readonly string[]): number {
 	const parsed = parseArguments(argv)
@@ -676,11 +1484,16 @@ export function main(argv: readonly string[]): number {
 	}
 	const { values } = parsed.value
 	const check = typeof values.check === 'string' ? values.check : undefined
+	const deferrals = typeof values.deferrals === 'string' ? values.deferrals : undefined
 	if (check !== undefined && values.unit !== undefined) {
 		console.error(`brief: --check and --unit are two modes; name one; ${USAGE}`)
 		return 64
 	}
-	if (check !== undefined) return checkBrief(check)
+	if (deferrals !== undefined && check === undefined) {
+		console.error(`brief: --deferrals requires --check; ${USAGE}`)
+		return 64
+	}
+	if (check !== undefined) return checkBrief(check, deferrals)
 	if (values.unit !== undefined) return writeBrief(values)
 	console.error(USAGE)
 	return 64

@@ -71,7 +71,7 @@ Exercise:
 - cancellation propagation and bounded shutdown;
 - no busy polling, open handles, leaked processes, sessions, pages, files, or listeners.
 
-Set each pressure proof's load and concurrency from the coordination defect it must expose, state them with the reason beside the proof, and re-examine them against the stop signals `.agents/orchestration.md` § Size gate names. `.claude/rules/tests.md` § Expensive proofs owns the repeat count and acceptance under suite load.
+Set each pressure proof's load and concurrency from the coordination defect it must expose, state them with the reason beside the proof, and re-examine them against the stop signals `.agents/orchestration.md` § Size gate names. `.claude/rules/verification.md` § Expensive proofs owns the repeat count and acceptance under suite load.
 
 ## Hold the package's bounds
 
@@ -99,7 +99,7 @@ For every fetch, write, delete, extraction, path, protocol, or authentication bo
 Run the discovery census, `scripts/discovery.ts` as `SKILL.md` § Scripts states (step 11 of the workflow): which project collects each file, which gate reaches each project, and where a file carries `.todo`, a conditional skip (`.skipIf`, `.runIf`), `.fails`, a retry, or a timeout. `vitest/no-focused-tests` and `vitest/no-disabled-tests` refuse `.only` and `.skip`. Then verify:
 
 - every intended test file is collected by the correct project, and the test counts and environments match the intent;
-- judge each discovered project's invocation and gate membership by `.claude/rules/workspace.md` § Test project matrix; read each reported chain and rule each workbench by its purpose;
+- judge each discovered project's invocation and gate membership by `.claude/rules/tests.md` § Test project matrix; read each reported chain and rule each workbench by its purpose;
 - every flag the census reports is closed or ruled with a reason;
 - every marker it reports is justified;
 - no current-scope requirement is represented only by a todo or a placeholder;

@@ -11,3 +11,4 @@
 | 2026-11-20 | U2 review and two closure checks | `reviewer`, Claude Opus 5.5 | `24c25ad88` |
 | 2026-11-20 | U3: `pins.ts` classes each hit | `builder`, Claude Sonnet 5.5 | `8f07b9868` |
 | 2026-11-20 | U3 review and closure check | `reviewer`, Claude Opus 5.5 | `8f07b9868` |
+| 2026-12-09 | Debrief Redesign Campaign open & host limits calibration | Orchestrator | `plan.md` |

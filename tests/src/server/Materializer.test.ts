@@ -1435,22 +1435,26 @@ describe('Materializer catalog', () => {
 				)
 				expect(result.written).toEqual(['.claude/agents/orkestrel.md'])
 				const text = workspace.read('project/.claude/agents/orkestrel.md')
-				const paddedAgentRow =
-					'| `@orkestrel/agent`    | `0.0.15`      | L1    | `@orkestrel/contract` `^0.0.11`, `@orkestrel/workflow` `^0.0.11` | `@orkestrel/reason` `^0.0.8` |'
-				const table = [
-					'| Package               | Version       | Layer | Runtime dependencies                                             | Peer dependencies            |',
-					'| --------------------- | ------------- | ----- | ---------------------------------------------------------------- | ---------------------------- |',
-					'| `@orkestrel/contract` | `0.0.11`      | L0    |                                                                  |                              |',
+				const paddedAgentRow = '| `@orkestrel/agent`    | `0.0.15`      | L1    |'
+				const block = [
+					'| Package               | Version       | Layer |',
+					'| --------------------- | ------------- | ----- |',
+					'| `@orkestrel/contract` | `0.0.11`      | L0    |',
 					paddedAgentRow,
-					'| `@orkestrel/queue`    | No \\| release |       |                                                                  |                              |',
+					'| `@orkestrel/queue`    | No \\| release |       |',
+					'',
+					'### Dependencies',
+					'',
+					'- `@orkestrel/agent`: runtime `@orkestrel/contract` `^0.0.11`, `@orkestrel/workflow` `^0.0.11`; peer `@orkestrel/reason` `^0.0.8`',
 				].join('\n')
 				expect(text).toBe(
-					CATALOG_AGENT_TEXT.replace('| Package | Version |\n| --- | --- |', `\n${table}\n`),
+					CATALOG_AGENT_TEXT.replace('| Package | Version |\n| --- | --- |', `\n${block}\n`),
 				)
-				const unpaddedAgentRow =
-					'| `@orkestrel/agent` | `0.0.15` | L1 | `@orkestrel/contract` `^0.0.11`, `@orkestrel/workflow` `^0.0.11` | `@orkestrel/reason` `^0.0.8` |'
+				const unpaddedAgentRow = '| `@orkestrel/agent` | `0.0.15` | L1 |'
 				expect(unpaddedAgentRow).not.toBe(paddedAgentRow)
 				expect(text).not.toContain(unpaddedAgentRow)
+				expect(text).not.toContain('- `@orkestrel/contract`:')
+				expect(text).not.toContain('- `@orkestrel/queue`:')
 			} finally {
 				materializer.destroy()
 			}
@@ -1459,7 +1463,7 @@ describe('Materializer catalog', () => {
 		}
 	})
 
-	it('escapes the pipes of an alternative range, so its row keeps five cells', () => {
+	it('escapes pipes of alternative ranges in dependency bullets while keeping three table columns', () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
 			const host = createHostRoot(workspace, 'host', buildVendoredManifest())
@@ -1479,13 +1483,13 @@ describe('Materializer catalog', () => {
 					],
 					target,
 				)
-				const row = workspace
-					.read('project/.claude/agents/orkestrel.md')
-					?.split('\n')
-					.find((line) => line.startsWith('| `@orkestrel/test`'))
-				expect(row).toContain('`@orkestrel/contract` `^0.0.18 \\|\\| ^0.0.19`')
-				expect(row).toContain('`vitest` `^4.1.12 \\|\\| ^5.0.5`')
-				expect(row?.match(/(?<!\\)\|/gu)).toHaveLength(6)
+				const lines = workspace.read('project/.claude/agents/orkestrel.md')?.split('\n') ?? []
+				const row = lines.find((line) => line.startsWith('| `@orkestrel/test`'))
+				const bullet = lines.find((line) => line.startsWith('- `@orkestrel/test`:'))
+				expect(row?.match(/(?<!\\)\|/gu)).toHaveLength(4)
+				expect(bullet).toBe(
+					'- `@orkestrel/test`: runtime `@orkestrel/contract` `^0.0.18 \\|\\| ^0.0.19`; peer `vitest` `^4.1.12 \\|\\| ^5.0.5`',
+				)
 			} finally {
 				materializer.destroy()
 			}
@@ -1494,7 +1498,7 @@ describe('Materializer catalog', () => {
 		}
 	})
 
-	it('skips a table that already matches and refuses a file with no marked region', () => {
+	it('skips a table that already matches, omits Dependencies when empty, and refuses a file with no marked region', () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
 			const host = createHostRoot(workspace, 'host', buildVendoredManifest())
@@ -1512,11 +1516,62 @@ describe('Materializer catalog', () => {
 					},
 				]
 				materializer.catalog(entries, target)
+				expect(workspace.read('project/.claude/agents/orkestrel.md')).not.toContain(
+					'### Dependencies',
+				)
 				const result = materializer.catalog(entries, target)
 				expect(result.written).toEqual([])
 				expect(result.skipped).toEqual(['.claude/agents/orkestrel.md'])
 				workspace.write('project/.claude/agents/orkestrel.md', '# Orkestrel\n\nNo markers.\n')
 				expect(captureScaffoldCode(() => materializer.catalog(entries, target))).toBe('TARGET')
+			} finally {
+				materializer.destroy()
+			}
+		} finally {
+			workspace.destroy()
+		}
+	})
+
+	it('keeps a 50-package catalog with dependency lists well under 20,000 bytes', () => {
+		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
+		try {
+			const host = createHostRoot(workspace, 'host', buildVendoredManifest())
+			const target = workspace.ensure('project')
+			workspace.write('project/.claude/agents/orkestrel.md', CATALOG_AGENT_TEXT)
+			const materializer = new Materializer({ host })
+			try {
+				const entries: readonly CatalogEntry[] = Array.from({ length: 50 }, (_, index) => {
+					const suffix = String(index).padStart(2, '0')
+					const dependencies =
+						index === 0
+							? []
+							: Array.from({ length: Math.min(index, 6) }, (__, depIndex) => ({
+									name: `@orkestrel/package-${String(depIndex).padStart(2, '0')}`,
+									range: '^0.0.29',
+								}))
+					const peers =
+						index % 8 === 0 && index > 0
+							? [
+									{ name: 'vitest', range: '^4.1.12 || ^5.1.0' },
+									{ name: 'playwright', range: '^1.65.0' },
+								]
+							: []
+					return {
+						name: `@orkestrel/package-${suffix}`,
+						lookup: 'found',
+						version: `0.0.${String(index + 1)}`,
+						dependencies,
+						peers,
+					}
+				})
+				materializer.catalog(entries, target)
+				const text = workspace.read('project/.claude/agents/orkestrel.md') ?? ''
+				const bytes = Buffer.byteLength(text, 'utf8')
+				expect(bytes).toBeLessThan(20_000)
+				const lines = text.split('\n')
+				expect(lines.filter((line) => line.startsWith('| `@orkestrel/package-'))).toHaveLength(50)
+				expect(lines.filter((line) => line.startsWith('- `@orkestrel/package-'))).toHaveLength(49)
+				expect(text).toContain('### Dependencies')
 			} finally {
 				materializer.destroy()
 			}

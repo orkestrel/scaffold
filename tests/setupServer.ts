@@ -5319,15 +5319,30 @@ export function readCatalogVersions(): ReadonlyMap<string, string> {
 /**
  * Reads the runtime and peer edges each fleet row of the committed catalog records.
  *
- * @returns Each package name mapped to the text of its runtime and peer cells, joined.
+ * @returns Each package name mapped to the text of its runtime and peer edges.
  */
 export function readCatalogEdges(): ReadonlyMap<string, string> {
-	return new Map(
-		[...readCatalogRows()].map(([name, cells]): readonly [string, string] => [
-			name,
-			cells.slice(3).join(', '),
-		]),
-	)
+	const text = readFileText(WORKSPACE_ROOT, CATALOG_AGENT_PATH)
+	if (text === undefined) throw new Error(`The checkout holds no ${CATALOG_AGENT_PATH}`)
+	const edges = new Map<string, string>()
+	for (const [name, cells] of readCatalogRows()) {
+		edges.set(name, cells.slice(3).join(', '))
+	}
+	const lines = text.split(/\r?\n/u)
+	const start = lines.findIndex((line) => line.trim() === '### Dependencies')
+	if (start !== -1) {
+		for (const line of lines.slice(start + 1)) {
+			const trimmed = line.trim()
+			if (trimmed.startsWith('#') || trimmed.startsWith('<!--')) break
+			const match = /^- `([^`]+)`:\s*(.+)$/u.exec(trimmed)
+			const name = match?.[1]
+			const value = match?.[2]
+			if (name !== undefined && value !== undefined && DEPENDENCY_NAME_PATTERN.test(name)) {
+				edges.set(name, value.replaceAll('`', ''))
+			}
+		}
+	}
+	return edges
 }
 
 /**
@@ -6256,18 +6271,22 @@ export const LANE_SCRIPT = '.agents/skills/orkestrel-parallel/scripts/lane.ts'
 /** Names the checkout-relative path of the parallel skill's `board` script. */
 export const BOARD_SCRIPT = '.agents/skills/orkestrel-parallel/scripts/board.ts'
 
-/** Describes a valid protocol-1 board record for test fixtures. */
+/** Describes a valid protocol-2 board record for test fixtures. */
 export interface TestBoardRecordInput {
 	readonly sender: string
 	readonly posted: number
 	readonly expiry: number
 	readonly cwd: string
+	readonly priority?: 'critical' | 'active' | 'passive'
 	readonly category?: string
+	readonly origin?: 'user' | 'agent'
 	readonly topic?: string
-	readonly address?: {
-		readonly scope: 'session' | 'checkout' | 'repository'
-		readonly target: string
-	}
+	readonly targets?: ReadonlyArray<{
+		readonly session?: string
+		readonly checkout?: string
+		readonly repository?: string
+	}>
+	readonly mentions?: readonly string[]
 	readonly text?: string
 	readonly file?: string
 	readonly supersedes?: readonly number[]
@@ -6276,23 +6295,33 @@ export interface TestBoardRecordInput {
 }
 
 /**
- * Builds a complete protocol-1 board record object for test fixtures.
+ * Builds a complete protocol-2 board record object for test fixtures.
  *
- * @param fields - Record fields, defaulting host and platform to the current host.
- * @returns Plain protocol-1 board message payload.
+ * @param fields - Record fields, defaulting host, platform, and priority when omitted.
+ * @returns Plain protocol-2 board message payload.
  */
 export function buildBoardRecord(fields: TestBoardRecordInput): Readonly<Record<string, unknown>> {
+	const priority =
+		fields.priority ??
+		(fields.category === 'stop' || fields.category === 'hold' || fields.category === 'directive'
+			? 'critical'
+			: fields.category !== undefined
+				? 'active'
+				: 'passive')
 	return {
-		protocol: 1,
+		protocol: 2,
 		sender: fields.sender,
 		host: fields.host ?? readHostname(),
 		platform: process.platform,
 		cwd: fields.cwd,
 		posted: fields.posted,
 		expiry: fields.expiry,
+		priority,
 		...(fields.category === undefined ? {} : { category: fields.category }),
+		...(fields.origin === undefined ? {} : { origin: fields.origin }),
 		...(fields.topic === undefined ? {} : { topic: fields.topic }),
-		...(fields.address === undefined ? {} : { address: fields.address }),
+		...(fields.targets === undefined ? {} : { targets: fields.targets }),
+		...(fields.mentions === undefined ? {} : { mentions: fields.mentions }),
 		...(fields.text === undefined ? {} : { text: fields.text }),
 		...(fields.file === undefined ? {} : { file: fields.file }),
 		...(fields.supersedes === undefined ? {} : { supersedes: fields.supersedes }),
@@ -10838,7 +10867,10 @@ export async function observeSkillsCases(): Promise<{
 				host: readHostname(),
 				platform: process.platform,
 				cwd: scratch.path,
+				session: 'matrix-session',
+				role: 'verifier',
 				arrived: '2026-01-01T00:00:00.000Z',
+				published: 1_767_225_600_000,
 			},
 		}
 		const liveEntry: LaneEntry = {
@@ -10851,7 +10883,10 @@ export async function observeSkillsCases(): Promise<{
 				host: readHostname(),
 				platform: process.platform,
 				cwd: scratch.path,
+				session: 'matrix-session',
+				role: 'verifier',
 				arrived: '2026-01-01T00:00:00.000Z',
+				published: 1_767_225_600_000,
 			},
 		}
 		const deadEntry: LaneEntry = {
@@ -10864,7 +10899,10 @@ export async function observeSkillsCases(): Promise<{
 				host: readHostname(),
 				platform: process.platform,
 				cwd: scratch.path,
+				session: 'matrix-session',
+				role: 'verifier',
 				arrived: '2026-01-01T00:00:00.000Z',
+				published: 1_767_225_600_000,
 			},
 		}
 		const unreadRow = await readStatusRow(scratch.path, unreadableEntry)
@@ -11285,4 +11323,578 @@ export async function observeSkillsCases(): Promise<{
 		})
 		scratch.destroy()
 	}
+}
+
+import type {
+	HeavyState as LaneHeavyState,
+	Limits as LaneLimits,
+	Outcome as LaneOutcome,
+	Ticket as LaneTicket,
+} from '../.agents/skills/orkestrel-parallel/scripts/lane.ts'
+import {
+	BATON_GRACE_MS,
+	BREACH_AGE_MS,
+	BREACH_CODE,
+	HISTORY_AGE_MS,
+	RECENT_RUNS,
+	SHORT_SPAN_MAX_MS,
+	classifyHeavySpan,
+	computeUnprovenFootprint,
+	decideDirectory,
+	fitsBudget,
+	isBreach,
+	isMonolithicCommand,
+	readMedianDuration,
+	readSeed,
+	scheduleHeavyQueue,
+	unwrapShellCommand,
+} from '../.agents/skills/orkestrel-parallel/scripts/lane.ts'
+
+/** Describes one `tests/fixtures/lanes/history.json` record replayed as an arrival at `ended - duration - waited`. */
+export interface LaneReplayArrival {
+	readonly index: number
+	readonly key: string
+	readonly arrived: number
+	readonly duration: number
+	readonly cpu: number
+	readonly memory: number
+	readonly processes: number
+	readonly code: number
+	readonly command: readonly string[]
+	readonly cwd: string
+	readonly session: string
+	readonly family: string | undefined
+	readonly edits: boolean
+	readonly solo: boolean
+	readonly seed: 'light' | 'heavy' | undefined
+	readonly monolith: boolean
+}
+
+/** Describes one replayed ticket: its queue sequence, its arrival, the exit code the replay assigns, and its published ticket. */
+export interface LaneReplayTicket {
+	readonly sequence: number
+	readonly arrival: LaneReplayArrival
+	readonly code: number
+	readonly ticket: LaneTicket
+}
+
+/** Describes one replayed holder: its ticket, when it started, and when it ends. */
+export interface LaneReplayRun {
+	readonly ticket: LaneReplayTicket
+	readonly started: number
+	readonly ended: number
+}
+
+/** Describes one finished replayed run: its ticket, when it started, its queue wait in milliseconds, and when it ended. */
+export interface LaneReplayFinish {
+	readonly ticket: LaneReplayTicket
+	readonly started: number
+	readonly waited: number
+	readonly ended: number
+}
+
+/** Describes one heavy admission that read overdue tickets: the winning sequence and the overdue sequences. */
+export interface LaneReplayPromotion {
+	readonly winner: number
+	readonly overdue: readonly number[]
+}
+
+/**
+ * Describes one replay instant: the clock, the limits, the tickets still waiting, the light holders,
+ * the heavy or `--solo` holder, the `--solo` winner draining light holders, the last heavy release,
+ * every finished run in end order, and every heavy admission that read overdue tickets.
+ */
+export interface LaneReplayState {
+	readonly now: number
+	readonly limits: LaneLimits
+	readonly waiting: readonly LaneReplayTicket[]
+	readonly lights: readonly LaneReplayRun[]
+	readonly heavy: LaneReplayRun | undefined
+	readonly draining: LaneReplayTicket | undefined
+	readonly last: LaneHeavyState | undefined
+	readonly finished: readonly LaneReplayFinish[]
+	readonly promotions: readonly LaneReplayPromotion[]
+}
+
+/**
+ * Describes what a lane history replay measured: finished runs, unproven light slots, overdue
+ * promotion honoring, heavy share, non-solo-blocked wait percentiles/ceilings, light solo penalty,
+ * and the historical outlier wait.
+ */
+export interface LaneReplayMetrics {
+	readonly finished: number
+	readonly slots: number
+	readonly promoted: boolean
+	readonly share: number
+	readonly forced: number
+	readonly p95: number
+	readonly max: number
+	readonly ceiling: number
+	readonly penalty: number
+	readonly outlier: number | undefined
+}
+
+/**
+ * Applies Protocol 2 preflight (shell-chain refusal, monolith-only `--solo`) and `lane.json`
+ * chunking bounds (`<= 180_000 ms` per unit) to historical replay arrivals.
+ *
+ * @param arrivals - Raw arrivals read from `history.json`.
+ * @returns Filtered and bounded arrivals representing a governed Protocol 2 fleet.
+ */
+export function governLaneReplayArrivals(
+	arrivals: readonly LaneReplayArrival[],
+): readonly LaneReplayArrival[] {
+	return arrivals
+		.filter((arrival) => !unwrapShellCommand(arrival.command).chained)
+		.map((arrival) => ({
+			...arrival,
+			solo: arrival.solo && arrival.monolith,
+			duration: arrival.duration > 180_000 ? 180_000 : arrival.duration,
+		}))
+}
+
+/**
+ * Reads the replay arrivals from a lane `history.json` file, ordered by arrival then record index.
+ *
+ * @param path - The history file.
+ * @returns One arrival per record whose measured fields are numbers; other records are skipped.
+ */
+export function readLaneReplayArrivals(path: string): readonly LaneReplayArrival[] {
+	const raw: unknown = JSON.parse(readFileSync(path, 'utf8'))
+	const records =
+		typeof raw === 'object' && raw !== null && 'records' in raw && Array.isArray(raw.records)
+			? raw.records
+			: []
+	return records
+		.flatMap((item: unknown, index: number): readonly LaneReplayArrival[] => {
+			if (typeof item !== 'object' || item === null || Array.isArray(item)) return []
+			if (
+				!('key' in item) ||
+				typeof item.key !== 'string' ||
+				!('ended' in item) ||
+				typeof item.ended !== 'number' ||
+				!('duration' in item) ||
+				typeof item.duration !== 'number' ||
+				!('cpu' in item) ||
+				typeof item.cpu !== 'number' ||
+				!('memory' in item) ||
+				typeof item.memory !== 'number' ||
+				!('processes' in item) ||
+				typeof item.processes !== 'number' ||
+				!('code' in item) ||
+				typeof item.code !== 'number' ||
+				!('waited' in item) ||
+				typeof item.waited !== 'number'
+			) {
+				return []
+			}
+			const command =
+				'command' in item && Array.isArray(item.command)
+					? item.command.filter((token): token is string => typeof token === 'string')
+					: []
+			const cwd = 'cwd' in item && typeof item.cwd === 'string' ? item.cwd : '/unknown'
+			const basis = 'basis' in item && typeof item.basis === 'string' ? item.basis : undefined
+			const family = 'family' in item && typeof item.family === 'string' ? item.family : undefined
+			return [
+				{
+					index,
+					key: item.key,
+					arrived: item.ended - item.duration - item.waited,
+					duration: item.duration,
+					cpu: item.cpu,
+					memory: item.memory,
+					processes: item.processes,
+					code: item.code,
+					command,
+					cwd,
+					session: cwd,
+					family,
+					edits: basis === 'edits' || family === 'mutate',
+					solo: basis === 'solo',
+					seed: readSeed(command),
+					monolith: isMonolithicCommand(command),
+				},
+			]
+		})
+		.toSorted(
+			(left: LaneReplayArrival, right: LaneReplayArrival) =>
+				left.arrived - right.arrived || left.index - right.index,
+		)
+}
+
+/**
+ * Computes how many unproven light tickets the limits fit together, each counting the real
+ * `computeUnprovenFootprint` footprint.
+ *
+ * @param limits - The lane limits.
+ * @returns The largest ticket count up to `limits.slots` whose footprints fit the budget.
+ */
+export function computeLaneReplaySlots(limits: LaneLimits): number {
+	const footprint = computeUnprovenFootprint(limits)
+	return (
+		Array.from({ length: limits.slots }, (_item, index) => index + 1).findLast((count) =>
+			fitsBudget(
+				Array.from({ length: count }, () => footprint),
+				limits,
+			),
+		) ?? 0
+	)
+}
+
+/**
+ * Replays lane arrivals through the production admission rules and measures the service levels.
+ *
+ * @remarks
+ * Classifies each arrival with `classifyTicket` and `classifyHeavySpan` over the replayed history,
+ * admits light tickets by the `decideInsideClaim` light rule (first-in, first-out among pending
+ * light tickets the directory rule leaves free, below `limits.slots`, inside the budget, and never
+ * beside a `--solo` holder), and admits heavy tickets through `scheduleHeavyQueue`. A light run whose
+ * recorded memory or process peak passes the threshold ends with the breach exit code.
+ *
+ * @param arrivals - The arrivals in arrival order.
+ * @param limits - The lane limits.
+ * @returns The replay's service-level measurements.
+ */
+export function replayLaneHistory(
+	arrivals: readonly LaneReplayArrival[],
+	limits: LaneLimits,
+): LaneReplayMetrics {
+	const initial: LaneReplayState = {
+		now: arrivals[0]?.arrived ?? 0,
+		limits,
+		waiting: [],
+		lights: [],
+		heavy: undefined,
+		draining: undefined,
+		last: undefined,
+		finished: [],
+		promotions: [],
+	}
+	const arrived = arrivals.reduce(
+		(state, arrival, index) =>
+			admitLaneReplay(
+				enqueueLaneReplay(advanceLaneReplay(state, arrival.arrived), arrival, index + 1),
+			),
+		initial,
+	)
+	const settled = advanceLaneReplay(arrived, Number.POSITIVE_INFINITY)
+	const soloRuns = settled.finished.filter((finish) => finish.ticket.ticket.solo !== undefined)
+	const lightRuns = settled.finished.filter((finish) => finish.ticket.ticket.light !== undefined)
+	const editRuns = settled.finished.filter((finish) => finish.ticket.arrival.edits)
+	const unblockedShortHeavyWaits = settled.finished
+		.filter(
+			(finish) =>
+				finish.ticket.ticket.light === undefined &&
+				finish.ticket.ticket.solo === undefined &&
+				finish.ticket.arrival.duration <= SHORT_SPAN_MAX_MS &&
+				!(
+					finish.waited > 0 &&
+					soloRuns.some(
+						(solo) => solo.started < finish.started && solo.ended > finish.ticket.arrival.arrived,
+					)
+				),
+		)
+		.map((finish) => finish.waited)
+		.toSorted((left, right) => left - right)
+	const unblockedNonSoloWaits = settled.finished
+		.filter(
+			(finish) =>
+				finish.ticket.ticket.solo === undefined &&
+				!(
+					finish.waited > 0 &&
+					soloRuns.some(
+						(solo) => solo.started < finish.started && solo.ended > finish.ticket.arrival.arrived,
+					)
+				),
+		)
+		.map((finish) => finish.waited)
+	const heavyCount = settled.finished.filter(
+		(finish) => finish.ticket.ticket.light === undefined,
+	).length
+	const lightSeeded = settled.finished.filter(
+		(finish) =>
+			finish.ticket.arrival.seed === 'light' &&
+			!finish.ticket.arrival.solo &&
+			!finish.ticket.arrival.edits,
+	)
+	const forcedLightSeeded = lightSeeded.filter(
+		(finish) => finish.ticket.ticket.light === undefined,
+	).length
+	const penalty = lightRuns
+		.filter((finish) => {
+			if (finish.waited <= 0) return false
+			const arrivedAt = finish.ticket.arrival.arrived
+			const activeSoloAtArrival = soloRuns.some(
+				(solo) => solo.started <= arrivedAt && solo.ended > arrivedAt,
+			)
+			const activeLightsAtArrival = lightRuns.filter(
+				(other) => other !== finish && other.started <= arrivedAt && other.ended > arrivedAt,
+			)
+			const activeEditsDuringWait =
+				finish.ticket.arrival.edits ||
+				editRuns.some(
+					(editor) =>
+						editor.ticket.sequence < finish.ticket.sequence &&
+						editor.started < finish.started &&
+						editor.ended > arrivedAt,
+				)
+			return (
+				!activeSoloAtArrival &&
+				activeLightsAtArrival.length < limits.slots &&
+				!activeEditsDuringWait
+			)
+		})
+		.reduce((sum, finish) => sum + finish.waited, 0)
+	const p95Index = Math.min(
+		unblockedShortHeavyWaits.length - 1,
+		Math.ceil(unblockedShortHeavyWaits.length * 0.95) - 1,
+	)
+	const outlier = settled.finished.find(
+		(finish) =>
+			finish.ticket.arrival.cwd === '/repos/image' &&
+			finish.ticket.arrival.command.join(' ') === 'npm run test:config' &&
+			finish.ticket.arrival.duration === 10990,
+	)?.waited
+	return {
+		finished: settled.finished.length,
+		slots: computeLaneReplaySlots(limits),
+		promoted: settled.promotions.every((promotion) => promotion.overdue.includes(promotion.winner)),
+		share: settled.finished.length === 0 ? 0 : heavyCount / settled.finished.length,
+		forced: lightSeeded.length === 0 ? 0 : forcedLightSeeded / lightSeeded.length,
+		p95: unblockedShortHeavyWaits.length === 0 ? 0 : (unblockedShortHeavyWaits[p95Index] ?? 0),
+		max: unblockedShortHeavyWaits.length === 0 ? 0 : (unblockedShortHeavyWaits.at(-1) ?? 0),
+		ceiling: Math.max(0, ...unblockedNonSoloWaits),
+		penalty,
+		outlier,
+	}
+}
+
+function advanceLaneReplay(state: LaneReplayState, until: number): LaneReplayState {
+	const next = Math.min(
+		state.heavy?.ended ?? Number.POSITIVE_INFINITY,
+		...state.lights.map((run) => run.ended),
+	)
+	if (next === Number.POSITIVE_INFINITY || next > until) return state
+	return advanceLaneReplay(admitLaneReplay(finishLaneReplay(state, next)), until)
+}
+
+function finishLaneReplay(state: LaneReplayState, now: number): LaneReplayState {
+	const heavy = state.heavy !== undefined && state.heavy.ended <= now ? state.heavy : undefined
+	const ended = [
+		...state.lights.filter((run) => run.ended <= now),
+		...(heavy === undefined ? [] : [heavy]),
+	]
+	return {
+		...state,
+		now,
+		lights: state.lights.filter((run) => run.ended > now),
+		heavy: heavy === undefined ? state.heavy : undefined,
+		// The replay admits at the release instant, so the baton a holder names is this same winner.
+		last:
+			heavy === undefined
+				? state.last
+				: {
+						protocol: PROTOCOL,
+						sequence: heavy.ticket.sequence,
+						session: heavy.ticket.arrival.session,
+						ended: now,
+						duration: heavy.ticket.arrival.duration,
+						...(heavy.ticket.ticket.solo === undefined ? {} : { solo: heavy.ticket.ticket.solo }),
+						expiry: now + BATON_GRACE_MS,
+					},
+		finished: [
+			...state.finished,
+			...ended.map((run) => ({
+				ticket: run.ticket,
+				started: run.started,
+				waited: run.started - run.ticket.arrival.arrived,
+				ended: now,
+			})),
+		],
+	}
+}
+
+function collectLaneReplayRecords(
+	state: LaneReplayState,
+	now: number,
+	matches: (arrival: LaneReplayArrival) => boolean,
+): readonly LaneReplayFinish[] {
+	return state.finished
+		.filter((finish) => matches(finish.ticket.arrival))
+		.slice(-RECENT_RUNS)
+		.filter((finish) => finish.ended >= now - HISTORY_AGE_MS)
+}
+
+function buildLaneReplayOutcome(finish: LaneReplayFinish): LaneOutcome {
+	const { duration, cpu, memory, processes } = finish.ticket.arrival
+	return { duration, cpu, memory, processes, code: finish.ticket.code }
+}
+
+function collectLaneReplayOutcomes(
+	records: readonly LaneReplayFinish[],
+	now: number,
+	limits: LaneLimits,
+): readonly LaneOutcome[] {
+	return records
+		.map((finish) => ({ finish, outcome: buildLaneReplayOutcome(finish) }))
+		.filter(
+			(record) =>
+				!(isBreach(record.outcome, limits.threshold) && now - record.finish.ended > BREACH_AGE_MS),
+		)
+		.map((record) => record.outcome)
+}
+
+function enqueueLaneReplay(
+	state: LaneReplayState,
+	arrival: LaneReplayArrival,
+	sequence: number,
+): LaneReplayState {
+	const now = arrival.arrived
+	const limits = state.limits
+	const keyed = collectLaneReplayRecords(state, now, (other) => other.key === arrival.key)
+	const family =
+		arrival.family === undefined
+			? []
+			: collectLaneReplayRecords(
+					state,
+					now,
+					(other) => other.family === arrival.family && other.cwd === arrival.cwd,
+				)
+	const classification = classifyTicket({
+		solo: arrival.solo,
+		edits: arrival.edits,
+		seed: arrival.seed,
+		outcomes: collectLaneReplayOutcomes(keyed, now, limits),
+		familyOutcomes: collectLaneReplayOutcomes(family, now, limits),
+		limits,
+	})
+	const median = readMedianDuration(keyed.map(buildLaneReplayOutcome))
+	const span = classifyHeavySpan({
+		solo: arrival.solo,
+		...(median === undefined ? {} : { median }),
+		cap: 180,
+		...(arrival.seed === undefined ? {} : { seed: arrival.seed }),
+		monolith: arrival.monolith,
+	})
+	const breached =
+		classification.light !== undefined &&
+		(arrival.memory > limits.threshold.memory || arrival.processes > limits.threshold.processes)
+	const ticket: LaneTicket = {
+		protocol: PROTOCOL,
+		token: `${String(sequence).padStart(8, '0')}-1111-4111-8111-111111111111`,
+		label: `seq-${String(sequence)}`,
+		pid: 1,
+		host: 'replay',
+		platform: 'win32',
+		cwd: arrival.cwd,
+		session: arrival.session,
+		role: 'orchestrator',
+		arrived: new Date(arrival.arrived).toISOString(),
+		published: arrival.arrived,
+		...(classification.light === undefined ? {} : { light: classification.light }),
+		span,
+		...(arrival.solo ? { solo: 'timing' } : {}),
+		...(arrival.edits ? { edits: true } : {}),
+	}
+	return {
+		...state,
+		now,
+		waiting: [
+			...state.waiting,
+			{
+				sequence,
+				arrival,
+				code: breached ? BREACH_CODE : arrival.code === BREACH_CODE ? 0 : arrival.code,
+				ticket,
+			},
+		],
+	}
+}
+
+function buildLaneReplayEntries(state: LaneReplayState): readonly LaneEntry[] {
+	return [
+		...state.lights.map((run) => run.ticket),
+		...(state.heavy === undefined ? [] : [state.heavy.ticket]),
+		...(state.draining === undefined ? [] : [state.draining]),
+		...state.waiting,
+	]
+		.map((item) => ({ sequence: item.sequence, ticket: item.ticket }))
+		.toSorted((left, right) => left.sequence - right.sequence)
+}
+
+function admitLaneReplayLight(state: LaneReplayState): LaneReplayState | undefined {
+	if (state.draining !== undefined || state.heavy?.ticket.ticket.solo !== undefined) {
+		return undefined
+	}
+	if (state.lights.length >= state.limits.slots) return undefined
+	const entries = buildLaneReplayEntries(state)
+	const candidate = state.waiting.find(
+		(item) =>
+			item.ticket.light !== undefined &&
+			decideDirectory(
+				entries.filter((entry) => entry.sequence < item.sequence),
+				item.ticket,
+			) === undefined,
+	)
+	const footprint = candidate?.ticket.light
+	if (candidate === undefined || footprint === undefined) return undefined
+	const usages = state.lights.flatMap((run) =>
+		run.ticket.ticket.light === undefined ? [] : [run.ticket.ticket.light],
+	)
+	if (usages.length > 0 && !fitsBudget([...usages, footprint], state.limits)) return undefined
+	return {
+		...state,
+		waiting: state.waiting.filter((item) => item !== candidate),
+		lights: [
+			...state.lights,
+			{ ticket: candidate, started: state.now, ended: state.now + candidate.arrival.duration },
+		],
+	}
+}
+
+function admitLaneReplayHeavy(state: LaneReplayState): LaneReplayState | undefined {
+	if (state.draining !== undefined) {
+		return state.lights.length > 0
+			? undefined
+			: {
+					...state,
+					draining: undefined,
+					heavy: {
+						ticket: state.draining,
+						started: state.now,
+						ended: state.now + state.draining.arrival.duration,
+					},
+				}
+	}
+	if (state.heavy !== undefined) return undefined
+	const scheduled = scheduleHeavyQueue({
+		queue: buildLaneReplayEntries(state),
+		running: state.lights.map((run) => ({
+			sequence: run.ticket.sequence,
+			ticket: run.ticket.ticket,
+		})),
+		...(state.last === undefined ? {} : { last: state.last }),
+		limits: state.limits,
+		now: state.now,
+	})
+	const winner = state.waiting.find((item) => item.sequence === scheduled.winner)
+	if (winner === undefined) return undefined
+	const waiting = state.waiting.filter((item) => item !== winner)
+	const promotions =
+		scheduled.overdue.length === 0
+			? state.promotions
+			: [...state.promotions, { winner: winner.sequence, overdue: scheduled.overdue }]
+	return winner.ticket.solo !== undefined && state.lights.length > 0
+		? { ...state, waiting, promotions, draining: winner }
+		: {
+				...state,
+				waiting,
+				promotions,
+				heavy: { ticket: winner, started: state.now, ended: state.now + winner.arrival.duration },
+			}
+}
+
+function admitLaneReplay(state: LaneReplayState): LaneReplayState {
+	const admitted = admitLaneReplayLight(state) ?? admitLaneReplayHeavy(state)
+	return admitted === undefined ? state : admitLaneReplay(admitted)
 }

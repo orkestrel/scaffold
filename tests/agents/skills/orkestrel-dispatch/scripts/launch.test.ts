@@ -1,7 +1,8 @@
 import type { Socket } from 'node:net'
 import { spawn, spawnSync } from 'node:child_process'
-import { closeSync, existsSync, openSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, mkdirSync, openSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
+import { hostname } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -18,7 +19,12 @@ import {
 	runFlagRefusals,
 } from '../../../../setupServer.js'
 import {
+	BOARD_PROTOCOL,
 	OPTIONS,
+	ROLE_VARIABLE,
+	SESSION_VARIABLE,
+	SUBAGENT_VARIABLE,
+	buildChildEnvironment,
 	buildEnvironment,
 	collectVariables,
 	computeCapMilliseconds,
@@ -36,6 +42,7 @@ import {
 	parseHandoff,
 	POWERSHELL_MS,
 	quoteArgument,
+	readBoardAlerts,
 	readCommandLine,
 	readConfirmation,
 	readGitStatus,
@@ -657,6 +664,32 @@ describe('launch.ts', () => {
 				scratch.destroy()
 			}
 		})
+
+		// Bare-name resolution along `PATH` runs inside the script's win32 branch alone, so the
+		// placement `PATH` decides the spawned entry only where that branch runs.
+		it.runIf(process.platform === 'win32')(
+			'starts a bare command found on the placement PATH and absent from the process PATH',
+			async () => {
+				const scratch = createScratch({ prefix: 'orkestrel-launch-start-path-' })
+				try {
+					scratch.write('placement/tool.js', 'process.stdout.write("placement")')
+					scratch.write('placement/orkestrel-placement-tool.cmd', '@node "%~dp0\\tool.js" %*\r\n')
+					const journal = openSync(join(scratch.path, 'out.txt'), 'w')
+					const errors = openSync(join(scratch.path, 'err.txt'), 'w')
+					const started = startCommand('orkestrel-placement-tool', [], journal, errors, {
+						cwd: scratch.path,
+						env: buildEnvironment(process.env, { PATH: join(scratch.path, 'placement') }),
+					})
+					const exit = 'error' in started ? started : await waitForExit(started)
+					closeSync(journal)
+					closeSync(errors)
+					expect(exit).toEqual({ code: 0, signal: null, error: undefined })
+					expect(scratch.read('out.txt')).toBe('placement')
+				} finally {
+					scratch.destroy()
+				}
+			},
+		)
 	})
 
 	describe('the command resolution', () => {
@@ -720,24 +753,85 @@ describe('launch.ts', () => {
 			}
 		})
 
-		it('returns a command unchanged off win32 and for any command that is not npm or npx', () => {
+		it('returns a command unchanged off win32 and for an unknown bare command', () => {
 			const scratch = createScratch({ prefix: 'orkestrel-launch-resolve-other-' })
 			try {
 				scratch.write('node_modules/npm/bin/npm-cli.js', '')
 				scratch.write('node_modules/npm/bin/git-cli.js', '')
 				const node = join(scratch.path, 'node.exe')
-				expect(resolveCommand('npm', ['-v'], 'linux', node)).toEqual({
+				expect(resolveCommand('npm', ['-v'], 'linux', node, scratch.path)).toEqual({
 					command: 'npm',
 					args: ['-v'],
 				})
-				expect(resolveCommand('git', ['status'], 'win32', node)).toEqual({
-					command: 'git',
+				expect(
+					resolveCommand('orkestrel-absent-tool-xyz', ['status'], 'win32', node, scratch.path),
+				).toEqual({
+					command: 'orkestrel-absent-tool-xyz',
 					args: ['status'],
 				})
-				expect(resolveCommand('npmx.cmd', [], 'win32', node)).toEqual({
+				expect(resolveCommand('npmx.cmd', [], 'win32', node, scratch.path)).toEqual({
 					command: 'npmx.cmd',
 					args: [],
 				})
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('resolves a bare executable along the given PATH instead of the process PATH on win32', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-launch-resolve-env-' })
+			try {
+				scratch.write('placement/orkestrel-placement-tool.exe', '')
+				const node = join(scratch.path, 'node.exe')
+				const placement = join(scratch.path, 'placement')
+				const bare = { command: 'orkestrel-placement-tool', args: ['-v'] }
+				expect(
+					resolveCommand(
+						'orkestrel-placement-tool',
+						['-v'],
+						'win32',
+						node,
+						scratch.path,
+						placement,
+					),
+				).toEqual({ command: join(placement, 'orkestrel-placement-tool.exe'), args: ['-v'] })
+				expect(
+					resolveCommand('orkestrel-placement-tool', ['-v'], 'win32', node, scratch.path),
+				).toEqual(bare)
+				expect(
+					resolveCommand('orkestrel-placement-tool', ['-v'], 'win32', node, scratch.path, ''),
+				).toEqual(bare)
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('resolves workspace developer tools directly to their Node JavaScript entries on win32', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-launch-resolve-tools-' })
+			try {
+				const node = join(scratch.path, 'node.exe')
+				const tools: ReadonlyArray<readonly [string, string]> = [
+					['tsc', 'node_modules/typescript/bin/tsc'],
+					['vitest', 'node_modules/vitest/vitest.mjs'],
+					['oxlint', 'node_modules/oxlint/bin/oxlint'],
+					['oxfmt', 'node_modules/oxfmt/bin/oxfmt'],
+					['pnpm', 'node_modules/pnpm/bin/pnpm.cjs'],
+					['scaffold', 'dist/bin/main.js'],
+				]
+				for (const [tool, relPath] of tools) {
+					scratch.write(relPath, '')
+					const expected = join(scratch.path, ...relPath.split('/'))
+					expect([tool, resolveCommand(tool, ['--version'], 'win32', node, scratch.path)]).toEqual([
+						tool,
+						{ command: node, args: [expected, '--version'] },
+					])
+				}
+				for (const protoKey of ['constructor', 'toString', '__proto__']) {
+					expect(resolveCommand(protoKey, ['--version'], 'win32', node, scratch.path, '')).toEqual({
+						command: protoKey,
+						args: ['--version'],
+					})
+				}
 			} finally {
 				scratch.destroy()
 			}
@@ -1710,6 +1804,168 @@ describe('launch.ts', () => {
 		} finally {
 			scratch.destroy()
 		}
+	})
+
+	describe('board alerts and child environment propagation', () => {
+		it('propagates ORKESTREL_SESSION, ORKESTREL_ROLE, and ORKESTREL_SUBAGENT into spawned children', () => {
+			const built = buildChildEnvironment({
+				PATH: 'x',
+				orkestrel_session: 'sess-alpha',
+				orkestrel_role: 'builder',
+			})
+			expect(built[SESSION_VARIABLE]).toBe('sess-alpha')
+			expect(built[ROLE_VARIABLE]).toBe('builder')
+			expect(built[SUBAGENT_VARIABLE]).toBe('1')
+			const scratch = createScratch({ prefix: 'orkestrel-launch-env-' })
+			try {
+				scratch.write(
+					'env.cjs',
+					'process.stdout.write(JSON.stringify({session:process.env.ORKESTREL_SESSION??null,role:process.env.ORKESTREL_ROLE??null,subagent:process.env.ORKESTREL_SUBAGENT??null}))\n',
+				)
+				const run = runSkillScript(
+					LAUNCH_SCRIPT,
+					[
+						'--journal',
+						'tmp/units/env.jsonl',
+						'--errors',
+						'tmp/units/env.err',
+						'--cap',
+						'30',
+						'--',
+						process.execPath,
+						'env.cjs',
+					],
+					{
+						cwd: scratch.path,
+						env: {
+							ORKESTREL_BOARD_ROOT: join(scratch.path, 'absent-board'),
+							ORKESTREL_SESSION: 'sess-live',
+							ORKESTREL_ROLE: 'verifier',
+						},
+					},
+				)
+				expect(run.status).toBe(0)
+				expect(parseJSON(scratch.read('tmp/units/env.jsonl') ?? '')).toEqual({
+					session: 'sess-live',
+					role: 'verifier',
+					subagent: '1',
+				})
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('refuses with exit 75 on a matching board stop before spawning and prints active alerts pre-run and post-run', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-launch-board-' })
+			try {
+				const boardRoot = join(scratch.path, 'board')
+				const messagesDir = join(boardRoot, 'messages')
+				mkdirSync(messagesDir, { recursive: true })
+				const now = Date.now()
+				writeFileSync(
+					join(messagesDir, '000000000001.json'),
+					JSON.stringify({
+						protocol: BOARD_PROTOCOL,
+						sender: 'coord',
+						host: hostname(),
+						platform: process.platform,
+						cwd: scratch.path,
+						posted: now - 1000,
+						expiry: now + 60_000,
+						priority: 'critical',
+						category: 'directive',
+						text: 'keep runs scoped',
+						targets: [{ checkout: scratch.path }],
+					}),
+				)
+				writeFileSync(
+					join(messagesDir, '000000000002.json'),
+					JSON.stringify({
+						protocol: BOARD_PROTOCOL,
+						sender: 'peer',
+						host: hostname(),
+						platform: process.platform,
+						cwd: scratch.path,
+						posted: now - 500,
+						expiry: now + 60_000,
+						priority: 'active',
+						category: 'handoff',
+						text: 'ready for review',
+						targets: [{ session: 'launch-sess' }],
+					}),
+				)
+				scratch.write('ok.cjs', "process.stdout.write('ran\\n')\n")
+				const allowed = runSkillScript(
+					LAUNCH_SCRIPT,
+					[
+						'--journal',
+						'tmp/units/ok.jsonl',
+						'--errors',
+						'tmp/units/ok.err',
+						'--cap',
+						'30',
+						'--',
+						process.execPath,
+						'ok.cjs',
+					],
+					{
+						cwd: scratch.path,
+						env: { ORKESTREL_BOARD_ROOT: boardRoot, ORKESTREL_SESSION: 'launch-sess' },
+					},
+				)
+				expect(allowed.status).toBe(0)
+				expect(scratch.read('tmp/units/ok.jsonl')).toBe('ran\n')
+				const alertLines = allowed.stderr
+					.split(/\r\n|\n/u)
+					.filter((line) => line.startsWith('launch: alert '))
+				expect(alertLines.filter((line) => line.includes('sequence=1'))).toHaveLength(2)
+				expect(alertLines.filter((line) => line.includes('sequence=2'))).toHaveLength(2)
+
+				writeFileSync(
+					join(messagesDir, '000000000003.json'),
+					JSON.stringify({
+						protocol: BOARD_PROTOCOL,
+						sender: 'coord',
+						host: hostname(),
+						platform: process.platform,
+						cwd: scratch.path,
+						posted: now - 100,
+						expiry: now + 60_000,
+						priority: 'critical',
+						category: 'stop',
+						text: 'stop launches immediately',
+						targets: [{ session: 'launch-sess' }],
+					}),
+				)
+				expect(
+					readBoardAlerts(boardRoot, { session: 'launch-sess', cwd: scratch.path }, now).stop
+						?.sequence,
+				).toBe(3)
+				const blocked = runSkillScript(
+					LAUNCH_SCRIPT,
+					[
+						'--journal',
+						'tmp/units/blocked.jsonl',
+						'--errors',
+						'tmp/units/blocked.err',
+						'--cap',
+						'30',
+						'--',
+						process.execPath,
+						'ok.cjs',
+					],
+					{
+						cwd: scratch.path,
+						env: { ORKESTREL_BOARD_ROOT: boardRoot, ORKESTREL_SESSION: 'launch-sess' },
+					},
+				)
+				expect(blocked.status).toBe(75)
+				expect(blocked.stderr).toContain('launch: refused by active board stop sequence=3')
+				expect(scratch.has('tmp/units/blocked.jsonl')).toBe(false)
+			} finally {
+				scratch.destroy()
+			}
+		})
 	})
 
 	describe('the parseArgs refusals', () => {

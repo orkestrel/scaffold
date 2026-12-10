@@ -1,0 +1,13 @@
+{
+	"protocol": 2,
+	"sender": "verifier",
+	"host": "fixture-host",
+	"platform": "linux",
+	"cwd": "/workspace/fixture",
+	"posted": 1700000008000,
+	"expiry": 4102444800000,
+	"priority": "active",
+	"category": "window",
+	"origin": "agent",
+	"text": "old window claim"
+}

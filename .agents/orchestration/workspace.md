@@ -1,38 +1,41 @@
 # Working files, dispatch records, and cleanup
 
-`.agents/orchestration.md` points here for the `tmp/` directories, the dispatch records, and the cleanup steps. Apply this page with the authority of that file.
+`.agents/orchestration.md` points here for `tmp/` layout, dispatch records, and cleanup rules. Apply this page with that file's authority.
 
 ## tmp layout
 
-| Directory                                                 | Holds                                                                                                                                                                                                                                                                       |
-| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tmp/claude/`, `tmp/codex/`, `tmp/cursor/`, `tmp/gemini/` | bench briefs, launch scripts, journals, `.err` files, last-message files, login logs, per harness                                                                                                                                                                           |
-| `tmp/units/`                                              | native unit briefs, reports, claims files, and unit records                                                                                                                                                                                                                 |
-| `tmp/probes/`                                             | runtime probes the `probe` Vitest project collects and the `probe` MCP server arms, and a skill script's scratch under its own subdirectory (`census/`, `lint/`, `mutate/`)                                                                                                 |
-| `tmp/type/`                                               | the type stage's workspace mirror, owned by `@orkestrel/probe`; from probe 0.0.28 on, it carries `tmp/probes` and nothing else under the root `tmp/`                                                                                                                        |
-| `tmp/captures/`                                           | screenshots, Vitest's `page.screenshot()` captures under `screenshots/` included, resolved-style snapshots, and other capture portfolios                                                                                                                                    |
-| `tmp/browsers/`                                           | the journeys a `browse` server saves, their runs and captures, and its profiles under `.profiles/`                                                                                                                                                                          |
-| `tmp/studies/`                                            | the results, closures, gradings, labels, scratch, and run records the `@orkestrel/study` executable writes under `tmp/studies/<id>`, its default output, and the study data a consumer keeps out of its tracked tree; outside the directories `sweep.ts --tmp` deletes from |
-| `tmp/worktrees/`                                          | worktrees the Orchestrator creates for a parallel writer                                                                                                                                                                                                                    |
-| `tmp/reports/`                                            | kept Vitest reports by tree key; outside the directories `sweep.ts --tmp` deletes from                                                                                                                                                                                      |
-| `tmp/ref/`                                                | third-party sources cloned at a recorded commit for a lane with no fetch tool                                                                                                                                                                                               |
-| `tmp/receipts/`                                           | content-addressed passing gate receipts (`v1/<key>.json`) stored by `.agents/skills/orkestrel-dispatch/scripts/receipt.ts` and pruned by `receipt.ts --prune`                                                                                                               |
+| Directory                           | Holds                                                                                 |
+| ----------------------------------- | ------------------------------------------------------------------------------------- |
+| `tmp/{claude,codex,cursor,gemini}/` | bench briefs, launch scripts, journals, `.err`, last-message, login logs              |
+| `tmp/units/`                        | native unit briefs, reports, claims files, unit records, JSONL receipts               |
+| `tmp/probes/`                       | `probe` Vitest project/MCP probes and script scratch (`census/`, `lint/`, `mutate/`)  |
+| `tmp/type/`                         | `@orkestrel/probe` type-stage mirror (from probe `0.0.28`, carries `tmp/probes` only) |
+| `tmp/captures/`                     | screenshots (`page.screenshot()` under `screenshots/`), style snapshots, portfolios   |
+| `tmp/browsers/`                     | `browse` server journeys, runs, captures, and `.profiles/`                            |
+| `tmp/studies/`                      | `@orkestrel/study` results, gradings, and consumer data (outside `sweep.ts --tmp`)    |
+| `tmp/worktrees/`                    | Orchestrator-created worktrees for parallel writers                                   |
+| `tmp/reports/`                      | kept Vitest reports by tree key (outside `sweep.ts --tmp`)                            |
+| `tmp/ref/`                          | cloned third-party sources at recorded commits for offline lanes                      |
+| `tmp/receipts/`                     | content-addressed gate receipts (`v1/<key>.json`) managed by `receipt.ts`             |
 
 ## Dispatch
 
-- Write each brief per `.agents/skills/orkestrel-dispatch/SKILL.md` § Write the brief. A brief file lives at `tmp/units/<unit>-brief.md` (native) or `tmp/<bench>/<unit>-brief.md` (bench), and a re-run at `<unit>-brief-<n>.md`. Give each dispatch its own brief file, or name in a shared brief each dispatch it serves and that dispatch's subject.
-- Run the dispatch skill's `scripts/brief.ts --check` on every brief file, a review brief and a child task's brief included, and launch none it refuses.
-- Capture a campaign unit's report to `tmp/units/<unit>-report.md`, or read the bench's last-message file.
-- Launch every multi-minute command as a harness-tracked background command through `node .agents/skills/orkestrel-dispatch/scripts/launch.ts` under a cap sized from prior runs, or with its `--detach` when the run outlives the harness's background cap, per that skill's long-running-commands reference § Launch ownership, and read a bench answer with that skill's `scripts/result.ts`. Read liveness from the artifact the work produces. Kill only a recorded process id, never a pattern, and confirm the process and its descendants are gone before another writer takes its files.
-- Probe a bench with the dispatch skill's `scripts/bench.ts` before its first lane, and re-read liveness at every dispatch after a failure.
-- Send a changed decision to every affected session before it continues, including an idle session selected for reuse. Preserve the original brief and supply the checked successor brief `.agents/orchestration.md` § Sessions and consultation requires.
-- Commit every tracked record edit before a dispatch whose entry reads `git status`, and edit only ignored files while that unit runs.
-- `.agents/platforms/<platform>.md` owns the host shell's commands and quirks; read it before the first command on that host. On a host family with no page, write one from measurement before the first long command.
+- Author briefs per `.agents/skills/orkestrel-dispatch/SKILL.md` § Write the brief at `tmp/units/<unit>-brief.md` (native), `tmp/<bench>/<unit>-brief.md` (bench), or `<unit>-brief-<n>.md` (reruns).
+- Give each dispatch its own brief file, or explicitly map each served dispatch and subject in a shared brief.
+- Validate every brief (including reviews and child tasks) with `node .agents/skills/orkestrel-dispatch/scripts/brief.ts --check <brief> [--deferrals PATH]`; launch none it refuses.
+- Capture native unit reports to `tmp/units/<unit>-report.md`, or extract bench answers with `scripts/result.ts`.
+- Launch multi-minute commands through `node .agents/skills/orkestrel-dispatch/scripts/launch.ts` under a measured cap (or `--detach` when outliving the harness background cap).
+- Read liveness from output artifacts. Kill only recorded PIDs (never patterns) and verify the process and descendants exited before another writer touches its files.
+- Probe each bench with `scripts/bench.ts` before first use and re-probe after failures.
+- Send changed decisions to every affected session (including idle reused sessions) using a checked successor brief per `.agents/orchestration.md` § Sessions and consultation.
+- Commit tracked record edits before any dispatch reading `git status`; edit only ignored files while that unit runs.
+- Read `.agents/platforms/<platform>.md` before the first host command; write a measured page first for unlisted host families.
 
 ## Cleanup
 
-- Until a unit's acceptance closes, keep its brief and its report, a bench answer that `result.ts --out` extracted included, where § Dispatch places them, whatever harness ran the unit: a native subagent, a swarm worker, a T3 child task, or a CLI bench. Keep every JSONL gate and bench receipt the unit produced under `tmp/units/`, each naming the commit it ran on, and delete no scratch that holds one before acceptance closes.
-- When a unit is accepted, carry its measurements, unresolved findings, and any instrument worth keeping into the commit message, a tracked design, or a test, then delete its `tmp/units/<unit>-*` files and its bench journals. Before a unit's files go, carry its effective brief (objective, corrections, source identity, rulings), each deviation its report or the roster records, and the recovery that closed it into the tracked plan or the acceptance commit. Quote each deviation and its closing recovery verbatim. Delete or move no path a live lane's brief names.
-- `.claude/rules/campaign.md` owns what `.orkestrel/` holds and when each file goes; git history is the archive.
-- Run `node .agents/skills/orkestrel-dispatch/scripts/sweep.ts --report` at acceptance; it lists leftovers under `tmp/` and `.orkestrel/` by age and deletes nothing. Run the same script with `--tmp` after the last live unit exits; it deletes files older than its threshold and refuses while a journal is changing.
-- A campaign artifact lives under `.orkestrel/<package>/`, never under the package's source, test, or distribution tree.
+- Keep every unit's brief, report (including `result.ts --out`), and JSONL gate/bench receipts under `tmp/units/` (naming commit) until acceptance closes across every harness.
+- At acceptance, move measurements, open findings, reusable instruments, effective brief, and verbatim deviations/recoveries into the commit, tracked plan, design, or test.
+- Delete `tmp/units/<unit>-*` and bench journals only after that transfer is committed or recorded.
+- Never delete or move a path named in a live lane's brief. `.claude/rules/campaign.md` owns `.orkestrel/` retention; git history is the archive.
+- Run `node .agents/skills/orkestrel-dispatch/scripts/sweep.ts --report` at acceptance to list aged leftovers; run `--tmp` only after the last live unit exits (refuses active journals).
+- Store campaign artifacts under `.orkestrel/<package>/`, never inside `src/`, `app/`, `tests/`, or distribution trees.

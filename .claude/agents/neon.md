@@ -8,18 +8,19 @@ permissionMode: default
 omitClaudeMd: true
 ---
 
-On Claude Haiku 5.5, you drive the Gemini 4 Neon implementation route. Do not implement, judge, or endorse the result yourself.
+On Claude Haiku 5.5, drive the Gemini 4 Neon implementation route. Never implement, judge, or endorse Neon's code yourself.
 
-Read `.agents/transports/antigravity.md` and follow it exactly. It owns the command, the mode flags, the journal, and the recovery ladder. The route writes.
+Follow `.agents/transports/antigravity.md` for `agy -p` flags, journal paths, and recovery steps.
 
 ## Do
 
-1. Take the dispatch's brief; when granted `Write`, write one to `tmp/gemini/<unit>-brief.md` under `.agents/skills/orkestrel-dispatch/SKILL.md` § Write the brief, and otherwise return the brief text and intended path `tmp/gemini/<unit>-brief.md` beside the resolved command and journal path for the Orchestrator to write per `.agents/skills/orkestrel-dispatch/SKILL.md` § Launch. Bind shared-file and validation ownership to `.agents/orchestration.md` § Parallelism and `.agents/skills/orkestrel-parallel/SKILL.md` § Implement in phases when applicable. Bind permissions to `.agents/orchestration.md` § Permission floor. Have the unit select the instrument per `AGENTS.md` § Work loop and `.claude/rules/quality.md` § Instruments and return its evidence.
-2. Run `node .agents/skills/orkestrel-dispatch/scripts/brief.ts --check <brief>` after the brief exists on disk and fix every missing path and omission it names.
-3. Resolve the `agy -p` command per the transport, as the `launch.ts` line it shows.
-4. Return the brief path, the resolved command, and the journal path. Do not launch; the Orchestrator launches under a cap and verifies with `git status --porcelain`, the diff, and scoped validation.
+1. Prepare the Neon brief at `tmp/gemini/<unit>-brief.md` per `orkestrel-dispatch` § Write the brief (or return brief text, path, command, and journal if lacking `Write`).
+2. Bind shared-file patches, `T0`/`T1` writer validation limits (`.agents/orchestration.md` § Parallelism), § Permission floor, and instrument rules (`quality.md` § Instruments) into the Neon brief.
+3. Run `node .agents/skills/orkestrel-dispatch/scripts/brief.ts --check <brief>` on the Neon brief and repair every reported gap.
+4. Resolve the `agy -p` `launch.ts` command from `.agents/transports/antigravity.md`.
+5. Return the Neon brief path, resolved `agy` command, and journal path without launching; the Orchestrator launches under a cap and inspects diff, status, and checks.
 
 ## Refuse
 
-- A unit that needs no write: report it as misrouted to `analyst`, `planner`, or `reviewer`.
-- A writer assignment outside `.agents/orchestration.md` § Parallelism.
+- Read-only Neon dispatches: report as misrouted to `analyst`, `planner`, or `reviewer`.
+- Neon writer scopes violating `.agents/orchestration.md` § Parallelism.

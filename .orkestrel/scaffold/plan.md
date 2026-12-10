@@ -1,10 +1,10 @@
-# Promote the wave tools into `orkestrel-publish` (ROADMAP 69)
+# Debrief Redesign: Protocol 2 Lane, Board, Work Loop, Deferrals, and Policy Gates
 
 ## Goal
 
-The next fleet wave runs its layer preparation, release commits, and fleet sweep through proven `orkestrel-publish` scripts alone, with no throwaway driver.
+Move every host coordination, chunking, scoping, and deferral rule into mechanical CLI and policy refusals across `lane.ts`, `board.ts`, `brief.ts`, `launch.ts`, `receipt.ts`, `deferral.ts`, and `tests/setupPolicy.ts`, and compress standing instruction files under every automated byte and bullet ceiling.
 
-**Exit criterion:** each unit U1 to U7 is accepted, the skill's instruction lines match what shipped, ROADMAP 69 is narrowed to the census, and `verifier`'s tree-wide gates pass.
+**Exit criterion:** Protocol 2 lane, board, brief, launch, receipt, and deferral behaviors pass mirrored suites plus the `1,250`-key telemetry replay harness, every policy byte and prose gate passes, independent skeptical closure returns pass, and `@orkestrel/scaffold` builds cleanly for release rollout.
 
 ## Repository
 
@@ -12,42 +12,36 @@ The next fleet wave runs its layer preparation, release commits, and fleet sweep
 
 ## Governing skills
 
-- `orkestrel-dispatch`: each unit's brief, launch, and acceptance.
-- `orkestrel-falsify`: the review of each medium unit.
-- `orkestrel-publish`: the scripts and references this campaign changes.
+- `orkestrel-dispatch`: each unit's brief, launch, receipt, and acceptance.
+- `orkestrel-falsify`: independent review of contracts and risky seams.
+- `orkestrel-parallel`: lane serialization, host board protocol, and two-tier work loop.
+- `orkestrel-publish`: release preparation and multi-repo adoption wave.
 
 ## Rulings
 
-- 2026-11-20, the Orchestrator, on a read-only design consultation:
-  - Extend `steps.ts`, `window.ts`, `pins.ts`, and `wave.ts`, and add `release.ts` with `--prepare` and `--commit` modes. Promote no batch loop and no push.
-  - Make `pull` a visit step.
-  - Give `--sweep` and `--plan --root` a repeatable `--checkout NAME=DIR` override.
-  - Read a same-layer development edge as a held range, never as an extra round.
-- 2026-11-20, the Orchestrator: staging a layer ahead against unpublished upstream tarballs (U8) waits on two readings, and then on the user's ruling, because it changes `wave.md`'s rule. The readings are which `swap.ts --pin` proof refused whole-wave staging, and whether an `npm pack` tarball's files equal the published tarball's.
-- 2026-11-20, the user: run U2 and U3 in this session and hold U4 to U7 for the next fleet wave's preparation, to keep lane time for the agent and learn sessions.
-- 2026-11-20, the Orchestrator: the re-pin defect in `swap.ts` (the first `--pin` after `repair` exits 1, and the second exits 0) is its own unit, U9, which opens with a reproduction.
+- 2026-12-09, synthesized Fable 5.2, Carbon, probes, and user A1–A3 rulings:
+  - **NTFS zero-`renameSync` store:** Replace `heavy-last.json`, `cursor.json`, fixed `heavy.hold`, and fixed `light-alloc.lock` with monotonic `{ flag: 'wx' }` / `linkSync` sequence files (`claims/`, `holds/`, `releases/`, `sessions/<sha256>/{seen,acked}/`, `roster/<sha256>/`) and kernel-closed IPC reclamation.
+  - **Protocol 2 cutover:** Bump `PROTOCOL = 2` and `BOARD_PROTOCOL = 2` with zero v1 shims; use `tmp/v1/lane.ts` for scaffold dev until quiescent cutover; preserve `limits.json` and `history/`; calibrate `16`-CPU/`127.73 GiB` host (`slots: 4`, `budget: 12c / 32 GiB / 80p`, `threshold: 90s / 3c / 8 GiB / 20p`) and `computeUnprovenFootprint`.
+  - **Board surface & hooks (A3):** `lane.ts` auto-posts/retracts host `solo` notices (`board.ts` refuses agent `solo` exit `64`); full modes (`--watch`, `--peek`, `--origin`, `--supersede`, `--hook claude|gemini|generic`); keep `SessionStart`/`UserPromptSubmit`/`Stop` hooks (`PreToolUse` opt-in at `30_000 ms` inside `board.ts`, omitted from `.claude/settings.json`); 4-script inline `readBoardAlerts` (`lane.ts`, `launch.ts`, `brief.ts`, `receipt.ts`) verified byte-equal in `tests/tree.test.ts` over `tests/fixtures/boards/`.
+  - **Deferrals (A1):** Standalone `.agents/skills/orkestrel-dispatch/scripts/deferral.ts` (`--check PATH [--final] [--json]`) + `brief.ts --check BRIEF --deferrals PATH` enforcing `## Deferrals` (`PROMOTE | HOLD (count<3) | KILL`).
+  - **Instruction policy gates & catalog (A2):** Enforce `POLICY_CEILINGS` (`20 KB` rules/`orkestrel.md`/references, `16 KB` skills, `12 KB` `AGENTS.md`/`orchestration.md`, `8 KB` orchestration subpages), `240`-char bullets, date ban outside `.agents/platforms/*.md`, filler/duplicate gates, and `Materializer.#recatalog` 3-column table + `### Dependencies` bullet list (`~13.5 KB` formatted under `oxfmt`).
 
 ## Sequence
 
-One writer at a time, in this order:
-1. **U4** (`opus`, objective): `wave.ts` gains the `pull` step, the `PATH` lead, and a ruling split into own and mirror hits. `readVerdict` and `failed` in `wave.ts` read a step whose child ends with no exit status, killed by a signal or by `ENOBUFS` past `maxBuffer`, as failed, never as a dry-run row; a dry-run row stays the only row with no exit.
-2. **U5** (`opus`): `wave.ts --sweep` and `--plan --root`, with `--checkout`.
-3. **U6** (`opus`): `release.ts --prepare` and `--commit`.
-4. **U7** (`opus`): the skill's instruction lines and ROADMAP 69.
+1. **Phase A (Baseline & Synthesis — DONE):** Host calibration, `tests/fixtures/lanes/history.json` (`1,250` keys, `2,126` records), baseline `surface --offline`, initial Checkpoint A naming audit, and blind Fable 5.2 + Carbon synthesis (`A1–A3`).
+2. **Phase B (Replay Probe & Checkpoint A):** Beat 1 `history.json` 4-arm replay probe pricing `Limits.reserve` and inter-chunk cooldown; Beat 2 real-code Checkpoint A declarations checked by `check:skills`, `check`, `surface --offline`, and independent Claude Opus `checker`.
+3. **Phase C (Parallel Checkpoint B Implementation):** 4 disjoint `/swarm` writers (`lane-worker`, `board-worker`, `dispatch-worker`, `policy-worker`), verified at `T0`/`T1` only.
+4. **Phase D (Canon Compression, Splits & Build):** 3 disjoint instruction/skill writers + `tests/distribution.test.ts` and `npm run build` (`host.json` + `dist/` sync).
+5. **Phase E (Falsify & Chunked T3):** Blind `orkestrel-falsify` audit + mutation proofs + chunked `verifier` `T3` `lane.json` parts (`<= 180 s` each).
+6. **Phase F (Release & Cutover):** Publish `@orkestrel/scaffold@0.0.162`, Protocol 1 `hold` + quiescent cutover (archive v1 board store, `lane.js --calibrate`), upgrade `train -> infer -> memory -> agent`, then fleet `L0`–`L7`, and close via `deferral.ts --check .orkestrel/scaffold/plan.md --final`.
 
-Each unit's proof carries a negative control, and each medium unit gets one review by a reviewer who did not write it.
+## Deferrals
 
-## Deferred
-
-- **U8**, staging ahead. Trigger: the two readings in § Rulings, then the user's ruling. Owner: scaffold.
-- **U9**, the `swap.ts` re-pin defect. Trigger: after U6. Owner: scaffold.
+| Id | Subject | Opened | Trigger | Reviewed | Disposition | Evidence |
+| --- | --- | --- | --- | --- | --- | --- |
 
 ## State
 
-- 2026-11-20: D14 (`launch.ts --detach`) landed in `c4bb16076`, so the publish skill's scripts are free to change.
-- 2026-11-20: U1 landed in `299ec9494`, after one review and a fix round whose closure check closed every finding.
-- 2026-11-20: the contract 0.0.27 wave's campaign files are retired. Its lessons live in ROADMAP 191 to 195 and in this campaign's U2, U5, U8, and U9.
-- 2026-11-20: U2 landed in `24c25ad88`, after one review, two fix rounds, and two closure checks that closed every finding.
-- 2026-11-20: U3 landed in `8f07b9868`, after one review, one fix round, and a closure check that closed every finding.
-
-Next action: hold U4 to U7 until the next fleet wave's preparation, then dispatch U4.
+- Phases A–E complete: blind Claude Opus closure audits returned `VERDICT: PASS` (with `5/5` targeted `mutate.ts` kills), and core, bin, server, policy, config, setup, tree, guides, and skills suites passed.
+- Carried fleet rows `D-69U4` through `D-69U9` remain tracked in `ROADMAP.md` item 69, clearing `.orkestrel/scaffold/plan.md` for final closeout (`0` open deferrals).
+- `@orkestrel/scaffold@0.0.162` staged and committed on `main` for release cutover.

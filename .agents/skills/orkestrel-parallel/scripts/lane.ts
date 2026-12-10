@@ -1,8 +1,9 @@
 // Run process-running commands on this host in one heavy lane and several light lanes, in arrival
 // order, across every checkout and shell of one user account. Run from the checkout root:
-//   node .agents/skills/orkestrel-parallel/scripts/lane.ts --label NAME --journal PATH --errors PATH --cap SECONDS [--root DIR] [--solo] [--watch MODE] -- COMMAND [ARGS...]
+//   node .agents/skills/orkestrel-parallel/scripts/lane.ts --label NAME --journal PATH --errors PATH --cap SECONDS [--root DIR] [--as NAME] [--role ROLE] [--solo] [--reason REASON] [--window SEQUENCE] [--watch MODE] -- COMMAND [ARGS...]
 //   node .agents/skills/orkestrel-parallel/scripts/lane.ts --status [--root DIR] [--json]
 //   node .agents/skills/orkestrel-parallel/scripts/lane.ts --history [--root DIR] [--cwd DIR | --all] [--json]
+//   node .agents/skills/orkestrel-parallel/scripts/lane.ts --calibrate [--root DIR] [--json]
 // A run takes a ticket, waits for its turn, runs the command through the dispatch skill's `launch`
 // script, reads the process tree, and releases. The launcher owns the cap, the journal, and the
 // errors file; its stdout lines pass through verbatim, attached runs mirror sanitized child stderr
@@ -19,9 +20,9 @@
 // Lanes: a ticket is heavy unless its arrival reads it light, and the reading is frozen in the
 // ticket. A heavy ticket holds when it is the earliest live non-light ticket; a `--solo` ticket is
 // heavy and also waits out every earlier light ticket. A light ticket holds when every earlier light
-// ticket that the directory rule does not block holds, no earlier `--solo` ticket is live, and the
-// earlier light tickets' summed peaks with its own fit `slots` and each budget; the earliest light
-// ticket always fits. A light holder runs at below-normal priority, and its holder ends it and exits
+// ticket that the directory rule does not block holds, no `--solo` ticket holds, and the live light
+// holders' summed peaks with its own fit `slots` and each budget; with no live light holder it
+// always fits. A light holder runs at below-normal priority, and its holder ends it and exits
 // 69 when a sample taken before the launcher exits passes the memory or process threshold; a sample
 // after the exit ends nothing, and on Windows reads no member created after it.
 // Directories: a run of the falsify skill's `mutate` script, `--restore` included, publishes
@@ -30,8 +31,9 @@
 // that carries `edits` also waits on the nearest earlier ticket of its working directory in either
 // lane, and on an earlier ticket it cannot read. That last wait is the lane's existing refusal,
 // because a ticket's endpoint token lives in its record, so a mutation exits 75 on any unreadable
-// earlier ticket, one a writer has not finished included. Two directories share source when their
-// real paths, as the file system stores them, are equal or one sits inside the other. Every wait
+// earlier ticket, one a writer has not finished included. Two directories share source when the
+// real paths each ticket's owner read at arrival, as the file system stored them, are equal or one
+// sits inside the other; the decision reads no file system. Every wait
 // names an earlier ticket, so no cycle of waits forms, and each process derives from the earlier
 // tickets alone which light tickets the rule blocks.
 // Light reading: `<root>/limits.json` holds `slots`, the `budget` and the per-run `threshold`; while
@@ -94,7 +96,7 @@
 // empty queue. The root is `.orkestrel/lane` under the account's home directory, read from the
 // account record and never from an environment variable; `--root DIR` is for a proof. Bench execs
 // stay outside the lane, because the host bound counts process-running commands.
-// Board: at arrival, release, `--status`, and `--history`, the lane reads active urgent entries from
+// Board: at arrival, release, `--status`, and `--history`, the lane reads critical and active entries from
 // `<dirname(root)>/board` (`~/.orkestrel/board` by default) and prints each matching alert as
 // `lane: alert sequence=N ...` to stderr, matching `--history --cwd DIR` against `DIR` and other
 // modes against `process.cwd()`. Any missing, symlinked, or unreadable board or malformed record
@@ -107,14 +109,20 @@
 // like the lane's own code.
 // Protocol: a process listens on an endpoint named by a random token, writes the complete ticket to
 // `<token>.stage`, and hard-links that file to `<sequence>.ticket`, which publishes it in one step.
+// Admission decides inside one lock, `claims/admission.lock`, which a process takes by writing
+// `claims/<token>.claim` exclusively and hard-linking it to that name; a waiter parks on the
+// holder's endpoint and, when the holder is gone, removes the lock only while it still names that
+// holder. A run record is written as exclusive revisions `<sequence>-<revision>.run`, never
+// truncated, and read from its highest revision that parses.
 // A waiter parks on the `close` of each earlier ticket's endpoint it waits on with no timer, and a
 // refused connect means that owner is gone. A waiter on a stage file writes one byte, and a published
 // owner closes that connection, because a connection its synchronous allocation left unaccepted
 // would otherwise stay parked on a process that waits behind it. A light waiter writes `h` to an
 // earlier light ticket that did not hold yet, and that owner closes the connection when it holds,
 // so the waiter decides again; a byte that reaches an owner that is releasing parks until it ends.
-// The protocol stays 1: the `light`, `solo`, and `edits` ticket fields are optional, a ticket
-// without them reads as heavy, and a process of the first release holds only as the earliest ticket.
+// The protocol is 2: tickets carry `session`, `role`, `published`, and optional `span`, `solo`,
+// `notice`, `window`, `light`, `edits`, `basis`, `estimate`, and `cap` fields; earlier protocols
+// are refused at exit 75.
 // Limits:
 // - Process-identifier reuse, Windows. A row is matched by id and creation date, bounded by a clock
 //   comparison, so a reuse of an exited seed's id inside the clock allowance can misattribute a row.
@@ -179,14 +187,12 @@
 //   reads no limits, so its ticket is heavy and its run writes no record; it waits on the earlier
 //   heavy tickets and passes the light ones, as a heavy ticket of this release does, so both releases
 //   share one queue on one root.
-// - Heavy throughput. A heavy ticket that the directory rule blocks still keeps every later heavy
-//   ticket out, from every directory, because passing it would let two heavy tickets hold at once.
+// - Heavy throughput. A heavy ticket that the directory rule blocks is excluded from the eligible
+//   set so an unblocked heavy ticket in another directory can win the single heavy hold.
 // - Light budget. A light ticket that the directory rule blocks is not one later light tickets wait to
-//   hold, but its footprint still counts in their budget sums and their slot count. Where the per-run
-//   threshold is over the budget, as in the live `limits.json` of 2026-11-12, one blocked ticket with
-//   fewer than `RECENT_RUNS` records fills the budget, so every later light ticket on the host queues
-//   until the mutation ends and that ticket has run and left. The count stays, because leaving the ticket out and
-//   counting later holders when it unblocks would race two processes on one budget.
+//   hold, and its footprint counts in no budget sum or slot count until it holds. Admission charges
+//   only the live light holders, read inside the admission lock, so a blocked ticket that unblocks
+//   decides against the holders present then, and two processes never decide on one budget at once.
 // - The ready wait. A holder waits for its sampler before it writes its run record and signals that
 //   it holds, so later light tickets count it as one that has not held for up to `READY_MS` when its
 //   sampler never reports ready.
@@ -239,28 +245,112 @@ import {
 	writeFileSync,
 } from 'node:fs'
 import { connect, createServer } from 'node:net'
-import { constants, hostname, setPriority, userInfo } from 'node:os'
-import { basename, dirname, extname, join, resolve as resolvePath, sep } from 'node:path'
+import { availableParallelism, constants, hostname, setPriority, totalmem, userInfo } from 'node:os'
+import { basename, dirname, extname, join, resolve, sep } from 'node:path'
 import { createInterface } from 'node:readline'
 import { setImmediate as yieldTurn, setTimeout as wait } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { parseArgs, stripVTControlCharacters } from 'node:util'
 
 /** Holds the protocol version a ticket carries, so a process refuses a ticket it cannot read. */
-export const PROTOCOL = 1
+export const PROTOCOL = 2
+
+/** Lists the canonical agent and orchestrator roles admitted by `--role` and `ORKESTREL_ROLE`, frozen. */
+export const ROLES = Object.freeze([
+	'orchestrator',
+	'grok',
+	'analyst',
+	'astra',
+	'planner',
+	'reviewer',
+	'opus',
+	'neon',
+	'builder',
+	'checker',
+	'verifier',
+	'scout',
+	'distiller',
+	'researcher',
+	'orkestrel',
+] as const)
+
+/** Names a canonical role admitted by the lane. */
+export type Role = (typeof ROLES)[number]
+
+/** Lists the roles permitted to run heavy-seed project or tree-wide verification commands, frozen. */
+export const RUNNER_ROLES = Object.freeze(['orchestrator', 'verifier'] as const)
+
+/** Names the environment variable carrying the caller's session identity when `--as` is omitted. */
+export const SESSION_VARIABLE = 'ORKESTREL_SESSION'
+
+/** Names the environment variable carrying the caller's role when `--role` is omitted. */
+export const ROLE_VARIABLE = 'ORKESTREL_ROLE'
+
+/** Lists the heavy-lane duration span tiers, frozen. */
+export const LANE_SPANS = Object.freeze(['short', 'standard', 'long'] as const)
+
+/** Names a heavy-lane duration span tier. */
+export type LaneSpan = (typeof LANE_SPANS)[number]
+
+/** Lists the admitted justification reasons for `--solo` exclusivity, frozen. */
+export const SOLO_REASONS = Object.freeze(['timing', 'device'] as const)
+
+/** Names an admitted justification reason for `--solo` exclusivity. */
+export type SoloReason = (typeof SOLO_REASONS)[number]
+
+/** Maps each `--solo` reason to its maximum admitted cap in seconds, frozen. */
+export const SOLO_CAP_SECONDS: Readonly<Record<SoloReason, number>> = Object.freeze({
+	timing: 300,
+	device: 600,
+})
+
+/** Holds the maximum cap in seconds for a standard unit run without a `--window` notice. */
+export const UNIT_CAP_SECONDS = 300
+
+/** Holds the maximum cap in seconds for a heavy run carrying a `--window` notice. */
+export const WINDOW_CAP_SECONDS = 900
+
+/** Holds the per-session cooldown in milliseconds between consecutive `--solo` runs. */
+export const SOLO_COOLDOWN_MS = 1_800_000
+
+/** Holds the queue wait age in milliseconds after which a waiting heavy ticket promotes as overdue. */
+export const MAX_WAIT_PROMOTE_MS = 120_000
+
+/** Holds the grace window in milliseconds reserved for a baton handoff after a heavy release. */
+export const BATON_GRACE_MS = 3_000
+
+/** Holds the age in milliseconds after which a prior light breach record ages out. */
+export const BREACH_AGE_MS = 86_400_000
+
+/** Holds the count of consecutive clean heavy runs required to recover a breached command. */
+export const CLEAN_RECOVERY_RUNS = 1
+
+/** Lists the read-only `scaffold` CLI verbs that seed light, frozen. */
+export const SCAFFOLD_LIGHT_VERBS = Object.freeze(['audit', 'surface'] as const)
 
 /** Holds the variable the launcher's environment carries the run's label in, which the launcher's `--detach` refuses. */
 export const LANE_VARIABLE = 'ORKESTREL_LANE'
 
-/** Lists the flags only a run reads, which `--status` refuses, by the name `parseArgs` reads them under. */
-export const RUN_OPTIONS: readonly string[] = ['label', 'journal', 'errors', 'cap', 'solo', 'watch']
+/** Lists the flags only a run reads, which `--status`, `--history`, and `--calibrate` refuse, by the name `parseArgs` reads them under. */
+export const RUN_OPTIONS: readonly string[] = [
+	'label',
+	'journal',
+	'errors',
+	'cap',
+	'solo',
+	'watch',
+	'as',
+	'role',
+	'reason',
+	'window',
+]
 
 /** Lists the live journal watch modes admitted by `--watch`. */
 export const WATCH_MODES: readonly string[] = Object.freeze(['claude', 'cursor', 'codex', 'text'])
 
 /** Holds the usage line printed on a usage refusal. */
 export const USAGE =
-	'usage: lane.ts --label NAME --journal PATH --errors PATH --cap SECONDS [--root DIR] [--solo] [--watch MODE] -- COMMAND [ARGS...] | lane.ts --status [--root DIR] [--json] | lane.ts --history [--root DIR] [--cwd DIR | --all] [--json]; the journal and the errors file differ, and the cap is a number of seconds above 0 up to 2147483'
+	'usage: lane.ts --label NAME --journal PATH --errors PATH --cap SECONDS [--root DIR] [--as NAME] [--role ROLE] [--solo] [--reason REASON] [--window SEQUENCE] [--watch MODE] -- COMMAND [ARGS...] | lane.ts --status [--root DIR] [--json] | lane.ts --history [--root DIR] [--cwd DIR | --all] [--json] | lane.ts --calibrate [--root DIR] [--json]; the journal and the errors file differ, and the cap is a number of seconds above 0 up to 2147483'
 
 /** Declares every flag the script reads, for `parseArgs`. */
 export const OPTIONS: ParseArgsOptionsConfig = Object.freeze({
@@ -276,6 +366,11 @@ export const OPTIONS: ParseArgsOptionsConfig = Object.freeze({
 	json: Object.freeze({ type: 'boolean' }),
 	solo: Object.freeze({ type: 'boolean' }),
 	watch: Object.freeze({ type: 'string' }),
+	as: Object.freeze({ type: 'string' }),
+	role: Object.freeze({ type: 'string' }),
+	reason: Object.freeze({ type: 'string' }),
+	window: Object.freeze({ type: 'string' }),
+	calibrate: Object.freeze({ type: 'boolean' }),
 })
 
 /** Describes the arguments `parseArgs` read: each flag's value by name, and the positionals. */
@@ -320,8 +415,35 @@ export const SEQUENCE_WIDTH = 12
 /** Holds the byte a light waiter writes to an earlier light ticket that does not hold yet. */
 export const HOLD_BYTE = 'h'
 
+/** Holds the byte a claim waiter writes to an earlier claim holder waiting for the claim to release. */
+export const CLAIM_BYTE = 'c'
+
+/** Holds the subdirectory under the queue root that holds transient staging files. */
+export const STAGES_DIRECTORY = 'stages'
+
+/** Holds the subdirectory under the queue root that holds transient admission claims. */
+export const CLAIMS_DIRECTORY = 'claims'
+
+/** Holds the subdirectory under the queue root that holds active lane hold files. */
+export const HOLDS_DIRECTORY = 'holds'
+
+/** Holds the subdirectory under the queue root that holds immutable heavy release records. */
+export const RELEASES_DIRECTORY = 'releases'
+
+/** Holds the subdirectory under the queue root that holds POSIX Unix domain sockets. */
+export const SOCKETS_DIRECTORY = 'sockets'
+
 /** Holds the name ending of a stage file. */
 export const STAGE_SUFFIX = '.stage'
+
+/** Holds the name ending of a claim file. */
+export const CLAIM_SUFFIX = '.claim'
+
+/** Holds the name ending of an exclusive dead-holder reclamation marker under `claims/`. */
+export const RECLAIM_SUFFIX = '.reclaim'
+
+/** Holds the name ending of a hold file. */
+export const HOLD_SUFFIX = '.hold'
 
 /** Holds the name ending of a ticket. */
 export const TICKET_SUFFIX = '.ticket'
@@ -332,11 +454,44 @@ export const RUN_SUFFIX = '.run'
 /** Holds the name ending of a token's socket file on a host without named pipes. */
 export const SOCKET_SUFFIX = '.sock'
 
+/** Holds the count of highest heavy release sequences kept under `releases/`. */
+export const RELEASE_KEEP = 3
+
+/** Holds the environment variable set when `lane.ts` auto-posts or retracts a board `solo` notice. */
+export const SOLO_BOARD_VARIABLE = 'ORKESTREL_LANE_SOLO'
+
+/** Holds the environment variable naming the lane queue root to the board child that checks for a live `solo` hold. */
+export const LANE_ROOT_VARIABLE = 'ORKESTREL_LANE_ROOT'
+
+/** Holds the per-checkout configuration file mapping aggregate commands to chunked parts. */
+export const LANE_SPLIT_FILE = 'lane.json'
+
+/** Holds the upper median duration bound in milliseconds for the `short` heavy span tier. */
+export const SHORT_SPAN_MAX_MS = 60_000
+
+/** Holds the upper median duration bound in milliseconds for the `standard` heavy span tier. */
+export const STANDARD_SPAN_MAX_MS = 300_000
+
+/** Lists the shell chain operators refused by `unwrapShellCommand`. */
+export const SHELL_CHAIN_OPERATORS: readonly string[] = Object.freeze(['&&', '||', ';', '|'])
+
 /** Matches a token, which every endpoint name and stage file name is built from. */
 export const TOKEN_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u
 
 /** Matches a ticket name and captures its sequence. */
 export const TICKET_PATTERN = /^(\d+)\.ticket$/u
+
+/** Names the single admission lock file under `claims/`, created exclusively by one deciding process. */
+export const ADMISSION_FILE = 'admission.lock'
+
+/** Matches a run record revision name and captures its 12-digit sequence and its revision. */
+export const RUN_PATTERN = /^(\d{12})-(\d+)\.run$/u
+
+/** Matches a hold file name and captures its lane kind and 12-digit sequence. */
+export const HOLD_PATTERN = /^(heavy|solo|light)-(\d{12})\.hold$/u
+
+/** Matches a release record file name and captures its 12-digit sequence. */
+export const RELEASE_PATTERN = /^(\d{12})\.json$/u
 
 /** Matches one snapshot row: process id, parent id, and creation time in milliseconds. */
 export const ROW_PATTERN = /^(\d+) (\d+) (\d+)$/u
@@ -417,7 +572,7 @@ export const HISTORY_KEYS = 2048
 export const FAMILIES_DIRECTORY = 'families'
 
 /** Holds the wire schema version carried by board messages. */
-export const BOARD_PROTOCOL = 1
+export const BOARD_PROTOCOL = 2
 
 /** Holds the sibling directory name under the account root that stores board state. */
 export const BOARD_DIRECTORY = 'board'
@@ -425,13 +580,20 @@ export const BOARD_DIRECTORY = 'board'
 /** Holds the subdirectory name under the board root that stores sequenced message files. */
 export const BOARD_MESSAGES_DIRECTORY = 'messages'
 
-/** Lists the urgent board alert categories surfaced inline on lane transitions, frozen. */
+/** Lists the priority tiers carried by board messages, frozen. */
+export const BOARD_PRIORITIES = Object.freeze(['critical', 'active', 'passive'] as const)
+
+/** Lists the board alert categories recognized by the inline board reader, frozen. */
 export const BOARD_CATEGORIES = Object.freeze([
+	'stop',
+	'hold',
+	'directive',
 	'solo',
 	'window',
 	'withdraw',
-	'hold',
-	'stop',
+	'handoff',
+	'request',
+	'alert',
 ] as const)
 
 /** Matches a sequenced board message file name and captures its 12-digit sequence. */
@@ -959,37 +1121,59 @@ export interface HistorySummary {
 	readonly unidentified: number
 }
 
-/** Names one urgent board alert category. */
+/** Names a board message priority tier. */
+export type BoardPriority = (typeof BOARD_PRIORITIES)[number]
+
+/** Names one board message category. */
 export type BoardCategory = (typeof BOARD_CATEGORIES)[number]
 
-/** Names the scope of a board message address. */
-export type BoardScope = 'checkout' | 'repository' | 'session'
-
-/** Describes the target scope of an addressed board message. */
+/** Describes one target selector of an addressed board message. */
 export interface BoardAddress {
-	readonly scope: BoardScope
-	readonly target: string
+	readonly session?: string
+	readonly checkout?: string
+	readonly repository?: string
+}
+
+/** Describes the reader identity and directory context matched against peer-board alerts. */
+export interface BoardReader {
+	readonly session?: string
+	readonly cwd: string
+	readonly repository?: string
 }
 
 /** Describes one parsed board message record read from disk. */
 export interface BoardRecord {
 	readonly sequence: number
 	readonly sender: string
+	readonly priority: BoardPriority
 	readonly category?: BoardCategory
+	readonly topic?: string
 	readonly text?: string
+	readonly file?: string
+	readonly posted: number
 	readonly expiry: number
-	readonly address?: BoardAddress
+	readonly targets?: readonly BoardAddress[]
 	readonly retracts?: number
 	readonly supersedes: readonly number[]
 }
 
-/** Describes one active urgent board alert matched for a lane call. */
+/** Describes one active peer-board alert surfaced to a reader. */
 export interface BoardAlert {
 	readonly sequence: number
-	readonly category: BoardCategory
 	readonly sender: string
-	readonly text: string
-	readonly target?: string
+	readonly priority: BoardPriority
+	readonly category?: BoardCategory
+	readonly topic?: string
+	readonly text?: string
+	readonly file?: string
+	readonly posted: number
+	readonly expiry: number
+}
+
+/** Describes the active alerts and matching stop directive found on the peer board. */
+export interface BoardAlertResult {
+	readonly alerts: readonly BoardAlert[]
+	readonly stop?: BoardAlert
 }
 
 /** Names the lane a command's kind seeds. */
@@ -1051,20 +1235,97 @@ export interface Measure {
 
 /**
  * Describes the complete record a stage file holds and a ticket publishes; `light` holds the footprint
- * a light ticket counts, and `edits` marks a `mutate` run that edits source in its working directory.
+ * a light ticket counts, `edits` marks a `mutate` run that edits source in its working directory, and
+ * `directory` holds the real path of `cwd` its owner read at arrival, which the directory rule compares.
  */
 export interface Ticket {
 	readonly protocol: number
 	readonly token: string
+	readonly endpoint?: string
 	readonly label: string
 	readonly pid: number
 	readonly host: string
 	readonly platform: string
 	readonly cwd: string
+	readonly directory?: string
+	readonly session: string
+	readonly role: Role
 	readonly arrived: string
+	readonly published: number
 	readonly light?: Usage
-	readonly solo?: boolean
+	readonly span?: LaneSpan
+	readonly solo?: SoloReason
+	readonly notice?: number
+	readonly window?: number
 	readonly edits?: boolean
+	readonly basis?: Basis
+	readonly estimate?: number
+	readonly cap?: number
+}
+
+/** Describes the immutable release record written when a heavy or solo run completes. */
+export interface HeavyState {
+	readonly protocol: 2
+	readonly sequence: number
+	readonly session: string
+	readonly ended: number
+	readonly duration: number
+	readonly solo?: SoloReason
+	readonly baton?: number
+	readonly expiry: number
+}
+
+/**
+ * Describes one chunked command part declared under a `lane.json` split entry; `cap` replaces the
+ * default part bound of {@link UNIT_CAP_SECONDS} seconds, up to {@link WINDOW_CAP_SECONDS}.
+ */
+export interface LanePart {
+	readonly label: string
+	readonly command: readonly string[]
+	readonly cap?: number
+}
+
+/** Describes the root `lane.json` map from aggregate command names to chunked parts. */
+export interface LaneSplit {
+	readonly parts: ReadonlyMap<string, readonly LanePart[]>
+}
+
+/** Describes the inputs used to classify a heavy run's duration span tier. */
+export interface LaneSpanInput {
+	readonly solo: boolean
+	readonly median?: number
+	readonly cap: number
+	readonly seed?: Seed
+	readonly monolith: boolean
+}
+
+/** Describes the queue snapshot, active holders, prior heavy release, limits, and clock for heavy scheduling. */
+export interface LaneScheduleInput {
+	readonly queue: readonly Entry[]
+	readonly running: readonly Entry[]
+	readonly last?: HeavyState
+	readonly limits: Limits
+	readonly now: number
+}
+
+/** Describes the heavy queue scheduling decision: optional winning sequence, overdue sequences, and blocked sequences. */
+export interface LaneScheduleResult {
+	readonly winner?: number
+	readonly overdue: readonly number[]
+	readonly blocked: readonly number[]
+}
+
+/** Describes the result of unwrapping a single shell invocation and detecting shell chains. */
+export interface UnwrappedCommand {
+	readonly command: readonly string[]
+	readonly unwrapped: boolean
+	readonly chained: boolean
+}
+
+/** Describes the executable a launch spawns and the arguments it passes. */
+export interface ResolvedCommand {
+	readonly command: string
+	readonly args: readonly string[]
 }
 
 /** Describes one ticket in the queue: its sequence and its record, undefined when unreadable. */
@@ -1178,7 +1439,44 @@ export interface LaneOptions {
 	readonly cap: number
 	readonly solo: boolean
 	readonly watch?: string
+	readonly session?: string
+	readonly role?: Role
+	readonly reason?: SoloReason
+	readonly window?: number
 	readonly command: readonly string[]
+}
+
+/** Names the lane a hold file under `holds/` holds. */
+export type HoldLane = 'heavy' | 'solo' | 'light'
+
+/** Describes one active hold record persisted under `holds/`. */
+export interface HoldRecord {
+	readonly protocol: number
+	readonly lane: HoldLane
+	readonly sequence: number
+	readonly token: string
+	readonly pid: number
+	readonly host: string
+	readonly platform: string
+	readonly light?: Usage
+}
+
+/** Describes the admission lock record `claims/admission.lock` holds while one process decides. */
+export interface AdmissionLock {
+	readonly protocol: number
+	readonly token: string
+	readonly endpoint: string
+	readonly pid: number
+	readonly host: string
+	readonly platform: string
+}
+
+/** Describes one parsed hold file entry under `holds/`. */
+export interface HoldEntry {
+	readonly lane: HoldLane
+	readonly sequence: number
+	readonly name: string
+	readonly record: HoldRecord | undefined
 }
 
 /**
@@ -1186,15 +1484,18 @@ export interface LaneOptions {
  *
  * @remarks
  * The host closes the endpoint however the process ends. The server sends nothing. A stage waiter
- * writes one byte, and a published owner closes that connection on reading it; the connection of a
- * ticket waiter stays open until the process ends.
+ * writes one byte, and a published owner closes that connection on reading it; a claim waiter writes
+ * {@link CLAIM_BYTE} and wakes when the claim ends; the connection of a ticket waiter stays open
+ * until the process ends.
  */
 export class Token {
 	readonly #sockets = new Set<Socket>()
 	readonly #waiters = new Set<Socket>()
+	readonly #claimWaiters = new Set<Socket>()
 	readonly #server: Server
 	#published = false
 	#holding = false
+	#claiming = false
 
 	constructor() {
 		this.#server = createServer((socket) => this.#admit(socket))
@@ -1208,6 +1509,7 @@ export class Token {
 	 * listen failure.
 	 */
 	async listen(endpoint: string): Promise<void> {
+		if (process.platform !== 'win32') mkdirSync(dirname(endpoint), { recursive: true })
 		this.#server.listen(endpoint)
 		await once(this.#server, 'listening')
 	}
@@ -1216,6 +1518,17 @@ export class Token {
 	publish(): void {
 		this.#published = true
 		for (const socket of this.#sockets) socket.destroy()
+	}
+
+	/** Marks the process as entering the admission claim critical section. */
+	claim(): void {
+		this.#claiming = true
+	}
+
+	/** Marks the admission claim as released and wakes every connection waiting on it. */
+	unclaim(): void {
+		this.#claiming = false
+		for (const socket of this.#claimWaiters) socket.destroy()
 	}
 
 	/** Marks the process as a holder and closes every connection that waits for it to hold. */
@@ -1247,14 +1560,23 @@ export class Token {
 		socket.on('close', () => {
 			this.#sockets.delete(socket)
 			this.#waiters.delete(socket)
+			this.#claimWaiters.delete(socket)
 		})
 		socket.on('data', (data: Buffer) => {
-			if (!data.includes(HOLD_BYTE)) {
-				if (this.#published) socket.destroy()
-			} else if (this.#holding) {
+			if (data.includes(CLAIM_BYTE)) {
+				if (!this.#claiming) {
+					socket.destroy()
+				} else {
+					this.#claimWaiters.add(socket)
+				}
+			} else if (data.includes(HOLD_BYTE)) {
+				if (this.#holding) {
+					socket.destroy()
+				} else {
+					this.#waiters.add(socket)
+				}
+			} else if (this.#published) {
 				socket.destroy()
-			} else {
-				this.#waiters.add(socket)
 			}
 		})
 	}
@@ -1307,11 +1629,21 @@ export function resolveLauncher(): string {
 }
 
 /**
+ * Resolves the sibling board script from the running file, so a built twin spawns its `.js` sibling.
+ *
+ * @returns The path of the parallel skill's `board` script.
+ */
+export function resolveBoardScript(): string {
+	const self = fileURLToPath(import.meta.url)
+	return join(dirname(self), `board${extname(self)}`)
+}
+
+/**
  * Renders the endpoint a token names.
  *
  * @remarks
  * The form is platform-defined: Windows has named pipes, and any other host takes a socket file
- * under the root. The Windows host closes a pipe with its process, and a socket file outlives its
+ * under `sockets/`. The Windows host closes a pipe with its process, and a socket file outlives its
  * process, so a reclaimer removes it.
  *
  * @param root - The queue root.
@@ -1321,14 +1653,470 @@ export function resolveLauncher(): string {
 export function renderEndpoint(root: string, token: string): string {
 	return process.platform === 'win32'
 		? `\\\\.\\pipe\\orkestrel-lane-${token}`
-		: join(root, `${token}${SOCKET_SUFFIX}`)
+		: join(root, SOCKETS_DIRECTORY, `${token}${SOCKET_SUFFIX}`)
+}
+
+/**
+ * Renders the file name of an active hold file under `holds/`.
+ *
+ * @param lane - The held lane (`heavy`, `solo`, or `light`).
+ * @param sequence - The holding ticket's sequence.
+ * @returns The hold file name, at fixed sequence width.
+ */
+export function renderHoldName(lane: HoldLane, sequence: number): string {
+	return `${lane}-${String(sequence).padStart(SEQUENCE_WIDTH, '0')}${HOLD_SUFFIX}`
+}
+
+/**
+ * Renders the file name of one run record revision.
+ *
+ * @param sequence - The ticket's sequence.
+ * @param revision - The revision, from 1 up.
+ * @returns The revision file name, `<sequence>-<revision>.run` at fixed sequence width.
+ */
+export function renderRunName(sequence: number, revision: number): string {
+	return `${String(sequence).padStart(SEQUENCE_WIDTH, '0')}-${String(revision)}${RUN_SUFFIX}`
+}
+
+/**
+ * Checks whether a value is a persisted hold record.
+ *
+ * @param value - The parsed JSON value.
+ * @returns True when every field has its type; false otherwise.
+ */
+export function isHoldRecord(value: unknown): value is HoldRecord {
+	return (
+		typeof value === 'object' &&
+		value !== null &&
+		'protocol' in value &&
+		typeof value.protocol === 'number' &&
+		'lane' in value &&
+		(value.lane === 'heavy' || value.lane === 'solo' || value.lane === 'light') &&
+		'sequence' in value &&
+		typeof value.sequence === 'number' &&
+		Number.isSafeInteger(value.sequence) &&
+		value.sequence > 0 &&
+		'token' in value &&
+		typeof value.token === 'string' &&
+		TOKEN_PATTERN.test(value.token) &&
+		'pid' in value &&
+		typeof value.pid === 'number' &&
+		'host' in value &&
+		typeof value.host === 'string' &&
+		'platform' in value &&
+		typeof value.platform === 'string' &&
+		(!('light' in value) || value.light === undefined || isUsage(value.light))
+	)
+}
+
+/**
+ * Checks whether a value is an immutable protocol-2 heavy release record.
+ *
+ * @param value - The parsed JSON value.
+ * @returns True when every field matches {@link HeavyState}; false otherwise.
+ */
+export function isHeavyState(value: unknown): value is HeavyState {
+	return (
+		typeof value === 'object' &&
+		value !== null &&
+		'protocol' in value &&
+		value.protocol === PROTOCOL &&
+		'sequence' in value &&
+		typeof value.sequence === 'number' &&
+		Number.isSafeInteger(value.sequence) &&
+		value.sequence > 0 &&
+		'session' in value &&
+		typeof value.session === 'string' &&
+		'ended' in value &&
+		typeof value.ended === 'number' &&
+		Number.isFinite(value.ended) &&
+		'duration' in value &&
+		isAmount(value.duration) &&
+		(!('solo' in value) ||
+			value.solo === undefined ||
+			SOLO_REASONS.some((reason) => reason === value.solo)) &&
+		(!('baton' in value) ||
+			value.baton === undefined ||
+			(typeof value.baton === 'number' && Number.isSafeInteger(value.baton) && value.baton > 0)) &&
+		'expiry' in value &&
+		typeof value.expiry === 'number' &&
+		Number.isFinite(value.expiry)
+	)
+}
+
+/**
+ * Reads the sequence numbers present under `releases/`.
+ *
+ * @param root - The queue root.
+ * @returns Each release file's sequence number.
+ */
+export function readReleaseSequences(root: string): readonly number[] {
+	return readNames(join(root, RELEASES_DIRECTORY)).flatMap((name) => {
+		const match = RELEASE_PATTERN.exec(name)
+		return match?.[1] === undefined ? [] : [Number(match[1])]
+	})
+}
+
+/**
+ * Reads the sequence numbers present under `holds/`.
+ *
+ * @param root - The queue root.
+ * @returns Each hold file's sequence number.
+ */
+export function readHoldSequences(root: string): readonly number[] {
+	return readNames(join(root, HOLDS_DIRECTORY)).flatMap((name) => {
+		const match = HOLD_PATTERN.exec(name)
+		return match?.[2] === undefined ? [] : [Number(match[2])]
+	})
+}
+
+/**
+ * Checks whether a value is an admission lock record.
+ *
+ * @param value - The parsed JSON value.
+ * @returns True when every field of {@link AdmissionLock} has its type and the token has the token's form; false otherwise.
+ */
+export function isAdmissionLock(value: unknown): value is AdmissionLock {
+	return (
+		typeof value === 'object' &&
+		value !== null &&
+		'protocol' in value &&
+		typeof value.protocol === 'number' &&
+		'token' in value &&
+		typeof value.token === 'string' &&
+		TOKEN_PATTERN.test(value.token) &&
+		'endpoint' in value &&
+		typeof value.endpoint === 'string' &&
+		'pid' in value &&
+		typeof value.pid === 'number' &&
+		'host' in value &&
+		typeof value.host === 'string' &&
+		'platform' in value &&
+		typeof value.platform === 'string'
+	)
+}
+
+/**
+ * Reads the admission lock `claims/admission.lock`.
+ *
+ * @param root - The queue root.
+ * @returns The lock record; `absent` when no lock exists; `unread` when it cannot be read as a lock.
+ */
+export function readAdmissionLock(root: string): AdmissionLock | 'absent' | 'unread' {
+	try {
+		const parsed = parseText(readFileSync(join(root, CLAIMS_DIRECTORY, ADMISSION_FILE), 'utf8'))
+		return isAdmissionLock(parsed) ? parsed : 'unread'
+	} catch (error) {
+		return readCode(error) === 'ENOENT' ? 'absent' : 'unread'
+	}
+}
+
+/**
+ * Reads every hold entry under `holds/`, ordered by sequence.
+ *
+ * @param root - The queue root.
+ * @returns The sorted hold entries with their parsed records when readable.
+ */
+export function readHoldEntries(root: string): readonly HoldEntry[] {
+	const dir = join(root, HOLDS_DIRECTORY)
+	return readNames(dir)
+		.flatMap((name): readonly HoldEntry[] => {
+			const match = HOLD_PATTERN.exec(name)
+			const lane =
+				match?.[1] === 'heavy' || match?.[1] === 'solo' || match?.[1] === 'light'
+					? match[1]
+					: undefined
+			if (lane === undefined || match?.[2] === undefined) return []
+			const sequence = Number(match[2])
+			try {
+				const parsed = parseText(readFileSync(join(dir, name), 'utf8'))
+				return [{ lane, sequence, name, record: isHoldRecord(parsed) ? parsed : undefined }]
+			} catch (error) {
+				return readCode(error) === 'ENOENT' ? [] : [{ lane, sequence, name, record: undefined }]
+			}
+		})
+		.toSorted((left, right) => left.sequence - right.sequence)
+}
+
+/**
+ * Writes an exclusive hold file under `holds/`.
+ *
+ * @param root - The queue root.
+ * @param record - The hold record to persist.
+ * @returns The full path of the written hold file.
+ */
+export function writeHold(root: string, record: HoldRecord): string {
+	const dir = join(root, HOLDS_DIRECTORY)
+	mkdirSync(dir, { recursive: true })
+	const path = join(dir, renderHoldName(record.lane, record.sequence))
+	writeFileSync(path, JSON.stringify(record), { flag: 'wx', mode: 0o600 })
+	return path
+}
+
+/**
+ * Removes any hold file belonging to a sequence under `holds/`.
+ *
+ * @param root - The queue root.
+ * @param sequence - The ticket's sequence.
+ */
+export function removeHoldForSequence(root: string, sequence: number): void {
+	const dir = join(root, HOLDS_DIRECTORY)
+	const lanes: readonly HoldLane[] = ['heavy', 'solo', 'light']
+	for (const lane of lanes) {
+		removeFile(join(dir, renderHoldName(lane, sequence)))
+	}
+}
+
+/**
+ * Reads all valid protocol-2 heavy release records under `releases/`, ascending by sequence.
+ *
+ * @param root - The queue root.
+ * @returns The parsed release states sorted ascending by sequence.
+ */
+export function readReleases(root: string): readonly HeavyState[] {
+	const dir = join(root, RELEASES_DIRECTORY)
+	return readReleaseSequences(root)
+		.toSorted((left, right) => left - right)
+		.flatMap((sequence) => {
+			try {
+				const parsed = parseText(
+					readFileSync(join(dir, renderName(sequence, OUTCOME_SUFFIX)), 'utf8'),
+				)
+				return isHeavyState(parsed) ? [parsed] : []
+			} catch {
+				return []
+			}
+		})
+}
+
+/**
+ * Reads the highest-sequence valid heavy release record under `releases/`.
+ *
+ * @param root - The queue root.
+ * @returns The latest release state, or undefined when none exists.
+ */
+export function readLatestRelease(root: string): HeavyState | undefined {
+	return readReleases(root).at(-1)
+}
+
+/**
+ * Publishes an immutable heavy release record through `stages/` and `linkSync`, then prunes older
+ * release records best-effort to the highest {@link RELEASE_KEEP} sequences.
+ *
+ * @param root - The queue root.
+ * @param state - The release state to publish.
+ */
+export function writeHeavyRelease(root: string, state: HeavyState): void {
+	const stagesDir = join(root, STAGES_DIRECTORY)
+	const releasesDir = join(root, RELEASES_DIRECTORY)
+	mkdirSync(stagesDir, { recursive: true })
+	mkdirSync(releasesDir, { recursive: true })
+	const stagePath = join(stagesDir, `${randomUUID()}${STAGE_SUFFIX}`)
+	writeFileSync(stagePath, JSON.stringify(state), { flag: 'wx', mode: 0o600 })
+	try {
+		const target = join(releasesDir, renderName(state.sequence, OUTCOME_SUFFIX))
+		if (!tryLink(stagePath, target)) {
+			const fallback = Math.max(state.sequence, ...readReleaseSequences(root)) + 1
+			tryLink(stagePath, join(releasesDir, renderName(fallback, OUTCOME_SUFFIX)))
+		}
+	} finally {
+		removeFile(stagePath)
+	}
+	try {
+		const stale = readReleaseSequences(root)
+			.toSorted((left, right) => left - right)
+			.slice(0, -RELEASE_KEEP)
+		for (const sequence of stale) {
+			removeFile(join(releasesDir, renderName(sequence, OUTCOME_SUFFIX)))
+		}
+	} catch {
+		// Release pruning is best-effort.
+	}
+}
+
+/**
+ * Lists the stage file names present under `stages/`.
+ *
+ * @param root - The queue root.
+ * @returns The stage file names ending with {@link STAGE_SUFFIX}.
+ */
+export function readStageNames(root: string): readonly string[] {
+	return readNames(join(root, STAGES_DIRECTORY)).filter((name) => name.endsWith(STAGE_SUFFIX))
+}
+
+/**
+ * Probes whether an IPC endpoint is live, gone, or reporting another error.
+ *
+ * @param endpoint - The endpoint path.
+ * @returns `'live'` when a connection opens, `'gone'` on `ENOENT`/`ECONNREFUSED`, or the error code.
+ */
+export async function probeEndpointAlive(endpoint: string): Promise<'live' | 'gone' | string> {
+	const probe = new AbortController()
+	const code = await parkOn(endpoint, false, () => probe.abort(), probe.signal)
+	if (code === undefined) return 'live'
+	return isGone(code) ? 'gone' : code
+}
+
+/**
+ * Creates the admission lock `claims/admission.lock` exclusively for one token.
+ *
+ * @remarks
+ * Writes the complete record to `claims/<token>.claim` with the `wx` flag, hard-links that file to
+ * {@link ADMISSION_FILE}, and removes the stage, so a reader never reads a partial lock and two
+ * processes can never both take the name.
+ *
+ * @param root - The queue root.
+ * @param token - The deciding process's token.
+ * @returns True when this call created the lock; false when another lock exists.
+ */
+export function createAdmissionLock(root: string, token: string): boolean {
+	const dir = join(root, CLAIMS_DIRECTORY)
+	mkdirSync(dir, { recursive: true })
+	const stagePath = join(dir, `${token}${CLAIM_SUFFIX}`)
+	const lock: AdmissionLock = {
+		protocol: PROTOCOL,
+		token,
+		endpoint: renderEndpoint(root, token),
+		pid: process.pid,
+		host: hostname(),
+		platform: process.platform,
+	}
+	writeFileSync(stagePath, JSON.stringify(lock), { flag: 'wx', mode: 0o600 })
+	try {
+		return tryLink(stagePath, join(dir, ADMISSION_FILE))
+	} finally {
+		removeFile(stagePath)
+	}
+}
+
+/**
+ * Removes the admission lock only while it still names a token.
+ *
+ * @remarks
+ * The read before the removal is the guard against removing a later holder's lock after the named
+ * holder released it and another process created it again.
+ *
+ * @param root - The queue root.
+ * @param token - The token the lock must still name.
+ * @returns True when the lock named the token and was removed; false otherwise.
+ */
+export function removeAdmissionLock(root: string, token: string): boolean {
+	const lock = readAdmissionLock(root)
+	if (lock === 'absent' || lock === 'unread' || lock.token !== token) return false
+	removeFile(join(root, CLAIMS_DIRECTORY, ADMISSION_FILE))
+	return true
+}
+
+/**
+ * Acquires the short admission critical section `claims/admission.lock`.
+ *
+ * @param root - The queue root.
+ * @param token - This process's token.
+ * @param ownToken - This process's listening {@link Token}, which holds claim waiters until release.
+ * @returns The held lock's path, or the refusal when the lock cannot be read or its holder's endpoint
+ * reports an error other than gone.
+ */
+export async function acquireClaim(
+	root: string,
+	token: string,
+	ownToken: Token,
+): Promise<{ readonly path: string } | { readonly refusal: string }> {
+	ownToken.claim()
+	const acquired = await waitForAdmission(root, token)
+	if ('refusal' in acquired) ownToken.unclaim()
+	return acquired
+}
+
+/**
+ * Claims exclusive permission to reclaim a dead admission lock holder's lock file.
+ *
+ * @remarks
+ * Creates `claims/<token>.reclaim` with the `wx` flag and keeps it so only the first waiter seeing
+ * that dead holder removes `claims/admission.lock`; a second waiter never unlinks a successor's
+ * newly acquired lock.
+ *
+ * @param root - The queue root.
+ * @param token - The dead holder's token from `claims/admission.lock`.
+ * @returns True when this call created the reclamation marker; false when a peer already claimed it.
+ */
+export function claimAdmissionReclaim(root: string, token: string): boolean {
+	const dir = join(root, CLAIMS_DIRECTORY)
+	mkdirSync(dir, { recursive: true })
+	try {
+		writeFileSync(join(dir, `${token}${RECLAIM_SUFFIX}`), '', { flag: 'wx', mode: 0o600 })
+		return true
+	} catch (error) {
+		if (readCode(error) === 'EEXIST') return false
+		throw error
+	}
+}
+
+/**
+ * Waits until this process creates the admission lock, parked on the holder's endpoint with no timer.
+ *
+ * @remarks
+ * A waiter writes {@link CLAIM_BYTE} to the holder named in the lock, and the holder closes that
+ * connection when it releases. A refused connect means the holder is gone; the waiter then removes
+ * the lock only while it still names that holder's token, and tries the exclusive create again.
+ *
+ * @param root - The queue root.
+ * @param token - This process's token.
+ * @returns The held lock's path, or the refusal.
+ */
+export async function waitForAdmission(
+	root: string,
+	token: string,
+): Promise<{ readonly path: string } | { readonly refusal: string }> {
+	const path = join(root, CLAIMS_DIRECTORY, ADMISSION_FILE)
+	if (createAdmissionLock(root, token)) return { path }
+	const blocker = readAdmissionLock(root)
+	if (blocker === 'absent') return waitForAdmission(root, token)
+	if (blocker === 'unread') {
+		return { refusal: `admission lock ${path} cannot be read; end its owner, then delete it` }
+	}
+	if (blocker.protocol !== PROTOCOL) {
+		return { refusal: `admission lock ${path} carries protocol ${String(blocker.protocol)}` }
+	}
+	if (blocker.host !== hostname()) {
+		return { refusal: `admission lock ${path} carries host ${quote(blocker.host)}` }
+	}
+	if (blocker.platform !== process.platform) {
+		return { refusal: `admission lock ${path} carries platform ${quote(blocker.platform)}` }
+	}
+	const endpoint = renderEndpoint(root, blocker.token)
+	const code = await parkOn(endpoint, false, () => undefined, undefined, false, true)
+	if (code !== undefined) {
+		if (!isGone(code)) {
+			return { refusal: `the endpoint of admission lock holder ${blocker.token} reported ${code}` }
+		}
+		if (
+			claimAdmissionReclaim(root, blocker.token) &&
+			removeAdmissionLock(root, blocker.token) &&
+			process.platform !== 'win32'
+		) {
+			removeFile(endpoint)
+		}
+	}
+	return waitForAdmission(root, token)
+}
+
+/**
+ * Releases a held admission lock, then wakes every queued claim waiter.
+ *
+ * @param root - The queue root.
+ * @param token - This process's token, which the lock must still name.
+ * @param ownToken - This process's listening {@link Token}.
+ */
+export function releaseClaim(root: string, token: string, ownToken: Token): void {
+	removeAdmissionLock(root, token)
+	ownToken.unclaim()
 }
 
 /**
  * Renders the name of a ticket or a run record.
  *
  * @param sequence - The ticket's sequence.
- * @param suffix - The name ending: `TICKET_SUFFIX` for a ticket, `RUN_SUFFIX` for its run record.
+ * @param suffix - The name ending, such as `TICKET_SUFFIX` for a ticket.
  * @returns The file name, at a fixed width.
  */
 export function renderName(sequence: number, suffix: string): string {
@@ -1379,6 +2167,9 @@ export function isTicket(value: unknown): value is Ticket {
 		'token' in value &&
 		typeof value.token === 'string' &&
 		TOKEN_PATTERN.test(value.token) &&
+		(!('endpoint' in value) ||
+			value.endpoint === undefined ||
+			typeof value.endpoint === 'string') &&
 		'label' in value &&
 		typeof value.label === 'string' &&
 		'pid' in value &&
@@ -1389,11 +2180,31 @@ export function isTicket(value: unknown): value is Ticket {
 		typeof value.platform === 'string' &&
 		'cwd' in value &&
 		typeof value.cwd === 'string' &&
+		(!('directory' in value) ||
+			value.directory === undefined ||
+			typeof value.directory === 'string') &&
+		'session' in value &&
+		typeof value.session === 'string' &&
+		'role' in value &&
+		ROLES.some((role) => role === value.role) &&
 		'arrived' in value &&
 		typeof value.arrived === 'string' &&
-		(!('light' in value) || isUsage(value.light)) &&
-		(!('solo' in value) || typeof value.solo === 'boolean') &&
-		(!('edits' in value) || typeof value.edits === 'boolean')
+		'published' in value &&
+		typeof value.published === 'number' &&
+		Number.isFinite(value.published) &&
+		(!('light' in value) || value.light === undefined || isUsage(value.light)) &&
+		(!('span' in value) ||
+			value.span === undefined ||
+			LANE_SPANS.some((span) => span === value.span)) &&
+		(!('solo' in value) ||
+			value.solo === undefined ||
+			SOLO_REASONS.some((reason) => reason === value.solo)) &&
+		(!('notice' in value) || value.notice === undefined || isBoardSequence(value.notice)) &&
+		(!('window' in value) || value.window === undefined || isBoardSequence(value.window)) &&
+		(!('edits' in value) || value.edits === undefined || typeof value.edits === 'boolean') &&
+		(!('basis' in value) || value.basis === undefined || isBasis(value.basis)) &&
+		(!('estimate' in value) || value.estimate === undefined || isAmount(value.estimate)) &&
+		(!('cap' in value) || value.cap === undefined || isAmount(value.cap))
 	)
 }
 
@@ -1556,6 +2367,32 @@ export function scanLimitsProblems(value: unknown): readonly string[] {
 }
 
 /**
+ * Scans valid limits for overcommit warnings where `threshold[dim] * slots > budget[dim]`.
+ *
+ * @param limits - The validated light-lane limits.
+ * @returns Warning strings for each overcommitted dimension; empty when `threshold * slots <= budget`.
+ */
+export function scanLimitsWarnings(limits: Limits): readonly string[] {
+	return [
+		...(limits.threshold.cores * limits.slots > limits.budget.cores
+			? [
+					`threshold.cores * slots (${String(limits.threshold.cores * limits.slots)}) exceeds budget.cores (${String(limits.budget.cores)})`,
+				]
+			: []),
+		...(limits.threshold.memory * limits.slots > limits.budget.memory
+			? [
+					`threshold.memory * slots (${String(limits.threshold.memory * limits.slots)}) exceeds budget.memory (${String(limits.budget.memory)})`,
+				]
+			: []),
+		...(limits.threshold.processes * limits.slots > limits.budget.processes
+			? [
+					`threshold.processes * slots (${String(limits.threshold.processes * limits.slots)}) exceeds budget.processes (${String(limits.budget.processes)})`,
+				]
+			: []),
+	]
+}
+
+/**
  * Checks whether a value is the content of `limits.json`.
  *
  * @param value - The parsed JSON value.
@@ -1684,36 +2521,90 @@ export function readQueue(root: string): readonly Entry[] {
 }
 
 /**
- * Reads a run record.
+ * Reads the revisions of a ticket's run record present under the root.
  *
  * @param root - The queue root.
  * @param sequence - The ticket's sequence.
- * @returns The record; `absent` when no record exists; `unread` when it cannot be read as a record.
+ * @returns Each revision number, ascending.
  */
-export function readRun(root: string, sequence: number): Run | 'absent' | 'unread' {
+export function readRunRevisions(root: string, sequence: number): readonly number[] {
+	return readNames(root)
+		.flatMap((name) => {
+			const match = RUN_PATTERN.exec(name)
+			return match?.[1] === undefined || match[2] === undefined || Number(match[1]) !== sequence
+				? []
+				: [Number(match[2])]
+		})
+		.toSorted((left, right) => left - right)
+}
+
+/**
+ * Reads one run record revision.
+ *
+ * @param root - The queue root.
+ * @param sequence - The ticket's sequence.
+ * @param revision - The revision.
+ * @returns The record; undefined when the revision is gone, empty, cut short, or not a record.
+ */
+export function readRunRevision(root: string, sequence: number, revision: number): Run | undefined {
 	try {
-		const parsed = parseText(readFileSync(join(root, renderName(sequence, RUN_SUFFIX)), 'utf8'))
+		const parsed = parseText(readFileSync(join(root, renderRunName(sequence, revision)), 'utf8'))
 		return isRun(parsed)
-			? {
-					started: parsed.started,
-					launcher: parsed.launcher,
-					command: parsed.command,
-				}
-			: 'unread'
-	} catch (error) {
-		return readCode(error) === 'ENOENT' ? 'absent' : 'unread'
+			? { started: parsed.started, launcher: parsed.launcher, command: parsed.command }
+			: undefined
+	} catch {
+		return undefined
 	}
 }
 
 /**
- * Writes a run record.
+ * Reads a run record from its highest readable revision.
+ *
+ * @remarks
+ * A holder killed while it writes a revision leaves that file empty or cut short; the reader skips
+ * it and takes the highest revision below it that parses.
  *
  * @param root - The queue root.
  * @param sequence - The ticket's sequence.
- * @param run - The record.
+ * @returns The record; `absent` when no revision exists; `unread` when no revision reads as a record.
  */
-export function writeRun(root: string, sequence: number, run: Run): void {
-	writeFileSync(join(root, renderName(sequence, RUN_SUFFIX)), JSON.stringify(run))
+export function readRun(root: string, sequence: number): Run | 'absent' | 'unread' {
+	const revisions = readRunRevisions(root, sequence)
+	if (revisions.length === 0) return 'absent'
+	return (
+		revisions
+			.toReversed()
+			.map((revision) => readRunRevision(root, sequence, revision))
+			.find((run) => run !== undefined) ?? 'unread'
+	)
+}
+
+/**
+ * Writes one revision of a run record exclusively, never truncating or replacing an earlier file.
+ *
+ * @param root - The queue root.
+ * @param sequence - The ticket's sequence.
+ * @param revision - The revision, from 1 up; the holder writes each revision once, in order.
+ * @param run - The record.
+ * @throws Thrown when the revision exists or the host refuses the write.
+ */
+export function writeRun(root: string, sequence: number, revision: number, run: Run): void {
+	writeFileSync(join(root, renderRunName(sequence, revision)), JSON.stringify(run), {
+		flag: 'wx',
+		mode: 0o600,
+	})
+}
+
+/**
+ * Removes every revision of a ticket's run record.
+ *
+ * @param root - The queue root.
+ * @param sequence - The ticket's sequence.
+ */
+export function removeRuns(root: string, sequence: number): void {
+	for (const revision of readRunRevisions(root, sequence)) {
+		removeFile(join(root, renderRunName(sequence, revision)))
+	}
 }
 
 /**
@@ -1731,31 +2622,57 @@ export function removeFile(path: string): void {
  * @param token - The process's token.
  * @param label - The run's label.
  * @param light - The footprint a light ticket counts, or undefined for a heavy ticket.
- * @param solo - If `true`, marks a ticket that waits out every earlier light ticket; if `false`, omits
- * the field.
+ * @param solo - The `--solo` reason, or `true` (mapped to `'timing'`), or `false` to omit.
  * @param edits - If `true`, marks a `mutate` run that edits source in its working directory; if
  * `false`, omits the field.
- * @returns The complete ticket, carrying `light`, `solo`, and `edits` only when they are set.
+ * @param extra - Optional protocol-2 metadata (`session`, `role`, `span`, `notice`, `window`,
+ * `basis`, `estimate`, `cap`, `endpoint`).
+ * @returns The complete ticket, carrying optional fields only when set.
  */
 export function buildTicket(
 	token: string,
 	label: string,
 	light?: Usage,
-	solo = false,
+	solo: boolean | SoloReason = false,
 	edits = false,
+	extra?: {
+		readonly endpoint?: string
+		readonly session?: string
+		readonly role?: Role
+		readonly span?: LaneSpan
+		readonly notice?: number
+		readonly window?: number
+		readonly basis?: Basis
+		readonly estimate?: number
+		readonly cap?: number
+	},
 ): Ticket {
+	const resolvedSolo: SoloReason | undefined =
+		solo === true ? 'timing' : solo === false ? undefined : solo
+	const now = Date.now()
 	return {
 		protocol: PROTOCOL,
 		token,
+		...(extra?.endpoint === undefined ? {} : { endpoint: extra.endpoint }),
 		label,
 		pid: process.pid,
 		host: hostname(),
 		platform: process.platform,
 		cwd: process.cwd(),
-		arrived: new Date().toISOString(),
+		directory: normalizeDirectory(process.cwd()),
+		session: extra?.session ?? process.env[SESSION_VARIABLE] ?? normalizeDirectory(process.cwd()),
+		role: extra?.role ?? 'orchestrator',
+		arrived: new Date(now).toISOString(),
+		published: now,
 		...(light === undefined ? {} : { light }),
-		...(solo ? { solo } : {}),
+		...(extra?.span === undefined ? {} : { span: extra.span }),
+		...(resolvedSolo === undefined ? {} : { solo: resolvedSolo }),
+		...(extra?.notice === undefined ? {} : { notice: extra.notice }),
+		...(extra?.window === undefined ? {} : { window: extra.window }),
 		...(edits ? { edits } : {}),
+		...(extra?.basis === undefined ? {} : { basis: extra.basis }),
+		...(extra?.estimate === undefined ? {} : { estimate: extra.estimate }),
+		...(extra?.cap === undefined ? {} : { cap: extra.cap }),
 	}
 }
 
@@ -2086,16 +3003,33 @@ export function isCleanOutcome(
 /**
  * Reads the state a key's or a family's fresh records hold.
  *
- * @param outcomes - The latest fresh records.
+ * @remarks
+ * A breach holds until {@link CLEAN_RECOVERY_RUNS} clean runs follow it or the breach ages past
+ * {@link BREACH_AGE_MS} when record end times and `now` are supplied.
+ *
+ * @param outcomes - The latest fresh records, oldest first.
  * @param threshold - The per-run threshold.
- * @returns `breach` when one record breaches, `proven` when {@link RECENT_RUNS} records are clean,
- * and `unproven` otherwise.
+ * @param now - Optional current timestamp in epoch milliseconds for breach age-out.
+ * @param ended - Optional per-record end timestamps aligned with `outcomes`.
+ * @returns `breach` when an unrecovered recent record breaches, `proven` when {@link RECENT_RUNS}
+ * records are clean, and `unproven` otherwise.
  */
 export function summarizeOutcomes(
 	outcomes: ReadonlyArray<Outcome | undefined>,
 	threshold: Threshold,
+	now?: number,
+	ended?: ReadonlyArray<number | undefined>,
 ): HistoryState {
-	if (outcomes.some((outcome) => isBreach(outcome, threshold))) return 'breach'
+	const lastBreachIndex = outcomes.findLastIndex((outcome) => isBreach(outcome, threshold))
+	if (lastBreachIndex !== -1) {
+		const breachEnded = ended?.[lastBreachIndex]
+		const breachRecent =
+			now === undefined || breachEnded === undefined || now - breachEnded <= BREACH_AGE_MS
+		if (breachRecent) {
+			const cleanAfter = filterCleanOutcomes(outcomes.slice(lastBreachIndex + 1), threshold).length
+			if (cleanAfter < CLEAN_RECOVERY_RUNS) return 'breach'
+		}
+	}
 	return filterCleanOutcomes(outcomes, threshold).length >= RECENT_RUNS ? 'proven' : 'unproven'
 }
 
@@ -2103,10 +3037,11 @@ export function summarizeOutcomes(
  * Classifies a ticket from its flags, its seed, its key's records, and its family's records.
  *
  * @remarks
- * The first rule that applies decides: `solo`, `edits`, and a heavy seed run heavy; a key with a
- * breaching record runs heavy; a proven key runs light at its records' peak; a light seed whose family
- * is proven runs light at the family's peak; any other light seed runs light at the threshold; and
- * any other command runs heavy as `unproven`. A heavy seed stays heavy whatever its records hold.
+ * The first rule that applies decides: `solo`, `edits`, and a heavy seed run heavy; a key with an
+ * unrecovered breaching record runs heavy; a proven key runs light at its records' peak; a light
+ * seed whose family is proven runs light at the family's peak; any other light seed runs light at
+ * {@link computeUnprovenFootprint}; and any other command runs heavy as `unproven`. A heavy seed
+ * stays heavy whatever its records hold.
  *
  * @param input - The ticket's flags, seed, records, and limits.
  * @returns The footprint the ticket counts, undefined for a heavy ticket, and its basis.
@@ -2126,8 +3061,7 @@ export function classifyTicket(input: ClassificationInput): Classification {
 	if (summarizeOutcomes(family, threshold) === 'proven') {
 		return { light: measurePeak(filterCleanOutcomes(family, threshold)), basis: 'family' }
 	}
-	const { cores, memory, processes } = threshold
-	return { light: { cores, memory, processes }, basis: 'threshold' }
+	return { light: computeUnprovenFootprint(input.limits), basis: 'threshold' }
 }
 
 /**
@@ -2162,6 +3096,461 @@ export function readMedianDuration(
 	if (high === undefined) return undefined
 	const low = durations[middle - 1]
 	return durations.length % 2 === 1 || low === undefined ? high : Math.round((low + high) / 2)
+}
+
+/**
+ * Computes the bounded footprint charged to an unproven light ticket under host limits.
+ *
+ * @param limits - The host light-lane limits.
+ * @returns The per-slot bounded usage footprint.
+ */
+export function computeUnprovenFootprint(limits: Limits): Usage {
+	return {
+		cores: Math.min(limits.threshold.cores, limits.budget.cores / limits.slots),
+		memory: Math.min(limits.threshold.memory, Math.floor(limits.budget.memory / limits.slots)),
+		processes: Math.min(
+			limits.threshold.processes,
+			Math.max(1, Math.floor(limits.budget.processes / limits.slots)),
+		),
+	}
+}
+
+/**
+ * Computes calibrated light-lane limits from host CPU parallelism and total physical memory.
+ *
+ * @param cpus - Available CPU parallelism on the host.
+ * @param totalMemory - Total host memory in bytes.
+ * @returns Calibrated light-lane limits.
+ */
+export function computeCalibratedLimits(cpus: number, totalMemory: number): Limits {
+	const gib = 1024 ** 3
+	const safeCpus = Math.max(1, Math.floor(cpus))
+	const slots = Math.max(1, Math.min(4, Math.floor(safeCpus / 4)))
+	const budgetCores = Math.max(1, Math.floor((safeCpus * 3) / 4))
+	const budgetMemory =
+		totalMemory >= 4 * gib
+			? Math.max(gib, Math.round(totalMemory / (4 * gib)) * gib)
+			: Math.max(1, Math.floor(totalMemory / 4))
+	const thresholdProcesses = 20
+	return {
+		slots,
+		budget: {
+			cores: budgetCores,
+			memory: budgetMemory,
+			processes: slots * thresholdProcesses,
+		},
+		threshold: {
+			duration: 90_000,
+			cores: budgetCores / slots,
+			memory: Math.floor(budgetMemory / slots),
+			processes: thresholdProcesses,
+		},
+	}
+}
+
+/**
+ * Classifies a heavy ticket's duration span tier from its median history, cap, seed, solo flag, and monolith flag.
+ *
+ * @param input - The heavy span classification inputs.
+ * @returns The classified span tier (`short`, `standard`, or `long`).
+ */
+export function classifyHeavySpan(input: LaneSpanInput): LaneSpan {
+	if (input.median !== undefined && Number.isFinite(input.median)) {
+		if (input.median <= SHORT_SPAN_MAX_MS) return 'short'
+		if (input.median <= STANDARD_SPAN_MAX_MS) return 'standard'
+		return 'long'
+	}
+	if (input.monolith || input.cap > UNIT_CAP_SECONDS) return 'long'
+	if (input.solo || input.seed === 'heavy') return 'standard'
+	return 'short'
+}
+
+/**
+ * Computes the static span rank of a heavy ticket, placing `--solo` after non-solo of the same tier.
+ *
+ * @param ticket - The heavy ticket.
+ * @returns Integer rank in `[0, 5]`.
+ */
+export function computeHeavySpanRank(ticket: Ticket): number {
+	const span = ticket.span ?? 'short'
+	const base = span === 'short' ? 0 : span === 'standard' ? 1 : 2
+	return base + (ticket.solo !== undefined ? 3 : 0)
+}
+
+/**
+ * Checks whether a heavy ticket is starving relative to the fixed prior heavy release timestamp.
+ *
+ * @param ticket - The waiting heavy ticket.
+ * @param last - The prior heavy release state, if any.
+ * @returns True when `last.ended - ticket.published >= MAX_WAIT_PROMOTE_MS`; false otherwise.
+ */
+export function isHeavyTicketStarving(ticket: Ticket, last: HeavyState | undefined): boolean {
+	return last !== undefined && last.ended - ticket.published >= MAX_WAIT_PROMOTE_MS
+}
+
+/**
+ * Compares two eligible heavy queue entries under the static cycle-free total order.
+ *
+ * @remarks
+ * Evaluates strictly against the fixed `last?: HeavyState` release record with zero `Date.now()`
+ * reads, guaranteeing identical winner selection across concurrent processes.
+ *
+ * @param left - One heavy entry with a readable ticket.
+ * @param right - Another heavy entry with a readable ticket.
+ * @param last - The prior heavy release state, if any.
+ * @returns Negative when `left` precedes `right`, positive when `right` precedes `left`, else 0.
+ */
+export function compareHeavyEntries(
+	left: { readonly sequence: number; readonly ticket: Ticket },
+	right: { readonly sequence: number; readonly ticket: Ticket },
+	last: HeavyState | undefined,
+): number {
+	const leftStarving = isHeavyTicketStarving(left.ticket, last)
+	const rightStarving = isHeavyTicketStarving(right.ticket, last)
+	const leftTier = leftStarving ? 0 : 1
+	const rightTier = rightStarving ? 0 : 1
+	if (leftTier !== rightTier) return leftTier - rightTier
+	if (leftStarving && rightStarving) return left.sequence - right.sequence
+	const leftSame = last !== undefined && left.ticket.session === last.session ? 1 : 0
+	const rightSame = last !== undefined && right.ticket.session === last.session ? 1 : 0
+	if (leftSame !== rightSame) return leftSame - rightSame
+	const leftSpan = computeHeavySpanRank(left.ticket)
+	const rightSpan = computeHeavySpanRank(right.ticket)
+	if (leftSpan !== rightSpan) return leftSpan - rightSpan
+	return left.sequence - right.sequence
+}
+
+/**
+ * Selects the next heavy-lane winner from the queued entries using the static starvation-free order.
+ *
+ * @remarks
+ * Zero `Date.now()` calls occur inside this function. Starvation promotion evaluates strictly
+ * against `last.ended - ticket.published >= MAX_WAIT_PROMOTE_MS`, and live `last.baton` is honored
+ * while `input.now < last.expiry`.
+ *
+ * @param input - The queued entries, active holders, prior heavy release, limits, and current time.
+ * @returns The winning sequence (if any), overdue sequences, and blocked sequences.
+ */
+export function scheduleHeavyQueue(input: LaneScheduleInput): LaneScheduleResult {
+	const runningSequences = new Set(input.running.map((entry) => entry.sequence))
+	const allLive = orderEntries([
+		...input.running,
+		...input.queue.filter((entry) => !runningSequences.has(entry.sequence)),
+	])
+	const waitingHeavy = orderEntries(
+		input.queue.filter(
+			(entry) => !runningSequences.has(entry.sequence) && entry.ticket?.light === undefined,
+		),
+	)
+	const blocked = waitingHeavy
+		.filter((entry) => {
+			if (entry.ticket === undefined) return false
+			const earlier = allLive.filter((item) => item.sequence < entry.sequence)
+			return decideDirectory(earlier, entry.ticket) !== undefined
+		})
+		.map((entry) => entry.sequence)
+	const blockedSet = new Set(blocked)
+	const eligible = waitingHeavy.flatMap((entry) =>
+		entry.ticket !== undefined && !blockedSet.has(entry.sequence)
+			? [{ sequence: entry.sequence, ticket: entry.ticket }]
+			: [],
+	)
+	const overdue = eligible
+		.filter((entry) => isHeavyTicketStarving(entry.ticket, input.last))
+		.map((entry) => entry.sequence)
+	const hasRunningHeavy = input.running.some((entry) => entry.ticket?.light === undefined)
+	if (hasRunningHeavy || eligible.length === 0) {
+		return { overdue, blocked }
+	}
+	const batonSequence =
+		input.last?.baton !== undefined && input.now < input.last.expiry ? input.last.baton : undefined
+	const batonWinner =
+		batonSequence === undefined
+			? undefined
+			: eligible.find((entry) => entry.sequence === batonSequence)?.sequence
+	const sorted = eligible.toSorted((left, right) => compareHeavyEntries(left, right, input.last))
+	const winner = batonWinner ?? sorted[0]?.sequence
+	return {
+		...(winner === undefined ? {} : { winner }),
+		overdue,
+		blocked,
+	}
+}
+
+/**
+ * Checks whether a raw shell command string contains an unquoted chain operator (`&&`, `||`, `;`, `|`).
+ *
+ * @param text - The shell payload text.
+ * @param index - Current scan offset.
+ * @param quoteChar - Active quote delimiter; undefined when unquoted.
+ * @returns True when an unquoted chain operator is present; false otherwise.
+ */
+export function hasUnquotedShellChain(text: string, index = 0, quoteChar?: '"' | "'"): boolean {
+	if (index >= text.length) return false
+	const char = text[index] ?? ''
+	if (quoteChar !== undefined) {
+		if (char === '\\' && quoteChar === '"' && index + 1 < text.length) {
+			return hasUnquotedShellChain(text, index + 2, quoteChar)
+		}
+		return hasUnquotedShellChain(text, index + 1, char === quoteChar ? undefined : quoteChar)
+	}
+	if (char === '"' || char === "'") return hasUnquotedShellChain(text, index + 1, char)
+	if (char === ';' || char === '|') return true
+	if (char === '&' && text[index + 1] === '&') return true
+	return hasUnquotedShellChain(text, index + 1)
+}
+
+/**
+ * Splits a simple unchained shell command string into argv tokens respecting quotes.
+ *
+ * @param text - The single-command shell text.
+ * @param index - Current scan offset.
+ * @param quoteChar - Active quote delimiter; undefined when unquoted.
+ * @param current - Characters accumulated for the active token.
+ * @param hasToken - Whether the active token has started (preserving empty quoted arguments).
+ * @param tokens - Completed tokens collected so far.
+ * @returns The tokenized command array, or undefined when quotes are unclosed.
+ */
+export function splitShellTokens(
+	text: string,
+	index = 0,
+	quoteChar: '"' | "'" | undefined = undefined,
+	current = '',
+	hasToken = false,
+	tokens: readonly string[] = [],
+): readonly string[] | undefined {
+	if (index >= text.length) {
+		if (quoteChar !== undefined) return undefined
+		return hasToken ? [...tokens, current] : tokens
+	}
+	const char = text[index] ?? ''
+	if (quoteChar !== undefined) {
+		if (char === '\\' && quoteChar === '"' && index + 1 < text.length) {
+			return splitShellTokens(
+				text,
+				index + 2,
+				quoteChar,
+				`${current}${text[index + 1] ?? ''}`,
+				true,
+				tokens,
+			)
+		}
+		if (char === quoteChar) {
+			return splitShellTokens(text, index + 1, undefined, current, true, tokens)
+		}
+		return splitShellTokens(text, index + 1, quoteChar, `${current}${char}`, true, tokens)
+	}
+	if (char === '"' || char === "'") {
+		return splitShellTokens(text, index + 1, char, current, true, tokens)
+	}
+	if (/\s/u.test(char)) {
+		return splitShellTokens(
+			text,
+			index + 1,
+			undefined,
+			'',
+			false,
+			hasToken ? [...tokens, current] : tokens,
+		)
+	}
+	return splitShellTokens(text, index + 1, undefined, `${current}${char}`, true, tokens)
+}
+
+/**
+ * Finds the payload index after a PowerShell `-c` or `-Command` flag, skipping leading switches.
+ *
+ * @param args - Arguments after `pwsh` or `powershell`.
+ * @param index - Current argument offset.
+ * @returns Index of the first payload token; undefined when no `-c`/`-Command` flag is present.
+ */
+export function findPowerShellCommandIndex(args: readonly string[], index = 0): number | undefined {
+	const arg = args[index]
+	if (arg === undefined) return undefined
+	const lower = arg.toLowerCase()
+	if (lower === '-c' || lower === '-command') return index + 1
+	if (
+		lower === '-noprofile' ||
+		lower === '-noninteractive' ||
+		lower === '-nologo' ||
+		lower === '-nop'
+	) {
+		return findPowerShellCommandIndex(args, index + 1)
+	}
+	if (lower === '-executionpolicy' || lower === '-ep' || lower === '-windowstyle') {
+		return findPowerShellCommandIndex(args, index + 2)
+	}
+	return undefined
+}
+
+/**
+ * Unwraps a single non-chained shell wrapper command and flags chained shell expressions.
+ *
+ * @remarks
+ * Unwraps single-command `cmd /c`, `pwsh -c` / `-Command`, `powershell -c` / `-Command`, and
+ * `sh`/`bash`/`zsh -c` invocations. Refuses shell chains carrying `&&`, `||`, `;`, or `|` while
+ * leaving direct `node -e` inline code untouched.
+ *
+ * @param command - The command token array to inspect.
+ * @returns The unwrapped command tokens, whether unwrapping occurred, and whether chaining was detected.
+ */
+export function unwrapShellCommand(command: readonly string[]): UnwrappedCommand {
+	const [executable, ...rest] = command
+	if (executable === undefined) return { command, unwrapped: false, chained: false }
+	const tool = readToolName(executable)
+	const payloadStart =
+		tool === 'cmd' && rest[0]?.toLowerCase() === '/c'
+			? 1
+			: tool === 'pwsh' || tool === 'powershell'
+				? findPowerShellCommandIndex(rest)
+				: (tool === 'sh' || tool === 'bash' || tool === 'zsh') && rest[0] === '-c'
+					? 1
+					: undefined
+	if (payloadStart === undefined) {
+		if (isNodeExecutable(executable)) {
+			const script = rest.findIndex((argument) => !argument.startsWith('-'))
+			const flags = script === -1 ? rest : rest.slice(0, script)
+			const inlineNode =
+				script === -1 ||
+				flags.some(
+					(flag) =>
+						['-e', '--eval', '-p', '--print'].includes(flag) ||
+						flag.startsWith('--eval=') ||
+						flag.startsWith('--print='),
+				)
+			if (inlineNode) return { command, unwrapped: false, chained: false }
+		}
+		const hasBareChain = rest.some((token) => SHELL_CHAIN_OPERATORS.includes(token))
+		return { command, unwrapped: false, chained: hasBareChain }
+	}
+	const payload = rest.slice(payloadStart)
+	if (payload.length === 0) return { command, unwrapped: false, chained: false }
+	const rawText = payload.length === 1 ? (payload[0] ?? '') : payload.join(' ')
+	const hasChainToken =
+		payload.some((token) => SHELL_CHAIN_OPERATORS.includes(token)) || hasUnquotedShellChain(rawText)
+	if (hasChainToken) return { command, unwrapped: false, chained: true }
+	const unwrappedTokens = payload.length === 1 ? splitShellTokens(payload[0] ?? '') : payload
+	if (unwrappedTokens === undefined || unwrappedTokens.length === 0) {
+		return { command, unwrapped: false, chained: false }
+	}
+	const nested = unwrapShellCommand(unwrappedTokens)
+	return nested.chained
+		? { command, unwrapped: false, chained: true }
+		: { command: nested.command, unwrapped: true, chained: false }
+}
+
+/**
+ * Resolves a command to its direct Windows `.exe` binary or Node JavaScript entry when available.
+ *
+ * @remarks
+ * On `win32`, `npm` and `npx` (`.cmd` or bare) resolve to `npm-cli.js` / `npx-cli.js` beside the
+ * command or `execPath`; workspace developer tools (`tsc`, `vitest`, `oxlint`, `oxfmt`, `pnpm`,
+ * `scaffold`) resolve directly to their Node JS entry under `cwd/node_modules/` or `dist/bin/`;
+ * other bare executables check `<dir>/<name>.exe` then `<dir>/<name>.cmd` node-shim entries along `PATH`.
+ *
+ * @param command - The executable the launch names.
+ * @param args - The command's arguments.
+ * @param platform - The host platform. Default: `process.platform`.
+ * @param execPath - The Node binary that runs a resolved entry. Default: `process.execPath`.
+ * @param cwd - The working directory checked for local `node_modules/` binaries. Default: `process.cwd()`.
+ * @param pathEnv - The `PATH` of the environment the command runs in, searched for a bare
+ * executable. Default: `process.env.PATH`.
+ * @returns The executable to spawn and its arguments.
+ */
+export function resolveCommand(
+	command: string,
+	args: readonly string[],
+	platform: NodeJS.Platform = process.platform,
+	execPath: string = process.execPath,
+	cwd: string = process.cwd(),
+	pathEnv: string | undefined = process.env.PATH,
+): ResolvedCommand {
+	if (platform !== 'win32') return { command, args }
+	const lowerBase = basename(command).toLowerCase()
+	const name = lowerBase.replace(/\.cmd$/u, '')
+	if (name === 'npm' || name === 'npx') {
+		const roots =
+			basename(command) === command ? [dirname(execPath)] : [dirname(command), dirname(execPath)]
+		const cli = roots
+			.map((root) => join(root, 'node_modules', 'npm', 'bin', `${name}-cli.js`))
+			.find((path) => existsSync(path))
+		return cli === undefined ? { command, args } : { command: execPath, args: [cli, ...args] }
+	}
+	const jsCandidates: ReadonlyMap<string, readonly string[]> = new Map([
+		['tsc', [join(cwd, 'node_modules', 'typescript', 'bin', 'tsc')]],
+		['vitest', [join(cwd, 'node_modules', 'vitest', 'vitest.mjs')]],
+		['oxlint', [join(cwd, 'node_modules', 'oxlint', 'bin', 'oxlint')]],
+		['oxfmt', [join(cwd, 'node_modules', 'oxfmt', 'bin', 'oxfmt')]],
+		[
+			'pnpm',
+			[
+				join(cwd, 'node_modules', 'pnpm', 'bin', 'pnpm.cjs'),
+				join(dirname(execPath), 'node_modules', 'pnpm', 'bin', 'pnpm.cjs'),
+			],
+		],
+		[
+			'scaffold',
+			[
+				join(cwd, 'node_modules', '@orkestrel', 'scaffold', 'dist', 'bin', 'main.js'),
+				join(cwd, 'dist', 'bin', 'main.js'),
+			],
+		],
+	])
+	const directJs = (jsCandidates.get(name) ?? []).find((candidate) => existsSync(candidate))
+	if (directJs !== undefined) return { command: execPath, args: [directJs, ...args] }
+	if (basename(command) !== command || extname(command) !== '') return { command, args }
+	const pathEntries = (pathEnv ?? '')
+		.split(';')
+		.map((entry) => entry.trim())
+		.filter((entry) => entry !== '')
+	for (const entry of pathEntries) {
+		const exePath = join(entry, `${name}.exe`)
+		if (existsSync(exePath)) return { command: exePath, args }
+	}
+	for (const entry of pathEntries) {
+		const cmdPath = join(entry, `${name}.cmd`)
+		if (!existsSync(cmdPath)) continue
+		try {
+			const shim = readFileSync(cmdPath, 'utf8')
+			const match = /"%~dp0\\([^"\r\n]+\.(?:js|mjs|cjs))"/iu.exec(shim)
+			if (match?.[1] !== undefined) {
+				const target = resolve(entry, match[1].replaceAll('\\', '/'))
+				if (existsSync(target)) return { command: execPath, args: [target, ...args] }
+			}
+		} catch {
+			// Fall back to direct `.cmd` path if shim text cannot be read.
+		}
+		return { command: cmdPath, args }
+	}
+	return { command, args }
+}
+
+/**
+ * Checks whether a command runs an unchunked monolithic suite that requires splitting or a window.
+ *
+ * @param command - The command token array to inspect.
+ * @returns True when the command is monolithic; false otherwise.
+ */
+export function isMonolithicCommand(command: readonly string[]): boolean {
+	const normalized = normalizeCommand(command)
+	if (readWords(normalized.slice(1)).some((word) => HEAVY_WORDS.includes(word))) return true
+	const [tool, ...args] = readTool(normalized)
+	if (tool === undefined) return false
+	if (HEAVY_TOOLS.includes(tool) || tool === 'wave' || tool === 'chain') return true
+	if (tool === 'cmd' || SHELL_TOOLS.includes(tool)) {
+		return args.some((argument) => SHELL_OPERATORS.some((operator) => argument.includes(operator)))
+	}
+	if (MANAGERS.includes(tool)) {
+		const [verb, script] = readOperands(args, MANAGER_VALUE_FLAGS[tool] ?? [])
+		if (verb === undefined) return false
+		if (HEAVY_VERBS.includes(verb)) return true
+		return (
+			(verb === 'run' || verb === 'run-script') &&
+			script !== undefined &&
+			readScriptSeed(script) === 'heavy'
+		)
+	}
+	if (tool === 'vitest') return readVitestSeed(args) === 'heavy'
+	return false
 }
 
 /**
@@ -2640,7 +4029,7 @@ export function normalizeDirectory(path: string): string {
 	try {
 		return realpathSync.native(path)
 	} catch {
-		return resolvePath(path)
+		return resolve(path)
 	}
 }
 
@@ -2778,6 +4167,12 @@ export function readSeed(command: readonly string[]): Seed | undefined {
 			: undefined
 	}
 	if (tool === 'vitest') return readVitestSeed(args)
+	if (tool === 'scaffold') {
+		const [verb] = readOperands(args, [])
+		return verb !== undefined && SCAFFOLD_LIGHT_VERBS.some((item) => item === verb)
+			? 'light'
+			: undefined
+	}
 	if (tool === 'oxfmt' || tool === 'prettier') return args.includes('--check') ? 'light' : undefined
 	if (tool === 'oxlint' || tool === 'eslint') {
 		return args.some((argument) => argument.startsWith('--fix')) ? undefined : 'light'
@@ -2917,10 +4312,10 @@ export function readCommit(cwd: string): string | undefined {
 	if (root === undefined) return undefined
 	const dotGit = join(root, '.git')
 	const pointer = /^gitdir:\s*(.+)$/mu.exec(readText(dotGit) ?? '')?.[1]?.trim()
-	const gitDirectory = pointer === undefined ? dotGit : resolvePath(root, pointer)
+	const gitDirectory = pointer === undefined ? dotGit : resolve(root, pointer)
 	const shared = readText(join(gitDirectory, 'commondir'))?.trim()
 	const common =
-		shared === undefined || shared === '' ? gitDirectory : resolvePath(gitDirectory, shared)
+		shared === undefined || shared === '' ? gitDirectory : resolve(gitDirectory, shared)
 	const head = readText(join(gitDirectory, 'HEAD'))?.trim()
 	if (head === undefined) return undefined
 	const ref = /^ref:\s*(.+)$/u.exec(head)?.[1]?.trim()
@@ -2936,7 +4331,17 @@ export function readCommit(cwd: string): string | undefined {
 }
 
 /**
- * Checks whether a value is an urgent board alert category.
+ * Checks whether a value is a board message priority tier.
+ *
+ * @param value - The value to check.
+ * @returns True if a member of {@link BOARD_PRIORITIES}; false otherwise.
+ */
+export function isBoardPriority(value: unknown): value is BoardPriority {
+	return BOARD_PRIORITIES.some((priority) => priority === value)
+}
+
+/**
+ * Checks whether a value is a board alert category.
  *
  * @param value - The value to check.
  * @returns True if a member of {@link BOARD_CATEGORIES}; false otherwise.
@@ -2966,22 +4371,28 @@ export function isBoardSequenceList(value: unknown): value is readonly number[] 
 }
 
 /**
- * Checks whether a value is a valid board message address.
+ * Checks whether a value is a valid board message target address.
  *
  * @param value - The value to check.
- * @returns True if `scope` is `checkout`, `repository`, or `session` and `target` is a non-empty
- * string; false otherwise.
+ * @returns True if `value` is a plain object carrying at least one non-empty `session`, `checkout`,
+ * or `repository` string and no invalid selector field; false otherwise.
  */
 export function isBoardAddress(value: unknown): value is BoardAddress {
+	if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+	const hasSession = 'session' in value && typeof value.session === 'string' && value.session !== ''
+	const hasCheckout =
+		'checkout' in value && typeof value.checkout === 'string' && value.checkout !== ''
+	const hasRepository =
+		'repository' in value && typeof value.repository === 'string' && value.repository !== ''
+	const invalidSession = 'session' in value && value.session !== undefined && !hasSession
+	const invalidCheckout = 'checkout' in value && value.checkout !== undefined && !hasCheckout
+	const invalidRepository =
+		'repository' in value && value.repository !== undefined && !hasRepository
 	return (
-		typeof value === 'object' &&
-		value !== null &&
-		!Array.isArray(value) &&
-		'scope' in value &&
-		(value.scope === 'checkout' || value.scope === 'repository' || value.scope === 'session') &&
-		'target' in value &&
-		typeof value.target === 'string' &&
-		value.target !== ''
+		!invalidSession &&
+		!invalidCheckout &&
+		!invalidRepository &&
+		(hasSession || hasCheckout || hasRepository)
 	)
 }
 
@@ -3026,10 +4437,10 @@ export function resolveBoardCommonDir(cwd: string): string | undefined {
 			? undefined
 			: /^gitdir:\s*(.+)$/mu.exec(readText(dotGit) ?? '')?.[1]?.trim()
 		if (!stats.isDirectory() && (pointer === undefined || pointer === '')) return undefined
-		const gitDirectory = pointer === undefined ? dotGit : resolvePath(gitRoot, pointer)
+		const gitDirectory = pointer === undefined ? dotGit : resolve(gitRoot, pointer)
 		const shared = readText(join(gitDirectory, 'commondir'))?.trim()
 		const common =
-			shared === undefined || shared === '' ? gitDirectory : resolvePath(gitDirectory, shared)
+			shared === undefined || shared === '' ? gitDirectory : resolve(gitDirectory, shared)
 		if (!statSync(common).isDirectory()) return undefined
 		return normalizeDirectory(common)
 	} catch {
@@ -3038,7 +4449,7 @@ export function resolveBoardCommonDir(cwd: string): string | undefined {
 }
 
 /**
- * Reads one regular board message file as a protocol-1 local-host record, skipping malformed or
+ * Reads one regular board message file as a protocol-2 local-host record, skipping malformed or
  * symlinked files.
  *
  * @param filePath - The message file path.
@@ -3085,6 +4496,7 @@ export function readBoardRecord(
 		) {
 			return undefined
 		}
+		if (!('priority' in parsed) || !isBoardPriority(parsed.priority)) return undefined
 		if (
 			'repository' in parsed &&
 			parsed.repository !== undefined &&
@@ -3102,7 +4514,12 @@ export function readBoardRecord(
 		if ('topic' in parsed && parsed.topic !== undefined && typeof parsed.topic !== 'string') {
 			return undefined
 		}
-		if ('address' in parsed && parsed.address !== undefined && !isBoardAddress(parsed.address)) {
+		if (
+			'targets' in parsed &&
+			parsed.targets !== undefined &&
+			(!Array.isArray(parsed.targets) ||
+				!parsed.targets.every((target: unknown) => isBoardAddress(target)))
+		) {
 			return undefined
 		}
 		if ('text' in parsed && parsed.text !== undefined && typeof parsed.text !== 'string') {
@@ -3127,9 +4544,13 @@ export function readBoardRecord(
 		}
 		const category =
 			'category' in parsed && isBoardCategory(parsed.category) ? parsed.category : undefined
+		const topic = 'topic' in parsed && typeof parsed.topic === 'string' ? parsed.topic : undefined
 		const text = 'text' in parsed && typeof parsed.text === 'string' ? parsed.text : undefined
-		const address =
-			'address' in parsed && isBoardAddress(parsed.address) ? parsed.address : undefined
+		const file = 'file' in parsed && typeof parsed.file === 'string' ? parsed.file : undefined
+		const targets =
+			'targets' in parsed && Array.isArray(parsed.targets)
+				? parsed.targets.filter((target: unknown): target is BoardAddress => isBoardAddress(target))
+				: undefined
 		const retracts =
 			'retracts' in parsed && isBoardSequence(parsed.retracts) ? parsed.retracts : undefined
 		const supersedes =
@@ -3137,10 +4558,14 @@ export function readBoardRecord(
 		return {
 			sequence,
 			sender: parsed.sender,
+			priority: parsed.priority,
 			...(category === undefined ? {} : { category }),
+			...(topic === undefined ? {} : { topic }),
 			...(text === undefined ? {} : { text }),
+			...(file === undefined ? {} : { file }),
+			posted: parsed.posted,
 			expiry: parsed.expiry,
-			...(address === undefined ? {} : { address }),
+			...(targets === undefined ? {} : { targets }),
 			...(retracts === undefined ? {} : { retracts }),
 			supersedes,
 		}
@@ -3150,131 +4575,359 @@ export function readBoardRecord(
 }
 
 /**
- * Reads active urgent board alerts matching a working directory, failing open to empty on any
- * fault.
+ * Reads active peer-board alerts matching a reader context, failing open when the store is absent or unreadable.
  *
- * @remarks
- * The board root sits beside the lane root as `<dirname(root)>/board`. When its `messages`
- * directory is absent the read returns empty in one existence check; symlinked or unreadable
- * directories and malformed, foreign-host, wrong-protocol, expired, retracted, superseded, or
- * passive records are skipped without throwing.
- *
- * @param root - The lane queue root.
- * @param cwd - The working directory to match checkout and repository addresses against.
- * @param now - The current time in epoch milliseconds. Default: `Date.now()`.
- * @returns The matching active urgent alerts in ascending sequence order.
+ * @param root - The board root or sibling lane root directory.
+ * @param reader - The reader identity, working directory, and optional repository root.
+ * @param now - The current timestamp in epoch milliseconds. Default: `Date.now()`.
+ * @returns The matching active alerts sorted ascending by sequence and the latest matching stop directive.
  */
 export function readBoardAlerts(
 	root: string,
-	cwd: string,
+	reader: BoardReader,
 	now: number = Date.now(),
-): readonly BoardAlert[] {
+): BoardAlertResult {
 	try {
-		const boardRoot = join(dirname(root), BOARD_DIRECTORY)
-		const messagesDir = join(boardRoot, BOARD_MESSAGES_DIRECTORY)
-		if (!existsSync(messagesDir)) return []
-		const parentStats = lstatSync(dirname(boardRoot))
-		if (parentStats.isSymbolicLink() || !parentStats.isDirectory()) return []
-		const boardStats = lstatSync(boardRoot)
-		if (boardStats.isSymbolicLink() || !boardStats.isDirectory()) return []
-		const messagesStats = lstatSync(messagesDir)
-		if (messagesStats.isSymbolicLink() || !messagesStats.isDirectory()) return []
+		if (root === '' || reader.cwd === '' || !Number.isFinite(now)) return { alerts: [] }
+		const directMessages = join(root, 'messages')
+		const siblingMessages = join(dirname(root), 'board', 'messages')
+		const messagesDir = existsSync(directMessages)
+			? directMessages
+			: existsSync(siblingMessages)
+				? siblingMessages
+				: undefined
+		if (messagesDir === undefined) return { alerts: [] }
+		if (messagesDir === siblingMessages) {
+			const parentStat = lstatSync(dirname(root))
+			if (parentStat.isSymbolicLink() || !parentStat.isDirectory()) return { alerts: [] }
+		}
+		const boardRoot = dirname(messagesDir)
+		const rootStat = lstatSync(boardRoot)
+		if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) return { alerts: [] }
+		const messagesStat = lstatSync(messagesDir)
+		if (messagesStat.isSymbolicLink() || !messagesStat.isDirectory()) return { alerts: [] }
 		const localHost = hostname()
-		const entries = readdirSync(messagesDir)
-			.flatMap((name) => {
-				const match = BOARD_SEQUENCE_PATTERN.exec(name)
-				return match?.[1] === undefined ? [] : [{ name, sequence: Number(match[1]) }]
-			})
-			.toSorted((left, right) => left.sequence - right.sequence)
-		const records = entries.flatMap(({ name, sequence }) => {
-			const record = readBoardRecord(join(messagesDir, name), sequence, localHost)
-			return record === undefined ? [] : [record]
-		})
-		const dismissed = new Set<number>(
-			records.flatMap((record) => [
-				...(record.retracts === undefined ? [] : [record.retracts]),
-				...record.supersedes,
-			]),
-		)
-		const needsRepository = records.some(
-			(record) =>
-				!dismissed.has(record.sequence) &&
-				record.retracts === undefined &&
-				record.category !== undefined &&
-				record.text !== undefined &&
-				record.expiry > now &&
-				record.address?.scope === 'repository',
-		)
-		const commonDir = needsRepository ? resolveBoardCommonDir(cwd) : undefined
-		return records.flatMap((record): readonly BoardAlert[] => {
-			if (dismissed.has(record.sequence)) return []
-			if (record.retracts !== undefined) return []
-			if (record.category === undefined || record.text === undefined) {
-				return []
+		const sequencePattern = /^(\d{12})\.json$/u
+		const acked = new Set<number>()
+		const seen = new Set<number>()
+		if (reader.session !== undefined && reader.session !== '') {
+			const sessionHash = createHash('sha256').update(reader.session).digest('hex')
+			const sessionDir = join(boardRoot, 'sessions', sessionHash)
+			if (existsSync(sessionDir)) {
+				const sessionStat = lstatSync(sessionDir)
+				if (!sessionStat.isSymbolicLink() && sessionStat.isDirectory()) {
+					const cursorDirs: ReadonlyArray<readonly [string, Set<number>]> = [
+						['acked', acked],
+						['seen', seen],
+					]
+					for (const [sub, target] of cursorDirs) {
+						const dir = join(sessionDir, sub)
+						if (!existsSync(dir)) continue
+						const dirStat = lstatSync(dir)
+						if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) continue
+						for (const name of readdirSync(dir)) {
+							const match = sequencePattern.exec(name)
+							if (match?.[1] === undefined) continue
+							const filePath = join(dir, name)
+							const fileStat = lstatSync(filePath)
+							if (!fileStat.isSymbolicLink() && fileStat.isFile()) {
+								target.add(Number(match[1]))
+							}
+						}
+					}
+				}
 			}
-			if (record.expiry <= now) return []
-			if (record.address !== undefined) {
-				if (record.address.scope === 'checkout' && !sharesDirectory(cwd, record.address.target)) {
-					return []
+		}
+		const entries: Array<{
+			readonly sequence: number
+			readonly sender: string
+			readonly priority: BoardPriority
+			readonly category?: BoardCategory
+			readonly topic?: string
+			readonly text?: string
+			readonly file?: string
+			readonly posted: number
+			readonly expiry: number
+			readonly targets?: readonly BoardAddress[]
+			readonly mentions?: readonly string[]
+			readonly supersedes: readonly number[]
+			readonly retracts?: number
+		}> = []
+		const retracted = new Set<number>()
+		const superseded = new Set<number>()
+		for (const name of readdirSync(messagesDir)) {
+			const match = sequencePattern.exec(name)
+			if (match?.[1] === undefined) continue
+			const sequence = Number(match[1])
+			const filePath = join(messagesDir, name)
+			try {
+				const stats = lstatSync(filePath)
+				if (stats.isSymbolicLink() || !stats.isFile()) continue
+				const raw: unknown = JSON.parse(readFileSync(filePath, 'utf8'))
+				if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) continue
+				if (!('protocol' in raw) || raw.protocol !== BOARD_PROTOCOL) continue
+				if (!('host' in raw) || raw.host !== localHost) continue
+				if (!('platform' in raw) || typeof raw.platform !== 'string') continue
+				if (!('cwd' in raw) || typeof raw.cwd !== 'string') continue
+				if (!('sender' in raw) || typeof raw.sender !== 'string' || raw.sender === '') continue
+				if (!('posted' in raw) || typeof raw.posted !== 'number' || !Number.isFinite(raw.posted)) {
+					continue
+				}
+				if (!('expiry' in raw) || typeof raw.expiry !== 'number' || !Number.isFinite(raw.expiry)) {
+					continue
 				}
 				if (
-					record.address.scope === 'repository' &&
-					(commonDir === undefined || commonDir !== normalizeDirectory(record.address.target))
+					!('priority' in raw) ||
+					typeof raw.priority !== 'string' ||
+					!BOARD_PRIORITIES.some((value) => value === raw.priority)
 				) {
-					return []
+					continue
 				}
-				if (record.address.scope === 'session') {
-					return [
-						{
-							sequence: record.sequence,
-							category: record.category,
-							sender: record.sender,
-							text: record.text,
-							target: record.address.target,
-						},
-					]
+				const category =
+					'category' in raw && typeof raw.category === 'string'
+						? BOARD_CATEGORIES.find((value) => value === raw.category)
+						: undefined
+				if ('category' in raw && raw.category !== undefined && category === undefined) continue
+				if ('topic' in raw && raw.topic !== undefined && typeof raw.topic !== 'string') continue
+				if ('text' in raw && raw.text !== undefined && typeof raw.text !== 'string') continue
+				if ('file' in raw && raw.file !== undefined && typeof raw.file !== 'string') continue
+				if (
+					'supersedes' in raw &&
+					raw.supersedes !== undefined &&
+					(!Array.isArray(raw.supersedes) ||
+						!raw.supersedes.every(
+							(item): item is number =>
+								typeof item === 'number' && Number.isSafeInteger(item) && item > 0,
+						))
+				) {
+					continue
 				}
+				const supersedes =
+					'supersedes' in raw && Array.isArray(raw.supersedes)
+						? raw.supersedes.filter(
+								(item): item is number =>
+									typeof item === 'number' && Number.isSafeInteger(item) && item > 0,
+							)
+						: []
+				if (
+					'retracts' in raw &&
+					raw.retracts !== undefined &&
+					!(
+						typeof raw.retracts === 'number' &&
+						Number.isSafeInteger(raw.retracts) &&
+						raw.retracts > 0
+					)
+				) {
+					continue
+				}
+				const retracts =
+					'retracts' in raw &&
+					typeof raw.retracts === 'number' &&
+					Number.isSafeInteger(raw.retracts) &&
+					raw.retracts > 0
+						? raw.retracts
+						: undefined
+				if ('targets' in raw && raw.targets !== undefined && !Array.isArray(raw.targets)) continue
+				const rawTargets = 'targets' in raw && Array.isArray(raw.targets) ? raw.targets : undefined
+				const parsedTargets =
+					rawTargets === undefined
+						? []
+						: rawTargets.map((candidate): BoardAddress | undefined => {
+								if (
+									typeof candidate !== 'object' ||
+									candidate === null ||
+									Array.isArray(candidate)
+								) {
+									return undefined
+								}
+								const targetSession =
+									'session' in candidate && typeof candidate.session === 'string'
+										? candidate.session
+										: undefined
+								const targetCheckout =
+									'checkout' in candidate && typeof candidate.checkout === 'string'
+										? candidate.checkout
+										: undefined
+								const targetRepo =
+									'repository' in candidate && typeof candidate.repository === 'string'
+										? candidate.repository
+										: undefined
+								if (
+									targetSession === undefined &&
+									targetCheckout === undefined &&
+									targetRepo === undefined
+								) {
+									return undefined
+								}
+								return {
+									...(targetSession === undefined ? {} : { session: targetSession }),
+									...(targetCheckout === undefined ? {} : { checkout: targetCheckout }),
+									...(targetRepo === undefined ? {} : { repository: targetRepo }),
+								}
+							})
+				if (parsedTargets.some((target) => target === undefined)) continue
+				const targets = parsedTargets.filter(
+					(target): target is BoardAddress => target !== undefined,
+				)
+				const mentions =
+					'mentions' in raw &&
+					Array.isArray(raw.mentions) &&
+					raw.mentions.every((item): item is string => typeof item === 'string')
+						? raw.mentions
+						: undefined
+				for (const item of supersedes) superseded.add(item)
+				if (retracts !== undefined) retracted.add(retracts)
+				const priority: BoardPriority =
+					raw.priority === 'critical'
+						? 'critical'
+						: raw.priority === 'active'
+							? 'active'
+							: 'passive'
+				entries.push({
+					sequence,
+					sender: raw.sender,
+					priority,
+					...(category === undefined ? {} : { category }),
+					...('topic' in raw && typeof raw.topic === 'string' ? { topic: raw.topic } : {}),
+					...('text' in raw && typeof raw.text === 'string' ? { text: raw.text } : {}),
+					...('file' in raw && typeof raw.file === 'string' ? { file: raw.file } : {}),
+					posted: raw.posted,
+					expiry: raw.expiry,
+					...(targets.length === 0 ? {} : { targets }),
+					...(mentions === undefined ? {} : { mentions }),
+					supersedes,
+					...(retracts === undefined ? {} : { retracts }),
+				})
+			} catch {
+				// Ignore individual malformed or unreadable message files.
 			}
-			return [
-				{
-					sequence: record.sequence,
-					category: record.category,
-					sender: record.sender,
-					text: record.text,
-				},
-			]
-		})
+		}
+		const normalizedCwd =
+			[reader.cwd].map((target) => {
+				try {
+					return realpathSync.native(target)
+				} catch {
+					return resolve(target)
+				}
+			})[0] ?? resolve(reader.cwd)
+		const normalizedRepo =
+			reader.repository === undefined || reader.repository === ''
+				? undefined
+				: [reader.repository].map((target) => {
+						try {
+							return realpathSync.native(target)
+						} catch {
+							return resolve(target)
+						}
+					})[0]
+		const alerts: BoardAlert[] = []
+		for (const entry of entries) {
+			if (entry.retracts !== undefined) continue
+			if (retracted.has(entry.sequence) || superseded.has(entry.sequence)) continue
+			if (entry.expiry <= now) continue
+			if (entry.priority === 'passive') continue
+			if (entry.priority === 'critical' && acked.has(entry.sequence)) continue
+			if (entry.priority === 'active' && (seen.has(entry.sequence) || acked.has(entry.sequence))) {
+				continue
+			}
+			const matchesTarget =
+				entry.targets === undefined ||
+				entry.targets.length === 0 ||
+				entry.targets.some((target) => {
+					if (
+						target.session !== undefined &&
+						reader.session !== undefined &&
+						target.session === reader.session
+					) {
+						return true
+					}
+					if (target.checkout !== undefined) {
+						const normalizedTarget =
+							[target.checkout].map((candidate) => {
+								try {
+									return realpathSync.native(candidate)
+								} catch {
+									return resolve(candidate)
+								}
+							})[0] ?? resolve(target.checkout)
+						if (
+							normalizedCwd === normalizedTarget ||
+							normalizedCwd.startsWith(`${normalizedTarget}${sep}`) ||
+							normalizedTarget.startsWith(`${normalizedCwd}${sep}`)
+						) {
+							return true
+						}
+					}
+					if (target.repository !== undefined && normalizedRepo !== undefined) {
+						const targetRepo =
+							[target.repository].map((candidate) => {
+								try {
+									return realpathSync.native(candidate)
+								} catch {
+									return resolve(candidate)
+								}
+							})[0] ?? resolve(target.repository)
+						if (targetRepo === normalizedRepo) return true
+					}
+					return false
+				})
+			const matchesMention =
+				reader.session !== undefined &&
+				entry.mentions !== undefined &&
+				entry.mentions.includes(reader.session)
+			if (!matchesTarget && !matchesMention) continue
+			alerts.push({
+				sequence: entry.sequence,
+				sender: entry.sender,
+				priority: entry.priority,
+				...(entry.category === undefined ? {} : { category: entry.category }),
+				...(entry.topic === undefined ? {} : { topic: entry.topic }),
+				...(entry.text === undefined ? {} : { text: entry.text }),
+				...(entry.file === undefined ? {} : { file: entry.file }),
+				posted: entry.posted,
+				expiry: entry.expiry,
+			})
+		}
+		alerts.sort((left, right) => left.sequence - right.sequence)
+		const stop = alerts.filter((alert) => alert.category === 'stop').at(-1)
+		return stop === undefined ? { alerts } : { alerts, stop }
 	} catch {
-		return []
+		return { alerts: [] }
 	}
 }
 
 /**
- * Renders one urgent board alert as a sanitized single-line diagnostic for stderr.
+ * Renders one board alert as a sanitized single-line diagnostic for stderr.
  *
- * @param alert - The urgent board alert.
+ * @param alert - The board alert.
  * @returns The formatted stderr line.
  */
 export function renderBoardAlert(alert: BoardAlert): string {
-	const targetPart =
-		alert.target === undefined ? '' : ` target=${quote(sanitizeBoardText(alert.target))}`
-	return `lane: alert sequence=${String(alert.sequence)} category=${alert.category} sender=${quote(sanitizeBoardText(alert.sender))}${targetPart} text=${quote(sanitizeBoardText(alert.text))}`
+	return `lane: alert sequence=${String(alert.sequence)} priority=${alert.priority} category=${alert.category ?? alert.priority} sender=${quote(sanitizeBoardText(alert.sender))} text=${quote(sanitizeBoardText(alert.text ?? ''))}`
 }
 
 /**
- * Prints matching urgent board alerts to stderr, failing open on any fault.
+ * Prints matching board alerts to stderr, failing open on any fault.
  *
  * @param root - The lane queue root.
  * @param cwd - The working directory to match against. Default: `process.cwd()`.
  * @param now - The current time in epoch milliseconds. Default: `Date.now()`.
+ * @param session - Optional reader session identity. Default: `process.env[SESSION_VARIABLE]`.
  */
 export function reportBoardAlerts(
 	root: string,
 	cwd: string = process.cwd(),
 	now: number = Date.now(),
+	session: string | undefined = process.env[SESSION_VARIABLE],
 ): void {
 	try {
-		for (const alert of readBoardAlerts(root, cwd, now)) {
+		const repository = resolveBoardCommonDir(cwd)
+		const reader: BoardReader = {
+			...(session === undefined || session === '' ? {} : { session }),
+			cwd,
+			...(repository === undefined ? {} : { repository }),
+		}
+		for (const alert of readBoardAlerts(root, reader, now).alerts) {
 			console.error(renderBoardAlert(alert))
 		}
 	} catch {
@@ -3344,7 +4997,7 @@ export function resolveProgressDestination(
 			name.toLowerCase() === PROGRESS_VARIABLE.toLowerCase() && value !== undefined && value !== '',
 	)?.[1]
 	if (provided !== undefined) {
-		return { path: resolvePath(cwd, provided), injected: false, directory: undefined }
+		return { path: resolve(cwd, provided), injected: false, directory: undefined }
 	}
 	const root = findProgressRoot(cwd)
 	if (root === undefined) return undefined
@@ -3383,13 +5036,18 @@ export function pruneProgress(directory: string, now: number): Prune {
 }
 
 /**
- * Writes the complete ticket to the stage file, which also marks this process as choosing.
+ * Writes the complete ticket to the stage file under `stages/`, which also marks this process as choosing.
  *
  * @param root - The queue root.
  * @param ticket - The ticket.
  */
 export function writeStage(root: string, ticket: Ticket): void {
-	writeFileSync(join(root, `${ticket.token}${STAGE_SUFFIX}`), JSON.stringify(ticket))
+	const dir = join(root, STAGES_DIRECTORY)
+	mkdirSync(dir, { recursive: true })
+	writeFileSync(join(dir, `${ticket.token}${STAGE_SUFFIX}`), JSON.stringify(ticket), {
+		flag: 'wx',
+		mode: 0o600,
+	})
 }
 
 /**
@@ -3411,61 +5069,31 @@ export function tryLink(from: string, to: string): boolean {
 }
 
 /**
- * Publishes a stage file as the next ticket in one step.
+ * Publishes a stage file from `stages/` as the next ticket in one step.
  *
  * @remarks
- * The sequence comes from a listing and the exclusive link, never from a clock, so tickets in one
- * millisecond cannot tie. A lost link lists again.
+ * The sequence comes from a listing across tickets, holds, and releases and the exclusive link,
+ * never from a clock, so tickets in one millisecond cannot tie and sequences stay monotonic across
+ * releases. A lost link lists again.
  *
  * @param root - The queue root.
  * @param token - The token that names the stage file.
  * @returns The sequence this process took.
  */
 export function linkStage(root: string, token: string): number {
-	const sequence = Math.max(0, ...readSequences(readNames(root))) + 1
+	const sequence =
+		Math.max(
+			0,
+			...readSequences(readNames(root)),
+			...readReleaseSequences(root),
+			...readHoldSequences(root),
+		) + 1
 	return tryLink(
-		join(root, `${token}${STAGE_SUFFIX}`),
+		join(root, STAGES_DIRECTORY, `${token}${STAGE_SUFFIX}`),
 		join(root, renderName(sequence, TICKET_SUFFIX)),
 	)
 		? sequence
 		: linkStage(root, token)
-}
-
-/**
- * Decides what a process with a ticket does next.
- *
- * @remarks
- * The two listings are separate, because one listing can miss both a ticket linked and a stage file
- * removed while it runs. A stage file absent from the first listing belongs to a process whose own
- * listing sees this ticket, or to a ticket the second listing sees. A ticket holds only when the
- * directory rule of {@link decideDirectory} names no ticket to wait on and its own lane's rule admits
- * it. Every rule names only an earlier ticket, and an earlier ticket can only leave, so no two tickets
- * wait on each other and no cycle of waits can form.
- *
- * @param root - The queue root.
- * @param sequence - This process's sequence.
- * @param token - This process's token.
- * @param limits - The limits this process read at arrival, which a light ticket's admission needs.
- * @returns The holder state, the stage file to wait on, the earlier ticket or tickets to wait on, or
- * a refusal.
- */
-export function decideTurn(root: string, sequence: number, token: string, limits?: Limits): Turn {
-	const stage = readNames(root).find(
-		(name) => name.endsWith(STAGE_SUFFIX) && name !== `${token}${STAGE_SUFFIX}`,
-	)
-	if (stage !== undefined) return { state: 'staged', name: stage }
-	const entries = readQueue(root)
-	const position = entries.findIndex((entry) => entry.sequence === sequence)
-	if (position === -1) {
-		return { state: 'refused', reason: `ticket ${renderName(sequence, TICKET_SUFFIX)} is gone` }
-	}
-	const own = entries[position]?.ticket
-	const earlier = entries.slice(0, position)
-	const shared = own === undefined ? undefined : decideDirectory(earlier, own)
-	if (shared !== undefined) return shared
-	return own?.light === undefined || limits === undefined
-		? decideHeavy(earlier, own?.solo === true)
-		: decideLight(root, earlier, own.light, limits)
 }
 
 /**
@@ -3476,82 +5104,37 @@ export function decideTurn(root: string, sequence: number, token: string, limits
  * directory, because a `mutate` run edits source that ticket reads. A ticket that carries `edits`
  * also waits on the nearest earlier ticket of its working directory in either lane, and on an
  * earlier ticket it cannot read, which might share the directory; that wait refuses. The rule names
- * only earlier tickets, which can only leave, so it adds no cycle of waits. {@link normalizeDirectory}
- * reads both sides of every comparison.
+ * only earlier tickets, which can only leave, so it adds no cycle of waits. Each side compares the
+ * real path its owner stored at arrival ({@link readTicketDirectory}), so the rule reads no file
+ * system and every process decides alike whether or not the directory still exists.
  *
  * @param earlier - The tickets before this one, in arrival order.
  * @param own - This process's ticket.
  * @returns The ticket to wait on; undefined when the rule names none.
  */
 export function decideDirectory(earlier: readonly Entry[], own: Ticket): Turn | undefined {
+	const ownDirectory = readTicketDirectory(own)
 	const entry = earlier.findLast((item) => {
 		if (item.ticket === undefined) return own.edits === true
+		const directory = readTicketDirectory(item.ticket)
 		return (
 			(own.edits === true || item.ticket.edits === true) &&
-			sharesDirectory(own.cwd, item.ticket.cwd)
+			(directory === ownDirectory ||
+				matchesInside(ownDirectory, directory) ||
+				matchesInside(directory, ownDirectory))
 		)
 	})
 	return entry === undefined ? undefined : { state: 'behind', entry }
 }
 
 /**
- * Decides what a heavy ticket does next.
+ * Reads the real working directory a ticket's owner stored at arrival.
  *
- * @remarks
- * A heavy ticket waits on the nearest earlier ticket that is not light, an unreadable one included. A
- * `--solo` ticket waits on the nearest earlier ticket of either lane, so it holds with no light
- * holder beside it. The rule names only an earlier ticket, so it adds no cycle of waits.
- *
- * @param earlier - The tickets before this one, in arrival order.
- * @param solo - If `true`, waits on light tickets too; if `false`, passes them.
- * @returns The holder state or the ticket to wait on.
+ * @param ticket - The ticket.
+ * @returns The stored `directory`, or the `cwd` as written when the ticket stores none.
  */
-export function decideHeavy(earlier: readonly Entry[], solo: boolean): Turn {
-	const lower = earlier.findLast((entry) => solo || entry.ticket?.light === undefined)
-	return lower === undefined ? { state: 'holder' } : { state: 'behind', entry: lower }
-}
-
-/**
- * Decides what a light ticket does next.
- *
- * @remarks
- * A light ticket holds when every earlier light ticket holds, no earlier `--solo` ticket remains, and
- * the earlier light footprints with its own fit the limits; the earliest light ticket always fits.
- * The rule reads only earlier tickets, which can only leave, so an admission is never revoked. An
- * earlier ticket this process cannot read is waited on alone, which refuses.
- *
- * @param root - The queue root.
- * @param earlier - The tickets before this one, in arrival order.
- * @param light - This ticket's footprint.
- * @param limits - The limits.
- * @returns The holder state, the unreadable ticket to wait on, or every earlier light and `--solo`
- * ticket to wait on at once, with the light tickets that do not hold yet.
- */
-export function decideLight(
-	root: string,
-	earlier: readonly Entry[],
-	light: Usage,
-	limits: Limits,
-): Turn {
-	const unread = earlier.find(
-		(entry) => entry.ticket === undefined || describeForeign(entry.ticket) !== undefined,
-	)
-	if (unread !== undefined) return { state: 'behind', entry: unread }
-	const lights = earlier.filter((entry) => entry.ticket?.light !== undefined)
-	const solos = earlier.filter((entry) => entry.ticket?.solo === true)
-	const pending = lights.flatMap((entry) => {
-		const blocked =
-			entry.ticket !== undefined &&
-			decideDirectory(earlier.slice(0, earlier.indexOf(entry)), entry.ticket) !== undefined
-		return !blocked && readRun(root, entry.sequence) === 'absent' ? [entry.sequence] : []
-	})
-	const usages = lights.flatMap((entry) =>
-		entry.ticket?.light === undefined ? [] : [entry.ticket.light],
-	)
-	const fits = usages.length === 0 || fitsBudget([...usages, light], limits)
-	return solos.length === 0 && pending.length === 0 && fits
-		? { state: 'holder' }
-		: { state: 'queued', entries: orderEntries([...lights, ...solos]), pending }
+export function readTicketDirectory(ticket: Ticket): string {
+	return ticket.directory ?? ticket.cwd
 }
 
 /**
@@ -3564,6 +5147,8 @@ export function decideLight(
  * @param signal - Ends the wait and the connection when it aborts.
  * @param hold - If `true`, writes the byte a ticket closes the connection on when it holds; if
  * `false`, waits only for the process to end.
+ * @param claim - If `true`, writes {@link CLAIM_BYTE} to wake as soon as the peer releases its
+ * admission claim; if `false`, ignores claim state.
  * @returns The connect failure's code, or undefined after a connection opened and closed or the
  * signal aborted.
  */
@@ -3573,21 +5158,23 @@ export function parkOn(
 	parked: () => void,
 	signal?: AbortSignal,
 	hold = false,
+	claim = false,
 ): Promise<string | undefined> {
-	return new Promise((resolve) => {
+	return new Promise((done) => {
 		const socket = connect(endpoint)
 		signal?.addEventListener('abort', () => {
 			socket.destroy()
-			resolve(undefined)
+			done(undefined)
 		})
-		socket.once('error', (error) => resolve(readCode(error)))
+		socket.once('error', (error) => done(readCode(error)))
 		socket.once('connect', () => {
 			socket.removeAllListeners('error')
 			socket.on('error', () => undefined)
-			socket.once('close', () => resolve(undefined))
+			socket.once('close', () => done(undefined))
 			socket.resume()
 			if (stage) socket.write('s')
 			if (hold) socket.write(HOLD_BYTE)
+			if (claim) socket.write(CLAIM_BYTE)
 			parked()
 		})
 	})
@@ -4286,7 +5873,7 @@ export function sweepTree(
  */
 export function reclaimTicket(root: string, sequence: number, ticket: Ticket): string | undefined {
 	const run = readRun(root, sequence)
-	const files = `${renderName(sequence, TICKET_SUFFIX)} and ${renderName(sequence, RUN_SUFFIX)} under ${root}`
+	const files = `${renderName(sequence, TICKET_SUFFIX)} and ${String(sequence).padStart(SEQUENCE_WIDTH, '0')}-*${RUN_SUFFIX} under ${root}`
 	if (run === 'unread' || (run !== 'absent' && run.launcher === undefined)) {
 		return `the owner of ${quote(ticket.label)} (pid ${String(ticket.pid)}) ended before its tree could be identified; end its tree, then delete ${files}`
 	}
@@ -4295,15 +5882,16 @@ export function reclaimTicket(root: string, sequence: number, ticket: Ticket): s
 		if (members === undefined || members.length > 0) {
 			return `the owner of ${quote(ticket.label)} (pid ${String(ticket.pid)}) is gone and its tree reads as ${members === undefined ? 'unread' : `present: ${members.join(', ')}`}; launcher ${String(run.launcher)}, command ${String(run.command)}, files ${files}`
 		}
-		removeFile(join(root, renderName(sequence, RUN_SUFFIX)))
+		removeRuns(root, sequence)
 	}
+	removeHoldForSequence(root, sequence)
 	removeFile(join(root, renderName(sequence, TICKET_SUFFIX)))
-	removeFile(join(root, `${ticket.token}${SOCKET_SUFFIX}`))
+	if (process.platform !== 'win32') removeFile(renderEndpoint(root, ticket.token))
 	return undefined
 }
 
 /**
- * Waits on one stage file and removes it when its owner is gone.
+ * Waits on one stage file under `stages/` and removes it when its owner is gone.
  *
  * @param root - The queue root.
  * @param name - The stage file's name.
@@ -4317,8 +5905,8 @@ export async function waitOnStage(root: string, name: string): Promise<string | 
 	)
 	if (code === undefined) return undefined
 	if (!isGone(code)) return `the endpoint of ${quote(name)} reported ${code}`
-	removeFile(join(root, name))
-	removeFile(join(root, `${token}${SOCKET_SUFFIX}`))
+	removeFile(join(root, STAGES_DIRECTORY, name))
+	if (process.platform !== 'win32') removeFile(renderEndpoint(root, token))
 	return undefined
 }
 
@@ -4396,14 +5984,352 @@ export async function waitOnTickets(
 		: `the endpoint of ticket ${renderName(first.sequence, TICKET_SUFFIX)} reported ${first.code}`
 }
 
+/** Describes one live holder discovered from `holds/` or an active `.run` record. */
+export interface LiveHold {
+	readonly lane: HoldLane
+	readonly sequence: number
+	readonly entry: Entry
+	readonly light?: Usage
+}
+
+/** Describes the outcome of one admission critical-section pass inside `claims/`. */
+export type AdmissionStep =
+	| { readonly action: 'acquired'; readonly drain: boolean }
+	| { readonly action: 'wait-ticket'; readonly entry: Entry }
+	| {
+			readonly action: 'wait-tickets'
+			readonly entries: readonly Entry[]
+			readonly pending: readonly number[]
+	  }
+	| { readonly action: 'wait-baton'; readonly entry: Entry; readonly until: number }
+	| { readonly action: 'retry' }
+	| { readonly action: 'refused'; readonly reason: string }
+
 /**
- * Waits for this process's turn, parked on events with no timer.
+ * Probes active hold files and run records, reclaiming any dead holder whose tree is gone.
+ *
+ * @param root - The queue root.
+ * @param entries - The current queue entries.
+ * @param ownSequence - This process's ticket sequence.
+ * @returns The live holds discovered, or a refusal string when a dead holder's tree is present or
+ * a hold file is foreign or unreadable.
+ */
+export async function inspectLiveHolds(
+	root: string,
+	entries: readonly Entry[],
+	ownSequence: number,
+): Promise<{ readonly holds: readonly LiveHold[] } | { readonly refusal: string }> {
+	const entryBySequence = new Map(entries.map((entry) => [entry.sequence, entry]))
+	const holdFiles = readHoldEntries(root)
+	const liveHolds: LiveHold[] = []
+	const seenSequences = new Set<number>()
+	for (const hold of holdFiles) {
+		if (hold.sequence === ownSequence) continue
+		const record = hold.record
+		if (record === undefined) {
+			return { refusal: `hold file ${hold.name} under ${root} cannot be read` }
+		}
+		if (record.protocol !== PROTOCOL) {
+			return {
+				refusal: `hold file ${hold.name} under ${root} carries protocol ${String(record.protocol)}`,
+			}
+		}
+		if (record.host !== hostname()) {
+			return { refusal: `hold file ${hold.name} under ${root} carries host ${quote(record.host)}` }
+		}
+		if (record.platform !== process.platform) {
+			return {
+				refusal: `hold file ${hold.name} under ${root} carries platform ${quote(record.platform)}`,
+			}
+		}
+		const endpoint = renderEndpoint(root, record.token)
+		const status = await probeEndpointAlive(endpoint)
+		if (status === 'live') {
+			const queueEntry = entryBySequence.get(hold.sequence)
+			const syntheticEntry: Entry = queueEntry ?? {
+				sequence: hold.sequence,
+				ticket: buildTicket(
+					record.token,
+					hold.name,
+					record.light,
+					record.lane === 'solo' ? 'timing' : false,
+				),
+			}
+			liveHolds.push({
+				lane: hold.lane,
+				sequence: hold.sequence,
+				entry: syntheticEntry,
+				...(record.light === undefined ? {} : { light: record.light }),
+			})
+			seenSequences.add(hold.sequence)
+			continue
+		}
+		if (status === 'gone') {
+			const queueEntry = entryBySequence.get(hold.sequence)
+			if (queueEntry?.ticket !== undefined) {
+				const refusal = reclaimTicket(root, hold.sequence, queueEntry.ticket)
+				if (refusal !== undefined) return { refusal }
+			} else {
+				removeHoldForSequence(root, hold.sequence)
+				if (process.platform !== 'win32') removeFile(endpoint)
+			}
+			continue
+		}
+		return { refusal: `the endpoint of hold ${hold.name} reported ${status}` }
+	}
+	for (const entry of entries) {
+		if (entry.sequence === ownSequence || seenSequences.has(entry.sequence)) continue
+		if (entry.ticket === undefined) continue
+		if (describeForeign(entry.ticket) !== undefined) continue
+		const hasRun = readRun(root, entry.sequence) !== 'absent'
+		const status = await probeEndpointAlive(renderEndpoint(root, entry.ticket.token))
+		if (status === 'live') {
+			if (hasRun) {
+				const lane: HoldLane =
+					entry.ticket.solo !== undefined
+						? 'solo'
+						: entry.ticket.light !== undefined
+							? 'light'
+							: 'heavy'
+				liveHolds.push({
+					lane,
+					sequence: entry.sequence,
+					entry,
+					...(entry.ticket.light === undefined ? {} : { light: entry.ticket.light }),
+				})
+				seenSequences.add(entry.sequence)
+			}
+			continue
+		}
+		if (status === 'gone') {
+			const refusal = reclaimTicket(root, entry.sequence, entry.ticket)
+			if (refusal !== undefined) return { refusal }
+			continue
+		}
+		if (hasRun) {
+			return {
+				refusal: `the endpoint of ticket ${renderName(entry.sequence, TICKET_SUFFIX)} reported ${status}`,
+			}
+		}
+	}
+	return { holds: liveHolds }
+}
+
+/**
+ * Evaluates admission inside the `claims/` critical section and writes a `holds/` file on win.
+ *
+ * @param root - The queue root.
+ * @param sequence - This process's ticket sequence.
+ * @param limits - The host limits read at arrival, if any.
+ * @returns The admission step to execute after releasing the claim.
+ */
+export async function decideInsideClaim(
+	root: string,
+	sequence: number,
+	limits: Limits | undefined,
+): Promise<AdmissionStep> {
+	const entries = readQueue(root)
+	const position = entries.findIndex((entry) => entry.sequence === sequence)
+	if (position === -1) {
+		return { action: 'refused', reason: `ticket ${renderName(sequence, TICKET_SUFFIX)} is gone` }
+	}
+	const own = entries[position]?.ticket
+	if (own === undefined) {
+		return {
+			action: 'refused',
+			reason: `ticket ${renderName(sequence, TICKET_SUFFIX)} under ${root} cannot be read`,
+		}
+	}
+	const earlier = entries.slice(0, position)
+	const shared = decideDirectory(earlier, own)
+	if (shared !== undefined && shared.state === 'behind') {
+		return { action: 'wait-ticket', entry: shared.entry }
+	}
+	const inspected = await inspectLiveHolds(root, entries, sequence)
+	if ('refusal' in inspected) return { action: 'refused', reason: inspected.refusal }
+	const liveHolds = inspected.holds
+	const refreshedEntries = readQueue(root)
+	const refreshedPosition = refreshedEntries.findIndex((entry) => entry.sequence === sequence)
+	if (refreshedPosition === -1) {
+		return { action: 'refused', reason: `ticket ${renderName(sequence, TICKET_SUFFIX)} is gone` }
+	}
+	const refreshedEarlier = refreshedEntries.slice(0, refreshedPosition)
+	if (own.light !== undefined && limits !== undefined) {
+		const unread = refreshedEarlier.find(
+			(entry) => entry.ticket === undefined || describeForeign(entry.ticket) !== undefined,
+		)
+		if (unread !== undefined) return { action: 'wait-ticket', entry: unread }
+		const activeSolo = liveHolds.find((hold) => hold.lane === 'solo')
+		if (activeSolo !== undefined) return { action: 'wait-ticket', entry: activeSolo.entry }
+		const liveLightHolds = liveHolds.filter((hold) => hold.lane === 'light')
+		const liveLightSequences = new Set(liveLightHolds.map((hold) => hold.sequence))
+		const earlierPendingLights = refreshedEarlier.filter((entry) => {
+			if (entry.ticket?.light === undefined || liveLightSequences.has(entry.sequence)) return false
+			return (
+				decideDirectory(
+					refreshedEarlier.slice(0, refreshedEarlier.indexOf(entry)),
+					entry.ticket,
+				) === undefined
+			)
+		})
+		const liveLightUsages = liveLightHolds.flatMap((hold) =>
+			hold.light === undefined ? [] : [hold.light],
+		)
+		const fits =
+			liveLightHolds.length < limits.slots &&
+			(liveLightUsages.length === 0 || fitsBudget([...liveLightUsages, own.light], limits))
+		if (earlierPendingLights.length === 0 && fits) {
+			writeHold(root, {
+				protocol: PROTOCOL,
+				lane: 'light',
+				sequence,
+				token: own.token,
+				pid: process.pid,
+				host: hostname(),
+				platform: process.platform,
+				light: own.light,
+			})
+			return { action: 'acquired', drain: false }
+		}
+		const waitEntries = orderEntries([
+			...liveLightHolds.map((hold) => hold.entry),
+			...earlierPendingLights,
+		])
+		return waitEntries.length === 0
+			? { action: 'retry' }
+			: {
+					action: 'wait-tickets',
+					entries: waitEntries,
+					pending: earlierPendingLights.map((entry) => entry.sequence),
+				}
+	}
+	const unreadAny = refreshedEntries.find(
+		(entry) =>
+			entry.sequence !== sequence &&
+			(entry.ticket === undefined || describeForeign(entry.ticket) !== undefined),
+	)
+	if (unreadAny !== undefined) return { action: 'wait-ticket', entry: unreadAny }
+	const activeHeavy = liveHolds.find((hold) => hold.lane === 'heavy' || hold.lane === 'solo')
+	if (activeHeavy !== undefined) return { action: 'wait-ticket', entry: activeHeavy.entry }
+	const last = readLatestRelease(root)
+	const now = Date.now()
+	if (last?.baton !== undefined && last.baton !== sequence && now < last.expiry) {
+		const batonEntry = refreshedEntries.find((entry) => entry.sequence === last.baton)
+		if (batonEntry?.ticket !== undefined) {
+			const status = await probeEndpointAlive(renderEndpoint(root, batonEntry.ticket.token))
+			if (status === 'live') {
+				return { action: 'wait-baton', entry: batonEntry, until: last.expiry }
+			}
+			if (status === 'gone') {
+				const refusal = reclaimTicket(root, batonEntry.sequence, batonEntry.ticket)
+				if (refusal !== undefined) return { action: 'refused', reason: refusal }
+			}
+		}
+	}
+	const scheduleEntries = readQueue(root)
+	const runningEntries = liveHolds.map((hold) => hold.entry)
+	const scheduleLimits = limits ?? computeCalibratedLimits(availableParallelism(), totalmem())
+	const scheduled = scheduleHeavyQueue({
+		queue: scheduleEntries,
+		running: runningEntries,
+		...(last === undefined ? {} : { last }),
+		limits: scheduleLimits,
+		now,
+	})
+	if (scheduled.winner === sequence) {
+		writeHold(root, {
+			protocol: PROTOCOL,
+			lane: own.solo !== undefined ? 'solo' : 'heavy',
+			sequence,
+			token: own.token,
+			pid: process.pid,
+			host: hostname(),
+			platform: process.platform,
+		})
+		return { action: 'acquired', drain: own.solo !== undefined }
+	}
+	if (scheduled.winner !== undefined) {
+		const winnerEntry = scheduleEntries.find((entry) => entry.sequence === scheduled.winner)
+		if (winnerEntry !== undefined) return { action: 'wait-ticket', entry: winnerEntry }
+	}
+	const fallback = refreshedEarlier.findLast((entry) => entry.ticket?.light === undefined)
+	return fallback === undefined ? { action: 'retry' } : { action: 'wait-ticket', entry: fallback }
+}
+
+/**
+ * Waits for a live baton holder up to the baton expiry, returning early if the baton holder ends.
+ *
+ * @param root - The queue root.
+ * @param entry - The baton ticket entry.
+ * @param until - The baton expiry epoch millisecond.
+ * @param announced - Last announced waiting token.
+ * @returns Refusal string when reclaim fails or endpoint errors; undefined when wait ends.
+ */
+export async function waitOnBaton(
+	root: string,
+	entry: Entry,
+	until: number,
+	announced: string | undefined,
+): Promise<string | undefined> {
+	const ticket = entry.ticket
+	if (ticket === undefined) return undefined
+	const remaining = until - Date.now()
+	if (remaining <= 0) return undefined
+	const controller = new AbortController()
+	const timer = setTimeout(() => controller.abort(), remaining)
+	try {
+		const code = await parkOn(
+			renderEndpoint(root, ticket.token),
+			false,
+			() => {
+				if (announced !== ticket.token) console.error(`lane: waiting behind ${quote(ticket.label)}`)
+			},
+			controller.signal,
+			true,
+		)
+		if (code === undefined) return undefined
+		return isGone(code)
+			? reclaimTicket(root, entry.sequence, ticket)
+			: `the endpoint of ticket ${renderName(entry.sequence, TICKET_SUFFIX)} reported ${code}`
+	} finally {
+		clearTimeout(timer)
+	}
+}
+
+/**
+ * Drains every live light holder after a `--solo` ticket has claimed `holds/solo-<seq>.hold`.
+ *
+ * @param root - The queue root.
+ * @param ownSequence - The solo ticket's sequence.
+ * @param announced - Last announced waiting token.
+ * @returns Refusal string on error or live tree of a dead light holder; undefined once zero live
+ * light holds remain.
+ */
+export async function drainLightHolds(
+	root: string,
+	ownSequence: number,
+	announced?: string,
+): Promise<string | undefined> {
+	const entries = readQueue(root)
+	const inspected = await inspectLiveHolds(root, entries, ownSequence)
+	if ('refusal' in inspected) return inspected.refusal
+	const activeLights = inspected.holds.filter((hold) => hold.lane === 'light')
+	const target = activeLights.at(-1)
+	if (target === undefined) return undefined
+	const refusal = await waitOnTicket(root, target.entry, announced)
+	if (refusal !== undefined) return refusal
+	return drainLightHolds(root, ownSequence, target.entry.ticket?.token)
+}
+
+/**
+ * Waits for this process's turn, parked on events with no timer, using `claims/` and `holds/`.
  *
  * @param root - The queue root.
  * @param sequence - This process's sequence.
  * @param token - This process's token.
  * @param limits - The limits this process read at arrival.
  * @param announced - The token or tokens this process last printed a waiting line for.
+ * @param ownToken - This process's listening {@link Token}, used for claim wakeup notifications.
  * @returns The refusal, or undefined when this process holds the lane.
  */
 export async function waitForTurn(
@@ -4412,28 +6338,62 @@ export async function waitForTurn(
 	token: string,
 	limits: Limits | undefined,
 	announced?: string,
+	ownToken?: Token,
 ): Promise<string | undefined> {
-	const turn = decideTurn(root, sequence, token, limits)
-	if (turn.state === 'holder') return undefined
-	if (turn.state === 'refused') return turn.reason
-	if (turn.state === 'queued') {
-		const refusal = await waitOnTickets(root, turn.entries, turn.pending, announced)
+	const stage = readStageNames(root).find((name) => name !== `${token}${STAGE_SUFFIX}`)
+	if (stage !== undefined) {
+		const refusal = await waitOnStage(root, stage)
 		if (refusal !== undefined) return refusal
-		const key = turn.entries.map((entry) => entry.ticket?.token).join(',')
-		return waitForTurn(root, sequence, token, limits, key)
+		return waitForTurn(root, sequence, token, limits, announced, ownToken)
 	}
-	const refusal =
-		turn.state === 'staged'
-			? await waitOnStage(root, turn.name)
-			: await waitOnTicket(root, turn.entry, announced)
+	const entries = readQueue(root)
+	const position = entries.findIndex((entry) => entry.sequence === sequence)
+	if (position === -1) return `ticket ${renderName(sequence, TICKET_SUFFIX)} is gone`
+	const own = entries[position]?.ticket
+	if (own === undefined) {
+		return `ticket ${renderName(sequence, TICKET_SUFFIX)} under ${root} cannot be read`
+	}
+	// Directory-blocked tickets park on their earlier `edits` blocker BEFORE entering `claims/`.
+	const shared = decideDirectory(entries.slice(0, position), own)
+	if (shared !== undefined && shared.state === 'behind') {
+		const refusal = await waitOnTicket(root, shared.entry, announced)
+		if (refusal !== undefined) return refusal
+		return waitForTurn(root, sequence, token, limits, shared.entry.ticket?.token, ownToken)
+	}
+	const claimHolder = ownToken ?? new Token()
+	const claim = await acquireClaim(root, token, claimHolder)
+	if ('refusal' in claim) return claim.refusal
+	const step = await decideInsideClaim(root, sequence, limits).finally(() => {
+		releaseClaim(root, token, claimHolder)
+	})
+	if (step.action === 'acquired') {
+		if (!step.drain) return undefined
+		const drainRefusal = await drainLightHolds(root, sequence, announced)
+		if (drainRefusal !== undefined) {
+			removeHoldForSequence(root, sequence)
+			return drainRefusal
+		}
+		return undefined
+	}
+	if (step.action === 'refused') return step.reason
+	if (step.action === 'retry') {
+		await yieldTurn()
+		return waitForTurn(root, sequence, token, limits, announced, ownToken)
+	}
+	if (step.action === 'wait-baton') {
+		const refusal = await waitOnBaton(root, step.entry, step.until, announced)
+		if (refusal !== undefined) return refusal
+		return waitForTurn(root, sequence, token, limits, step.entry.ticket?.token, ownToken)
+	}
+	if (step.action === 'wait-tickets') {
+		const refusal = await waitOnTickets(root, step.entries, step.pending, announced)
+		if (refusal !== undefined) return refusal
+		const key = step.entries.map((entry) => entry.ticket?.token).join(',')
+		return waitForTurn(root, sequence, token, limits, key, ownToken)
+	}
+	const refusal = await waitOnTicket(root, step.entry, announced)
 	if (refusal !== undefined) return refusal
-	return waitForTurn(
-		root,
-		sequence,
-		token,
-		limits,
-		turn.state === 'behind' ? turn.entry.ticket?.token : announced,
-	)
+	return waitForTurn(root, sequence, token, limits, step.entry.ticket?.token, ownToken)
 }
 
 /**
@@ -4485,7 +6445,7 @@ export function watchSignals(handler: () => void): () => void {
 export function buildEnvironment(
 	base: Readonly<Record<string, string | undefined>>,
 	added: Readonly<Record<string, string>>,
-): Record<string, string | undefined> {
+): Readonly<Record<string, string | undefined>> {
 	const claimed = new Set(Object.keys(added).map((name) => name.toLowerCase()))
 	return {
 		...Object.fromEntries(
@@ -4547,9 +6507,9 @@ export function startLauncher(
  * @returns Its exit code, or undefined when a signal ended it or it could not start.
  */
 export function waitForClose(child: ChildProcess): Promise<number | undefined> {
-	return new Promise((resolve) => {
-		child.once('error', () => resolve(undefined))
-		child.once('close', (code) => resolve(code ?? undefined))
+	return new Promise((done) => {
+		child.once('error', () => done(undefined))
+		child.once('close', (code) => done(code ?? undefined))
 	})
 }
 
@@ -4560,23 +6520,24 @@ export function waitForClose(child: ChildProcess): Promise<number | undefined> {
  * @returns When it exited or failed, in epoch milliseconds.
  */
 export function waitForExit(child: ChildProcess): Promise<number> {
-	return new Promise((resolve) => {
-		child.once('error', () => resolve(Date.now()))
-		child.once('exit', () => resolve(Date.now()))
+	return new Promise((done) => {
+		child.once('error', () => done(Date.now()))
+		child.once('exit', () => done(Date.now()))
 	})
 }
 
 /**
- * Writes a run record, leaving an unwritten id to the handover reading.
+ * Writes a run record revision, leaving an unwritten id to the handover reading.
  *
  * @param root - The queue root.
  * @param sequence - The ticket's sequence.
+ * @param revision - The revision, from 1 up.
  * @param run - The record.
  * @returns True when the record was written; false otherwise.
  */
-export function tryWriteRun(root: string, sequence: number, run: Run): boolean {
+export function tryWriteRun(root: string, sequence: number, revision: number, run: Run): boolean {
 	try {
-		writeRun(root, sequence, run)
+		writeRun(root, sequence, revision, run)
 		return true
 	} catch {
 		return false
@@ -4592,11 +6553,133 @@ export function tryWriteRun(root: string, sequence: number, run: Run): boolean {
  */
 export function releaseTicket(root: string, sequence: number): string | undefined {
 	try {
-		removeFile(join(root, renderName(sequence, RUN_SUFFIX)))
+		removeHoldForSequence(root, sequence)
+		removeRuns(root, sequence)
 		removeFile(join(root, renderName(sequence, TICKET_SUFFIX)))
 		return undefined
 	} catch (error) {
 		return readCode(error)
+	}
+}
+
+/**
+ * Formats an arbitrary session label into a valid lowercase board slug avoiding reserved device names.
+ *
+ * @param session - Raw session identifier or directory path.
+ * @returns Valid lowercase board slug.
+ */
+export function formatBoardSlug(session: string): string {
+	const cleaned = session
+		.toLowerCase()
+		.replace(/[^a-z0-9-]+/gu, '-')
+		.replace(/^-+|-+$/gu, '')
+		.slice(0, 48)
+	const slug = cleaned === '' ? 'lane-solo' : `lane-${cleaned}`.slice(0, 64)
+	return slug.replace(/-+$/u, '') || 'lane-solo'
+}
+
+/**
+ * Auto-posts a board `solo` notice through the sibling `board` script when a peer board exists.
+ *
+ * @remarks
+ * Fails open when the board root or sibling script is absent or unreadable so isolated lane runs
+ * never fail on board unavailability.
+ *
+ * @param root - The lane queue root.
+ * @param session - The caller's session identity.
+ * @param label - The run's label.
+ * @param reason - The `--solo` reason.
+ * @param cap - The run's cap in seconds.
+ * @returns The posted notice sequence and sender slug, or undefined when skipped or failed.
+ */
+export function postSoloBoardNotice(
+	root: string,
+	session: string,
+	label: string,
+	reason: SoloReason,
+	cap: number,
+): { readonly sequence: number; readonly sender: string } | undefined {
+	try {
+		const boardScript = resolveBoardScript()
+		const boardRoot = join(dirname(root), BOARD_DIRECTORY)
+		if (!existsSync(boardScript) || !existsSync(boardRoot)) return undefined
+		const sender = formatBoardSlug(session)
+		const result = spawnSync(
+			process.execPath,
+			[
+				boardScript,
+				'--post',
+				'--as',
+				sender,
+				'--category',
+				'solo',
+				'--text',
+				`lane solo ${sanitizeBoardText(label)} reason=${reason}`,
+				'--ttl',
+				String(Math.max(1, Math.min(86_400, Math.ceil(cap)))),
+				'--root',
+				boardRoot,
+				'--json',
+			],
+			{
+				encoding: 'utf8',
+				windowsHide: true,
+				env: buildEnvironment(process.env, {
+					[SOLO_BOARD_VARIABLE]: '1',
+					[LANE_ROOT_VARIABLE]: root,
+				}),
+			},
+		)
+		if (result.status !== 0) return undefined
+		const parsed = parseText(result.stdout.trim())
+		if (
+			typeof parsed === 'object' &&
+			parsed !== null &&
+			'sequence' in parsed &&
+			isBoardSequence(parsed.sequence)
+		) {
+			return { sequence: parsed.sequence, sender }
+		}
+		return undefined
+	} catch {
+		return undefined
+	}
+}
+
+/**
+ * Auto-retracts a previously posted board `solo` notice best-effort through the sibling `board` script.
+ *
+ * @param root - The lane queue root.
+ * @param notice - The posted notice sequence and sender slug.
+ */
+export function retractSoloBoardNotice(
+	root: string,
+	notice: { readonly sequence: number; readonly sender: string },
+): void {
+	try {
+		const boardScript = resolveBoardScript()
+		const boardRoot = join(dirname(root), BOARD_DIRECTORY)
+		if (!existsSync(boardScript) || !existsSync(boardRoot)) return
+		spawnSync(
+			process.execPath,
+			[
+				boardScript,
+				'--retract',
+				String(notice.sequence),
+				'--as',
+				notice.sender,
+				'--root',
+				boardRoot,
+				'--json',
+			],
+			{
+				encoding: 'utf8',
+				windowsHide: true,
+				env: buildEnvironment(process.env, { [SOLO_BOARD_VARIABLE]: '1' }),
+			},
+		)
+	} catch {
+		// Retraction is best-effort and never overrides the lane exit code.
 	}
 }
 
@@ -4799,7 +6882,7 @@ export class Sampler {
 		)
 		this.#closed = waitForClose(this.#child).then(() => {
 			this.#ready.resolve(false)
-			for (const resolve of this.#waiters.values()) resolve(undefined)
+			for (const answer of this.#waiters.values()) answer(undefined)
 			this.#waiters.clear()
 		})
 		this.#child.stdin?.on('error', () => undefined)
@@ -5165,11 +7248,18 @@ export async function runHolder(
 		)
 	}
 	const active = measured ? sampler : undefined
+	const session =
+		options.session ?? process.env[SESSION_VARIABLE] ?? normalizeDirectory(process.cwd())
+	const soloNotice =
+		options.solo && options.reason !== undefined
+			? postSoloBoardNotice(root, session, options.label, options.reason, options.cap)
+			: undefined
 	const started = Date.now()
-	if (!tryWriteRun(root, sequence, { started, launcher: undefined, command: undefined })) {
+	if (!tryWriteRun(root, sequence, 1, { started, launcher: undefined, command: undefined })) {
+		if (soloNotice !== undefined) retractSoloBoardNotice(root, soloNotice)
 		const refusal = releaseTicket(root, sequence)
 		console.error(
-			`lane: the run record ${renderName(sequence, RUN_SUFFIX)} under ${root} could not be written; ${refusal === undefined ? 'the ticket was removed' : `removing the ticket reported ${refusal}`}`,
+			`lane: the run record ${renderRunName(sequence, 1)} under ${root} could not be written; ${refusal === undefined ? 'the ticket was removed' : `removing the ticket reported ${refusal}`}`,
 		)
 		return refusal === undefined ? 75 : HELD_CODE
 	}
@@ -5187,12 +7277,13 @@ export async function runHolder(
 	)
 	const id = child.pid
 	if (id === undefined) {
+		if (soloNotice !== undefined) retractSoloBoardNotice(root, soloNotice)
 		token?.leave()
 		releaseTicket(root, sequence)
 		console.error(`lane: ${quote(launcher)} could not start`)
 		return 75
 	}
-	tryWriteRun(root, sequence, { started, launcher: id, command: undefined })
+	tryWriteRun(root, sequence, 2, { started, launcher: id, command: undefined })
 	const floor = started - CLOCK_ALLOWANCE_MS
 	const early = new AbortController()
 	active?.seed([id], floor)
@@ -5209,7 +7300,7 @@ export async function runHolder(
 			console.log(line)
 			const command = readCommandId(line)
 			if (command === undefined) return
-			tryWriteRun(root, sequence, { started, launcher: id, command })
+			tryWriteRun(root, sequence, 3, { started, launcher: id, command })
 			active?.seed([id, command], floor)
 			void active?.burst(Date.now() + SAMPLE_MS, early.signal)
 		})
@@ -5272,11 +7363,40 @@ export async function runHolder(
 			FAMILIES_DIRECTORY,
 		)
 	if (!sweep.gone) {
+		if (soloNotice !== undefined) retractSoloBoardNotice(root, soloNotice)
 		console.error(
-			`lane: the tree of ${quote(options.label)} still reads as ${sweep.members.length === 0 ? 'unread' : `present: ${sweep.members.join(', ')}`}; the lane stays held by ${renderName(sequence, TICKET_SUFFIX)} and ${renderName(sequence, RUN_SUFFIX)} under ${root}`,
+			`lane: the tree of ${quote(options.label)} still reads as ${sweep.members.length === 0 ? 'unread' : `present: ${sweep.members.join(', ')}`}; the lane stays held by ${renderName(sequence, TICKET_SUFFIX)} and ${String(sequence).padStart(SEQUENCE_WIDTH, '0')}-*${RUN_SUFFIX} under ${root}`,
 		)
 		await stopped
 		return HELD_CODE
+	}
+	if (soloNotice !== undefined) retractSoloBoardNotice(root, soloNotice)
+	if (measure?.light === undefined) {
+		try {
+			const remainingQueue = readQueue(root).filter((entry) => entry.sequence !== sequence)
+			const baseRelease: HeavyState = {
+				protocol: PROTOCOL,
+				sequence,
+				session,
+				ended,
+				duration: Math.max(0, ended - started),
+				...(options.solo && options.reason !== undefined ? { solo: options.reason } : {}),
+				expiry: ended + BATON_GRACE_MS,
+			}
+			const nextSchedule = scheduleHeavyQueue({
+				queue: remainingQueue,
+				running: [],
+				last: baseRelease,
+				limits: measure?.limits ?? computeCalibratedLimits(availableParallelism(), totalmem()),
+				now: ended,
+			})
+			writeHeavyRelease(root, {
+				...baseRelease,
+				...(nextSchedule.winner === undefined ? {} : { baton: nextSchedule.winner }),
+			})
+		} catch {
+			// Release record failure is best-effort and must not strand the hold.
+		}
 	}
 	token?.leave()
 	const refusal = releaseTicket(root, sequence)
@@ -5305,8 +7425,56 @@ export async function runHolder(
 	console.error(
 		`lane: released ${quote(options.label)} exit=${String(result)} durationMs=${String(Date.now() - started)}`,
 	)
-	reportBoardAlerts(root)
+	reportBoardAlerts(root, process.cwd(), Date.now(), session)
 	return result
+}
+
+/**
+ * Reads a key's recent outcomes together with their filename end timestamps, filtering out aged-out
+ * breaches past {@link BREACH_AGE_MS} for classification.
+ *
+ * @param root - The queue root.
+ * @param key - The history or family key.
+ * @param threshold - The per-run threshold used to identify breach records.
+ * @param now - Current epoch milliseconds.
+ * @param directory - Target history directory. Default: {@link HISTORY_DIRECTORY}.
+ * @returns All fresh outcomes (for median calculation) and classification-eligible outcomes.
+ */
+export function readDatedOutcomes(
+	root: string,
+	key: string,
+	threshold: Threshold,
+	now: number,
+	directory: string = HISTORY_DIRECTORY,
+): {
+	readonly all: ReadonlyArray<Outcome | undefined>
+	readonly forClassification: ReadonlyArray<Outcome | undefined>
+} {
+	const dated = readFreshNames(root, key, now, directory)
+		.slice(-RECENT_RUNS)
+		.flatMap((name) => {
+			try {
+				const parsed = parseText(readFileSync(join(root, directory, key, name), 'utf8'))
+				return [{ outcome: isOutcome(parsed) ? parsed : undefined, ended: readOutcomeTime(name) }]
+			} catch (error) {
+				return readCode(error) === 'ENOENT'
+					? []
+					: [{ outcome: undefined, ended: readOutcomeTime(name) }]
+			}
+		})
+	return {
+		all: dated.map((item) => item.outcome),
+		forClassification: dated
+			.filter(
+				(item) =>
+					!(
+						isBreach(item.outcome, threshold) &&
+						item.ended !== undefined &&
+						now - item.ended > BREACH_AGE_MS
+					),
+			)
+			.map((item) => item.outcome),
+	}
 }
 
 /**
@@ -5339,20 +7507,33 @@ export function readMeasure(options: LaneOptions, token: string): Measure | unde
 		)
 	}
 	if (limits === 'absent' || limits === 'unread') return undefined
+	const warnings = scanLimitsWarnings(limits)
+	if (warnings.length > 0) {
+		console.error(
+			`lane: warning: ${LIMITS_FILE} under ${options.root} overcommits budget (${warnings.join('; ')})`,
+		)
+	}
 	const cwd = normalizeDirectory(process.cwd())
 	const key = renderKey(cwd, normalizeCommand(options.command))
 	const family = renderFamily(options.command)
 	const now = Date.now()
-	const outcomes = readOutcomes(options.root, key, now)
+	const keyDated = readDatedOutcomes(options.root, key, limits.threshold, now)
+	const familyDated =
+		family === undefined
+			? { all: [], forClassification: [] }
+			: readDatedOutcomes(
+					options.root,
+					renderFamilyKey(cwd, family),
+					limits.threshold,
+					now,
+					FAMILIES_DIRECTORY,
+				)
 	const { light, basis } = classifyTicket({
 		solo: options.solo,
 		edits: matchesEdits(options.command),
 		seed: readSeed(options.command),
-		outcomes,
-		familyOutcomes:
-			family === undefined
-				? []
-				: readOutcomes(options.root, renderFamilyKey(cwd, family), now, FAMILIES_DIRECTORY),
+		outcomes: keyDated.forClassification,
+		familyOutcomes: familyDated.forClassification,
 		limits,
 	})
 	return {
@@ -5364,7 +7545,7 @@ export function readMeasure(options: LaneOptions, token: string): Measure | unde
 		cwd,
 		command: options.command,
 		family,
-		medianMs: readMedianDuration(outcomes),
+		medianMs: readMedianDuration(keyDated.all),
 	}
 }
 
@@ -5402,40 +7583,70 @@ export async function enterLane(
 							}
 						})
 		try {
-			await token.listen(renderEndpoint(root, tokenId))
+			const endpoint = renderEndpoint(root, tokenId)
+			await token.listen(endpoint)
 			const edits = matchesEdits(options.command)
-			writeStage(root, buildTicket(tokenId, options.label, measure?.light, options.solo, edits))
+			const seed = readSeed(options.command)
+			const basis =
+				measure?.basis ??
+				(options.solo ? 'solo' : edits ? 'edits' : seed === 'heavy' ? 'heavy' : 'unproven')
+			const span =
+				measure?.light === undefined
+					? classifyHeavySpan({
+							solo: options.solo,
+							...(measure?.medianMs === undefined ? {} : { median: measure.medianMs }),
+							cap: options.cap,
+							...(seed === undefined ? {} : { seed }),
+							monolith: isMonolithicCommand(options.command),
+						})
+					: undefined
+			const session =
+				options.session ?? process.env[SESSION_VARIABLE] ?? normalizeDirectory(process.cwd())
+			const role: Role = options.role ?? 'orchestrator'
+			writeStage(
+				root,
+				buildTicket(
+					tokenId,
+					options.label,
+					measure?.light,
+					options.solo ? (options.reason ?? 'timing') : false,
+					edits,
+					{
+						endpoint,
+						session,
+						role,
+						...(span === undefined ? {} : { span }),
+						...(options.window === undefined ? {} : { window: options.window }),
+						basis,
+						...(measure?.medianMs === undefined ? {} : { estimate: measure.medianMs }),
+						cap: options.cap,
+					},
+				),
+			)
 			const sequence = linkStage(root, tokenId)
-			removeFile(join(root, `${tokenId}${STAGE_SUFFIX}`))
+			removeFile(join(root, STAGES_DIRECTORY, `${tokenId}${STAGE_SUFFIX}`))
 			token.publish()
 			const unwatch = watchSignals(() => {
+				removeHoldForSequence(root, sequence)
 				removeFile(join(root, renderName(sequence, TICKET_SUFFIX)))
-				removeFile(renderEndpoint(root, tokenId))
+				if (process.platform !== 'win32') removeFile(endpoint)
 				process.exit(75)
 			})
 			// Without limits the lane writes no record, so an unmeasured arrival names no median.
-			const basis =
-				measure?.basis ??
-				(options.solo
-					? 'solo'
-					: edits
-						? 'edits'
-						: readSeed(options.command) === 'heavy'
-							? 'heavy'
-							: 'unproven')
 			const lane = options.solo ? 'solo' : measure?.light === undefined ? 'heavy' : 'light'
 			console.error(
 				`lane: arrived ${quote(options.label)} lane=${lane} basis=${basis} medianMs=${measure?.medianMs === undefined ? 'none' : String(measure.medianMs)}`,
 			)
-			reportBoardAlerts(root)
+			reportBoardAlerts(root, process.cwd(), Date.now(), session)
 			const arrivedAt = Date.now()
-			const refusal = await waitForTurn(root, sequence, tokenId, measure?.limits)
+			const refusal = await waitForTurn(root, sequence, tokenId, measure?.limits, undefined, token)
 			unwatch()
 			if (refusal === undefined) {
 				const waited = Date.now() - arrivedAt
 				console.error(`lane: holding ${quote(options.label)} waitMs=${String(waited)}`)
 				return await runHolder(options, launcher, sequence, measure, token, sampler, waited)
 			}
+			removeHoldForSequence(root, sequence)
 			removeFile(join(root, renderName(sequence, TICKET_SUFFIX)))
 			console.error(`lane: ${refusal}`)
 			return 75
@@ -5485,7 +7696,7 @@ export async function readStatusRow(root: string, entry: Entry): Promise<StatusR
 		label: ticket?.label,
 		pid: ticket?.pid,
 		light: ticket?.light !== undefined,
-		solo: ticket?.solo === true,
+		solo: ticket?.solo !== undefined,
 		edits: ticket?.edits === true,
 		...(ageMs === undefined ? {} : { ageMs }),
 	}
@@ -5500,9 +7711,15 @@ export async function readStatusRow(root: string, entry: Entry): Promise<StatusR
 		probe.signal,
 	)
 	if (code === undefined) {
-		const runPath = join(root, renderName(entry.sequence, RUN_SUFFIX))
-		const runStat = statSync(runPath, { throwIfNoEntry: false })
-		const holding = runStat !== undefined
+		const firstRevision = readRunRevisions(root, entry.sequence)[0]
+		const runStat =
+			firstRevision === undefined
+				? undefined
+				: statSync(join(root, renderRunName(entry.sequence, firstRevision)), {
+						throwIfNoEntry: false,
+					})
+		const hasHold = readHoldEntries(root).some((hold) => hold.sequence === entry.sequence)
+		const holding = runStat !== undefined || hasHold
 		const runAgeMs =
 			runStat === undefined ? undefined : Math.max(0, Math.round(Date.now() - runStat.mtimeMs))
 		return { ...fields, state: 'live', holding, ...(runAgeMs === undefined ? {} : { runAgeMs }) }
@@ -5616,11 +7833,17 @@ export function readHistoryRow(
 						solo: false,
 						edits: matchesEdits(command),
 						seed: readSeed(command),
-						outcomes,
+						outcomes: readDatedOutcomes(root, key, limits.threshold, now).forClassification,
 						familyOutcomes:
 							family === undefined
 								? []
-								: readOutcomes(root, renderFamilyKey(cwd, family), now, FAMILIES_DIRECTORY),
+								: readDatedOutcomes(
+										root,
+										renderFamilyKey(cwd, family),
+										limits.threshold,
+										now,
+										FAMILIES_DIRECTORY,
+									).forClassification,
 						limits,
 					})
 		const peak = measurePeak(records)
@@ -5748,6 +7971,206 @@ export function runHistory(
 }
 
 /**
+ * Calibrates and writes `<root>/limits.json` from host CPU parallelism and physical memory.
+ *
+ * @param root - The queue root.
+ * @param json - If `true`, prints the calibrated limits as JSON; if `false`, prints text.
+ * @returns 0 on success; 75 when the root or limits file cannot be written.
+ */
+export function runCalibrate(root: string, json: boolean): number {
+	try {
+		const limits = computeCalibratedLimits(availableParallelism(), totalmem())
+		mkdirSync(root, { recursive: true })
+		writeFileSync(join(root, LIMITS_FILE), `${JSON.stringify(limits, null, '\t')}\n`, {
+			mode: 0o600,
+		})
+		console.log(
+			json
+				? JSON.stringify(limits)
+				: `lane: calibrated ${join(root, LIMITS_FILE)} slots=${String(limits.slots)} budget=${String(limits.budget.cores)}c/${String(Math.round(limits.budget.memory / 1024 ** 3))}GiB/${String(limits.budget.processes)}p threshold=${String(limits.threshold.duration)}ms/${String(limits.threshold.cores)}c/${String(Math.round(limits.threshold.memory / 1024 ** 3))}GiB/${String(limits.threshold.processes)}p`,
+		)
+		return 0
+	} catch (error) {
+		console.error(`lane: calibrating ${root} failed: ${readCode(error)}`)
+		return 75
+	}
+}
+
+/**
+ * Checks whether a parsed JSON value is a valid {@link LanePart}.
+ *
+ * @param value - The parsed value to inspect.
+ * @returns True when `label` is a non-empty string, `command` is a non-empty string array, and any
+ * `cap` is a positive integer up to {@link WINDOW_CAP_SECONDS}; false otherwise.
+ */
+export function isLanePart(value: unknown): value is LanePart {
+	return (
+		typeof value === 'object' &&
+		value !== null &&
+		!Array.isArray(value) &&
+		'label' in value &&
+		typeof value.label === 'string' &&
+		value.label !== '' &&
+		'command' in value &&
+		Array.isArray(value.command) &&
+		value.command.length > 0 &&
+		value.command.every((token): token is string => typeof token === 'string' && token !== '') &&
+		(!('cap' in value) ||
+			(typeof value.cap === 'number' &&
+				Number.isSafeInteger(value.cap) &&
+				value.cap > 0 &&
+				value.cap <= WINDOW_CAP_SECONDS))
+	)
+}
+
+/**
+ * Reads and validates `<cwd>/lane.json` when present.
+ *
+ * @param cwd - The working directory to inspect.
+ * @returns The parsed {@link LaneSplit}, or undefined when absent or malformed.
+ */
+export function readLaneSplit(cwd: string): LaneSplit | undefined {
+	const text = readText(join(cwd, LANE_SPLIT_FILE))
+	if (text === undefined) return undefined
+	const parsed = parseText(text)
+	if (
+		typeof parsed !== 'object' ||
+		parsed === null ||
+		Array.isArray(parsed) ||
+		!('parts' in parsed) ||
+		typeof parsed.parts !== 'object' ||
+		parsed.parts === null ||
+		Array.isArray(parsed.parts)
+	) {
+		return undefined
+	}
+	const entries = Object.entries(parsed.parts).flatMap(
+		([key, value]): ReadonlyArray<readonly [string, readonly LanePart[]]> =>
+			Array.isArray(value) && value.length > 0 && value.every((item) => isLanePart(item))
+				? [[key, value]]
+				: [],
+	)
+	return { parts: new Map(entries) }
+}
+
+/**
+ * Matches a command against `<cwd>/lane.json` `parts`, comparing normalized command strings.
+ *
+ * @param cwd - The working directory holding optional `lane.json`.
+ * @param command - The command token array.
+ * @returns The matching chunked parts array, or undefined when no `lane.json` mapping matches.
+ */
+export function matchLaneParts(
+	cwd: string,
+	command: readonly string[],
+): readonly LanePart[] | undefined {
+	const split = readLaneSplit(cwd)
+	if (split === undefined) return undefined
+	const directKey = command.join(' ')
+	const normalizedKey = normalizeCommand(command).join(' ')
+	const directMatch = split.parts.get(normalizedKey) ?? split.parts.get(directKey)
+	if (directMatch !== undefined) return directMatch
+	return [...split.parts].find(
+		([key]) =>
+			normalizeCommand(key.split(/\s+/u).filter((item) => item !== '')).join(' ') === normalizedKey,
+	)?.[1]
+}
+
+/**
+ * Derives a per-part log path from a base journal or errors path.
+ *
+ * @param basePath - The caller-provided journal or errors file path.
+ * @param partLabel - The part's label.
+ * @returns A distinct sibling path carrying the sanitized part label before the extension.
+ */
+export function derivePartPath(basePath: string, partLabel: string): string {
+	const safe = partLabel.replace(/[^a-zA-Z0-9_-]+/gu, '-')
+	const ext = extname(basePath)
+	return ext === '' ? `${basePath}.${safe}` : `${basePath.slice(0, -ext.length)}.${safe}${ext}`
+}
+
+/**
+ * Executes matched `lane.json` parts sequentially as independent lane runs, stopping on first failure.
+ *
+ * @param options - The parent run's validated options.
+ * @param parts - The matched chunked parts.
+ * @param index - Current part index.
+ * @returns 0 when every part exits 0, else the first non-zero exit code.
+ */
+export async function runLaneParts(
+	options: LaneOptions,
+	parts: readonly LanePart[],
+	index = 0,
+): Promise<number> {
+	const part = parts[index]
+	if (part === undefined) return 0
+	const partJournal = derivePartPath(options.journal, part.label)
+	const partErrors = derivePartPath(options.errors, part.label)
+	const code = await runLane({
+		...options,
+		label: `${options.label}:${part.label}`,
+		journal: partJournal,
+		errors: partErrors,
+		cap: Math.min(options.cap, part.cap ?? UNIT_CAP_SECONDS),
+		command: part.command,
+	})
+	if (code !== 0) return code
+	return runLaneParts(options, parts, index + 1)
+}
+
+/**
+ * Parses a role string against {@link ROLES}.
+ *
+ * @param text - Raw role value from `--role` or `ORKESTREL_ROLE`.
+ * @returns The canonical {@link Role}, or undefined when invalid.
+ */
+export function parseRole(text: string | undefined): Role | undefined {
+	return text === undefined ? undefined : ROLES.find((role) => role === text)
+}
+
+/**
+ * Parses a `--solo` reason string against {@link SOLO_REASONS}.
+ *
+ * @param text - Raw `--reason` value.
+ * @returns The canonical {@link SoloReason}, or undefined when invalid.
+ */
+export function parseSoloReason(text: string | undefined): SoloReason | undefined {
+	return text === undefined ? undefined : SOLO_REASONS.find((reason) => reason === text)
+}
+
+/**
+ * Parses a positive integer board sequence string for `--window`.
+ *
+ * @param text - Raw `--window` value.
+ * @returns The sequence number, or undefined when absent or invalid.
+ */
+export function parseWindowSequence(text: string | undefined): number | undefined {
+	if (text === undefined || !/^\d+$/u.test(text)) return undefined
+	const value = Number(text)
+	return isBoardSequence(value) ? value : undefined
+}
+
+/**
+ * Checks whether a session is within {@link SOLO_COOLDOWN_MS} of a prior `--solo` release.
+ *
+ * @param root - The queue root.
+ * @param session - The caller's session identity.
+ * @param now - Current epoch milliseconds. Default: `Date.now()`.
+ * @returns Remaining cooldown milliseconds (> 0) when rate-limited; undefined when clear.
+ */
+export function readSoloCooldownRemaining(
+	root: string,
+	session: string,
+	now: number = Date.now(),
+): number | undefined {
+	const recent = readReleases(root).findLast(
+		(state) =>
+			state.solo !== undefined && state.session === session && now - state.ended < SOLO_COOLDOWN_MS,
+	)
+	return recent === undefined ? undefined : Math.max(1, SOLO_COOLDOWN_MS - (now - recent.ended))
+}
+
+/**
  * Parses a cap given in seconds.
  *
  * @param text - The value after `--cap`.
@@ -5776,6 +8199,23 @@ export function readLaneOptions(
 	const cap = parseCap(typeof values.cap === 'string' ? values.cap : undefined)
 	const watchMode = typeof values.watch === 'string' ? values.watch : undefined
 	if (watchMode !== undefined && !WATCH_MODES.includes(watchMode)) return undefined
+	const rawAs = typeof values.as === 'string' ? values.as : undefined
+	if (rawAs !== undefined && rawAs.trim() === '') return undefined
+	const flagRawRole = typeof values.role === 'string' ? values.role : undefined
+	const envRawRole = process.env[ROLE_VARIABLE]
+	const role =
+		flagRawRole !== undefined
+			? parseRole(flagRawRole)
+			: envRawRole === undefined || envRawRole === ''
+				? 'orchestrator'
+				: parseRole(envRawRole)
+	if (role === undefined) return undefined
+	const rawReason = typeof values.reason === 'string' ? values.reason : undefined
+	const reason = rawReason === undefined ? undefined : parseSoloReason(rawReason)
+	if (rawReason !== undefined && reason === undefined) return undefined
+	const rawWindow = typeof values.window === 'string' ? values.window : undefined
+	const windowSeq = rawWindow === undefined ? undefined : parseWindowSequence(rawWindow)
+	if (rawWindow !== undefined && windowSeq === undefined) return undefined
 	if (
 		label === undefined ||
 		label === '' ||
@@ -5788,6 +8228,11 @@ export function readLaneOptions(
 	) {
 		return undefined
 	}
+	const session =
+		rawAs ??
+		(process.env[SESSION_VARIABLE] !== undefined && process.env[SESSION_VARIABLE] !== ''
+			? process.env[SESSION_VARIABLE]
+			: normalizeDirectory(process.cwd()))
 	return {
 		root: resolveRoot(typeof values.root === 'string' ? values.root : undefined),
 		label,
@@ -5796,6 +8241,10 @@ export function readLaneOptions(
 		cap,
 		solo: values.solo === true,
 		...(watchMode === undefined ? {} : { watch: watchMode }),
+		session,
+		role,
+		...(reason === undefined ? {} : { reason }),
+		...(windowSeq === undefined ? {} : { window: windowSeq }),
 		command,
 	}
 }
@@ -5804,7 +8253,7 @@ export function readLaneOptions(
  * Runs the script on its arguments.
  *
  * @remarks
- * Every usage fault returns before a ticket exists, so none surfaces after a wait.
+ * Every usage and preflight fault returns before a ticket exists, so none surfaces after a wait.
  *
  * @param argv - The arguments after the script path.
  * @returns The exit code the opening comment names.
@@ -5821,9 +8270,13 @@ export async function main(argv: readonly string[]): Promise<number> {
 	const root = typeof values.root === 'string' ? values.root : undefined
 	const cwd = typeof values.cwd === 'string' ? values.cwd : undefined
 	const all = values.all === true
+	const calibrate = values.calibrate === true
 	const run = end !== -1 || RUN_OPTIONS.some((name) => values[name] !== undefined)
-	if (values.status === true && values.history === true) {
-		console.error(`lane: --status and --history are two modes; ${USAGE}`)
+	const modeCount = [values.status === true, values.history === true, calibrate].filter(
+		Boolean,
+	).length
+	if (modeCount > 1) {
+		console.error(`lane: --status, --history, and --calibrate are separate modes; ${USAGE}`)
 		return 64
 	}
 	if (values.status === true) {
@@ -5848,6 +8301,17 @@ export async function main(argv: readonly string[]): Promise<number> {
 		}
 		return runHistory(resolveRoot(root), cwd, all, values.json === true)
 	}
+	if (calibrate) {
+		if (run) {
+			console.error(`lane: --calibrate and a run are two modes; ${USAGE}`)
+			return 64
+		}
+		if (cwd !== undefined || all) {
+			console.error(`lane: --cwd and --all belong to --history; ${USAGE}`)
+			return 64
+		}
+		return runCalibrate(resolveRoot(root), values.json === true)
+	}
 	if (cwd !== undefined || all) {
 		console.error(`lane: --cwd and --all belong to --history; ${USAGE}`)
 		return 64
@@ -5866,12 +8330,151 @@ export async function main(argv: readonly string[]): Promise<number> {
 		)
 		return 64
 	}
-	const options = values.json === true ? undefined : readLaneOptions(values, command)
-	if (options === undefined) {
+	const envRawRole = process.env[ROLE_VARIABLE]
+	if (envRawRole !== undefined && envRawRole !== '' && parseRole(envRawRole) === undefined) {
+		console.error(
+			`lane: ${ROLE_VARIABLE} takes one of ${ROLES.join(', ')}, not ${quote(envRawRole)}; ${USAGE}`,
+		)
+		return 64
+	}
+	const flagRawRole = typeof values.role === 'string' ? values.role : undefined
+	if (flagRawRole !== undefined && parseRole(flagRawRole) === undefined) {
+		console.error(
+			`lane: --role takes one of ${ROLES.join(', ')}, not ${quote(flagRawRole)}; ${USAGE}`,
+		)
+		return 64
+	}
+	const envRole = parseRole(envRawRole)
+	const flagRole = parseRole(flagRawRole)
+	if (
+		envRole !== undefined &&
+		flagRole !== undefined &&
+		!RUNNER_ROLES.some((item) => item === envRole) &&
+		RUNNER_ROLES.some((item) => item === flagRole)
+	) {
+		console.error(
+			`lane: ${ROLE_VARIABLE} names ${quote(envRole)}, which cannot raise --role to ${quote(flagRole)}; ${USAGE}`,
+		)
+		return 64
+	}
+	const rawReason = typeof values.reason === 'string' ? values.reason : undefined
+	if (rawReason !== undefined && parseSoloReason(rawReason) === undefined) {
+		console.error(
+			`lane: --reason takes one of ${SOLO_REASONS.join(', ')}, not ${quote(rawReason)}; ${USAGE}`,
+		)
+		return 64
+	}
+	if (rawReason !== undefined && values.solo !== true) {
+		console.error(`lane: --reason requires --solo; ${USAGE}`)
+		return 64
+	}
+	const rawWindow = typeof values.window === 'string' ? values.window : undefined
+	if (rawWindow !== undefined && parseWindowSequence(rawWindow) === undefined) {
+		console.error(
+			`lane: --window takes a positive integer sequence, not ${quote(rawWindow)}; ${USAGE}`,
+		)
+		return 64
+	}
+	const baseOptions = values.json === true ? undefined : readLaneOptions(values, command)
+	if (baseOptions === undefined) {
 		console.error(USAGE)
 		return 64
 	}
-	return runLane(options)
+	const unwrapped = unwrapShellCommand(baseOptions.command)
+	if (unwrapped.chained) {
+		console.error(
+			`lane: chained shell command refused; split each command into its own lane run: ${quote(baseOptions.command.join(' '))}`,
+		)
+		return 64
+	}
+	const effectiveCommand = unwrapped.unwrapped ? unwrapped.command : baseOptions.command
+	const options: LaneOptions = unwrapped.unwrapped
+		? { ...baseOptions, command: effectiveCommand }
+		: baseOptions
+	const role: Role = options.role ?? 'orchestrator'
+	const isRunner = RUNNER_ROLES.some((item) => item === role)
+	if (!isRunner) {
+		if (options.solo) {
+			console.error(
+				`lane: role ${quote(role)} cannot run --solo; handback: ${effectiveCommand.join(' ')}`,
+			)
+			return 64
+		}
+		if (isMonolithicCommand(effectiveCommand)) {
+			console.error(
+				`lane: role ${quote(role)} cannot run monolithic command; handback: ${effectiveCommand.join(' ')}`,
+			)
+			return 64
+		}
+		if (options.cap > UNIT_CAP_SECONDS) {
+			console.error(
+				`lane: role ${quote(role)} cap ${String(options.cap)}s exceeds ${String(UNIT_CAP_SECONDS)}s; handback: ${effectiveCommand.join(' ')}`,
+			)
+			return 64
+		}
+	}
+	if (options.solo) {
+		if (options.reason === undefined) {
+			console.error(`lane: --solo requires --reason ${SOLO_REASONS.join('|')}; ${USAGE}`)
+			return 64
+		}
+		if (matchesEdits(effectiveCommand)) {
+			console.error('lane: --solo refuses commands that carry edits (mutate)')
+			return 64
+		}
+		const maxSoloCap = SOLO_CAP_SECONDS[options.reason]
+		if (options.cap > maxSoloCap) {
+			console.error(
+				`lane: --solo --reason ${options.reason} cap ${String(options.cap)}s exceeds ${String(maxSoloCap)}s`,
+			)
+			return 64
+		}
+		const session = options.session ?? normalizeDirectory(process.cwd())
+		const cooldownRemaining = readSoloCooldownRemaining(options.root, session)
+		if (cooldownRemaining !== undefined) {
+			console.error(
+				`lane: --solo cooldown active for session ${quote(session)} (${String(Math.ceil(cooldownRemaining / 1000))}s remaining of ${String(SOLO_COOLDOWN_MS / 1000)}s)`,
+			)
+			return 75
+		}
+	}
+	const workDir = process.cwd()
+	const repoDir = resolveBoardCommonDir(workDir)
+	const reader: BoardReader = {
+		...(options.session === undefined ? {} : { session: options.session }),
+		cwd: workDir,
+		...(repoDir === undefined ? {} : { repository: repoDir }),
+	}
+	const boardAlerts = readBoardAlerts(options.root, reader)
+	if (boardAlerts.stop !== undefined) {
+		console.error(renderBoardAlert(boardAlerts.stop))
+		console.error(
+			`lane: refused by active board stop sequence=${String(boardAlerts.stop.sequence)}`,
+		)
+		return 75
+	}
+	const activeWindow =
+		options.window ?? boardAlerts.alerts.find((alert) => alert.category === 'window')?.sequence
+	if (options.cap > WINDOW_CAP_SECONDS && activeWindow === undefined) {
+		console.error(
+			`lane: --cap ${String(options.cap)}s exceeds ${String(WINDOW_CAP_SECONDS)}s without --window or an active matching board window alert`,
+		)
+		return 64
+	}
+	const resolvedOptions: LaneOptions =
+		activeWindow === undefined || options.window !== undefined
+			? options
+			: { ...options, window: activeWindow }
+	if (!resolvedOptions.solo) {
+		const matchedParts = matchLaneParts(workDir, effectiveCommand)
+		if (matchedParts !== undefined && matchedParts.length > 0) {
+			console.error(
+				`lane: expanding ${quote(effectiveCommand.join(' '))} into ${String(matchedParts.length)} lane.json parts`,
+			)
+			return runLaneParts(resolvedOptions, matchedParts)
+		}
+	}
+	return runLane(resolvedOptions)
 }
 
 if (process.argv[1] !== undefined && realpathSync(process.argv[1]) === import.meta.filename) {

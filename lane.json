@@ -1,0 +1,315 @@
+{
+	"parts": {
+		"npm test": [
+			{
+				"label": "part:core-policy",
+				"command": [
+					"npx",
+					"vitest",
+					"run",
+					"--config",
+					"vite.config.ts",
+					"--no-cache",
+					"--project",
+					"src:core",
+					"--project",
+					"policy",
+					"--project",
+					"config"
+				]
+			},
+			{
+				"label": "part:setup",
+				"cap": 240,
+				"command": ["npm", "run", "test:setup"]
+			},
+			{
+				"label": "part:bin",
+				"cap": 600,
+				"command": ["npm", "run", "test:src:bin"]
+			},
+			{
+				"label": "part:tree",
+				"command": ["npm", "run", "test:tree"]
+			},
+			{
+				"label": "part:checks",
+				"command": ["npm", "run", "test:guides"]
+			},
+			{
+				"label": "part:skills-board",
+				"command": [
+					"npx",
+					"vitest",
+					"run",
+					"--config",
+					"vite.config.ts",
+					"--no-cache",
+					"--project",
+					"skills",
+					"tests/agents/skills/orkestrel-parallel/scripts/board.test.ts"
+				]
+			},
+			{
+				"label": "part:skills-lane",
+				"cap": 300,
+				"command": [
+					"npx",
+					"vitest",
+					"run",
+					"--config",
+					"vite.config.ts",
+					"--no-cache",
+					"--project",
+					"skills",
+					"tests/agents/skills/orkestrel-parallel/scripts/lane.test.ts"
+				]
+			},
+			{
+				"label": "part:skills-dispatch",
+				"command": [
+					"npx",
+					"vitest",
+					"run",
+					"--config",
+					"vite.config.ts",
+					"--no-cache",
+					"--project",
+					"skills",
+					"tests/agents/skills/orkestrel-dispatch/scripts/bench.test.ts",
+					"tests/agents/skills/orkestrel-dispatch/scripts/brief.test.ts",
+					"tests/agents/skills/orkestrel-dispatch/scripts/chain.test.ts",
+					"tests/agents/skills/orkestrel-dispatch/scripts/cite.test.ts",
+					"tests/agents/skills/orkestrel-dispatch/scripts/deferral.test.ts",
+					"tests/agents/skills/orkestrel-dispatch/scripts/launch.test.ts",
+					"tests/agents/skills/orkestrel-dispatch/scripts/login.test.ts",
+					"tests/agents/skills/orkestrel-dispatch/scripts/patch.test.ts",
+					"tests/agents/skills/orkestrel-dispatch/scripts/result.test.ts",
+					"tests/agents/skills/orkestrel-dispatch/scripts/sweep.test.ts",
+					"tests/agents/skills/orkestrel-dispatch/scripts/watch.test.ts"
+				]
+			},
+			{
+				"label": "part:skills-receipt",
+				"cap": 300,
+				"command": [
+					"npx",
+					"vitest",
+					"run",
+					"--config",
+					"vite.config.ts",
+					"--no-cache",
+					"--project",
+					"skills",
+					"tests/agents/skills/orkestrel-dispatch/scripts/receipt.test.ts"
+				]
+			},
+			{
+				"label": "part:skills-publish",
+				"cap": 360,
+				"command": [
+					"npx",
+					"vitest",
+					"run",
+					"--config",
+					"vite.config.ts",
+					"--no-cache",
+					"--project",
+					"skills",
+					"tests/agents/skills/orkestrel-publish/"
+				]
+			},
+			{
+				"label": "part:skills-other",
+				"cap": 300,
+				"command": [
+					"npx",
+					"vitest",
+					"run",
+					"--config",
+					"vite.config.ts",
+					"--no-cache",
+					"--project",
+					"skills",
+					"tests/agents/scripts.test.ts",
+					"tests/agents/skills/orkestrel-falsify/",
+					"tests/agents/skills/orkestrel-harden/",
+					"tests/agents/skills/orkestrel-parallel/scripts/cases.test.ts",
+					"tests/agents/skills/orkestrel-scout/"
+				]
+			},
+			{
+				"label": "part:server",
+				"command": ["npm", "run", "test:src:server"]
+			}
+		],
+		"npm run prepublishOnly": [
+			{
+				"label": "part:checks",
+				"command": ["npm", "run", "format:check"]
+			},
+			{
+				"label": "part:checks-lint",
+				"command": ["npm", "run", "lint:check"]
+			},
+			{
+				"label": "part:checks-type",
+				"command": ["npm", "run", "check"]
+			},
+			{
+				"label": "part:build",
+				"command": ["npm", "run", "build"]
+			},
+			{
+				"label": "part:core-policy",
+				"command": [
+					"npx",
+					"vitest",
+					"run",
+					"--config",
+					"vite.config.ts",
+					"--no-cache",
+					"--project",
+					"src:core",
+					"--project",
+					"policy",
+					"--project",
+					"config"
+				]
+			},
+			{
+				"label": "part:setup",
+				"cap": 240,
+				"command": ["npm", "run", "test:setup"]
+			},
+			{
+				"label": "part:bin",
+				"cap": 600,
+				"command": ["npm", "run", "test:src:bin"]
+			},
+			{
+				"label": "part:tree",
+				"command": ["npm", "run", "test:tree"]
+			},
+			{
+				"label": "part:guides",
+				"command": ["npm", "run", "test:guides"]
+			},
+			{
+				"label": "part:skills-board",
+				"command": [
+					"npx",
+					"vitest",
+					"run",
+					"--config",
+					"vite.config.ts",
+					"--no-cache",
+					"--project",
+					"skills",
+					"tests/agents/skills/orkestrel-parallel/scripts/board.test.ts"
+				]
+			},
+			{
+				"label": "part:skills-lane",
+				"cap": 300,
+				"command": [
+					"npx",
+					"vitest",
+					"run",
+					"--config",
+					"vite.config.ts",
+					"--no-cache",
+					"--project",
+					"skills",
+					"tests/agents/skills/orkestrel-parallel/scripts/lane.test.ts"
+				]
+			},
+			{
+				"label": "part:skills-dispatch",
+				"command": [
+					"npx",
+					"vitest",
+					"run",
+					"--config",
+					"vite.config.ts",
+					"--no-cache",
+					"--project",
+					"skills",
+					"tests/agents/skills/orkestrel-dispatch/scripts/bench.test.ts",
+					"tests/agents/skills/orkestrel-dispatch/scripts/brief.test.ts",
+					"tests/agents/skills/orkestrel-dispatch/scripts/chain.test.ts",
+					"tests/agents/skills/orkestrel-dispatch/scripts/cite.test.ts",
+					"tests/agents/skills/orkestrel-dispatch/scripts/deferral.test.ts",
+					"tests/agents/skills/orkestrel-dispatch/scripts/launch.test.ts",
+					"tests/agents/skills/orkestrel-dispatch/scripts/login.test.ts",
+					"tests/agents/skills/orkestrel-dispatch/scripts/patch.test.ts",
+					"tests/agents/skills/orkestrel-dispatch/scripts/result.test.ts",
+					"tests/agents/skills/orkestrel-dispatch/scripts/sweep.test.ts",
+					"tests/agents/skills/orkestrel-dispatch/scripts/watch.test.ts"
+				]
+			},
+			{
+				"label": "part:skills-receipt",
+				"cap": 300,
+				"command": [
+					"npx",
+					"vitest",
+					"run",
+					"--config",
+					"vite.config.ts",
+					"--no-cache",
+					"--project",
+					"skills",
+					"tests/agents/skills/orkestrel-dispatch/scripts/receipt.test.ts"
+				]
+			},
+			{
+				"label": "part:skills-publish",
+				"cap": 360,
+				"command": [
+					"npx",
+					"vitest",
+					"run",
+					"--config",
+					"vite.config.ts",
+					"--no-cache",
+					"--project",
+					"skills",
+					"tests/agents/skills/orkestrel-publish/"
+				]
+			},
+			{
+				"label": "part:skills-other",
+				"cap": 300,
+				"command": [
+					"npx",
+					"vitest",
+					"run",
+					"--config",
+					"vite.config.ts",
+					"--no-cache",
+					"--project",
+					"skills",
+					"tests/agents/scripts.test.ts",
+					"tests/agents/skills/orkestrel-falsify/",
+					"tests/agents/skills/orkestrel-harden/",
+					"tests/agents/skills/orkestrel-parallel/scripts/cases.test.ts",
+					"tests/agents/skills/orkestrel-scout/"
+				]
+			},
+			{
+				"label": "part:server",
+				"command": ["npm", "run", "test:src:server"]
+			},
+			{
+				"label": "part:templates",
+				"command": ["npm", "run", "test:templates"]
+			},
+			{
+				"label": "part:distribution",
+				"cap": 420,
+				"command": ["npm", "run", "test:distribution", "--", "--mode", "release"]
+			}
+		]
+	}
+}

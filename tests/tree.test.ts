@@ -1,6 +1,7 @@
 import type { ScratchInterface } from '@orkestrel/test/server'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { parseSync } from 'vite'
 import { describe, expect, it } from 'vitest'
 import {
 	appendMatrixConflict,
@@ -554,4 +555,82 @@ describe('the always-loaded orchestration canon', () => {
 		const root = sizes.find((size) => size.path === '.agents/orchestration.md')
 		expect(root?.bytes).toBeLessThan(20_000)
 	})
+})
+
+describe('shared skill-script helpers', () => {
+	it.for([
+		{
+			symbol: 'readBoardAlerts',
+			canonical: '.agents/skills/orkestrel-parallel/scripts/lane.ts',
+			copies: [
+				'.agents/skills/orkestrel-dispatch/scripts/brief.ts',
+				'.agents/skills/orkestrel-dispatch/scripts/launch.ts',
+				'.agents/skills/orkestrel-dispatch/scripts/receipt.ts',
+			],
+		},
+		{
+			symbol: 'resolveCommand',
+			canonical: '.agents/skills/orkestrel-parallel/scripts/lane.ts',
+			copies: ['.agents/skills/orkestrel-dispatch/scripts/launch.ts'],
+		},
+		{
+			symbol: 'buildEnvironment',
+			canonical: '.agents/skills/orkestrel-parallel/scripts/lane.ts',
+			copies: ['.agents/skills/orkestrel-dispatch/scripts/launch.ts'],
+		},
+		{
+			symbol: 'extractDeferralRows',
+			canonical: '.agents/skills/orkestrel-dispatch/scripts/deferral.ts',
+			copies: ['.agents/skills/orkestrel-dispatch/scripts/brief.ts'],
+		},
+		{
+			symbol: 'scanDeferralProblems',
+			canonical: '.agents/skills/orkestrel-dispatch/scripts/deferral.ts',
+			copies: ['.agents/skills/orkestrel-dispatch/scripts/brief.ts'],
+		},
+		...['BOARD_PRIORITIES', 'BOARD_CATEGORIES'].map((symbol) => ({
+			symbol,
+			canonical: '.agents/skills/orkestrel-parallel/scripts/lane.ts',
+			copies: [
+				'.agents/skills/orkestrel-parallel/scripts/board.ts',
+				'.agents/skills/orkestrel-dispatch/scripts/brief.ts',
+				'.agents/skills/orkestrel-dispatch/scripts/launch.ts',
+				'.agents/skills/orkestrel-dispatch/scripts/receipt.ts',
+			],
+		})),
+	])(
+		'keeps $symbol byte-identical across its skill-script copies',
+		({ symbol, canonical, copies }) => {
+			const sources = [canonical, ...copies].map((path) => {
+				const text = readFileSync(join(WORKSPACE_ROOT, path), 'utf8').replaceAll('\r\n', '\n')
+				const parsed = parseSync(path, text)
+				const declaration = parsed.program.body.find(
+					(statement) =>
+						statement.type === 'ExportNamedDeclaration' &&
+						((statement.declaration?.type === 'FunctionDeclaration' &&
+							statement.declaration.id?.name === symbol) ||
+							(statement.declaration?.type === 'VariableDeclaration' &&
+								statement.declaration.declarations.some(
+									(declarator) =>
+										declarator.id.type === 'Identifier' && declarator.id.name === symbol,
+								))),
+				)
+				if (declaration === undefined) {
+					throw new Error(`Missing exported declaration ${symbol} in ${path}`)
+				}
+				return {
+					path,
+					errors: parsed.errors,
+					source: text.slice(declaration.start, declaration.end),
+				}
+			})
+			const [reference, ...peers] = sources
+			if (reference === undefined) throw new Error(`Missing canonical source for ${symbol}`)
+			expect(sources.map(({ errors }) => errors)).toEqual(sources.map(() => []))
+			expect(reference.source.length).toBeGreaterThan(0)
+			expect(peers.map(({ path, source }) => ({ path, source }))).toEqual(
+				peers.map(({ path }) => ({ path, source: reference.source })),
+			)
+		},
+	)
 })

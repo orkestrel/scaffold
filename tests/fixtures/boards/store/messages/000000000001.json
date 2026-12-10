@@ -1,0 +1,13 @@
+{
+	"protocol": 2,
+	"sender": "coordinator",
+	"host": "fixture-host",
+	"platform": "linux",
+	"cwd": "/workspace/fixture",
+	"posted": 1700000000000,
+	"expiry": 4102444800000,
+	"priority": "critical",
+	"category": "stop",
+	"origin": "user",
+	"text": "halt all writes for cutover"
+}

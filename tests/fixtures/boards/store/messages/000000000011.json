@@ -1,0 +1,13 @@
+{
+	"protocol": 2,
+	"sender": "builder",
+	"host": "fixture-host",
+	"platform": "linux",
+	"cwd": "/workspace/fixture",
+	"posted": 1700000000000,
+	"expiry": 1700000001000,
+	"priority": "active",
+	"category": "alert",
+	"origin": "agent",
+	"text": "expired alert"
+}

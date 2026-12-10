@@ -1,0 +1,13 @@
+{
+	"protocol": 2,
+	"sender": "scout",
+	"host": "fixture-host",
+	"platform": "linux",
+	"cwd": "/workspace/fixture",
+	"posted": 1700000005000,
+	"expiry": 4102444800000,
+	"priority": "passive",
+	"origin": "agent",
+	"topic": "notes",
+	"text": "passive status note"
+}

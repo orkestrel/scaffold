@@ -7,10 +7,7 @@ description: Wire, extend, or harden Orkestrel `app/core`, `app/browser`, and `a
 
 ## Read
 
-`AGENTS.md` § Authority and loading names the files every unit reads. This skill adds the
-authoritative `*/types.ts` of each selected environment, the root `tsconfig.json` and
-`vite.config.ts`, the manifest, and `configs/app`. Where a step names a law, read the law rather
-than this summary of it.
+Load the files `AGENTS.md` § Authority and loading names together with each selected app environment's `*/types.ts`, root `tsconfig.json` and `vite.config.ts`, `package.json`, and `configs/app`. Read each cited law directly rather than relying on this summary.
 
 ## Select the environments
 
@@ -45,7 +42,7 @@ app environment owns.
    - Release the runner's signal listeners idempotently on stop.
    - Model and prove runner or environment lifecycle transitions with a transition matrix (`.agents/skills/orkestrel-matrix/SKILL.md`) when multiple doors or signals govern state changes.
 6. **Keep boundary enforcement inside the configured toolchain**, per
-   `.claude/rules/workspace.md` § Typechecking and environment isolation and § Tooling.
+   `.claude/rules/configuration.md` § Typechecking and environment isolation and § Tooling.
    - Add no standalone boundary script and no second parser or source-language analyzer.
    - Disable the browser application's public directory, so an unmanaged file copy cannot
      ship outside the module graph.
@@ -73,10 +70,7 @@ Completion requires:
 
 - every selected environment's `types.ts` implemented and mirrored in tests;
 - every boundary-enforcement layer in step 6 reporting clean over the selected environments;
-- the step 7 real-host proofs run and recorded with their counts — real DOM under
-  Playwright-backed Vitest Browser Mode, loopback port zero under real fetch, and
-  executable readiness, collision exit, signal termination, and port release under real
-  child processes — each selected environment carrying the proofs its host owns;
+- step 7 real-host proofs recorded with counts per selected environment: Playwright Chromium DOM, loopback port-zero fetch, and child-process readiness, collision exit, signal stop, and port release;
 - guide parity green over every app export and behavioral method;
 - the repository gates green in their required order from an independent `verifier`.
 
