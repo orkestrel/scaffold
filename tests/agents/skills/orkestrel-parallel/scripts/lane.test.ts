@@ -2996,7 +2996,8 @@ describe('lane.ts', () => {
 				)
 				const base = ticket.directory ?? ticket.cwd
 				const directories = new Map([
-					['other', realpathSync(tmpdir())],
+					// A fresh scratch directory shares no ancestry with a checkout, wherever the checkout sits.
+					['other', realpathSync(bench.scratch.path)],
 					['child', join(base, 'tests')],
 					['parent', dirname(base)],
 					['sibling', `${base}-sibling`],
@@ -3088,7 +3089,7 @@ describe('lane.ts', () => {
 				threshold: { duration: 396_388, cores: 3.18, memory: 2_000_000_000, processes: 8 },
 			}
 			const seeded = computeUnprovenFootprint(live)
-			const other = realpathSync(tmpdir())
+			const other = realpathSync(bench.scratch.path)
 			const tickets = [
 				{
 					...buildTicket(FIRST_TOKEN, 'mutation', undefined, false, true),
