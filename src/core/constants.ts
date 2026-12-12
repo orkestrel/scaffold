@@ -858,11 +858,11 @@ export const BROWSE_DEV_DEPENDENCIES: Readonly<Record<string, string>> = Object.
  * ```ts
  * import { CAPTURE_DEV_DEPENDENCIES } from '@orkestrel/scaffold'
  *
- * CAPTURE_DEV_DEPENDENCIES['@orkestrel/capture'] // '^0.0.20'
+ * CAPTURE_DEV_DEPENDENCIES['@orkestrel/capture'] // '^0.0.22'
  * ```
  */
 export const CAPTURE_DEV_DEPENDENCIES: Readonly<Record<string, string>> = Object.freeze({
-	'@orkestrel/capture': '^0.0.20',
+	'@orkestrel/capture': '^0.0.22',
 })
 
 /**
@@ -916,10 +916,12 @@ export const BROWSER_ENTRIES: readonly string[] = Object.freeze([
  */
 export const CAPTURE_UPSTREAM: readonly string[] = Object.freeze([
 	'@orkestrel/capture',
+	'@orkestrel/codec',
 	'@orkestrel/console',
 	'@orkestrel/contract',
 	'@orkestrel/emitter',
 	'@orkestrel/html',
+	'@orkestrel/image',
 	'@orkestrel/markdown',
 	'@orkestrel/ndjson',
 	'@orkestrel/process',

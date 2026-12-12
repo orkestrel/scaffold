@@ -56,10 +56,12 @@ describe('CAPTURE_UPSTREAM capture upstream', () => {
 	it('freezes the sorted fleet closure and the capture package itself', () => {
 		expect(CAPTURE_UPSTREAM).toStrictEqual([
 			'@orkestrel/capture',
+			'@orkestrel/codec',
 			'@orkestrel/console',
 			'@orkestrel/contract',
 			'@orkestrel/emitter',
 			'@orkestrel/html',
+			'@orkestrel/image',
 			'@orkestrel/markdown',
 			'@orkestrel/ndjson',
 			'@orkestrel/process',
@@ -100,19 +102,20 @@ describe('SEED_GUIDE_PATHS seed guide paths', () => {
 
 describe('BASE_DEV_DEPENDENCIES shared dependency tables', () => {
 	it('keeps the capture seed frozen at the release whose wrapper factory the journey calls', () => {
-		expect(CAPTURE_DEV_DEPENDENCIES).toStrictEqual({ '@orkestrel/capture': '^0.0.20' })
+		expect(CAPTURE_DEV_DEPENDENCIES).toStrictEqual({ '@orkestrel/capture': '^0.0.22' })
 		expect(Object.isFrozen(CAPTURE_DEV_DEPENDENCIES)).toBe(true)
 	})
 
-	// The three application-server rows are seeds held at the version the committed catalog lists,
-	// so a catalog re-pin that leaves a seed behind reddens here.
-	it('seeds each application-server fleet row at the version the committed catalog lists', () => {
-		const rows = Object.fromEntries(
-			['@orkestrel/middleware', '@orkestrel/router', '@orkestrel/server'].map((name) => [
+	// The capture row and the three application-server rows are seeds held at the version the
+	// committed catalog lists, so a catalog re-pin that leaves a seed behind reddens here.
+	it('seeds each literal fleet row at the version the committed catalog lists', () => {
+		const rows = Object.fromEntries([
+			['@orkestrel/capture', CAPTURE_DEV_DEPENDENCIES['@orkestrel/capture'] ?? ''],
+			...['@orkestrel/middleware', '@orkestrel/router', '@orkestrel/server'].map((name) => [
 				name,
 				APP_SERVER_DEV_DEPENDENCIES[name] ?? '',
 			]),
-		)
+		])
 		expect(Object.values(rows).every((range) => range !== '')).toBe(true)
 		expect(findSeedDrift(rows, readCatalogVersions())).toStrictEqual([])
 	})

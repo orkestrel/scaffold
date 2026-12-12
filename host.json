@@ -1498,7 +1498,7 @@
 			"storage": "guides/scaffold.md",
 			"destination": "guides/scaffold.md",
 			"executable": false,
-			"digest": "01c5a51bc1c28625fdbf1e048a22108e9f9f93389cf519e5f362ed669c7c3eed"
+			"digest": "49b077514c0759c5f96ec30fbb24e59f94d9a0e80d80dd7343d47a92ec6738ea"
 		},
 		{
 			"storage": "guides/sea.md",
@@ -1734,5 +1734,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "3c90657ccc9581aa9baa6379ba47fafad4ad8aaa63286c60e7beaaf4adca64a3"
+	"digest": "063c96d29115a046bf44aa38e7ec8098a591ec08c241f6a45cb329ca592a180c"
 }
