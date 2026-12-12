@@ -16,7 +16,7 @@ import { pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { CLI } from '../src/bin/CLI.js'
 import { isObject, isString } from '@orkestrel/contract'
-import { createTeardown, requireValue } from '@orkestrel/test'
+import { createRecorder, createTeardown, requireValue, waitForCondition } from '@orkestrel/test'
 import { createLoopback, createScratch, supportsMode } from '@orkestrel/test/server'
 import {
 	CONFIG_TEMPLATES,
@@ -151,6 +151,7 @@ import {
 	createUpstreamServer,
 	createWhoamiRegistry,
 	DECLARATION_CASES,
+	denyDirectoryRead,
 	DIGEST_CASES,
 	DISCOVERY_SCRIPT,
 	driveModule,
@@ -220,6 +221,7 @@ import {
 	readNpmVersion,
 	readOllamaHookCommand,
 	readProcessPriority,
+	readProcessState,
 	readSkillScripts,
 	readSpecifiers,
 	readStatements,
@@ -262,6 +264,7 @@ import {
 	stageRootConfig,
 	startLaneBench,
 	STORAGE_PATH_CASES,
+	supportsDenial,
 	supportsMappedLoopback,
 	SWAP_RANGE,
 	SWAP_SCRIPT,
@@ -2055,6 +2058,95 @@ describe('supportsMappedLoopback the mapped loopback reading', () => {
 			expect(await supportsMappedLoopback()).toBe(existsSync('/proc/net/if_inet6'))
 		},
 	)
+})
+
+describe('supportsDenial the denial probe', () => {
+	it('reads only an EACCES or EPERM refusal as a binding denial, restoring and removing its directory', () => {
+		const restores = createRecorder<[string]>()
+		const refusals = ['EACCES', 'EPERM', 'ENOENT'].map((code) =>
+			supportsDenial(
+				(dir) => () => restores.handler(dir),
+				() => {
+					throw Object.assign(new Error(`refused with ${code}`), { code })
+				},
+			),
+		)
+		expect(refusals).toStrictEqual([true, true, false])
+		expect(
+			supportsDenial(
+				(dir) => () => restores.handler(dir),
+				() => 'admitted',
+			),
+		).toBe(false)
+		expect(restores.count).toBe(4)
+		expect(restores.calls.map(([dir]) => existsSync(dir))).toStrictEqual([
+			false,
+			false,
+			false,
+			false,
+		])
+	})
+
+	it('agrees with the uid a POSIX host runs this process as, for a directory read the mode withholds', () => {
+		// A POSIX uid 0 passes the access check a mode describes; Windows reports no uid and applies the
+		// access-control entry the read denial writes.
+		expect(supportsDenial(denyDirectoryRead, (dir) => readdirSync(dir))).toBe(
+			process.getuid?.() !== 0,
+		)
+	})
+})
+
+describe('isProcessRunning the process reading', () => {
+	it('reads a live child as running and the same child as gone after its exit', async () => {
+		const run = new TestLaneRun(['setInterval(() => {}, 1000)'], undefined, '-e')
+		expect(isProcessRunning(run.pid)).toBe(true)
+		await run.kill()
+		await run.exit()
+		expect(isProcessRunning(run.pid)).toBe(false)
+	})
+
+	// A Linux host publishes each process's state at `/proc/<pid>/stat`; a host without that table
+	// offers no state that tells a zombie from a live process.
+	it.skipIf(!existsSync('/proc/self/stat'))(
+		'reads a zombie as not running, though the probe signal reaches it',
+		async () => {
+			const holder = new TestLaneRun([renderLaneZombie(false)], undefined, '-e')
+			try {
+				await holder.reach('zombie ')
+				const zombie = Number(/zombie (\d+)/u.exec(holder.output)?.[1])
+				await waitForCondition(
+					'the holder keeps its exited child as a zombie',
+					() => readProcessState(zombie) === 'Z',
+					{ budget: 45_000, interval: 10 },
+				)
+				// The control: the probe signal still reaches the zombie, so a reading built on that
+				// signal alone reads it as running.
+				expect(process.kill(zombie, 0)).toBe(true)
+				expect(isProcessRunning(zombie)).toBe(false)
+				expect(isProcessRunning(holder.pid)).toBe(true)
+			} finally {
+				await holder.kill()
+			}
+		},
+	)
+})
+
+describe('readProcessState the process table reading', () => {
+	it('reads the state after the last parenthesis of a stat record, and undefined for an absent record', () => {
+		const scratch = createScratch({ prefix: SCRATCH_PREFIX })
+		try {
+			scratch.write('table/100/stat', '100 (a) b) S 1 100 100 0\n')
+			scratch.write('table/200/stat', '200 (zombie) Z 1 200 200 0\n')
+			scratch.write('table/300/stat', '300 (cut)')
+			const table = join(scratch.path, 'table')
+			expect(readProcessState(100, table)).toBe('S')
+			expect(readProcessState(200, table)).toBe('Z')
+			expect(readProcessState(300, table)).toBeUndefined()
+			expect(readProcessState(400, table)).toBeUndefined()
+		} finally {
+			scratch.destroy()
+		}
+	})
 })
 
 describe('runSkillScript the skill script runner', () => {

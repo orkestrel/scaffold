@@ -164,8 +164,11 @@ import { CLI } from '../src/bin/CLI.js'
 import { GitQuery } from '../src/bin/GitQuery.js'
 import { optionToName } from '../src/bin/helpers.js'
 import {
+	ENDED_STATES,
 	HISTORY_STATES,
+	PROCESS_TABLE,
 	PROTOCOL,
+	SOCKETS_DIRECTORY,
 	classifyTicket,
 	measurePeak,
 	readStatusRow,
@@ -4741,18 +4744,17 @@ export function buildEntryWorkspace(
  * @param args - The arguments forwarded to `test:guides`.
  * @param vitest - The optional `VITEST` value supplied to the child process.
  * @returns The exit status, the lines the run printed without the trailing blank, and its error stream.
+ * @throws Thrown when {@link resolveNpmEntry} finds no npm entry for the child's environment.
  */
 export function runEntry(
 	scratch: ScratchInterface,
 	args: readonly string[],
 	vitest?: string,
 ): { readonly status: number | null; readonly lines: readonly string[]; readonly stderr: string } {
-	const adjacent = resolvePath(dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js')
-	const npm = process.env.npm_execpath ?? (existsSync(adjacent) ? adjacent : undefined)
-	if (npm === undefined) throw new Error('The npm CLI module is unavailable.')
 	const forwarded = args.length === 0 ? [] : ['--', ...args]
 	const { VITEST: _inherited, ...inherited } = process.env
 	const env = vitest === undefined ? inherited : { ...inherited, VITEST: vitest }
+	const npm = resolveNpmEntry(env)
 	const run = spawnSync(
 		process.execPath,
 		[npm, '--loglevel=error', 'run', 'test:guides', ...forwarded],
@@ -6375,6 +6377,48 @@ export function denyDirectoryRead(dir: string): () => void {
 }
 
 /**
+ * Checks whether a denial applied to a directory refuses an operation this process attempts there.
+ *
+ * @param deny - Applies the denial to an existing directory and returns its restorer.
+ * @param attempt - Attempts the denied operation against that directory.
+ * @returns True if the attempt throws `EACCES` or `EPERM` while the denial holds; false otherwise.
+ *
+ * @remarks
+ * The host decides whether a denial binds: a POSIX process running as uid `0` passes a mode that
+ * withholds a right. A proof of a refusal therefore probes the denial it applies, on the running
+ * host, before it asserts the refusal. The probe runs in a scratch directory of its own, and restores and removes it in a
+ * `finally` block; a denial that cannot apply throws its own error.
+ *
+ * @example
+ * ```ts
+ * supportsDenial(denyDirectoryRead, (dir) => readdirSync(dir))
+ * // false for a process the host lets read a directory whose mode withholds read
+ * ```
+ */
+export function supportsDenial(
+	deny: (dir: string) => () => void,
+	attempt: (dir: string) => unknown,
+): boolean {
+	const scratch = createScratch({ prefix: SCRATCH_PREFIX })
+	try {
+		const dir = scratch.ensure('denied')
+		const restore = deny(dir)
+		try {
+			const error = captureError(() => attempt(dir))
+			return (
+				error instanceof Error &&
+				'code' in error &&
+				(error.code === 'EACCES' || error.code === 'EPERM')
+			)
+		} finally {
+			restore()
+		}
+	} finally {
+		scratch.destroy()
+	}
+}
+
+/**
  * Initializes a git repository with an initial commit (`core.autocrlf false`, `commit.gpgsign=false`).
  *
  * @param path - Repository root directory.
@@ -6863,9 +6907,15 @@ export class TestLaneBench {
  * Reads a Windows process's base priority from `Win32_Process.Priority`.
  *
  * @param pid - The process id.
- * @returns The priority (8 for normal, 6 for below normal), or undefined when no such process reads.
+ * @returns The priority (8 for normal, 6 for below normal), or undefined when no such process reads
+ * or the host is not Windows.
+ *
+ * @remarks
+ * Platform-defined: `Win32_Process` is a Windows management class, so another host reads no
+ * priority through it and the function returns undefined without spawning PowerShell.
  */
 export function readProcessPriority(pid: number): number | undefined {
+	if (process.platform !== 'win32') return undefined
 	const result = spawnSync(
 		'powershell.exe',
 		[
@@ -8203,14 +8253,42 @@ export const RESULT_STREAM =
  * Checks whether a process with the given id is still running.
  *
  * @param pid - The process id.
- * @returns True if a signal-zero probe reaches the process; false otherwise.
+ * @returns True if a signal-zero probe reaches the process and the process table, where the host
+ * publishes one, shows it in no {@link ENDED_STATES} state; false otherwise.
+ *
+ * @remarks
+ * The probe signal reaches a zombie, a process that has exited and that no parent has reaped yet,
+ * as it reaches a live one. A host whose first process reaps no orphan keeps every killed orphan as
+ * such a zombie, so the process table decides between them where {@link readProcessState} reads it.
  */
 export function isProcessRunning(pid: number): boolean {
 	try {
 		process.kill(pid, 0)
-		return true
 	} catch {
 		return false
+	}
+	return !ENDED_STATES.includes(readProcessState(pid) ?? '')
+}
+
+/**
+ * Reads the state a host's process table publishes for one process.
+ *
+ * @param pid - The process id.
+ * @param table - The process table directory. Default: {@link PROCESS_TABLE}.
+ * @returns The state letter, such as `R`, `S`, or `Z`, or undefined when the table publishes no
+ * readable `stat` record for the process.
+ *
+ * @example
+ * ```ts
+ * readProcessState(process.pid) // 'R' on a host that publishes `/proc`, else undefined
+ * ```
+ */
+export function readProcessState(pid: number, table = PROCESS_TABLE): string | undefined {
+	try {
+		const stat = readFileSync(join(table, String(pid), 'stat'), 'utf8')
+		return /^\S/u.exec(stat.slice(stat.lastIndexOf(')') + 1).trimStart())?.[0]
+	} catch {
+		return undefined
 	}
 }
 
@@ -10845,6 +10923,8 @@ export async function observeSkillsCases(): Promise<{
 	const scratch = createScratch({ prefix: SCRATCH_PREFIX })
 	const token = `matrix-live-${String(process.pid)}`
 	const endpoint = renderEndpoint(scratch.path, token)
+	// A socket file listens only inside an existing directory; a Windows pipe endpoint leaves it unused.
+	scratch.ensure(SOCKETS_DIRECTORY)
 	const socketServer = createSocketServer()
 	await new Promise<void>((resolve, reject) => {
 		socketServer.once('error', reject)

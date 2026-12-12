@@ -12,6 +12,7 @@ import {
 	MUTATE_CHECK_SCRIPT,
 	MUTATE_SCRIPT,
 	WORKSPACE_ROOT,
+	isProcessRunning,
 	readTreeDigest,
 	renderEditFile,
 	runSkillScript,
@@ -2116,14 +2117,7 @@ describe('mutate.ts', () => {
 					typeof tree === 'object' && tree !== null && 'child' in tree && 'grandchild' in tree
 						? [tree.child, tree.grandchild].filter((pid): pid is number => typeof pid === 'number')
 						: []
-				const alive = pids.filter((pid) => {
-					try {
-						process.kill(pid, 0)
-						return true
-					} catch {
-						return false
-					}
-				})
+				const alive = pids.filter((pid) => isProcessRunning(pid))
 				started.push(...alive)
 				expect(pids, 'the hung command recorded itself and its child').toHaveLength(2)
 				expect(alive, 'every process of the hung tree is gone').toStrictEqual([])

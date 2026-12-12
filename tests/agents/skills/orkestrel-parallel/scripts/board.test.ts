@@ -92,6 +92,7 @@ import {
 	runFlagRefusals,
 	runSkillScript,
 	spawnSkillScript,
+	supportsDenial,
 	writeBoardRecord,
 } from '../../../../setupServer.js'
 
@@ -1238,7 +1239,7 @@ describe('board.ts', () => {
 			expect(readdirSync(messagesDir)).toHaveLength(515)
 		})
 
-		it('never resurrects a superseded entry when its shorter-ttl superseder expires first or target stays locked', () => {
+		it('never resurrects a superseded entry when its shorter-ttl superseder expires first or target stays locked', (context) => {
 			const scratch = allocateScratch('board-nonresurrect-short-ttl-')
 			const dirs = requireBoardStore(join(scratch.path, 'board'))
 			const now = Date.now()
@@ -1282,6 +1283,13 @@ describe('board.ts', () => {
 				text: 'locked all-clear',
 				supersedes: [1],
 			})
+			context.skip(
+				!supportsDenial(
+					(dir) => denySingleFileDelete(dir, writeBoardRecord(dir, 1, {})),
+					(dir) => rmSync(join(dir, '000000000001.json')),
+				),
+				'the host lets this process delete a file the denial withholds deletion of, so no lock holds the target',
+			)
 			const releaseLock = denySingleFileDelete(lockedDirs.messages, targetFile)
 			try {
 				evictBoardStore(lockedDirs, now, hostname())
@@ -1298,7 +1306,14 @@ describe('board.ts', () => {
 			expect(readdirSync(lockedDirs.messages)).toStrictEqual([])
 		})
 
-		it('retains a passive superseder while its superseded target remains locked under passive capacity eviction', () => {
+		it('retains a passive superseder while its superseded target remains locked under passive capacity eviction', (context) => {
+			context.skip(
+				!supportsDenial(
+					(dir) => denySingleFileDelete(dir, writeBoardRecord(dir, 1, {})),
+					(dir) => rmSync(join(dir, '000000000001.json')),
+				),
+				'the host lets this process delete a file the denial withholds deletion of, so no lock holds the target',
+			)
 			const scratch = allocateScratch('board-nonresurrect-passive-')
 			const dirs = requireBoardStore(join(scratch.path, 'board'))
 			const now = Date.now()
@@ -1759,7 +1774,11 @@ describe('board.ts', () => {
 			expect(isPlainObject(statusRun.json) ? statusRun.json.corrupt : undefined).toBe(1)
 		})
 
-		it('exits 75 on --read and --status when messages directory denies listing', () => {
+		it('exits 75 on --read and --status when messages directory denies listing', (context) => {
+			context.skip(
+				!supportsDenial(denyDirectoryRead, (dir) => readdirSync(dir)),
+				'the host lets this process list a directory the denial withholds read from, so no listing fails',
+			)
 			const scratch = allocateScratch('board-eperm-')
 			const root = scratch.ensure('board')
 			const messages = scratch.ensure('board/messages')
@@ -1972,7 +1991,7 @@ describe('board.ts', () => {
 			expect(readJSONEntries(selfRead).map((entry) => entry.sequence)).toStrictEqual([2, 3])
 		})
 
-		it('exits 75 on --wait when seen directory is blocked or refuses writes', async () => {
+		it('exits 75 on --wait when seen directory is blocked or refuses writes', async (context) => {
 			const scratch = allocateScratch('board-wait-seen-fail-')
 			const root = join(scratch.path, 'board')
 			expect(
@@ -1982,6 +2001,20 @@ describe('board.ts', () => {
 				).status,
 			).toBe(0)
 
+			scratch.write(join('board', 'sessions', hashSessionId('waiter-file'), 'seen'), 'blocker')
+			const fileBlockedCode = await executeWait({
+				root,
+				session: 'waiter-file',
+				cwd: scratch.path,
+				cap: 2,
+				json: true,
+			})
+			expect(fileBlockedCode).toBe(75)
+
+			context.skip(
+				!supportsDenial(denyDirectoryWrite, (dir) => mkdirSync(join(dir, 'probe'))),
+				'the host lets this process write into a directory the denial withholds writes from, so no write fails',
+			)
 			const blockedDir = join(root, 'sessions', hashSessionId('waiter-blocked'), 'seen')
 			mkdirSync(blockedDir, { recursive: true })
 			const restore = denyDirectoryWrite(blockedDir)
@@ -1997,19 +2030,13 @@ describe('board.ts', () => {
 			} finally {
 				restore()
 			}
-
-			scratch.write(join('board', 'sessions', hashSessionId('waiter-file'), 'seen'), 'blocker')
-			const fileBlockedCode = await executeWait({
-				root,
-				session: 'waiter-file',
-				cwd: scratch.path,
-				cap: 2,
-				json: true,
-			})
-			expect(fileBlockedCode).toBe(75)
 		})
 
-		it('exits 75 immediately when seen directory becomes unreadable while --wait is parked', async () => {
+		it('exits 75 immediately when seen directory becomes unreadable while --wait is parked', async (context) => {
+			context.skip(
+				!supportsDenial(denyDirectoryRead, (dir) => readdirSync(dir)),
+				'the host lets this process list a directory the denial withholds read from, so no listing fails',
+			)
 			const scratch = allocateScratch('board-wait-mid-seen-fail-')
 			const root = join(scratch.path, 'board')
 			const seenDir = join(root, 'sessions', hashSessionId('waiter-midfail'), 'seen')
@@ -2146,7 +2173,8 @@ describe('board.ts', () => {
 				{ cwd: scratch.path },
 			)
 			await waitForWaiterReady(root)
-			waitProc.child.kill()
+			// SIGKILL runs no handler on any host, so the dead waiter leaves its descriptor behind.
+			waitProc.child.kill('SIGKILL')
 			await waitProc.result
 			expect(readdirSync(join(root, 'waiters'))).toHaveLength(1)
 
@@ -2421,9 +2449,9 @@ describe('board.ts', () => {
 			expect(secondStop.stderr).toBe('')
 		})
 
-		it.each(['SessionStart', 'UserPromptSubmit', 'Stop'])(
+		it.for(['SessionStart', 'UserPromptSubmit', 'Stop'])(
 			'falls back to normalized cwd identity when session_id is absent and exits 0 when seen cursor is blocked or unwritable on %s',
-			(eventName) => {
+			(eventName, context) => {
 				const scratch = allocateScratch(`board-hook-guard-${eventName}-`)
 				const root = join(scratch.path, 'board')
 				const setupPost = runBoard(
@@ -2475,6 +2503,10 @@ describe('board.ts', () => {
 				expect(fileBlockedRun.stdout).toBe('')
 				expect(fileBlockedRun.stderr).toBe('')
 
+				context.skip(
+					!supportsDenial(denyDirectoryWrite, (dir) => mkdirSync(join(dir, 'probe'))),
+					'the host lets this process write into a directory the denial withholds writes from, so no write fails',
+				)
 				const deniedDir = join(root, 'sessions', hashSessionId('claude-acl-denied'), 'seen')
 				mkdirSync(deniedDir, { recursive: true })
 				const restore = denyDirectoryWrite(deniedDir)

@@ -134,10 +134,11 @@ function writeToolShim(repoRoot: string, pkgName: string, binName: string): void
 		`@"${process.execPath}" "%~dp0\\..\\${pkgName}\\bin\\${binName}.mjs" %*\r\n`,
 		'utf8',
 	)
+	// A POSIX shell runs a `.bin` shim only with its execute bit set, as npm installs one.
 	writeFileSync(
 		join(dotBinDir, binName),
 		`#!/bin/sh\nexec "${process.execPath}" "$(dirname "$0")/../${pkgName}/bin/${binName}.mjs" "$@"\n`,
-		'utf8',
+		{ encoding: 'utf8', mode: 0o755 },
 	)
 }
 
