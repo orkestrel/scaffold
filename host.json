@@ -772,7 +772,7 @@
 			"storage": "claude/agents/orkestrel.md",
 			"destination": ".claude/agents/orkestrel.md",
 			"executable": false,
-			"digest": "429dc4d4bec51fa1b90be1b4893da37abcba212d1d8fe6f124bb148a86e44ab5"
+			"digest": "f13092957ab9baa0b32788429a81d79d519fba8a9d7a8bd2d0db4cf395050f00"
 		},
 		{
 			"storage": "claude/agents/planner.md",
@@ -1264,7 +1264,7 @@
 			"storage": "guides/agent.md",
 			"destination": "guides/agent.md",
 			"executable": false,
-			"digest": "710b29cb31f092d328a1170eba458dba90a58dc4a1a93f9def126c1a93928c47"
+			"digest": "869a6a2e18ef608a4514ea4b26abb693c6a151516f135695bc1b7a61f2e6dc5f"
 		},
 		{
 			"storage": "guides/brief.md",
@@ -1306,7 +1306,7 @@
 			"storage": "guides/contract.md",
 			"destination": "guides/contract.md",
 			"executable": false,
-			"digest": "164582960cfbedbf3b2965fb2a8d3a8927caf99d4eae1b8f118ec07a8d0d0c78"
+			"digest": "887ed79831447a43b2796008314b70ee89f56d944f3795f2af905d53ac4739f8"
 		},
 		{
 			"storage": "guides/csv.md",
@@ -1318,7 +1318,7 @@
 			"storage": "guides/database.md",
 			"destination": "guides/database.md",
 			"executable": false,
-			"digest": "7702be0009be72926032703e199c7e8260f7f9a361ee5f90dec108fb8cb1dca1"
+			"digest": "6d2c7815c10c81185f3721d43fceaf555b8c7a76e51887aa81ccfc9a511400ca"
 		},
 		{
 			"storage": "guides/emitter.md",
@@ -1372,7 +1372,7 @@
 			"storage": "guides/interpret.md",
 			"destination": "guides/interpret.md",
 			"executable": false,
-			"digest": "b8ca5c7a23ad8d525ebbdfbc783ab71554ae5085f55d910713ee0fa8eeb13af4"
+			"digest": "59eb7ad99ebbb70e2aee68016e825e5a683cb32e38b9eb7399fb49b9961ea72e"
 		},
 		{
 			"storage": "guides/jsonrpc.md",
@@ -1468,7 +1468,7 @@
 			"storage": "guides/queue.md",
 			"destination": "guides/queue.md",
 			"executable": false,
-			"digest": "b4ea04190a3a07939d697d64e1b48b55a9979953b7566770912bd6aeda42440a"
+			"digest": "fa06f4bc6ea03d401e74f7bbd9bdcbc4a8dd946ed79a386b0970590a569f2fba"
 		},
 		{
 			"storage": "guides/rater.md",
@@ -1558,7 +1558,7 @@
 			"storage": "guides/timeout.md",
 			"destination": "guides/timeout.md",
 			"executable": false,
-			"digest": "0dea8cc9970bc9b78d674d0f0944dbbd3a51d8f13c6fde919724b314ad3b351d"
+			"digest": "0acd104a19c1fa72d374212889310222e0b3fc0d2e5ab78d4905ebf54f45a654"
 		},
 		{
 			"storage": "guides/tool.md",
@@ -1594,13 +1594,13 @@
 			"storage": "guides/worker.md",
 			"destination": "guides/worker.md",
 			"executable": false,
-			"digest": "2d00a2ff7b5954f386fc67d9d2ef901f8282c501d9657f131484a5cdefdf537e"
+			"digest": "1e101b06f88e64d05c6ba94df55220cb87c9cdb1168d1125c3c46b3116c03d2e"
 		},
 		{
 			"storage": "guides/workflow.md",
 			"destination": "guides/workflow.md",
 			"executable": false,
-			"digest": "fe6baccde7ae2ede7025c3901073fd5269408017fecd5c0c4523dc35494e84b6"
+			"digest": "c200a9c838b02f60a876f15a35def07323256892a0e86102f415b37da71f4e56"
 		},
 		{
 			"storage": "guides/workspace.md",
@@ -1734,5 +1734,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "063c96d29115a046bf44aa38e7ec8098a591ec08c241f6a45cb329ca592a180c"
+	"digest": "3173d9e2bff09c4021eeb84052b65190211fb9bfdea4fc59a77aac8f4af43f12"
 }
