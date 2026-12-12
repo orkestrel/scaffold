@@ -112,8 +112,12 @@ describe('ARTIFACT_TEMPLATES pointer documents', () => {
 		const steps = [root, ARTIFACT_TEMPLATES.docs.agents].map((text) => {
 			const lines = text.split(/\r\n|\n/u)
 			const rest = lines.slice(lines.indexOf('## Work loop') + 1)
-			const end = rest.findIndex((line) => line.startsWith('## '))
-			return (end === -1 ? rest : rest.slice(0, end)).flatMap((line) => {
+			// The steps are the first ordered list of the section; it ends at the first line that is
+			// neither blank, a numbered item, nor an indented continuation, so a later list stays out.
+			const start = rest.findIndex((line) => /^\d+\. /u.test(line))
+			const list = start === -1 ? [] : rest.slice(start)
+			const end = list.findIndex((line) => line !== '' && !/^(?:\d+\. |\s)/u.test(line))
+			return (end === -1 ? list : list.slice(0, end)).flatMap((line) => {
 				const name = /^\d+\. \*\*([^*]+)\.\*\*/u.exec(line)?.[1]
 				return name === undefined ? [] : [name]
 			})
