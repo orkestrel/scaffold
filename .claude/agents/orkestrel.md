@@ -25,7 +25,7 @@ Use the catalog strictly for release layer order (`.agents/skills/orkestrel-publ
 | ----------------------- | --------- | ----- |
 | `@orkestrel/abort`      | `0.0.22`  | L1    |
 | `@orkestrel/agent`      | `0.0.57`  | L5    |
-| `@orkestrel/brief`      | `0.0.30`  | L5    |
+| `@orkestrel/brief`      | `0.0.32`  | L5    |
 | `@orkestrel/browser`    | `0.0.41`  | L5    |
 | `@orkestrel/budget`     | `0.0.23`  | L1    |
 | `@orkestrel/capture`    | `0.0.21`  | L4    |
@@ -87,7 +87,7 @@ Use the catalog strictly for release layer order (`.agents/skills/orkestrel-publ
 
 - `@orkestrel/abort`: runtime `@orkestrel/contract` `^0.0.29`
 - `@orkestrel/agent`: runtime `@orkestrel/tool` `^0.0.29`, `@orkestrel/abort` `^0.0.22`, `@orkestrel/queue` `^0.0.30`, `@orkestrel/budget` `^0.0.23`, `@orkestrel/ndjson` `^0.0.23`, `@orkestrel/emitter` `^0.0.21`, `@orkestrel/timeout` `^0.0.22`, `@orkestrel/contract` `^0.0.29`, `@orkestrel/database` `^0.0.34`, `@orkestrel/workflow` `^0.0.36`, `@orkestrel/workspace` `^0.0.26`
-- `@orkestrel/brief`: runtime `@orkestrel/reason` `^0.0.28`, `@orkestrel/emitter` `^0.0.21`, `@orkestrel/contract` `^0.0.29`, `@orkestrel/interpret` `^0.0.39`
+- `@orkestrel/brief`: runtime `@orkestrel/reason` `^0.0.29`, `@orkestrel/emitter` `^0.0.22`, `@orkestrel/contract` `^0.0.30`, `@orkestrel/interpret` `^0.0.41`
 - `@orkestrel/browser`: runtime `@orkestrel/mcp` `^0.0.49`, `@orkestrel/html` `^0.0.25`, `@orkestrel/pool` `^0.0.26`, `@orkestrel/tool` `^0.0.29`, `@orkestrel/codec` `^0.0.17`, `@orkestrel/router` `^0.0.28`, `@orkestrel/server` `^0.0.34`, `@orkestrel/emitter` `^0.0.21`, `@orkestrel/process` `^0.0.25`, `@orkestrel/contract` `^0.0.29`, `@orkestrel/markdown` `^0.0.28`, `@orkestrel/websocket` `^0.0.24`
 - `@orkestrel/budget`: runtime `@orkestrel/contract` `^0.0.29`
 - `@orkestrel/capture`: runtime `@orkestrel/image` `^0.0.1`, `@orkestrel/ndjson` `^0.0.23`, `@orkestrel/console` `^0.0.26`, `@orkestrel/process` `^0.0.25`, `@orkestrel/timeout` `^0.0.22`, `@orkestrel/contract` `^0.0.29`; peer `vite` `^8.3.8`, `vitest` `^5.1.0`, `playwright` `^1.65.0`, `@orkestrel/test` `^0.0.57`, `@vitest/browser-playwright` `^5.0.5`
