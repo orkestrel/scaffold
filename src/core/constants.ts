@@ -988,7 +988,7 @@ export const SHOWCASE_OVERRIDES: Readonly<Record<string, Readonly<Record<string,
 /** Lists the development dependencies a private server application adds. */
 export const APP_SERVER_DEV_DEPENDENCIES: Readonly<Record<string, string>> = Object.freeze({
 	'@orkestrel/emitter': manifest.dependencies['@orkestrel/emitter'],
-	'@orkestrel/middleware': '^0.0.42',
-	'@orkestrel/router': '^0.0.28',
-	'@orkestrel/server': '^0.0.34',
+	'@orkestrel/middleware': '^0.0.43',
+	'@orkestrel/router': '^0.0.29',
+	'@orkestrel/server': '^0.0.35',
 })

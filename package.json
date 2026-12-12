@@ -1,6 +1,6 @@
 {
 	"name": "@orkestrel/scaffold",
-	"version": "0.0.162",
+	"version": "0.0.163",
 	"description": "Scaffold workspaces with commands: new, audit, surface, repair, catalog, and overwrite.",
 	"keywords": [
 		"audit",
@@ -100,20 +100,20 @@
 		"prepublishOnly": "npm run format:check && npm run lint:check && npm run check && npm run build && npm test && npm run test:templates && npm run test:distribution -- --mode release"
 	},
 	"dependencies": {
-		"@orkestrel/console": "^0.0.26",
-		"@orkestrel/contract": "^0.0.29",
-		"@orkestrel/emitter": "^0.0.21",
-		"@orkestrel/markdown": "^0.0.28",
-		"@orkestrel/process": "^0.0.25",
-		"@orkestrel/template": "^0.0.22"
+		"@orkestrel/console": "^0.0.27",
+		"@orkestrel/contract": "^0.0.30",
+		"@orkestrel/emitter": "^0.0.22",
+		"@orkestrel/markdown": "^0.0.29",
+		"@orkestrel/process": "^0.0.26",
+		"@orkestrel/template": "^0.0.23"
 	},
 	"devDependencies": {
 		"@microsoft/api-extractor": "^7.60.2",
-		"@orkestrel/browser": "^0.0.41",
-		"@orkestrel/guide": "^0.0.38",
-		"@orkestrel/html": "^0.0.25",
-		"@orkestrel/probe": "^0.0.36",
-		"@orkestrel/test": "^0.0.57",
+		"@orkestrel/browser": "^0.0.42",
+		"@orkestrel/guide": "^0.0.39",
+		"@orkestrel/html": "^0.0.26",
+		"@orkestrel/probe": "^0.0.37",
+		"@orkestrel/test": "^0.0.58",
 		"@types/node": "^24.19.4",
 		"@vitest/browser-playwright": "^5.1.2",
 		"oxfmt": "^0.81.0",
