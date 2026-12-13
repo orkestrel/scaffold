@@ -28,7 +28,7 @@ Use the catalog strictly for release layer order (`.agents/skills/orkestrel-publ
 | `@orkestrel/brief`      | `0.0.34`  | L5    |
 | `@orkestrel/browser`    | `0.0.44`  | L5    |
 | `@orkestrel/budget`     | `0.0.25`  | L1    |
-| `@orkestrel/capture`    | `0.0.23`  | L4    |
+| `@orkestrel/capture`    | `0.0.24`  | L4    |
 | `@orkestrel/codec`      | `0.0.19`  | L1    |
 | `@orkestrel/console`    | `0.0.28`  | L2    |
 | `@orkestrel/contract`   | `0.0.31`  | L0    |
@@ -90,7 +90,7 @@ Use the catalog strictly for release layer order (`.agents/skills/orkestrel-publ
 - `@orkestrel/brief`: runtime `@orkestrel/reason` `^0.0.30`, `@orkestrel/emitter` `^0.0.23`, `@orkestrel/contract` `^0.0.31`, `@orkestrel/interpret` `^0.0.42`
 - `@orkestrel/browser`: runtime `@orkestrel/mcp` `^0.0.51`, `@orkestrel/html` `^0.0.27`, `@orkestrel/pool` `^0.0.28`, `@orkestrel/tool` `^0.0.31`, `@orkestrel/codec` `^0.0.19`, `@orkestrel/router` `^0.0.30`, `@orkestrel/server` `^0.0.36`, `@orkestrel/emitter` `^0.0.23`, `@orkestrel/process` `^0.0.27`, `@orkestrel/contract` `^0.0.31`, `@orkestrel/markdown` `^0.0.30`, `@orkestrel/websocket` `^0.0.26`
 - `@orkestrel/budget`: runtime `@orkestrel/contract` `^0.0.31`
-- `@orkestrel/capture`: runtime `@orkestrel/image` `^0.0.4`, `@orkestrel/ndjson` `^0.0.25`, `@orkestrel/console` `^0.0.28`, `@orkestrel/process` `^0.0.27`, `@orkestrel/timeout` `^0.0.24`, `@orkestrel/contract` `^0.0.31`; peer `vite` `^8.3.8`, `vitest` `^5.1.0`, `playwright` `^1.65.0`, `@orkestrel/test` `^0.0.59`, `@vitest/browser-playwright` `^5.0.5`
+- `@orkestrel/capture`: runtime `@orkestrel/image` `^0.0.4`, `@orkestrel/ndjson` `^0.0.25`, `@orkestrel/console` `^0.0.28`, `@orkestrel/process` `^0.0.27`, `@orkestrel/timeout` `^0.0.24`, `@orkestrel/contract` `^0.0.31`; peer `vite` `^8.3.8`, `vitest` `^5.1.0`, `playwright` `^1.65.0`, `@orkestrel/test` `^0.0.60`, `@vitest/browser-playwright` `^5.0.5`
 - `@orkestrel/codec`: runtime `@orkestrel/contract` `^0.0.31`
 - `@orkestrel/console`: runtime `@orkestrel/emitter` `^0.0.23`, `@orkestrel/contract` `^0.0.31`
 - `@orkestrel/csv`: runtime `@orkestrel/codec` `^0.0.19`, `@orkestrel/contract` `^0.0.31`
