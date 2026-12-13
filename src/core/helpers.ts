@@ -603,7 +603,7 @@ export function isRetainedPath(path: string): boolean {
  * import { isFloorPath } from '@orkestrel/scaffold'
  *
  * isFloorPath('AGENTS.md') // true
- * isFloorPath('scripts/codex.sh') // false
+ * isFloorPath('scripts/deps.sh') // false
  * ```
  */
 export function isFloorPath(path: string): boolean {

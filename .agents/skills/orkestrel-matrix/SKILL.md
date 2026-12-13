@@ -19,8 +19,7 @@ Load the files `AGENTS.md` § Authority and loading names together with these ma
 - **Use** for implicit state machines or multi-axis rules where flag combinations hide defects: lifecycles, relations, status flows, permissions, multi-entry doors, concurrency interleavings, and ranking.
 - **Refuse** for trivial single-input helpers, low-level parsers, or isolated UI rendering; cover those in mirrored unit tests.
 - **Hot paths:** On tight loops (validators, tokenizers, parsers, hot dispatch), write a test-only matrix under `tests/fixtures/matrices/<scope>.md` without adding runtime state-machine tables or allocations to `src/`.
-
-When a user ruling or § Runtime promotion gate admits a runtime table on a dispatch path, evaluate the table one time over its finite subject domain at construction, answer each call by lookup, and refuse a table whose subject domain is unbounded.
+- **Runtime tables:** When a ruling or § Runtime promotion gate admits a runtime dispatch table, evaluate it one time over its finite subject domain at construction, answer calls by lookup, and refuse unbounded domains.
 
 ## Extract implicit state machines
 

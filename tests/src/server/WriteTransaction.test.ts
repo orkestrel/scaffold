@@ -211,17 +211,17 @@ describe('WriteTransaction staging', () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
 			const target = join(workspace.path, 'project')
-			const source = workspace.write('host/codex.sh', '#!/bin/sh\necho hi\n')
-			const transaction = new WriteTransaction(target, ['scripts/codex.sh', 'missing.md'])
+			const source = workspace.write('host/deps.sh', '#!/bin/sh\necho hi\n')
+			const transaction = new WriteTransaction(target, ['scripts/deps.sh', 'missing.md'])
 			try {
 				expect(
 					captureScaffoldCode(() =>
 						transaction.copy('missing.md', join(workspace.path, 'host/absent.md'), false),
 					),
 				).toBe('TARGET')
-				transaction.copy('scripts/codex.sh', source, false)
-				expect(transaction.commit()).toEqual(['scripts/codex.sh'])
-				expect(readFileSync(join(target, 'scripts/codex.sh'), 'utf8')).toBe('#!/bin/sh\necho hi\n')
+				transaction.copy('scripts/deps.sh', source, false)
+				expect(transaction.commit()).toEqual(['scripts/deps.sh'])
+				expect(readFileSync(join(target, 'scripts/deps.sh'), 'utf8')).toBe('#!/bin/sh\necho hi\n')
 			} finally {
 				transaction.discard()
 			}
@@ -237,12 +237,12 @@ describe('WriteTransaction staging', () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
 			const target = join(workspace.path, 'project')
-			const source = workspace.write('host/codex.sh', '#!/bin/sh\n')
-			const transaction = new WriteTransaction(target, ['scripts/codex.sh'])
+			const source = workspace.write('host/deps.sh', '#!/bin/sh\n')
+			const transaction = new WriteTransaction(target, ['scripts/deps.sh'])
 			try {
-				transaction.copy('scripts/codex.sh', source, true)
+				transaction.copy('scripts/deps.sh', source, true)
 				transaction.commit()
-				expect(lstatSync(join(target, 'scripts/codex.sh')).mode & 0o111).not.toBe(0)
+				expect(lstatSync(join(target, 'scripts/deps.sh')).mode & 0o111).not.toBe(0)
 			} finally {
 				transaction.discard()
 			}
@@ -258,13 +258,13 @@ describe('WriteTransaction staging', () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
 			const target = join(workspace.path, 'project')
-			const source = workspace.write('host/codex.sh', '#!/bin/sh\n')
+			const source = workspace.write('host/deps.sh', '#!/bin/sh\n')
 			chmodSync(source, 0o755)
-			const transaction = new WriteTransaction(target, ['scripts/codex.sh'])
+			const transaction = new WriteTransaction(target, ['scripts/deps.sh'])
 			try {
-				transaction.copy('scripts/codex.sh', source, false)
+				transaction.copy('scripts/deps.sh', source, false)
 				transaction.commit()
-				expect(lstatSync(join(target, 'scripts/codex.sh')).mode & 0o111).toBe(0)
+				expect(lstatSync(join(target, 'scripts/deps.sh')).mode & 0o111).toBe(0)
 			} finally {
 				transaction.discard()
 			}

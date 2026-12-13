@@ -31,7 +31,7 @@ Access: Claude Code/CLI; Codex native/CLI; Cursor CLI (Grok 4.7 Extra High); Ant
 - Each harness orchestrates on its frontier engine (Fable/Opus, Astra, Grok, Carbon/Neon) and maps roles from § Roles.
 - Dispatch Fable 5.2 only for deep-round lanes, seam-stop consultations, or user-named wording/design questions.
 - Run a deep round (blind read-only Fable 5.2 + Carbon) when usage allows for user request, cross-package contract/protocol, irreversible action, or unresolved frontier seam.
-- Keep routine design, audit, review, falsify, and verification on the frontier pair (`Opus 5.5` + `Neon` or `Astra`).
+- Keep routine design, audit, review, and falsify on the frontier pair (`Opus 5.5` + `Neon` or `Astra`).
 - If a deep engine is dark, log it per `sessions.md` § Benches and seat its fallback: `Opus 5.5` for Fable; `Neon` then `Astra` `xhigh` for Carbon.
 - On Antigravity, reach Carbon through `/swarm` (`gemini-4-carbon-high`), `invoke_subagent` `Model: "inherit"` under Carbon parent, or `agy` CLI; mark dark if all three fail.
 - Codex and Antigravity run native mapped roles without probing external benches unless cross-family pairing is dispatched; Claude Code drives external frontier benches unless dark.
@@ -57,7 +57,6 @@ Access: Claude Code/CLI; Codex native/CLI; Cursor CLI (Grok 4.7 Extra High); Ant
 
 - Capability names default lane (`reviewer` accepts objective). `planner` holds subjective deep/consult lanes; `analyst` (or objective `planner` on Carbon) holds objective.
 - Qualify `census`: `map.ts --census` counts terms; `discovery.ts` lists tests; `bindings.md` sweeps keys; `plan.md` class census maps one defect class across packages.
-- Route scoped compliance to the closed-shape `reviewer` charter (`sonnet`/`sol`/`hydrogen` engines); keep contracts, Checkpoint A, and claims on frontier `opus`/`astra`/`neon` engines.
 - Unlisted harnesses map capabilities in roster and add a column when carrying campaigns. `.agents/transports/<harness>.md` owns bench transport; `.claude/agents/`, `.codex/agents/`, `.gemini/agents/` hold charters.
 
 ## Routing
@@ -71,4 +70,4 @@ Access: Claude Code/CLI; Codex native/CLI; Cursor CLI (Grok 4.7 Extra High); Ant
 - Route measurement-instrument authoring to a writer (`opus`, `astra`, `neon`, `builder`), never `verifier`.
 - Orchestrator runs release visits and install chains (commits/installs); `verifier` reruns size-gate checks on the committed result.
 - Record mechanical source adoption as Orchestrator integration or a writer unit; reserve `verifier` for zero-edit gate runs.
-- On native Codex/Gemini, run runtime-claim falsify lanes on frontier `Astra`/`Neon` engines and compliance on closed-shape `Sol`/`Hydrogen` engines; keep mechanical tiers off claim lanes.
+- Route scoped compliance to closed-shape `reviewer` (`sonnet`/`sol`/`hydrogen`); keep contracts, Checkpoint A, and runtime claims on frontier `opus`/`astra`/`neon`; keep mechanical tiers off claim lanes.

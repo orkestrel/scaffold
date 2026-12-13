@@ -17,7 +17,7 @@ The user's current instruction wins. `references/release.md` binds every release
 
 ## Scripts
 
-Run from the package or checkout root with `node`. Defer exact flag lists to each script's opening comment or `--help`, and see [recovery.md](references/recovery.md) for exit codes and edge cases.
+Run from the package or checkout root with `node`. Defer exact flag lists to each script's opening comment, and see [recovery.md](references/recovery.md) for exit codes and edge cases.
 
 | Script               | Role                                                                                                                                                                                                                                  |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

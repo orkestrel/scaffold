@@ -35,7 +35,10 @@
 
 ## Cloud
 
-- Cloud setup installs `@openai/codex` without auth; start live sessions with `codex login --device-auth`.
 - If remote `npm ci` fails with `EBADDEVENGINES`, run `scripts/npm.sh` and retry.
 - `scripts/deps.sh` reinstalls when lockfile digest differs from `node_modules/.orkestrel-lock.sha256`; write the marker only after `npm ci` succeeds.
 - If remote browser launch reports `Executable doesn't exist`, run `scripts/browsers.sh` and retry before diagnosing a defect.
+- When a Cloud trial needs a clean tree, run each phase in a fresh clone or scratch copy.
+- When the Cloud stop hook asks to commit and push, a dispatched role refuses; a peer session follows its brief.
+- Read a Cloud session's result from its log in the parent session; a subagent cannot load the remote trigger.
+- Ask every Cloud brief for a short structured final message; the log reader truncates long reports.

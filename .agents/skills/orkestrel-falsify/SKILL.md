@@ -10,7 +10,7 @@ One round ending with a ruling. `.agents/orchestration.md` § Size gate decides 
 
 ## Scripts
 
-Run from the checkout root with `node`. Read `references/scripts.md` (and `--help` or opening comments) before its first run in a session, including how a review lane runs the script in a copy of the commit under review.
+Run from the checkout root with `node`. Read `references/scripts.md` and each script's opening comments before its first run in a session, including how a review lane runs the script in a copy of the commit under review.
 
 - `scripts/mutate.ts` runs a mutation probe from an edit file (`--edits`), restores a run left by a forced kill (`--restore`), and lists or runs function-body sweeps (`--sweep`).
 

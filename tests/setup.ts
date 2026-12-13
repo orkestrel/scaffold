@@ -3173,7 +3173,7 @@ export const MATERIALIZED_PATHS = [
 	'.claude/agents/orkestrel.md',
 	'.claude/rules/names.md',
 	'guides/guide.md',
-	'scripts/codex.sh',
+	'scripts/deps.sh',
 ]
 
 /**

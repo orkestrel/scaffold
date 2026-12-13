@@ -21,7 +21,7 @@ checkout, converge formatting with one oxfmt write pass over your owned files, t
 each run per .agents/skills/orkestrel-parallel/SKILL.md § Bound the host.
 Write files per AGENTS.md § Non-negotiable rules, and report every other command you run that
 starts a process.
-Audit constraint-heavy output before return per .claude/rules/{architecture,names,writing}.md: centralize repeated logic, name lifecycle aborts abort rather than cancel, remove banned prose words, refuse compound entity members, and pair every code token with a noun.
+Run .claude/rules/quality.md § Completion before return.
 
 Refuse what AGENTS.md § Non-negotiable rules and .agents/orchestration.md § Permission floor forbid. Stop only per
 .agents/orchestration.md § Deviation protocol.

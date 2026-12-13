@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { isArray, isRecord } from '@orkestrel/contract'
 import { createLoopback, createScratch } from '@orkestrel/test/server'
 import {
+	buildNpmEnvironment,
 	DEFAULT_WAIT,
 	OPTIONS,
 	POLL_MS,
@@ -16,6 +17,7 @@ import {
 	parseJSONRecord,
 	pollTarball,
 	readErrorCode,
+	readListing,
 	readManifestName,
 	readString,
 	resolveWait,
@@ -238,12 +240,12 @@ describe('window.ts', () => {
 		}
 	})
 
-	it('waits 300 seconds by default for login, publish, and confirm, and 0 for whoami', () => {
-		expect(DEFAULT_WAIT).toBe(300)
+	it('waits 600 seconds by default for login, publish, and confirm, and 0 for whoami', () => {
+		expect(DEFAULT_WAIT).toBe(600)
 		expect(DEFAULT_WAIT).toBeLessThanOrEqual(WAIT_LIMIT)
-		expect(resolveWait(undefined, 'login')).toBe(300)
-		expect(resolveWait(undefined, 'publish')).toBe(300)
-		expect(resolveWait(undefined, 'confirm')).toBe(300)
+		expect(resolveWait(undefined, 'login')).toBe(600)
+		expect(resolveWait(undefined, 'publish')).toBe(600)
+		expect(resolveWait(undefined, 'confirm')).toBe(600)
 		expect(resolveWait(undefined, 'whoami')).toBe(0)
 		expect(resolveWait('15', 'whoami')).toBe(15)
 	})
@@ -435,7 +437,12 @@ describe('window.ts', () => {
 				version: '1.0.0',
 				exit: 0,
 				accepted: true,
+				listed: true,
 				confirmed: false,
+				tarball: {
+					url: `${registry.url}@fixture/pkg/-/@fixture/pkg-1.0.0.tgz`,
+					served: false,
+				},
 				journal: 'tmp/units/publish--fixture-pkg.log',
 			})
 			expect(scratch.read('tmp/units/publish--fixture-pkg.log') ?? '').toContain(
@@ -526,7 +533,9 @@ describe('window.ts', () => {
 				directory: 'first',
 				name: '@fixture/first',
 				accepted: false,
+				listed: false,
 				confirmed: false,
+				tarball: { served: false },
 				code: 'E403',
 			})
 			expect(scratch.has('tmp/units/publish--fixture-first.log')).toBe(true)
@@ -908,7 +917,12 @@ describe('window.ts', () => {
 					name: '@fixture/pkg',
 					version: '1.0.0',
 					accepted: true,
+					listed: true,
 					confirmed: true,
+					tarball: {
+						url: `${registry.url}@fixture/pkg/-/@fixture/pkg-1.0.0.tgz`,
+						served: true,
+					},
 				})
 				expect(registry.requests.filter((line) => line.includes('/-/@fixture/'))).toEqual([
 					'HEAD /@fixture/pkg/-/@fixture/pkg-1.0.0.tgz',
@@ -1051,6 +1065,91 @@ describe('window.ts', () => {
 			const result = runNpm(['--version'])
 			expect(result.status).toBe(0)
 			expect(/^\d+\.\d+\.\d+/u.test(result.stdout.trim())).toBe(true)
+		})
+
+		it('strips offline npm config variables regardless of case and forces online reads', async () => {
+			const clean = buildNpmEnvironment({
+				PATH: 'x',
+				npm_config_offline: 'true',
+				NPM_CONFIG_PREFER_OFFLINE: 'true',
+				npm_config_prefer_online: 'false',
+				npm_config_registry: 'https://registry.example.test/',
+			})
+			expect(clean).toEqual({
+				PATH: 'x',
+				npm_config_registry: 'https://registry.example.test/',
+				npm_config_prefer_online: 'true',
+			})
+			const scratch = createScratch({ prefix: 'orkestrel-window-online-' })
+			const registry = await createPublishRegistry('fixture', [], {
+				delays: new Map([['@fixture/pkg', 0]]),
+			})
+			try {
+				scratch.write('pkg/package.json', '{"name":"@fixture/pkg","version":"1.0.0"}')
+				const published = await spawnSkillScript(
+					WINDOW_SCRIPT,
+					['--publish', 'pkg', '--otp', '123456', '--wait', '0'],
+					{
+						cwd: scratch.path,
+						env: {
+							...buildWhoamiEnvironment(scratch.path, registry),
+							npm_config_offline: 'true',
+							NPM_CONFIG_PREFER_OFFLINE: 'true',
+						},
+					},
+				)
+				expect(published.status).toBe(0)
+			} finally {
+				await registry.destroy()
+				scratch.destroy()
+			}
+		})
+
+		it('logs non-E404 listing failures to stderr while staying silent on E404', async () => {
+			const server = await createLoopback(
+				createServer((request, response) => {
+					const path = request.url ?? ''
+					if (path.includes('missing')) {
+						response.writeHead(404, { 'content-type': 'application/json' })
+						response.end(JSON.stringify({ error: 'not found' }))
+						return
+					}
+					response.writeHead(500, { 'content-type': 'application/json' })
+					response.end(JSON.stringify({ error: 'registry unavailable' }))
+				}),
+			)
+			const scratch = createScratch({ prefix: 'orkestrel-window-listing-' })
+			try {
+				const env = buildWhoamiEnvironment(scratch.path, {
+					url: `${server.url}/`,
+					port: server.port,
+					requests: [],
+					destroy: server.destroy,
+				})
+				const notFound = await spawnSkillScript(
+					WINDOW_SCRIPT,
+					['--confirm', '@fixture/missing@1.0.0', '--wait', '0'],
+					{ cwd: scratch.path, env },
+				)
+				expect(notFound.status).toBe(3)
+				expect(notFound.stderr).not.toContain('window: listing')
+				const broken = await spawnSkillScript(
+					WINDOW_SCRIPT,
+					['--confirm', '@fixture/broken@1.0.0', '--wait', '0'],
+					{ cwd: scratch.path, env },
+				)
+				expect(broken.status).toBe(3)
+				expect(broken.stderr).toContain('window: listing @fixture/broken@1.0.0 failed')
+				expect(readListing('@fixture/missing', '1.0.0', READ_MS, buildNpmEnvironment(env))).toEqual(
+					{
+						listed: false,
+						url: undefined,
+					},
+				)
+			} finally {
+				await server.destroy()
+				scratch.destroy()
+			}
 		})
 	})
 

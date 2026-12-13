@@ -1,6 +1,6 @@
 # Release recovery, swap, and adoption edge cases
 
-Detailed script recovery behavior, lock regeneration, tarball swap guards, upload batch resume, and adoption edge cases for `orkestrel-publish`. Run each script with `--help` or read its opening comment for full flag syntax.
+Detailed script recovery behavior, lock regeneration, tarball swap guards, upload batch resume, and adoption edge cases for `orkestrel-publish`. Read each script's opening comment for full flag syntax.
 
 ## Step derivation and receipt reuse (`scripts/steps.ts`)
 
@@ -40,7 +40,7 @@ Detailed script recovery behavior, lock regeneration, tarball swap guards, uploa
 
 - `--publish DIR... --otp CODE` refuses batches whose nearest ancestor `.git` entry is a file (exit `3`) before contacting npm, naming linked worktrees or submodules.
 - `--publish` uploads sequentially with `npm publish --ignore-scripts --otp`, journals under `tmp/units/`, stops on first refusal with the resume point, and confirms each version.
-- `--confirm NAME@VERSION...` polls until `dist.tarball` answers HTTP `200` (`--wait 300` s default per target for CDN lag); only HTTP `200` counts as confirmed.
+- `--confirm NAME@VERSION...` polls until `dist.tarball` answers HTTP `200` (`--wait 600` s default per target for CDN lag); only HTTP `200` counts as confirmed.
 - Exit codes: `0` success, `3` failed check, upload refusal, worktree refusal, or unserved tarball, `64` usage.
 
 ## Adoption and standing baseline readings

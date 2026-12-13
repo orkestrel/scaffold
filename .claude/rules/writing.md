@@ -24,7 +24,7 @@
 
 ## Tokens, references, links
 
-- Wrap code tokens in backticks followed by a noun. Never inflect, pluralize, or verb a code token.
+- Wrap code tokens in backticks. Add the noun after a token only when its form leaves its role open; paths, commands, flags, and literal status values stand alone. Never inflect, pluralize, or verb a code token.
 - Point with `preceding`, `following`, `earlier`, or `later`, never `above` or `below`.
 - Link text is the destination title or a descriptive phrase introduced by `see`. No `here`; no bare URLs in prose.
 - Paraphrase third-party content and link it. Vendored mirrors are fetched bytes and are exempt.

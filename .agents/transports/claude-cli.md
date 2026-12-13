@@ -11,7 +11,6 @@ node .agents/skills/orkestrel-dispatch/scripts/launch.ts --journal tmp/claude/<u
 - Pass `--model opus` for every frontier route, `--model fable` for deep rounds and consultations `.agents/orchestration.md` § Engines admits where usage allows, and `--model sonnet` for bounded closed-shape work.
 - Never pass a fixed Claude model identifier.
 - For read-only print dispatches (`plan`, `design`, `audit`, `review`, `falsify`, `scout`), prefer `--tools "Read,Glob,Grep" --permission-mode dontAsk` over `--permission-mode plan`.
-- That choice makes Claude execute directly without interactive plan-subagent instructions.
 - Pass `--permission-mode acceptEdits` or `auto` for bounded workspace writers per brief scope.
 - Pass `--strict-mcp-config` by default when the brief names no MCP server, and pass `--no-session-persistence` on one-shot probes and single-turn consultations. Retain session persistence when a lane may resume by session id.
 - Watch live milestones with `node .agents/skills/orkestrel-dispatch/scripts/watch.ts --claude tmp/claude/<unit>.jsonl`, or pass `--watch claude` to `launch.ts` on attached runs.
@@ -27,3 +26,4 @@ node .agents/skills/orkestrel-dispatch/scripts/launch.ts --journal tmp/claude/<u
 - Where the binary is absent, name the install command for the `claude` CLI so the Orchestrator can put it to the user in the same turn.
 - Never install, authenticate, or substitute an API key, access token, or copied auth file.
 - Never route orchestration or acceptance across this bridge. Never read credentials, edit, or spawn another agent.
+- Before a `dontAsk` print launch, copy every evidence file outside the checkout under `tmp/claude/` and cite the copy in the brief.

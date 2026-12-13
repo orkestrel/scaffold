@@ -875,9 +875,9 @@ describe('Materializer audit', () => {
 				try {
 					materializer.materialize(plan, target)
 					for (const path of [
-						'scripts/codex.sh',
-						'scripts/cursor.sh',
+						'scripts/browsers.sh',
 						'scripts/deps.sh',
+						'scripts/npm.sh',
 						'scripts/ollama.sh',
 					]) {
 						expect(readFileHex(target, path)).toBe(readFileHex(host, path))
@@ -1019,7 +1019,7 @@ describe('Materializer repair', () => {
 					'package.json',
 					'.claude/agents/orkestrel.md',
 					'guides/guide.md',
-					'scripts/codex.sh',
+					'scripts/deps.sh',
 				])
 				expect(readFileSync(join(target, 'AGENTS.md'), 'utf8')).toBe('AGENTS.md\n')
 				expect(readFileSync(join(target, '.claude/rules/names.md'), 'utf8')).toBe(

@@ -11,7 +11,7 @@ Load the files `AGENTS.md` § Authority and loading names together with the refe
 
 ## Scripts
 
-Run from the checkout root with `node`. Read `references/scripts.md` (and each script's `--help` or opening comment) for arguments and exit codes before its first run in a session.
+Run from the checkout root with `node`. Read `references/scripts.md` and each script's opening comment for arguments and exit codes before its first run in a session.
 
 - `scripts/discovery.ts` maps test files to Vitest projects and gates, and with `--cases` joins JSON reports onto the case register and history.
 - `scripts/keep.ts` stores one Vitest JSON report under `tmp/reports/` by tree key.

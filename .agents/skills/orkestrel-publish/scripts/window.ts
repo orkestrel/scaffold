@@ -13,9 +13,9 @@
 // directory back to back under captured pipes (npm's non-TTY guard turns a refused code into
 // EOTP with no prompt, so the path needs no TTY), journals each upload to tmp/units/publish-<name>.log, reads the `+ name@version`
 // acceptance line, stops at the first refusal and names the package to resume from, then confirms
-// each accepted version against the registry. --confirm reads `npm view NAME@VERSION version
-// dist.tarball` every 5 seconds until the registry lists the version with a tarball URL, then sends
-// a HEAD request to that URL every 5 seconds until it answers 200. --wait (default 300 seconds)
+// each accepted version against the registry (each upload reports confirmed, listed, and tarball). --confirm reads `npm view NAME@VERSION version
+// dist.tarball` every 5 seconds with `npm_config_prefer_online=true` and offline flags stripped until the registry lists the version with a tarball URL (logging non-E404 read errors to stderr while polling), then sends
+// a HEAD request to that URL every 5 seconds until it answers 200. --wait (default 600 seconds)
 // bounds each target on its own, the listing and the tarball together, so a run of N targets can
 // take N waits; the last read falls at the wait's end, and each `npm view` is killed after the
 // wait that remains plus READ_MS and read as not listed. Where no npm-cli.js sits beside the
@@ -45,7 +45,7 @@ export const POLL_MS = 5_000
 export const READ_MS = 10_000
 
 /** Holds the `--wait` in seconds `--login`, `--publish`, and `--confirm` take when no flag is given, long enough for a first publish to reach the registry's CDN. */
-export const DEFAULT_WAIT = 300
+export const DEFAULT_WAIT = 600
 
 /**
  * Resolves the effective wait window in seconds for a command mode.
@@ -138,7 +138,9 @@ export interface Upload {
 	readonly version: string | undefined
 	readonly exit: number | undefined
 	readonly accepted: boolean
+	readonly listed: boolean
 	readonly confirmed: boolean
+	readonly tarball: Tarball
 	readonly code: string | undefined
 	readonly journal: string
 }
@@ -214,22 +216,45 @@ export function resolveNpm(): NpmCommand {
 }
 
 /**
+ * Builds the environment passed to npm, dropping offline flags and forcing online reads.
+ *
+ * @param source - The ambient environment to filter. Default: `process.env`.
+ * @returns A clean environment carrying `npm_config_prefer_online: 'true'`.
+ */
+export function buildNpmEnvironment(source: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+	const blocked = new Set([
+		'npm_config_offline',
+		'npm_config_prefer_offline',
+		'npm_config_prefer_online',
+	])
+	return {
+		...Object.fromEntries(
+			Object.entries(source).filter(([key]) => !blocked.has(key.toLowerCase())),
+		),
+		npm_config_prefer_online: 'true',
+	}
+}
+
+/**
  * Runs npm with the given arguments and returns the finished child.
  *
  * @param args - The npm arguments, such as `['whoami']`.
  * @param cwd - The working directory. Default: the current directory.
  * @param timeout - The milliseconds after which the child is killed and its status reads null.
  * Default: none.
+ * @param env - The environment for the child process. Default: {@link buildNpmEnvironment}.
  * @returns The spawn result with `utf8` stdout and stderr.
  */
 export function runNpm(
 	args: readonly string[],
 	cwd?: string,
 	timeout?: number,
+	env: NodeJS.ProcessEnv = buildNpmEnvironment(),
 ): SpawnSyncReturns<string> {
 	const npm = resolveNpm()
 	return spawnSync(npm.file, [...npm.prefix, ...args], {
 		encoding: 'utf8',
+		env,
 		windowsHide: true,
 		shell: npm.shell,
 		maxBuffer: 64 * 1024 * 1024,
@@ -302,17 +327,34 @@ export function parseListing(text: string, version: string): Listing {
  * @param name - The package name.
  * @param version - The version.
  * @param timeout - The milliseconds after which the read is killed.
+ * @param env - The environment for npm. Default: {@link buildNpmEnvironment}.
  * @returns The listing; not listed when npm exits nonzero or the read is killed.
  */
-export function readListing(name: string, version: string, timeout: number): Listing {
+export function readListing(
+	name: string,
+	version: string,
+	timeout: number,
+	env: NodeJS.ProcessEnv = buildNpmEnvironment(),
+): Listing {
 	const result = runNpm(
 		['view', `${name}@${version}`, 'version', 'dist.tarball', '--json'],
 		undefined,
 		timeout,
+		env,
 	)
-	return result.status === 0
-		? parseListing(result.stdout, version)
-		: { listed: false, url: undefined }
+	if (result.status === 0) return parseListing(result.stdout, version)
+	const combined = `${result.stderr}\n${result.stdout}`
+	const code = readErrorCode(combined)
+	if (code !== 'E404') {
+		const line = combined
+			.split(/\r\n|\n/u)
+			.map((entry) => entry.trim())
+			.find((entry) => entry !== '')
+		console.error(
+			`window: listing ${name}@${version} failed (${code ?? `exit ${String(result.status)}`}): ${line ?? 'no output'}`,
+		)
+	}
+	return { listed: false, url: undefined }
 }
 
 /**
@@ -483,7 +525,9 @@ export function publishPackage(directory: string, otp: string): Upload {
 		version,
 		exit: result.status ?? undefined,
 		accepted,
+		listed: false,
 		confirmed: false,
+		tarball: { url: undefined, served: false },
 		code: accepted ? undefined : readErrorCode(result.stderr),
 		journal,
 	}
@@ -527,9 +571,12 @@ export async function publishAll(
 			confirmed.push(upload)
 			continue
 		}
+		const status = await confirmServed(upload.name, upload.version, waitSeconds)
 		confirmed.push({
 			...upload,
-			confirmed: (await confirmServed(upload.name, upload.version, waitSeconds)).tarball.served,
+			listed: status.listed,
+			confirmed: status.tarball.served,
+			tarball: status.tarball,
 		})
 	}
 	return confirmed

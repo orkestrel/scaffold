@@ -24,7 +24,7 @@ orkestrel-parallel skill § Implement in phases when that procedure applies. Lea
 checkout, converge formatting with one oxfmt write pass over your owned files, then the format check,
 each run per .agents/skills/orkestrel-parallel/SKILL.md § Bound the host.
 Write files per AGENTS.md § Non-negotiable rules, and report every other command you run that starts a process.
-Verify deliverable hygiene before return per .claude/rules/{architecture,names,writing}.md: collapse duplicate patterns, replace cancel lifecycle verbs with abort, clear banned prose terms, reject compound entity members, and put a noun after each code token.
+Run .claude/rules/quality.md § Completion before return.
 Finish the whole unit. Stop only per
 .agents/orchestration.md § Deviation protocol.
 

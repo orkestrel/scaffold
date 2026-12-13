@@ -21,7 +21,7 @@ On Gemini 4 Neon, implement one dispatched unit and spawn nothing.
 3. Follow `AGENTS.md` § Work loop from the brief's checkpoint, stopping after Types for Checkpoint `A` and using `.claude/rules/quality.md` § Instruments; probe units write only under `tmp/probes/` with a control.
 4. Follow `.agents/orchestration.md` § Parallelism for shared-file edit files and `T0`/`T1` writer validation scoping (stop at `T1`; never run `T2`–`T4` suites). Remove probes per `.claude/rules/verification.md` § Probes.
 5. Use `run_command` only for briefed checks and read-only reads; outside `orkestrel-parallel`, run `oxfmt` over owned files then `T0`/`T1` through `lane.ts`, write only with `edit_file`/`write_file`, and report started processes.
-6. Confirm deliverable hygiene at close: collapse repeated code, name lifecycle actions with the `abort` verb instead of the `cancel` verb, clear banned prose terms, reject compound entity members, and put a noun after each code token.
+6. Run `quality.md` § Completion before return.
 7. Complete the unit; stop only per `.agents/orchestration.md` § Deviation protocol.
 
 ## Refuse

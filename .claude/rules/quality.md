@@ -52,8 +52,7 @@ Govern how claims are established: pre-change evidence, probes and instruments, 
 - Amend a post-result reference-side instrument fault only from reference-side data alone, rerun every planted control, and record the post-result amendment.
 - Commit all reading inputs and generator scripts before accepting a reading; promote claim-settling instruments into tests with controls before acceptance.
 - Run novel mathematics or algorithms as bounded micro-probes beside a null control and incumbent baseline; track generators before promoting mechanisms that beat the incumbent while failing the null control.
-- Record every mechanism disproved by a control in a tracked `KILL` ledger with its failing reading, and read that `KILL` ledger before proposing a mechanism.
-- Copy the bar and failing reading directly into each tracked `KILL` ledger row; a git-ignored scratch file never counts as a reading.
+- Record every mechanism a control disproves as a tracked `KILL` ledger row carrying the bar and failing reading, and read that ledger before proposing a mechanism; a git-ignored scratch file is no reading.
 
 ## Performance
 
@@ -66,7 +65,7 @@ Govern how claims are established: pre-change evidence, probes and instruments, 
 - Compare two builds interleaved in one run under one host load using `.agents/skills/orkestrel-harden/scripts/interleave.ts`, reading published sides from artifacts, calibrating identical sides, and barring relative change.
 - Price cost across the caller's whole lifecycle (construction, restoration, transfer, decision) beside warm savings, separating responsiveness from throughput.
 - Treat cost findings without realistic-load proof as advisory (`.agents/skills/orkestrel-falsify/SKILL.md` § Verdict shape), never mandatory fix-brief items.
-- Write decision-record revert triggers as relative bars against the same-run baseline, reserving absolute limits for hard hardware or protocol ceilings; apply recalibrations per the `.agents/orchestration/rounds.md` file (§ Size gate).
+- Write decision-record revert triggers as relative bars against the same-run baseline, reserving absolute limits for hard hardware or protocol ceilings; apply recalibrations per `.agents/orchestration/rounds.md` § Size gate.
 
 ## Ecosystem reuse
 
@@ -83,4 +82,5 @@ Govern how claims are established: pre-change evidence, probes and instruments, 
 
 ## Completion
 
-- Sweep centralization, wrappers, test helpers, and text integrity after implementation and before running gates.
+- After implementation and before gates, sweep owned files: centralize duplicates, cut wrappers and local test helpers, and check text integrity.
+- In that sweep, write `abort` never `cancel`, split compound entity members, and clear `writing.md` § Substitutions terms.

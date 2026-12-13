@@ -26,6 +26,7 @@ A package directory holds:
 | `README.md`             | file map, read order, id law                                                                   | >2 files     |
 | `tenets.md`             | standing campaign directives                                                                   | if any       |
 | `ideas.md`, `gaps.md`   | numbered ideas set aside and library gaps with reason and reopen trigger                       | if any       |
+| `kills.md`              | `KILL` ledger per `.claude/rules/quality.md` § Instruments: mechanism, bar, failing reading    | if any       |
 | `designs/`, `research/` | one design or research record per subject                                                      | if needed    |
 | verdict file            | open-seam verdict                                                                              | until closed |
 
@@ -42,7 +43,7 @@ A package directory holds:
 - `plan.md` holds campaign claims, release bar, seam stops with reopen triggers, governing skills per unit kind (for example `orkestrel-harden`), and `## Deferrals`.
 - Keep live state out of `.orkestrel/` (engine availability, sessions, PIDs, installed versions, sibling repo state belong in roster, `package.json`, or that repo).
 - Keep unit briefs, reports, journals, and drafts under checkout `tmp/` per `.agents/orchestration/workspace.md`. Record prepared unapplied edits as text in `plan.md` or a commit, never a scratch pointer.
-- Keep every record identifier prefix unique within its campaign folder under the `.orkestrel/` directory; reserve the `D<n>` prefix for the `.orkestrel/debrief.md` file alone.
+- Keep every record identifier prefix unique within its campaign folder; reserve `D<n>` for `.orkestrel/debrief.md`.
 
 ## Deferrals
 
@@ -54,6 +55,7 @@ Record every deferred claim, bar, skill step, or capability in `plan.md` under `
 - Validate `## Deferrals` with `node .agents/skills/orkestrel-dispatch/scripts/deferral.ts --check PATH [--final]` and pass `--deferrals PATH` to `brief.ts --check`.
 - Every `Trigger` must be a concrete verifiable condition; `deferral.ts` refuses vague tokens (`later`, `soon`, `tbd`, `eventually`).
 - Valid `Disposition` values: `PROMOTE` (must appear scheduled in `§ Sequence`), `HOLD (count=N)` (`N < 3`; `N >= 3` is refused and forces `PROMOTE` or `KILL`), or `KILL` (dropped with user ruling or evidence).
+- For a deferral waiting on an upstream wave, write the trigger as `<package>@<version>` published and re-rule the row when that version lands.
 - At campaign close, run `deferral.ts --check PATH --final`; every `HOLD` must resolve and every `KILL` row must be removed before acceptance.
 
 ## Start a session

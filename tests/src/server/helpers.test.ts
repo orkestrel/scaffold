@@ -577,7 +577,7 @@ describe('matchesExecutablePath', () => {
 	it('answers false for every path the declaration does not name', () => {
 		// Drawn from outside the declared set, including the shapes a predicate that
 		// guessed from the directory or the extension would admit.
-		for (const path of ['AGENTS.md', 'scripts', 'scripts/plain.sh', 'scripts/codex.sh.bak', '']) {
+		for (const path of ['AGENTS.md', 'scripts', 'scripts/plain.sh', 'scripts/deps.sh.bak', '']) {
 			expect(matchesExecutablePath(path)).toBe(false)
 		}
 	})
@@ -2091,10 +2091,10 @@ describe('readHostManifestEntry', () => {
 			// A declared path staged from a source carrying no executable bit still
 			// answers true. This is the Windows publish, where every mode reads 0644:
 			// reading the mode here declared the hooks dead and shipped them.
-			const declared = workspace.write('scripts/codex.sh', '#!/bin/sh\n')
+			const declared = workspace.write('scripts/deps.sh', '#!/bin/sh\n')
 			chmodSync(declared, 0o644)
 			expect((lstatSync(declared).mode & 0o111) !== 0).toBe(false)
-			expect(readHostManifestEntry('scripts/codex.sh', declared)?.executable).toBe(true)
+			expect(readHostManifestEntry('scripts/deps.sh', declared)?.executable).toBe(true)
 			// The control, drawn from outside the declared set rather than from
 			// another declared path: an undeclared script carrying the bit answers
 			// false, so the helper is reading the declaration and not the extension,
@@ -2163,7 +2163,7 @@ describe('filesToHost', () => {
 		const files = buildSparse<HostFile>(
 			2,
 			new Map([
-				[1, { path: 'scripts/codex.sh', lookup: 'found', hex: contentToHex('live script\n') }],
+				[1, { path: 'scripts/deps.sh', lookup: 'found', hex: contentToHex('live script\n') }],
 			]),
 		)
 
@@ -2174,13 +2174,13 @@ describe('filesToHost', () => {
 		const files: readonly HostFile[] = [
 			{ path: 'AGENTS.md', lookup: 'found', hex: contentToHex('live agents\n') },
 			{ path: '.claude/rules/names.md', lookup: 'found', hex: contentToHex('live names\n') },
-			{ path: 'scripts/codex.sh', lookup: 'found', hex: contentToHex('live script\n') },
+			{ path: 'scripts/deps.sh', lookup: 'found', hex: contentToHex('live script\n') },
 		]
 		const assembled = filesToHost(files, floor)
 		expect(assembled?.manifest.entries.map((entry) => entry.destination)).toEqual(
 			manifest.entries.map((entry) => entry.destination),
 		)
-		expect(assembled?.bytes['scripts/codex.sh']).toBe(contentToHex('live script\n'))
+		expect(assembled?.bytes['scripts/deps.sh']).toBe(contentToHex('live script\n'))
 		expect(assembled?.bytes['guides/guide.md']).toBe(floor.bytes['guides/guide.md'])
 		expect(assembled?.bytes['.claude/agents/orkestrel.md']).toBe(
 			floor.bytes['.claude/agents/orkestrel.md'],
@@ -2386,8 +2386,8 @@ describe('stageBytes', () => {
 				),
 			}
 			const root = workspace.ensure('filled')
-			stageBytes(host, root, ['scripts/codex.sh', 'AGENTS.md'])
-			expect(lstatSync(join(root, 'scripts/codex.sh')).mode & 0o111).toBe(0o111)
+			stageBytes(host, root, ['scripts/deps.sh', 'AGENTS.md'])
+			expect(lstatSync(join(root, 'scripts/deps.sh')).mode & 0o111).toBe(0o111)
 			expect(lstatSync(join(root, 'AGENTS.md')).mode & 0o111).toBe(0)
 		} finally {
 			workspace.destroy()
@@ -4230,7 +4230,7 @@ describe('filesToHost closes the iterators of the lists it stops reading as the 
 		),
 	}
 	const rows = new Map<number, () => HostFile>([
-		[0, () => buildFoundFile('scripts/codex.sh')],
+		[0, () => buildFoundFile('scripts/deps.sh')],
 		[1, () => buildFoundFile('guides/guide.md')],
 	])
 
@@ -4251,7 +4251,7 @@ describe('filesToHost closes the iterators of the lists it stops reading as the 
 	})
 
 	it('closes the files once when a row throws, as the loop closed them for a body that threw', () => {
-		const closable = createClosableList(2, new Map([[1, () => buildFoundFile('scripts/codex.sh')]]))
+		const closable = createClosableList(2, new Map([[1, () => buildFoundFile('scripts/deps.sh')]]))
 
 		expect(() => filesToHost(closable.list, floor)).toThrow(TypeError)
 		expect(closable.calls).toStrictEqual(['iter', 'next', 'return'])
@@ -4280,7 +4280,7 @@ describe('filesToHost closes the iterators of the lists it stops reading as the 
 		const closable = createClosableList(
 			2,
 			new Map([
-				[0, () => buildDeclaredEntry('scripts/codex.sh')],
+				[0, () => buildDeclaredEntry('scripts/deps.sh')],
 				[1, () => buildDeclaredEntry('scripts/npm.sh')],
 			]),
 		)
@@ -4327,9 +4327,9 @@ describe('filesToHost reads the entries the iterators of its lists yield, not th
 		const rows = createServedList<HostFile>([], buildLiveFiles('first\n', 'second\n'))
 		const assembled = filesToHost(rows.list, floor)
 
-		expect(assembled?.bytes['scripts/codex.sh']).toBe(contentToHex('second\n'))
+		expect(assembled?.bytes['scripts/deps.sh']).toBe(contentToHex('second\n'))
 		expect(
-			assembled?.manifest.entries.find((one) => one.destination === 'scripts/codex.sh')?.digest,
+			assembled?.manifest.entries.find((one) => one.destination === 'scripts/deps.sh')?.digest,
 		).toBe(computeDigest('second\n'))
 		expect(rows.calls).toStrictEqual(['iter', 'next', 'next', 'next'])
 	})
@@ -4351,7 +4351,7 @@ describe('filesToHost reads the entries the iterators of its lists yield, not th
 		)
 		const assembled = filesToHost(rows.list, floor)
 
-		expect(assembled?.bytes['scripts/codex.sh']).toBe(contentToHex('only\n'))
+		expect(assembled?.bytes['scripts/deps.sh']).toBe(contentToHex('only\n'))
 		expect(rows.calls).toStrictEqual(['iter', 'next', 'next'])
 	})
 
@@ -4362,7 +4362,7 @@ describe('filesToHost reads the entries the iterators of its lists yield, not th
 		)
 		const assembled = filesToHost(rows.list, floor)
 
-		expect(assembled?.bytes['scripts/codex.sh']).toBe(contentToHex('first\n'))
+		expect(assembled?.bytes['scripts/deps.sh']).toBe(contentToHex('first\n'))
 		expect(rows.calls).toStrictEqual(['iter', 'next', 'next', 'next'])
 	})
 
@@ -4390,7 +4390,7 @@ describe('filesToHost reads the entries the iterators of its lists yield, not th
 			[],
 			[
 				selectHostManifestEntry(manifest, 'AGENTS.md'),
-				selectHostManifestEntry(manifest, 'scripts/codex.sh'),
+				selectHostManifestEntry(manifest, 'scripts/deps.sh'),
 			],
 		)
 

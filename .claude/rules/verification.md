@@ -25,6 +25,7 @@ A probe is a throwaway instrument settling one question; it is not a test and ne
 - Keep a settled implementation-choice bench in the mirrored suite while that choice stands; promote deterministic relationships as normal tests and delete the bench file.
 - Prove every probe can fail by pairing it with an out-of-population negative control.
 - Promote probes that settle claims into mirrored tests over real source and delete every other probe; never commit a probe.
+- Load a browser probe as a Vite-served `.ts` module under `tmp/probes/`; never `import()` a bare specifier inside `page.evaluate`, and import the leaf module when a barrel re-exports Node-only code.
 
 ## Bench, study, and capture measures
 

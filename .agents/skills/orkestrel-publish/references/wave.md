@@ -127,6 +127,9 @@ Where a `scaffold` verb must run against a target that works on local builds, ru
 4. Re-pin with the arguments the restore receipt's `repin` member lists, then run
    `scripts/swap.ts --status --consumer <target>` and clear any drift it reports before the gates.
 
+- Before a wave's uploads, the producer runs `npm run build` then `npm pack --pack-destination tmp/tarballs`, and each consumer runs `npm install --no-save <tgz>`.
+- After each staged install, read `git status --short` and refuse the wave while `package.json` or `package-lock.json` differs; never commit a `file:` or `link:` spec.
+
 Where a visit runs before scaffold itself publishes, run the visit with `--offline`; the runner
 performs the offline overwrite and proves the sweep with `scaffold audit --offline`. The online verbs read vendored bytes from the published
 package, so an unpublished scaffold's visit otherwise writes the registry's older floor, and an
@@ -273,7 +276,7 @@ re-pin install, not after the manifest edit.
   A canned packument in a fixture and a looked-up version in a CLI suite carry the version with no
   tripwire comment beside them, and a generated-manifest fixture carries the ranges and never the
   package's own version, so one run names both classes.
-- When preparing a release commit by hand after an omitted host-bound gate, run the `.agents/skills/orkestrel-publish/scripts/pins.ts` script through the `node` runtime with the `--version PRIOR` flag from the package root and rule every `own` hit before running the `npm version` command.
+- Before `npm version` on a hand-made release commit after an omitted host-bound gate, run `pins.ts --version PRIOR` from the package root and rule every `own` hit.
 - Trace each hit through the constants and stubs before ruling it inert: a registry stub whose served
   version derives from the manifest ties every test workspace range aligned with it, and a version
   table in a package's distribution test ties each consumer it composes. Report ruled hits by class,

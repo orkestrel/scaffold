@@ -389,7 +389,7 @@ describe('WORKSPACE_ROOT the workspace anchors', () => {
 		expect(paths.length).toBeGreaterThan(0)
 		expect([...paths].sort()).toStrictEqual([...paths])
 		for (const path of paths) expect(existsSync(join(WORKSPACE_ROOT, path))).toBe(true)
-		expect(paths).toContain('scripts/codex.sh')
+		expect(paths).toContain('scripts/deps.sh')
 		// The control: a tracked file git holds at 100644 is outside the answer, so the
 		// reading is the mode rather than the tracked set.
 		expect(paths).not.toContain('package.json')
@@ -429,7 +429,7 @@ describe('buildHostManifestEntry the manifest builders', () => {
 		const manifest = buildStagedManifest()
 
 		expect(buildFoundFile()).toStrictEqual({
-			path: 'scripts/codex.sh',
+			path: 'scripts/deps.sh',
 			lookup: 'found',
 			hex: contentToHex('live script\n'),
 		})
@@ -439,17 +439,17 @@ describe('buildHostManifestEntry the manifest builders', () => {
 			hex: contentToHex('text\n'),
 		})
 		expect(buildLiveFiles('one\n', 'two\n')).toStrictEqual([
-			buildFoundFile('scripts/codex.sh', 'one\n'),
-			buildFoundFile('scripts/codex.sh', 'two\n'),
+			buildFoundFile('scripts/deps.sh', 'one\n'),
+			buildFoundFile('scripts/deps.sh', 'two\n'),
 		])
 		expect(buildLiveFiles()).toStrictEqual([])
 		expect(buildMissingFile()).toStrictEqual({
-			path: 'scripts/codex.sh',
+			path: 'scripts/deps.sh',
 			lookup: 'missing',
 			note: 'none',
 		})
 		expect(buildDeclaredEntry()).toStrictEqual(
-			buildHostManifestEntry({ storage: 'scripts/codex.sh', destination: 'scripts/codex.sh' }),
+			buildHostManifestEntry({ storage: 'scripts/deps.sh', destination: 'scripts/deps.sh' }),
 		)
 		expect(buildDeclaredEntry('guides/guide.md').storage).toBe('guides/guide.md')
 		expect(selectHostManifestEntry(manifest, '.claude/rules/names.md').storage).toBe(
@@ -479,7 +479,7 @@ describe('buildHostManifestEntry the manifest builders', () => {
 		expect(destinations).toContain('AGENTS.md')
 		expect(destinations).toContain('.claude/rules/names.md')
 		expect(destinations).toContain('guides/guide.md')
-		expect(destinations).toContain('scripts/codex.sh')
+		expect(destinations).toContain('scripts/deps.sh')
 		expect(new Set(destinations).size).toBe(destinations.length)
 		// `.claude/skills` is the one declared root no entry sits beneath, which is the
 		// empty-directory case a writer has to survive.
@@ -489,7 +489,7 @@ describe('buildHostManifestEntry the manifest builders', () => {
 		}
 		expect(
 			manifest.entries.filter((entry) => entry.executable).map((entry) => entry.destination),
-		).toStrictEqual(['scripts/codex.sh'])
+		).toStrictEqual(['scripts/deps.sh'])
 		expect(buildVendoredManifest({ roots: [] }).digest).not.toBe(manifest.digest)
 	})
 
@@ -626,7 +626,7 @@ describe('createHostRoot the real host and checkout fixtures', () => {
 			expect(manifest.entries.some((entry) => entry.executable)).toBe(true)
 			expect(
 				manifest.entries.filter((entry) => entry.executable).map((entry) => entry.destination),
-			).toStrictEqual(['scripts/codex.sh'])
+			).toStrictEqual(['scripts/deps.sh'])
 		} finally {
 			workspace.destroy()
 		}

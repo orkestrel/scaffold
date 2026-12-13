@@ -16,6 +16,7 @@
 | `tmp/worktrees/`                    | Orchestrator-created worktrees for parallel writers                                   |
 | `tmp/reports/`                      | kept Vitest reports by tree key (outside `sweep.ts --tmp`)                            |
 | `tmp/ref/`                          | cloned third-party sources at recorded commits for offline lanes                      |
+| `tmp/tarballs/`                     | staged dependency tarballs and `pins.json` managed by `swap.ts` and pre-publish waves |
 | `tmp/receipts/`                     | content-addressed gate receipts (`v1/<key>.json`) managed by `receipt.ts`             |
 
 ## Dispatch

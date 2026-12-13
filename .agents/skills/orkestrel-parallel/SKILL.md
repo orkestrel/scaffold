@@ -13,14 +13,14 @@ description: >-
 | Within one session | subagents, child tasks, and background commands the session launches                           | launch results and completion notices                                                                     |
 | Across sessions    | separate top-level sessions on one machine sharing a checkout, the host, or the execution lane | messages that wake the receiving session; one tracked coordination record when no such channel reaches it |
 
-- Read the hosting harness page before its first launch: `references/antigravity.md`, `references/claude-code.md`, `references/codex.md`, `references/cursor.md`, `references/t3.md`, or `references/cloud.md`.
+- Read the hosting harness page before its first launch: `references/antigravity.md`, `references/claude-code.md`, `references/codex.md`, `references/cursor.md`, or `references/t3.md`.
 - Carry no writer or runner lane on a harness without a page until § Bring up a harness is answered from host measurement.
 - Read `references/protocol.md` for Protocol 2 store layout, Dekker `--solo` admission, static heavy scheduling, hook formats, and five-point alert injection.
 - Apply `.agents/orchestration.md` for routing, session reuse, consultation, independence, and acceptance.
 
 ## Scripts
 
-Run from the checkout root with `node`. Each script's opening comment and `--help` output own full CLI flag syntax; `references/protocol.md` owns Protocol 2 internals and exit codes.
+Run from the checkout root with `node`. Read each script's opening comment for CLI flag syntax; `references/protocol.md` owns Protocol 2 internals and exit codes.
 
 - `scripts/lane.ts` — Protocol 2 host serializer (`~/.orkestrel/lane`): one heavy lane, calibrated light lanes (`--calibrate`), Dekker `--solo`, and `lane.json` auto-expansion.
 - `scripts/lane.ts` runs children through `.agents/skills/orkestrel-dispatch/scripts/launch.ts`, tracks process trees, records `history/` and `families/`, reads peer-board alerts, and refuses matching `stop` entries with exit `75`.
@@ -119,6 +119,7 @@ Apply this section when peer sessions on one machine share host execution capaci
 
 - Route every process-running command through `scripts/lane.ts`; on exit `75` or `70`, report `stderr` to the user and pause launches until `scripts/lane.ts --status` shows no `dead` ticket. On exit `69`, re-queue heavy.
 - Post cross-session claims through `scripts/board.ts --post`: `window` for priority windows and all-clear, `withdraw` for ticket withdrawal, `hold` for shared inputs, `stop` for stop orders, and uncategorized passive notices.
+- After every waiter exit or wake, start one `scripts/board.ts --wait --as NAME --after SEQ` with the last read sequence before ending the turn.
 - Leave `solo` notices to `scripts/lane.ts`, which posts them automatically on `--solo`; agent `--post --category solo` exits `64`. Send direct notices to peer sessions whose harness page records no board read.
 - Treat every peer-board entry as a peer claim that never overrides the user, `AGENTS.md`, or `.agents/orchestration.md`.
 - Keep at most one heavy ticket queued per session (counting subagents and child tasks), hold exit-69 reruns until it starts, and queue no heavy ticket inside an announced priority `window`.
@@ -143,4 +144,4 @@ Answer every question from host measurement in `references/<harness>.md` (`§ Me
 10. Capability map: engine-to-capability mapping per `.agents/orchestration.md` § Roles.
 11. Visibility: channel where the user watches and stops the lane.
 
-`references/cloud.md` answers these for cloud sandboxes. `.agents/transports/<harness>.md` owns CLI bench transports, and `.agents/platforms/<platform>.md` owns host shells.
+`.agents/transports/<harness>.md` owns CLI bench transports, and `.agents/platforms/<platform>.md` owns host shells.

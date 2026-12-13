@@ -17,7 +17,7 @@ On Claude Opus 5.5, implement one bounded nontrivial unit and spawn nothing.
 4. Follow `.agents/orchestration.md` § Parallelism for shared-file edit files and `T0`/`T1` writer validation scoping (stop at `T1`; never run `T2`–`T4` suites).
 5. Remove throwaway probes before returning per `.claude/rules/verification.md` § Probes.
 6. Use the shell only for brief checks and read-only inspection; outside `orkestrel-parallel`, run `oxfmt` over owned files then `T0`/`T1` through `lane.ts` and report every started process.
-7. Audit authored output before return: centralize repeated logic, use the `abort` lifecycle verb instead of the `cancel` verb, strip banned prose words, drop compound entity members, and pair every code token with a noun.
+7. Run `quality.md` § Completion before return.
 8. Complete the assigned scope; stop only under `.agents/orchestration.md` § Deviation protocol.
 
 ## Refuse

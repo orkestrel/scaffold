@@ -5,8 +5,7 @@
 ## Size gate
 
 - Reviews judge types, names, placement, tests, and implementation; `AGENTS.md` § Work loop Document pass governs wording findings.
-- When a brief restates a ruling, give the reviewer the ruling verbatim beside the brief and make any discrepancy a claim.
-- When a post-design ruling recalibrates a tolerance or verification bar, update the claims brief before dispatching falsification so lanes test the active ruling.
+- Give the reviewer each ruling a brief restates verbatim and make any discrepancy a claim; after a ruling recalibrates a bar, update the claims brief before dispatching falsification.
 - Classify every repair before dispatch as correction, design question, or deferral. Remedies adding mechanisms (file ops, states, protocol steps, retry classes) need a measured `planner`/`analyst` pass before acceptance.
 - Error-channel plumbing that surfaces an existing failure can land in the repair round without a separate design pass.
 - A fix round re-audits repaired claims in a fresh context, repairs findings, and closes with a single-purpose closure check by a non-author. Closure-check findings open a further round.
@@ -26,7 +25,7 @@
 - Worktree writers return guide-table rows as `patch.ts` edit files instead of editing the guide table. Writers needing unbriefed names stop per § Deviation protocol; serialize units when declarations cannot be pre-named.
 - Writers execute only `T0` (scoped format, lint, typecheck, `prove`/probe) and `T1` (touched test file or `npm run test:guides`), through `lane.ts` on shared hosts, then stop; assign no writer `T2` or `T3` suites.
 - `verifier` owns every `T2` (project), `T3` (tree-wide chunked through `lane.json`), `T4` (live/expensive), and build gate plus write holds.
-- Never run tree-wide `format`, lint `--fix`, or `build` beside live writers.
+- Never run tree-wide `format`, lint `--fix`, or `build` beside live writers, or `build`, `clean`, or `npm pack` beside a test, journey, or dev-server process in the same checkout.
 - Run one Grok lane at a time and queue the rest; an empty lane beside a live probe is starvation, not darkness. Run Orchestrator sweeps before or after writer units, never concurrently.
 
 ## Acceptance

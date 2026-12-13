@@ -30,7 +30,7 @@ node .agents/skills/orkestrel-dispatch/scripts/launch.ts --journal tmp/codex/<un
 
 | Host                                  | `analyst`            | `astra`              |
 | ------------------------------------- | -------------------- | -------------------- |
-| POSIX, Claude Code Cloud              | `read-only`          | `workspace-write`    |
+| POSIX                                 | `read-only`          | `workspace-write`    |
 | Windows (measured on the user's host) | `danger-full-access` | `danger-full-access` |
 
 - On the measured Windows host `read-only` and `workspace-write` reject every shell command with `blocked by policy`. Recheck when the host or the Codex version changes.

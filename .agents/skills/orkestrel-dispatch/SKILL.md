@@ -10,7 +10,7 @@ description: >-
 
 ## Scripts
 
-Read `references/scripts.md` (and each script's opening comment or `--help`) for arguments, behavior, and exit codes before its first run in a session.
+Read `references/scripts.md` and each script's opening comment for arguments, behavior, and exit codes before its first run in a session.
 
 - `scripts/bench.ts` probes an external bench and prints whether it is live.
 - `scripts/brief.ts` writes a brief from the template and, with `--check [--deferrals PATH]`, refuses malformed briefs, role/scoping violations, deferral defects, or active board `stop` (exit `4`).

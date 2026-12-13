@@ -656,7 +656,7 @@ export const NPM_LAUNCHER: TestNpmLauncher = Object.freeze({
  *
  * @example
  * ```ts
- * listExecutablePaths() // ['scripts/codex.sh', 'scripts/cursor.sh', …]
+ * listExecutablePaths() // ['scripts/browsers.sh', 'scripts/deps.sh', …]
  * ```
  */
 export function listExecutablePaths(): readonly string[] {
@@ -1374,8 +1374,8 @@ export function buildHostManifest(fields?: Partial<HostManifest>): HostManifest 
 		entries: [
 			buildHostManifestEntry(),
 			buildHostManifestEntry({
-				storage: 'scripts/codex.sh',
-				destination: 'scripts/codex.sh',
+				storage: 'scripts/deps.sh',
+				destination: 'scripts/deps.sh',
 				executable: true,
 			}),
 		],
@@ -2227,7 +2227,7 @@ export const SENSITIVE_PATH_CASES: readonly TestMatchCase[] = [
 	{ label: 'the root instruction document', path: 'AGENTS.md', matched: false },
 	{ label: 'a rule file', path: '.claude/rules/names.md', matched: false },
 	{ label: 'a name merely containing environment', path: 'docs/environment.md', matched: false },
-	{ label: 'a shell script', path: 'scripts/codex.sh', matched: false },
+	{ label: 'a shell script', path: 'scripts/deps.sh', matched: false },
 ]
 
 /**
@@ -2259,8 +2259,8 @@ export function buildVendoredManifest(
 			}),
 			buildHostManifestEntry({ storage: 'guides/guide.md', destination: 'guides/guide.md' }),
 			buildHostManifestEntry({
-				storage: 'scripts/codex.sh',
-				destination: 'scripts/codex.sh',
+				storage: 'scripts/deps.sh',
+				destination: 'scripts/deps.sh',
 				executable: true,
 			}),
 		],
@@ -2513,7 +2513,7 @@ export function createCheckout(workspace: ScratchInterface, relative: string): s
 				workspace.write(`${relative}/${guide}`, `${guide}\n`)
 			continue
 		}
-		const destination = `${path}/${path === 'scripts' ? 'codex.sh' : 'sample.md'}`
+		const destination = `${path}/${path === 'scripts' ? 'deps.sh' : 'sample.md'}`
 		workspace.write(`${relative}/${destination}`, `${destination}\n`)
 	}
 	workspace.write(`${relative}/${CATALOG_AGENT_PATH}`, CATALOG_AGENT_ROWS_TEXT)
@@ -2582,7 +2582,7 @@ export function buildCheckoutManifest(): HostManifest {
 					}),
 				)
 			}
-			const destination = `${path}/${path === 'scripts' ? 'codex.sh' : 'sample.md'}`
+			const destination = `${path}/${path === 'scripts' ? 'deps.sh' : 'sample.md'}`
 			return [
 				buildHostManifestEntry({
 					storage: pathToStorage(destination),
@@ -4138,7 +4138,7 @@ export const STORAGE_PATH_CASES: readonly TestStorageCase[] = [
 	{ label: 'an undotted root file', path: 'AGENTS.md', storage: 'AGENTS.md' },
 	{ label: 'a dotted directory', path: '.claude/rules/names.md', storage: 'claude/rules/names.md' },
 	{ label: 'a dotted directory holding a dotfile', path: '.cursor/.keep', storage: 'cursor/keep' },
-	{ label: 'an undotted nested file', path: 'scripts/codex.sh', storage: 'scripts/codex.sh' },
+	{ label: 'an undotted nested file', path: 'scripts/deps.sh', storage: 'scripts/deps.sh' },
 	{
 		label: 'a doubly dotted path',
 		path: '.codex/.agents/grok.toml',
@@ -8936,40 +8936,40 @@ export function buildSkillRun(status: number | null, stdout: string, stderr: str
 /**
  * Builds a found host row, with the path and text it carries.
  *
- * @param path - The path the row names. Default: the Codex script.
+ * @param path - The path the row names. Default: the dependency sync script.
  * @param text - The text whose bytes the row holds. Default: a live script.
  * @returns A found row holding the text as hexadecimal.
  */
-export function buildFoundFile(path = 'scripts/codex.sh', text = 'live script\n'): HostFile {
+export function buildFoundFile(path = 'scripts/deps.sh', text = 'live script\n'): HostFile {
 	return { path, lookup: 'found', hex: contentToHex(text) }
 }
 
 /**
- * Builds one found row of the Codex script for each text, in order.
+ * Builds one found row of the dependency sync script for each text, in order.
  *
  * @param texts - The text each row holds.
  * @returns The rows, which share a path and differ in the bytes they hold.
  */
 export function buildLiveFiles(...texts: readonly string[]): HostFile[] {
-	return texts.map((text) => buildFoundFile('scripts/codex.sh', text))
+	return texts.map((text) => buildFoundFile('scripts/deps.sh', text))
 }
 
 /**
  * Builds a host row the live read could not find.
  *
- * @returns A missing row for the Codex script.
+ * @returns A missing row for the dependency sync script.
  */
 export function buildMissingFile(): HostFile {
-	return { path: 'scripts/codex.sh', lookup: 'missing', note: 'none' }
+	return { path: 'scripts/deps.sh', lookup: 'missing', note: 'none' }
 }
 
 /**
  * Builds a floor entry that declares one destination at a storage path of the same name.
  *
- * @param destination - The destination the entry declares. Default: the Codex script.
+ * @param destination - The destination the entry declares. Default: the dependency sync script.
  * @returns An entry whose digest is computed for that destination.
  */
-export function buildDeclaredEntry(destination = 'scripts/codex.sh'): HostManifestEntry {
+export function buildDeclaredEntry(destination = 'scripts/deps.sh'): HostManifestEntry {
 	return buildHostManifestEntry({ storage: destination, destination })
 }
 

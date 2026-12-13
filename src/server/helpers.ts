@@ -220,7 +220,7 @@ export function matchesSensitivePath(path: string): boolean {
  * ```ts
  * import { matchesExecutablePath } from '@orkestrel/scaffold/server'
  *
- * matchesExecutablePath('scripts/codex.sh') // true
+ * matchesExecutablePath('scripts/deps.sh') // true
  * matchesExecutablePath('scripts\\deps.sh') // true
  * matchesExecutablePath('AGENTS.md') // false
  * ```
@@ -1521,12 +1521,12 @@ export function readHostManifestEntry(
  * ```ts
  * import { filesToHost } from '@orkestrel/scaffold/server'
  *
- * // A floor declaring the host-owned `scripts/codex.sh` path and the canon
+ * // A floor declaring the host-owned `scripts/deps.sh` path and the canon
  * // `AGENTS.md` destination. The script's live bytes are taken; the canon
  * // destination keeps the floor's.
- * filesToHost([{ path: 'scripts/codex.sh', lookup: 'found', hex: '23212f62696e2f73680a' }], floor)
+ * filesToHost([{ path: 'scripts/deps.sh', lookup: 'found', hex: '23212f62696e2f73680a' }], floor)
  * // { manifest: { entries: [ … ], roots: [ … ], digest: '…' },
- * //   bytes: { 'scripts/codex.sh': '23212f62696e2f73680a', 'AGENTS.md': floor.bytes['AGENTS.md'] } }
+ * //   bytes: { 'scripts/deps.sh': '23212f62696e2f73680a', 'AGENTS.md': floor.bytes['AGENTS.md'] } }
  * ```
  */
 export function filesToHost(files: readonly HostFile[], floor: Host): Host | undefined {
@@ -1614,8 +1614,8 @@ export function filesToHost(files: readonly HostFile[], floor: Host): Host | und
  * ```ts
  * import { stageBytes } from '@orkestrel/scaffold/server'
  *
- * stageBytes(host, '/tmp/orkestrel-host-a1b2', ['scripts/codex.sh'])
- * // [{ storage: 'scripts/codex.sh', destination: 'scripts/codex.sh', executable: true, digest: '…' }]
+ * stageBytes(host, '/tmp/orkestrel-host-a1b2', ['scripts/deps.sh'])
+ * // [{ storage: 'scripts/deps.sh', destination: 'scripts/deps.sh', executable: true, digest: '…' }]
  * ```
  */
 export function stageBytes(
