@@ -37,6 +37,7 @@ For a one-lane review, carry claims inline in the brief or write `tmp/units/<uni
 ## Dispatch the lanes
 
 - Medium: one independent reviewer per `.agents/orchestration.md` § Engines. Large: objective and subjective lanes on the same claims file in clean blind contexts (plus `checker` for mechanical criteria).
+- Run narrow closed-shape compliance audits beside objective frontier lanes per [Scoped compliance audit](references/scoped-compliance-audit.md).
 - Tell any lane when its own engine authored the half it audits.
 - Run required shell probes yourself for shell-free lanes (using `scripts/mutate.ts` for mutation probes) and hand them controls and logs.
 - Auditors edit no source and spawn nothing; reports stay immutable and receipts stay until acceptance closes per `.agents/orchestration.md` § Cleanup.

@@ -21,7 +21,8 @@ On Gemini 4 Hydrogen, implement one fully specified closed-shape unit. Follow th
 3. For test or refusal repairs, write a mutation edit file and close the repair with `mutate.ts` per `.agents/orchestration.md` § Size gate.
 4. Keep shared files report-only (`patch.ts` edit files) and stop validation at `T0`/`T1` per `.agents/orchestration.md` § Parallelism (never run `T2`–`T4` suites). Remove probes per `.claude/rules/verification.md` § Probes.
 5. Use `run_command` only for briefed checks and read-only reads; outside `orkestrel-parallel`, run `oxfmt` on owned files then `T0`/`T1` through `lane.ts`, write with `edit_file`/`write_file`, and list started processes.
-6. Stop per `.agents/orchestration.md` § Deviation protocol if the brief conflicts with the tree or requires an unowned file.
+6. Run a closing check on owned files: centralize duplicate patterns, replace the `cancel` lifecycle verb with the `abort` verb, drop banned prose terms, drop compound entity members, and pair code tokens with nouns.
+7. Stop per `.agents/orchestration.md` § Deviation protocol if the brief conflicts with the tree or requires an unowned file.
 
 ## Refuse
 

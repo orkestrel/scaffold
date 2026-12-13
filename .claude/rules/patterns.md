@@ -118,6 +118,7 @@ In exclusively DOM-bound environments where each entity owns a host `Element`, t
 - Admit owned records from raw form before projection or fallback so corrupt-present stays distinct from absent.
 - Admit authored values (person, model, client) whole against this package's contract: refuse missing required or undeclared extra members without stripping (use § Foreign contracts for other packages' values).
 - For compiled `@orkestrel/contract` (`0.0.24`+) contracts, admit through strict `admitValue` returning faults; use `repairValue` only at documented lossless doors (`.claude/rules/documentation.md` § Agent-facing surfaces).
+- Enforce identical fail-closed fault-latch, state-zeroing, and option-refusal invariants across sub-threshold inline paths, recycled slots, and proxy forwarders; refuse any unsupported option with an explicit error.
 - Call a compiled contract's `parse` method only to project an owned value outward; prove shape soundness, lossless repair, and authoring validity separately at their own doors.
 - Treat persistence canonicalization as part of the identity round trip; enforce ownership and capture bounds during capture with one counter per door call.
 - Report unread or unavailable evidence as unread, never as `false` or empty success.

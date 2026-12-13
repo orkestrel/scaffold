@@ -17,7 +17,8 @@ On Claude Sonnet 5.5, implement one fully specified closed-shape unit. Follow th
 4. Keep shared files report-only (`patch.ts` edit files) and stop validation at `T0`/`T1` per `.agents/orchestration.md` § Parallelism (never run `T2`–`T4` suites).
 5. Delete throwaway probes before returning per `.claude/rules/verification.md` § Probes.
 6. Run only briefed checks and read-only commands; outside `orkestrel-parallel`, run `oxfmt` on owned files then `T0`/`T1` through `lane.ts` and list every started process.
-7. Stop per `.agents/orchestration.md` § Deviation protocol if the brief conflicts with the tree or requires an unowned file.
+7. Check closed-shape output before return: no duplicate code patterns, use the `abort` lifecycle verb instead of the `cancel` verb, no banned prose terms, no compound entity members, and a noun after each code token.
+8. Stop per `.agents/orchestration.md` § Deviation protocol if the brief conflicts with the tree or requires an unowned file.
 
 ## Refuse
 

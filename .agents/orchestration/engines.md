@@ -1,10 +1,10 @@
 # Engines, roles, and routing
 
-`.agents/orchestration.md` points here for engine tiers, role maps, and routing rules. Apply this page with that file's authority.
+Applies `.agents/orchestration.md` authority to engine tiers, role maps, and routing rules.
 
 ## Engines
 
-Access: Claude (Claude Code/CLI); Codex (Codex native/CLI); Cursor (Cursor CLI, Grok 4.7 Extra High); Antigravity (native subagents/`agy` CLI). Astra/Sol/Luna are Codex-family and Carbon/Neon/Hydrogen/Flash-Lite are Gemini-family on every host.
+Access: Claude Code/CLI; Codex native/CLI; Cursor CLI (Grok 4.7 Extra High); Antigravity (subagents/`agy` CLI). Codex-family: Astra/Sol/Luna; Gemini-family: Carbon/Neon/Hydrogen/Flash-Lite.
 
 | Engine                | Job                                            | Posture                                  |
 | --------------------- | ---------------------------------------------- | ---------------------------------------- |
@@ -57,6 +57,7 @@ Access: Claude (Claude Code/CLI); Codex (Codex native/CLI); Cursor (Cursor CLI, 
 
 - Capability names default lane (`reviewer` accepts objective). `planner` holds subjective deep/consult lanes; `analyst` (or objective `planner` on Carbon) holds objective.
 - Qualify `census`: `map.ts --census` counts terms; `discovery.ts` lists tests; `bindings.md` sweeps keys; `plan.md` class census maps one defect class across packages.
+- Route scoped compliance to the closed-shape `reviewer` charter (`sonnet`/`sol`/`hydrogen` engines); keep contracts, Checkpoint A, and claims on frontier `opus`/`astra`/`neon` engines.
 - Unlisted harnesses map capabilities in roster and add a column when carrying campaigns. `.agents/transports/<harness>.md` owns bench transport; `.claude/agents/`, `.codex/agents/`, `.gemini/agents/` hold charters.
 
 ## Routing
@@ -70,4 +71,4 @@ Access: Claude (Claude Code/CLI); Codex (Codex native/CLI); Cursor (Cursor CLI, 
 - Route measurement-instrument authoring to a writer (`opus`, `astra`, `neon`, `builder`), never `verifier`.
 - Orchestrator runs release visits and install chains (commits/installs); `verifier` reruns size-gate checks on the committed result.
 - Record mechanical source adoption as Orchestrator integration or a writer unit; reserve `verifier` for zero-edit gate runs.
-- On native Codex/Gemini, run falsify lanes on frontier or closed-shape high-thinking (`Astra`/`Sol`, `Neon`/`Hydrogen`); keep mechanical tiers off runtime-claim lanes, raising `checker` if needed.
+- On native Codex/Gemini, run runtime-claim falsify lanes on frontier `Astra`/`Neon` engines and compliance on closed-shape `Sol`/`Hydrogen` engines; keep mechanical tiers off claim lanes.

@@ -6,6 +6,7 @@
 
 - Reviews judge types, names, placement, tests, and implementation; `AGENTS.md` § Work loop Document pass governs wording findings.
 - When a brief restates a ruling, give the reviewer the ruling verbatim beside the brief and make any discrepancy a claim.
+- When a post-design ruling recalibrates a tolerance or verification bar, update the claims brief before dispatching falsification so lanes test the active ruling.
 - Classify every repair before dispatch as correction, design question, or deferral. Remedies adding mechanisms (file ops, states, protocol steps, retry classes) need a measured `planner`/`analyst` pass before acceptance.
 - Error-channel plumbing that surfaces an existing failure can land in the repair round without a separate design pass.
 - A fix round re-audits repaired claims in a fresh context, repairs findings, and closes with a single-purpose closure check by a non-author. Closure-check findings open a further round.

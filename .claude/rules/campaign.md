@@ -19,15 +19,15 @@ paths:
 
 A package directory holds:
 
-| File                    | Holds                                                                                   | When         |
-| ----------------------- | --------------------------------------------------------------------------------------- | ------------ |
-| `plan.md`               | goal, exit criterion, repos, skills, `§ State`, decisions, `## Deferrals`, `§ Sequence` | always       |
-| `ledger.md`             | one row per dispatched unit and user scope/routing ruling: date, unit, role, carrier    | always       |
-| `README.md`             | file map, read order, id law                                                            | >2 files     |
-| `tenets.md`             | standing campaign directives                                                            | if any       |
-| `ideas.md`, `gaps.md`   | numbered ideas set aside and library gaps with reason and reopen trigger                | if any       |
-| `designs/`, `research/` | one design or research record per subject                                               | if needed    |
-| verdict file            | open-seam verdict                                                                       | until closed |
+| File                    | Holds                                                                                          | When         |
+| ----------------------- | ---------------------------------------------------------------------------------------------- | ------------ |
+| `plan.md`               | goal, exit criterion, repos, skills, `§ State`, decisions, `## Deferrals`, `§ Sequence`        | always       |
+| `ledger.md`             | one row per dispatched unit and user scope/routing ruling: date, unit, role, duration, carrier | always       |
+| `README.md`             | file map, read order, id law                                                                   | >2 files     |
+| `tenets.md`             | standing campaign directives                                                                   | if any       |
+| `ideas.md`, `gaps.md`   | numbered ideas set aside and library gaps with reason and reopen trigger                       | if any       |
+| `designs/`, `research/` | one design or research record per subject                                                      | if needed    |
+| verdict file            | open-seam verdict                                                                              | until closed |
 
 - Place single-package files under `.orkestrel/<package>/` and multi-package files at `.orkestrel/`.
 - Fill each ledger `role` cell with a `.agents/orchestration.md` § Roles name plus engine, `user`, `Orchestrator`, or the peer Orchestrator package name; omit Orchestrator commits.
@@ -42,6 +42,7 @@ A package directory holds:
 - `plan.md` holds campaign claims, release bar, seam stops with reopen triggers, governing skills per unit kind (for example `orkestrel-harden`), and `## Deferrals`.
 - Keep live state out of `.orkestrel/` (engine availability, sessions, PIDs, installed versions, sibling repo state belong in roster, `package.json`, or that repo).
 - Keep unit briefs, reports, journals, and drafts under checkout `tmp/` per `.agents/orchestration/workspace.md`. Record prepared unapplied edits as text in `plan.md` or a commit, never a scratch pointer.
+- Keep every record identifier prefix unique within its campaign folder under the `.orkestrel/` directory; reserve the `D<n>` prefix for the `.orkestrel/debrief.md` file alone.
 
 ## Deferrals
 

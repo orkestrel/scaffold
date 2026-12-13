@@ -232,7 +232,7 @@ Prepare a published package's layer in this order, after the visit has ruled the
 2. **Re-pin every `@orkestrel` range to what the registry serves, and install.** The visit's
    preparation commit already precedes the overwrite; this install regenerates the lockfile for the
    bumped manifest.
-3. **Sweep the self-pins**, per the following section: the bump moves the version class.
+3. **Sweep the self-pins**, per § Sweep the self-pins (including any release commit made by hand after an omitted host-bound gate): the bump moves the version class.
 4. **Run `prepublishOnly` to green on the candidate commit, in a fresh clone isolated per the hardening reference's § Isolate fresh clones and packed consumers or, where the user rules clones out, in the checkout, in the order the package's own chain fixes.** Run every release step whose inputs remain valid after a failure and report each result. Before using a serial chain that stops on failure, split aggregate commands into their component steps and record each step's prerequisites. After a failure, run the independent steps in separate chains, mark dependent steps blocked, and keep the release result failed while a required step fails or remains blocked. `steps.ts` stops at the first failure, so after one, rerun it under a distinct journal with `--no-ci` and `--omit <name>=<reason>` for each step already read except `build`, because `clean` still runs and a later step reads `dist/`, and run the suites of an aggregate step such as `npm test` as single commands.
    Run this chain and the visit's gates on the newest release of the lowest Node major the
    package's `engines.node` admits, on a Node whose bundled npm meets the `MINIMUM_NPM_VERSION`
@@ -273,6 +273,7 @@ re-pin install, not after the manifest edit.
   A canned packument in a fixture and a looked-up version in a CLI suite carry the version with no
   tripwire comment beside them, and a generated-manifest fixture carries the ranges and never the
   package's own version, so one run names both classes.
+- When preparing a release commit by hand after an omitted host-bound gate, run the `.agents/skills/orkestrel-publish/scripts/pins.ts` script through the `node` runtime with the `--version PRIOR` flag from the package root and rule every `own` hit before running the `npm version` command.
 - Trace each hit through the constants and stubs before ruling it inert: a registry stub whose served
   version derives from the manifest ties every test workspace range aligned with it, and a version
   table in a package's distribution test ties each consumer it composes. Report ruled hits by class,

@@ -24,6 +24,7 @@ reads. Outside an orkestrel-parallel round, when no other writer shares the chec
 formatting with one oxfmt write pass over your owned files, then the format check, each run per
 .agents/skills/orkestrel-parallel/SKILL.md § Bound the host. Write files per
 AGENTS.md § Non-negotiable rules, and report every other command you run that starts a process.
+Inspect changed files before return per .claude/rules/{architecture,names,writing}.md: fold repeated logic, name lifecycle stops abort instead of cancel, clear banned prose words, drop compound entity members, and put a noun after each code token.
 Finish the whole unit. Stop only per .agents/orchestration.md § Deviation protocol.
 
 Refuse what AGENTS.md § Non-negotiable rules and .agents/orchestration.md § Permission floor forbid.

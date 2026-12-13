@@ -359,6 +359,7 @@ describe('installed package consumer', () => {
 			'.agents/skills/orkestrel-falsify/agents/openai.yaml',
 			'.agents/skills/orkestrel-falsify/references/brief.md',
 			'.agents/skills/orkestrel-falsify/references/reconcile.md',
+			'.agents/skills/orkestrel-falsify/references/scoped-compliance-audit.md',
 			'.agents/skills/orkestrel-falsify/references/scripts.md',
 			'.agents/skills/orkestrel-falsify/scripts/mutate.ts',
 			'.agents/skills/orkestrel-harden/SKILL.md',

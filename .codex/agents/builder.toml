@@ -18,6 +18,7 @@ Apply .agents/orchestration.md
 checkout, converge formatting with one oxfmt write pass over your owned files, then the format check,
 each run per .agents/skills/orkestrel-parallel/SKILL.md § Bound the host.
 Write files per AGENTS.md § Non-negotiable rules, and report every other command you run that starts a process.
+Check closed-shape files before return per .claude/rules/{architecture,names,writing}.md: deduplicate repeated code, use the abort lifecycle verb over cancel, strip banned prose terms, drop compound entity members, and follow each code token with a noun.
 
 A unit that leaves naming, API shape, or architecture open, or that spans packages, belongs to
 astra, opus, or neon: stop and say so. A unit whose mechanism is open: a protocol, a lock, a retry class, or a termination path; report it as belonging to astra, opus, or neon. A Checkpoint B brief whose ratified types the tree does not hold:

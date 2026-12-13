@@ -53,6 +53,7 @@ Govern how claims are established: pre-change evidence, probes and instruments, 
 - Commit all reading inputs and generator scripts before accepting a reading; promote claim-settling instruments into tests with controls before acceptance.
 - Run novel mathematics or algorithms as bounded micro-probes beside a null control and incumbent baseline; track generators before promoting mechanisms that beat the incumbent while failing the null control.
 - Record every mechanism disproved by a control in a tracked `KILL` ledger with its failing reading, and read that `KILL` ledger before proposing a mechanism.
+- Copy the bar and failing reading directly into each tracked `KILL` ledger row; a git-ignored scratch file never counts as a reading.
 
 ## Performance
 
@@ -65,6 +66,7 @@ Govern how claims are established: pre-change evidence, probes and instruments, 
 - Compare two builds interleaved in one run under one host load using `.agents/skills/orkestrel-harden/scripts/interleave.ts`, reading published sides from artifacts, calibrating identical sides, and barring relative change.
 - Price cost across the caller's whole lifecycle (construction, restoration, transfer, decision) beside warm savings, separating responsiveness from throughput.
 - Treat cost findings without realistic-load proof as advisory (`.agents/skills/orkestrel-falsify/SKILL.md` § Verdict shape), never mandatory fix-brief items.
+- Write decision-record revert triggers as relative bars against the same-run baseline, reserving absolute limits for hard hardware or protocol ceilings; apply recalibrations per the `.agents/orchestration/rounds.md` file (§ Size gate).
 
 ## Ecosystem reuse
 
