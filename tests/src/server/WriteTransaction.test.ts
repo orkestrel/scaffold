@@ -1,3 +1,4 @@
+import type { WriteTransactionInterface } from '@src/server'
 import {
 	chmodSync,
 	existsSync,
@@ -78,9 +79,26 @@ describe('WriteTransaction construction', () => {
 			expect(captureScaffoldCode(() => new WriteTransaction(target, ['rules/names.md']))).toBe(
 				'WRITE',
 			)
-			expect(captureScaffoldCode(() => new WriteTransaction(target, ['real/names.md']))).toBe(
-				undefined,
-			)
+			const created: WriteTransactionInterface = new WriteTransaction(target, ['real/names.md'])
+			expect(created.open).toBe(true)
+			expect(created.phase).toBe('open')
+			expect(
+				Object.getOwnPropertyNames(WriteTransaction.prototype)
+					.filter((name) => name !== 'constructor')
+					.sort(),
+			).toEqual([
+				'commit',
+				'copy',
+				'discard',
+				'establish',
+				'expectations',
+				'open',
+				'phase',
+				'remove',
+				'target',
+				'write',
+			])
+			created.discard()
 		} finally {
 			workspace.destroy()
 		}

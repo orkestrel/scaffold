@@ -3,6 +3,7 @@ import type {
 	WriteDirectoryResult,
 	WriteExpectation,
 	WritePrecondition,
+	WriteTransactionInterface,
 	WriteTransactionPhase,
 } from './types.js'
 import { randomUUID } from 'node:crypto'
@@ -101,7 +102,7 @@ import { MAX_PATH_DEPTH } from './constants.js'
  * }
  * ```
  */
-export class WriteTransaction {
+export class WriteTransaction implements WriteTransactionInterface {
 	readonly #target: string
 	readonly #root: string
 	readonly #stage: string

@@ -540,3 +540,61 @@ export interface UpstreamInterface {
 	 */
 	destroy(): void
 }
+
+/**
+ * Describes one staged, reversible mutation of one target directory.
+ */
+export interface WriteTransactionInterface {
+	/** Names the resolved directory every path is written beneath. */
+	readonly target: string
+	/** Reports what each destination held when the transaction opened, in path order. */
+	readonly expectations: readonly WriteExpectation[]
+	/** Reports whether the transaction can still be committed or discarded. */
+	readonly open: boolean
+	/** Reports the lifecycle stage of the transaction. */
+	readonly phase: WriteTransactionPhase
+	/**
+	 * Stages one text file.
+	 *
+	 * @param path - The target-relative path to write.
+	 * @param content - The exact UTF-8 text the destination must hold.
+	 * @returns Nothing.
+	 */
+	write(path: string, content: string): void
+	/**
+	 * Stages one byte-for-byte copy of a file that already exists on this host.
+	 *
+	 * @param path - The target-relative path to write.
+	 * @param source - The resolved absolute path to copy the bytes from.
+	 * @param executable - If `true`, the destination carries the executable bit; if `false`, it does not.
+	 * @returns Nothing.
+	 */
+	copy(path: string, source: string, executable: boolean): void
+	/**
+	 * Establishes one directory inside the target, one segment at a time.
+	 *
+	 * @param path - The target-relative directory to establish.
+	 * @returns The directory's identity and every segment this call created.
+	 */
+	establish(path: string): WriteDirectoryResult
+	/**
+	 * Marks one file for deletion at commit.
+	 *
+	 * @param path - The target-relative file to delete.
+	 * @returns Nothing.
+	 */
+	remove(path: string): void
+	/**
+	 * Promotes every staged file and takes every marked file, or rolls the whole call back.
+	 *
+	 * @returns Every target-relative path whose destination changed: the files
+	 * promoted, then the directories established, then the files taken.
+	 */
+	commit(): readonly string[]
+	/**
+	 * Abandons the transaction and removes everything it created.
+	 *
+	 * @returns Nothing.
+	 */
+	discard(): void
+}
