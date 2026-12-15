@@ -1,6 +1,6 @@
 {
 	"name": "@orkestrel/scaffold",
-	"version": "0.0.166",
+	"version": "0.0.167",
 	"description": "Scaffold workspaces with commands: new, audit, surface, repair, catalog, and overwrite.",
 	"keywords": [
 		"audit",
@@ -103,17 +103,17 @@
 		"@orkestrel/console": "^0.0.28",
 		"@orkestrel/contract": "^0.0.31",
 		"@orkestrel/emitter": "^0.0.23",
-		"@orkestrel/markdown": "^0.0.30",
+		"@orkestrel/markdown": "^0.0.31",
 		"@orkestrel/process": "^0.0.27",
-		"@orkestrel/template": "^0.0.24"
+		"@orkestrel/template": "^0.0.25"
 	},
 	"devDependencies": {
 		"@microsoft/api-extractor": "^7.61.0",
-		"@orkestrel/browser": "^0.0.44",
-		"@orkestrel/guide": "^0.0.40",
+		"@orkestrel/browser": "^0.0.45",
+		"@orkestrel/guide": "^0.0.41",
 		"@orkestrel/html": "^0.0.27",
 		"@orkestrel/probe": "^0.0.38",
-		"@orkestrel/test": "^0.0.60",
+		"@orkestrel/test": "^0.0.61",
 		"@types/node": "^24.19.5",
 		"@vitest/browser-playwright": "^5.1.2",
 		"oxfmt": "^0.82.0",
