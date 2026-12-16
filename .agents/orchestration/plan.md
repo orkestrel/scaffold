@@ -1,6 +1,6 @@
 # Plan, depth, and campaign
 
-`.agents/orchestration.md` points here for plan alignment, deferrals, sizing depth and machinery, and campaign phases. Apply this page with that file's authority.
+Applies `.agents/orchestration.md` authority to plan alignment, deferrals, depth, machinery, and campaign phases.
 
 ## Hold the plan
 
@@ -41,13 +41,15 @@ Autonomous Reassess/Realign loop (execute after every unit return, milestone, pr
 
 ## Campaign
 
-Run large-change phases in order after setting a goal-prompt-length goal and exit criterion:
+Run large-change phases in order:
 
 1. **Absorb.** Map terrain with `orkestrel-scout` `map.ts`, distill with `grok`, collect manifests/declarations/registry readings with a tool lane, reconcile with `orkestrel`, select `methods.md` methods.
 2. **Design.** One blind round (`planner` subjective, `analyst` objective) on one brief. Reconcile units, ownership, order, criteria, claims, release bar, seam stops, deferrals, ledger. Consult only open questions after.
 3. **Implement.** Dispatch per `.agents/orchestration.md` § Routing and § Parallelism. Run one real end-to-end consumer before first review; keep requested products runnable beside later units.
 4. **Integrate.** Apply shared-file patches serially with `patch.ts --plan` then `--apply`. Open successor units for missed types or criteria. Scan diffs for forbidden dependency surfaces before folding.
-5. **Audit.** One `orkestrel-falsify` round on the integrated result with independent frontier reviewers per § Engines; add `checker` for mechanical criteria.
+5. **Audit.** One `orkestrel-falsify` round on the integrated result with independent frontier reviewers per § Engines.
 6. **Verify.** `verifier` runs `T3` tree-wide gates one time (chunked through `lane.json`).
 7. **Re-baseline.** Run final Reassess/Realign after verification: strike done units, restate transformed ones, validate deferrals with `deferral.ts --check --final`. Moving exit criteria requires the user.
 8. **Accept.** Report outcome, decisions, evidence, remaining risk. Run `orkestrel-debrief` when process changed, then clean up per `.agents/orchestration.md` § Cleanup.
+
+For package hardening, order and repeat these phases per `orkestrel-harden` § Run the perfection cycle.

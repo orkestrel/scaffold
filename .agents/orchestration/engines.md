@@ -30,7 +30,7 @@ Access: Claude Code/CLI; Codex native/CLI; Cursor CLI (Grok 4.7 Extra High); Ant
 
 - Each harness orchestrates on its frontier engine (Fable/Opus, Astra, Grok, Carbon/Neon) and maps roles from § Roles.
 - Dispatch Fable 5.2 only for deep-round lanes, seam-stop consultations, or user-named wording/design questions.
-- Run a deep round (blind read-only Fable 5.2 + Carbon) when usage allows for user request, cross-package contract/protocol, irreversible action, or unresolved frontier seam.
+- Run a deep round (blind Fable 5.2 + Carbon) when usage allows for user request, perfection cycle, cross-package contract/protocol, irreversible action, or unresolved frontier seam.
 - Keep routine design, audit, review, and falsify on the frontier pair (`Opus 5.5` + `Neon` or `Astra`).
 - If a deep engine is dark, log it per `sessions.md` § Benches and seat its fallback: `Opus 5.5` for Fable; `Neon` then `Astra` `xhigh` for Carbon.
 - On Antigravity, reach Carbon through `/swarm` (`gemini-4-carbon-high`), `invoke_subagent` `Model: "inherit"` under Carbon parent, or `agy` CLI; mark dark if all three fail.

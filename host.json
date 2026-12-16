@@ -22,13 +22,13 @@
 			"storage": "agents/orchestration/engines.md",
 			"destination": ".agents/orchestration/engines.md",
 			"executable": false,
-			"digest": "229cdbf88e984848a9eb8b0b99a9e7cc2c85082c8b1062aa4c3bec6fe3b5db63"
+			"digest": "038003df75876f98178dcbf599271640bf578057d8d885e4930a1d8c0532bc24"
 		},
 		{
 			"storage": "agents/orchestration/plan.md",
 			"destination": ".agents/orchestration/plan.md",
 			"executable": false,
-			"digest": "1da368584e060fee574d9d46c9f375bebbcd9e03c302ddd00d4ddafe0c8407db"
+			"digest": "efa68417afbcd32457f41f10492f01b92f7a04048c0c3378f8f202192064f9ff"
 		},
 		{
 			"storage": "agents/orchestration/rounds.md",
@@ -334,7 +334,7 @@
 			"storage": "agents/skills/orkestrel-harden/SKILL.md",
 			"destination": ".agents/skills/orkestrel-harden/SKILL.md",
 			"executable": false,
-			"digest": "66ff9609fabb4f44e4bcf0a49b8347cc8106eec3a5c55cf5aa7a3985a224f1ae"
+			"digest": "76397544c4b9e6917388ca0559e605d4091280b26221b12b25421f401c9f69f7"
 		},
 		{
 			"storage": "agents/skills/orkestrel-harden/agents/openai.yaml",
@@ -856,7 +856,7 @@
 			"storage": "claude/rules/policy.md",
 			"destination": ".claude/rules/policy.md",
 			"executable": false,
-			"digest": "1b5d969d6a21672c35cb4e2ae81dca0add9315796e9a27234207cb7ece78b205"
+			"digest": "0bcf872bafb49508e2fdfbec24c8701e3f1063a264993cc439701452847ba1d1"
 		},
 		{
 			"storage": "claude/rules/portability.md",
@@ -1498,7 +1498,7 @@
 			"storage": "guides/scaffold.md",
 			"destination": "guides/scaffold.md",
 			"executable": false,
-			"digest": "5f628624efa7cd1908a8ec2c1c80f982e01c7b5e14593d5086c6d4b722a7db73"
+			"digest": "9e993784ea5e45d0023c25185dff81aefebd8432601ce32fedda0d77c08ea2fe"
 		},
 		{
 			"storage": "guides/sea.md",
@@ -1642,13 +1642,13 @@
 			"storage": "tests/policy.test.ts",
 			"destination": "tests/policy.test.ts",
 			"executable": false,
-			"digest": "1ffde3906940dadd713367f0d03719d3b70750d5279f9f674b8edcf37510f811"
+			"digest": "bd04aaa250000269377e78e1df0d3ecabe4810082869fffce474eabbf9f6c4fe"
 		},
 		{
 			"storage": "tests/setupPolicy.ts",
 			"destination": "tests/setupPolicy.ts",
 			"executable": false,
-			"digest": "d252120958bba4cf28729dbdfa792cbed80ceed3cee6f38e9327121db8cdb136"
+			"digest": "f90739538a56deff2058ff97baabfada3a5969445241889ddf3cd156b9c1db27"
 		}
 	],
 	"roots": [
@@ -1722,5 +1722,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "aa4bf16a91ed026dbe8202c27f8550a11dfde02ca4b72e3f7c0f3bdaf3c25ea3"
+	"digest": "1393c0cca6bb3787cbd674bca1d5801281c392e14d76628f0bed8dfcff1b79c1"
 }

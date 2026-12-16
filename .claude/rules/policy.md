@@ -21,6 +21,8 @@ Enforce every policy law in exactly one unsuppressible instrument and keep stage
 - `surface` matches bare names per `.claude/rules/names.md` § Fleet name ownership and grandfathers names admitted under transfer rule 5.
 - Keep every barrel statement in `.claude/rules/architecture.md` § Barrel exports form; `surface` refuses unreadable barrels, missing hosted guide roots, and catalog rows lacking hosted guides.
 - Read only the catalog beside the guides `surface` reads so targets consume rows from the staged catalog alone.
+- To exclude a local directory from `readPolicyProse`, add its root-anchored literal path to `.gitignore`; an unanchored name skips outside `POLICY_PROSE_PROTECTED` roots, and globs and negations skip nothing.
+- Edit `POLICY_PROSE_EXCLUSIONS` or `POLICY_PROSE_EXCLUSION_PATHS` only for fleet-wide exclusions; no `.gitignore` entry excludes any path inside a `POLICY_PROSE_PROTECTED` directory.
 - When `.agents/orchestration.md` exists, `inspectPolicyCeilings` enforces `POLICY_CEILINGS` byte limits per instruction tier.
 - Under the same guard, `inspectPolicyDirectives` enforces `<= 240`-char bullets, zero `YYYY-MM-DD` dates outside `.agents/platforms/*.md`, zero filler phrases, and zero `>= 48`-char duplicates across non-bridge files.
 - Specifically, `inspectPolicyDirectives` scans `AGENTS.md`, bridges, `orchestration.md`, `.agents/{orchestration,platforms,transports}/*.md`, `.claude/{rules,agents}`, `.gemini/agents`, and `.agents/skills/*/SKILL.md`.

@@ -50,6 +50,18 @@ Before the first review round of a capability or hardening selection, execute on
 
 When an exit criterion names a specific consumer, run the package on its real inputs during the design round and record whether each output clears the bar.
 
+## Run the perfection cycle
+
+For a hardening selection, run § Execute the workflow inside these stages; where the two orders differ, follow the stages:
+
+1. **Converge scaffold.** Run **Bound the campaign**, commit, run `scaffold overwrite`, and commit its writes after `scaffold audit` reports no drift outside held ranges; skip the overwrite in the `@orkestrel/scaffold` checkout.
+2. **Audit blind.** Run one deep round per `.agents/orchestration/engines.md` § Engines, then reconcile both reports into `plan.md` as the defect matrix, per-file rule rubric, decision-matrix list, and disjoint writer slices.
+3. **Lock contracts.** Run **Design types first** over the whole defect matrix, and dispatch no implementation writer until a non-author ratifies every public name and contract.
+4. **Swarm the rubric.** Dispatch parallel writers per `orkestrel-parallel`, each brief carrying one slice, its rubric rows, its decision matrices per `orkestrel-matrix`, and every vendored `HOST_PATHS` file as off-limits.
+5. **Verify every gate.** After the last writer stops, run **Verify tree-wide** through one `verifier`, adding `scaffold audit` and `scaffold surface` without `--offline` and the § Run a real consumer proof.
+6. **Falsify the green commit.** Run one deep `orkestrel-falsify` round as **Review independently**, handing both blind lanes the commit and its **Verify every gate** receipts.
+7. **Converge the verdict.** Repair every blocking finding, repeat **Verify every gate**, and re-audit per `.agents/orchestration/rounds.md` § Size gate until both lanes return `VERDICT: PASS` or a recorded stop condition fires.
+
 ## Execute the workflow
 
 Reassess planned units against live evidence at every milestone, probe, audit ruling, and phase boundary per `.agents/orchestration/plan.md` § Hold the plan, stopping superseded runs before dispatching dependent work.
