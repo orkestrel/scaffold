@@ -772,7 +772,7 @@
 			"storage": "claude/agents/orkestrel.md",
 			"destination": ".claude/agents/orkestrel.md",
 			"executable": false,
-			"digest": "6abeeb547a06b83b24c7c53c2de18f810c6e6fea5dae809133d0db91660df3c6"
+			"digest": "8be53d00567eaaf0d1ac9ac74fc9e350b8881b7d3c933b11ed5c821bdb866eae"
 		},
 		{
 			"storage": "claude/agents/planner.md",
@@ -1264,7 +1264,7 @@
 			"storage": "guides/agent.md",
 			"destination": "guides/agent.md",
 			"executable": false,
-			"digest": "a89ef29022c754089dc2905e5ba6811b17e72aebb354c3726a48d4636af72f8a"
+			"digest": "48199a8e6fa4d53abb1ba365050a248016eb765b8c1d6d97695e1f15d2795540"
 		},
 		{
 			"storage": "guides/brief.md",
@@ -1342,13 +1342,13 @@
 			"storage": "guides/html.md",
 			"destination": "guides/html.md",
 			"executable": false,
-			"digest": "ebe49cfe643cb645bc800ec8eb8d6faea33d95d39dba53b4479bb24200287b37"
+			"digest": "411309bad51864c7941730b8a28af7ce3577f97a110f3f0f463a304e472cc4ed"
 		},
 		{
 			"storage": "guides/image.md",
 			"destination": "guides/image.md",
 			"executable": false,
-			"digest": "39881e3610d9a9ec32835989903f5f4beebc3db28ee0ddf659e7c938bcb1ee9b"
+			"digest": "6ea82d4233ae07101ffc3035773e5823650825207754ddbc17c843006b7bf1f0"
 		},
 		{
 			"storage": "guides/indexeddb.md",
@@ -1360,7 +1360,7 @@
 			"storage": "guides/infer.md",
 			"destination": "guides/infer.md",
 			"executable": false,
-			"digest": "f562e2c015df4cca138b5a96b54136b685c48023dc887c9d327f850913193a09"
+			"digest": "cc8ea57c649dd2c8ebfc4a30b5cd1963f99e4f32f926556a6c6c41aba864fa3a"
 		},
 		{
 			"storage": "guides/intake.md",
@@ -1372,7 +1372,7 @@
 			"storage": "guides/interpret.md",
 			"destination": "guides/interpret.md",
 			"executable": false,
-			"digest": "70e736002d9276c36499ada25ad50ec08be177cdba1717abfdc1f789a9aa8964"
+			"digest": "1a61e07ae2270c3d46b1b27ceb3f8b7a8aaa7c66374bed4e6203a27ebc4c7e82"
 		},
 		{
 			"storage": "guides/jsonrpc.md",
@@ -1390,7 +1390,7 @@
 			"storage": "guides/markdown.md",
 			"destination": "guides/markdown.md",
 			"executable": false,
-			"digest": "7e3fe3452f433cfe93a5d579b06db51caa20240bb21db7522148440e05ddaec1"
+			"digest": "c097750cba4e42320bcb4aa1837afabc5796bd8d1751ab6f8b52f376bf2592e9"
 		},
 		{
 			"storage": "guides/mcp.md",
@@ -1432,7 +1432,7 @@
 			"storage": "guides/pdf.md",
 			"destination": "guides/pdf.md",
 			"executable": false,
-			"digest": "1f721e4d051c0c7b81b8f34b480b2986e07ddacbc2aa52959d9340c1c981196e"
+			"digest": "e47ab595bdc97ac5051faba0db01f980c166caaa9ee53d385db9e7f14db31a71"
 		},
 		{
 			"storage": "guides/pool.md",
@@ -1498,7 +1498,7 @@
 			"storage": "guides/scaffold.md",
 			"destination": "guides/scaffold.md",
 			"executable": false,
-			"digest": "9e993784ea5e45d0023c25185dff81aefebd8432601ce32fedda0d77c08ea2fe"
+			"digest": "c39fc84b699714d814039082c17577ff7f4b0a222151bc940eeeb9dc4634184e"
 		},
 		{
 			"storage": "guides/sea.md",
@@ -1722,5 +1722,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "1393c0cca6bb3787cbd674bca1d5801281c392e14d76628f0bed8dfcff1b79c1"
+	"digest": "740a391b5db23432fdabf4595d703ce9bfd064743531f07c1ed22f951537415c"
 }

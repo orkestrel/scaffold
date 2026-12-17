@@ -64,8 +64,12 @@ describe('installed package consumer', () => {
 		const workspace = createDistributionScratch('propagation-adopter-')
 		teardown.add(() => workspace.destroy())
 		console.info(`adopter: scratch ${workspace.path}`)
+		const preferOnline =
+			RELEASE_MODE || readVariable(process.env, 'npm_config_prefer_online') === 'true'
 		const environment = buildEnvironment({
-			npm_config_prefer_offline: 'true',
+			...(preferOnline
+				? { npm_config_prefer_online: 'true', npm_config_prefer_offline: 'false' }
+				: { npm_config_prefer_offline: 'true' }),
 			npm_config_legacy_peer_deps: 'false',
 			npm_config_strict_peer_deps: 'false',
 		})
@@ -128,7 +132,13 @@ describe('installed package consumer', () => {
 				environment,
 			})
 			const installed = await spawnNpm(
-				['install', '--ignore-scripts', '--prefer-offline', '--no-audit', '--no-fund'],
+				[
+					'install',
+					'--ignore-scripts',
+					preferOnline ? '--prefer-online' : '--prefer-offline',
+					'--no-audit',
+					'--no-fund',
+				],
 				{ workspace: target, environment: admitted.environment, signal },
 			)
 			console.info(

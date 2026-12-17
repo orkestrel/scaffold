@@ -3349,7 +3349,12 @@ describe('remaining server setup exports', () => {
 		context.skip(!NPM_REGISTRY.reachable, 'Requires reachable npm registry')
 		const distWorkspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
-			const environment = buildEnvironment({ npm_config_prefer_offline: 'true' })
+			const preferOnline = readVariable(process.env, 'npm_config_prefer_online') === 'true'
+			const environment = buildEnvironment(
+				preferOnline
+					? { npm_config_prefer_online: 'true', npm_config_prefer_offline: 'false' }
+					: { npm_config_prefer_offline: 'true' },
+			)
 			const archive = installPackedScaffold(distWorkspace, environment)
 			expect(existsSync(archive)).toBe(true)
 			const generated = installGeneratedWorkspace(
