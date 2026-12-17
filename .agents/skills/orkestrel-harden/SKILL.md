@@ -41,26 +41,45 @@ Load only the references matching the selected phases:
 
 ## Run a real consumer
 
-Before the first review round of a capability or hardening selection, execute one real consumer end to end and include in its brief:
+Before the first review round of a capability or hardening selection and before its falsification, execute one real consumer end to end and include in the brief:
 
 - a real consumer goal rather than the package's own test scenario;
 - exact installed build identities (a packed build isolated per [hardening.md](references/hardening.md) § Isolate fresh clones and packed consumers);
-- one reused instance across requests so cross-request state surfaces;
+- one reused instance filled to representative occupancy so cross-request state and saturation surface;
+- real inputs at realistic heavy load across growing sizes so superlinear cost surfaces;
+- a hotspot profile attributing time and memory to owning functions;
 - quoted observed outputs and anything unreachable.
+
+Enter each hotspot missing its bar under `.claude/rules/quality.md` § Performance as a matrix row; keep unmeasured cost findings `ADVISORY`.
 
 When an exit criterion names a specific consumer, run the package on its real inputs during the design round and record whether each output clears the bar.
 
 ## Run the perfection cycle
 
-For a hardening selection, run § Execute the workflow inside these stages; where the two orders differ, follow the stages:
+For a hardening selection, run § Execute the workflow inside these stages, which win where the orders differ:
 
 1. **Converge scaffold.** Run **Bound the campaign**, commit, run `scaffold overwrite`, and commit its writes after `scaffold audit` reports no drift outside held ranges; skip the overwrite in the `@orkestrel/scaffold` checkout.
-2. **Audit blind.** Run one deep round per `.agents/orchestration/engines.md` § Engines, then reconcile both reports into `plan.md` as the defect matrix, per-file rule rubric, decision-matrix list, and disjoint writer slices.
+2. **Audit blind.** Run one deep round on the baseline and its consumer readings, then reconcile into `plan.md` per `hardening.md` § Plan each sweep.
 3. **Lock contracts.** Run **Design types first** over the whole defect matrix, and dispatch no implementation writer until a non-author ratifies every public name and contract.
-4. **Swarm the rubric.** Dispatch parallel writers per `orkestrel-parallel`, each brief carrying one slice, its rubric rows, its decision matrices per `orkestrel-matrix`, and every vendored `HOST_PATHS` file as off-limits.
-5. **Verify every gate.** After the last writer stops, run **Verify tree-wide** through one `verifier`, adding `scaffold audit` and `scaffold surface` without `--offline` and the § Run a real consumer proof.
-6. **Falsify the green commit.** Run one deep `orkestrel-falsify` round as **Review independently**, handing both blind lanes the commit and its **Verify every gate** receipts.
-7. **Converge the verdict.** Repair every blocking finding, repeat **Verify every gate**, and re-audit per `.agents/orchestration/rounds.md` § Size gate until both lanes return `VERDICT: PASS` or a recorded stop condition fires.
+4. **Swarm the rubric.** Dispatch one closed-shape writer per open slice under `orkestrel-parallel` and `hardening.md` § Brief each slice to audit its files and repair defects in place.
+5. **Verify the sweep.** After the last writer stops, run **Verify scoped** and every repair's mutation probe through one `verifier`, then repeat § Run a real consumer on the integrated commit.
+6. **Reassess on the deep pair.** Hand both deep lanes every finding, receipt, and consumer reading in one brief, then rule per § Settle on the deep pair.
+7. **Repeat or settle.** Return open contract rows to **Lock contracts** and other open rows to **Swarm the rubric**; proceed only on a settled ruling.
+8. **Verify every gate.** Run **Verify tree-wide** through one `verifier`, adding `scaffold audit` and `scaffold surface` without `--offline`.
+9. **Falsify the green commit.** Run one deep `orkestrel-falsify` round as **Review independently**, handing both blind lanes the commit, gate receipts, and consumer readings.
+10. **Close the findings.** Sweep each promoted row and blocking finding's class, rerun invalidated gates, and close on one closure check per `.agents/orchestration/rounds.md` § Size gate; run no second falsification.
+
+Run `hardening.md` § Review deferral triggers as the non-blocking Part 2 of every reassessment, falsification, and closure round.
+
+### Settle on the deep pair
+
+- Dispatch both deep lanes of `.agents/orchestration/engines.md` § Engines together on every deep round, seat the listed fallback for a dark lane, and never advance on one lane alone.
+- Have each lane rule every open row, propose rubric, matrix, and slice changes, answer each open design question, and return `SETTLED` or `SWEEP <row ids>`.
+- Reconcile both reports per the `orkestrel-falsify` skill § Reconcile and rule, amend `plan.md`, and scope the next sweep to open rows.
+- Lock every row closed on evidence; reopen one only per `.agents/orchestration/rounds.md` § Size gate.
+- Rule the package settled when every matrix and rubric row is closed, every class census is clean, every claim holds its class's proof, every consumer bar is met, and no blocking finding remains.
+- When a reassessment closes no row, or findings turn to unowned host behavior or imagined inputs, stop sweeping and apply **Hold the bounds**.
+- Defer every non-blocking or `ADVISORY` finding; it launches no sweep before `PROMOTE` and fails no verdict.
 
 ## Execute the workflow
 
@@ -87,10 +106,11 @@ Reassess planned units against live evidence at every milestone, probe, audit ru
 Completion requires:
 
 - every matrix row closed (implemented, repaired red-then-green, retained, or excluded with reason) with zero unrecorded rescoping;
-- zero unresolved findings above the release bar, and every other finding tracked in the deferral list;
+- zero unresolved blocking findings, and a clean `deferral.ts --check PATH --final` on `plan.md`;
+- a recorded settled ruling and closure `VERDICT: PASS` for a hardening selection;
 - every step 1 stop honored and every step 14 design ruling recorded in commit and `plan.md`;
 - public contract, implementation, tests, guides, and generated artifacts aligned;
 - centralization, wrapper, reuse, discovery, lifecycle, security, and text-integrity sweeps complete;
 - green fresh-clone release chain on each reachable supported host with independent `verifier` receipts.
 
-Passing tests without an adequacy review and author self-reports are never completion evidence. When every row is closed, no above-bar finding remains, and gates are green, stop per `AGENTS.md` § Work loop. Report changes, evidence, exact gate outputs, deferrals, and residual risk.
+Passing tests without an adequacy review and author self-reports are never completion evidence. When every item holds, stop per `AGENTS.md` § Work loop. Report changes, evidence, exact gate outputs, deferrals, and residual risk.

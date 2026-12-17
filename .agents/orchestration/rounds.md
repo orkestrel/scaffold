@@ -8,7 +8,12 @@
 - Give the reviewer each ruling a brief restates verbatim and make any discrepancy a claim; after a ruling recalibrates a bar, update the claims brief before dispatching falsification.
 - Classify every repair before dispatch as correction, design question, or deferral. Remedies adding mechanisms (file ops, states, protocol steps, retry classes) need a measured `planner`/`analyst` pass before acceptance.
 - Error-channel plumbing that surfaces an existing failure can land in the repair round without a separate design pass.
-- A fix round re-audits repaired claims in a fresh context, repairs findings, and closes with a single-purpose closure check by a non-author. Closure-check findings open a further round.
+- A fix round re-audits repaired claims through one single-purpose closure check by a non-author in a fresh context, which also checks for introduced defects.
+- When a repair closes a defect class, have the closure check rerun the supplied census and negative control, bounded to the named findings, that class's population, and introduced defects.
+- Lock every `CONFIRMED` claim across fix rounds; reopen one only when a repair changes its inputs or a reproduced failure falsifies it.
+- Return an `OPEN` closure finding to its repair row and repeat the closure check on that finding and its class alone; when the finding recurs, apply the seam stop.
+- When `VERDICT: FAIL` rests only on wording, `ADVISORY`, or non-blocking findings, leave the verdict unedited, rule the round passed on its evidence, and record each finding in `## Deferrals`.
+- When a review brief carries a non-blocking Part 2, return its rulings before the terminal line and derive that line from Part 1 alone.
 - Fixes departing from the reviewer's prescription take one independent review pass per `.agents/orchestration.md` § Engines.
 - Before repeating a seam round, set and re-examine its stop per `plan.md` § Depth, breadth, and machinery; switch to a design question when defects stop converging, repairs add mechanisms, or cost exceeds value.
 - Scope seam repair rounds strictly to rows serving that seam; route unrelated findings to later rounds or `## Deferrals`. An all-confirmed round ends the audit.

@@ -1,6 +1,6 @@
 # Production hardening
 
-This reference governs a hardening selection: the package's bounds, the risk and seam matrix, real-implementation testing, live-service tests, lifecycle pressure, holding the bounds, security paths, the test audit, and generated outputs.
+This reference governs a hardening selection: the package's bounds, the risk and seam matrix, sweep plans, claim classes, slice briefs, class sweeps, deferral trigger reviews, real-implementation testing, live-service tests, lifecycle pressure, holding the bounds, security paths, the test audit, and generated outputs.
 
 ## Build the risk and seam matrix
 
@@ -20,6 +20,55 @@ List every boundary where the contract's assumptions can fail:
 - serialization, restore, public exports, and consumer ergonomics.
 
 For each applicable seam, state the invariant, the failure mode, the observable result, the proving test, and whether the package owns the boundary. Omit irrelevant generic cases rather than creating meaningless tests. Where a module coordinates a lifecycle across co-occurring boolean flags, nullable phase fields, status fields across handlers, or multiple entry doors, extract that implicit state machine into an explicit state-transition matrix per `.agents/skills/orkestrel-matrix/SKILL.md` and run `scanMatrixTransitions`, `traceMatrix`, and case parity checks so every `(state × event)` cell is verified programmatically.
+
+## Plan each sweep
+
+- Record in `plan.md` the defect and capability matrix, per-file rubric, claim classes, decision-matrix list, release bar, `## Deferrals`, and file-disjoint slices drawn from open rows.
+- Compose each file's rubric from `AGENTS.md`, its matching `.claude/rules/*`, its governing skills, and the evidence, performance, and hardening rules of `.claude/rules/quality.md`.
+- Size each slice so one closed-shape writer reads every owned file, rubric row, and matrix row in one context; split a slice that exceeds it.
+- Set the release bar before the first sweep: a finding blocks when it falsifies a contract promise, leaves that promise's proof unable to fail, violates a rubric rule beyond wording, or misses a declared performance bar.
+- Read `.orkestrel/<package>/kills.md` before scheduling a mechanism, and list its matching rows in the slice brief as refused proposals.
+
+## Class each claim
+
+- Class a claim as closed-world when its domain partitions into enumerable input, state, or ordering classes: contracts, types, path and trust boundaries, protocols, lifecycles, and resource ownership.
+- Settle a closed-world claim on a complete boundary table or `orkestrel-matrix` state matrix, a case for every cell, and a mutation probe its proof catches on each load-bearing line.
+- Class a claim as open-ended when its domain cannot be enumerated: natural-language phrasing, table and layout heuristics, ranking, and model output.
+- Settle an open-ended claim on a committed fixed corpus, an independent oracle, negative controls, and a pass bar declared before the reading; report the baseline's reading beside it.
+- State an open-ended claim as the corpus reading meeting its bar, never as a universal over the domain; an imagined input outside the corpus falsifies nothing.
+- Split an open-ended subject's deterministic promises (totality, refusal, bounded cost, text integrity) into closed-world claims.
+- Add an input to the corpus only when a real consumer, an oracle source, or a defect report supplies it; then rerun the baseline and the candidate over the amended corpus.
+
+## Brief each slice
+
+- Carry in each brief one slice, its open rubric and matrix rows, its `orkestrel-matrix` decision matrices, its locked rows, and every vendored `HOST_PATHS` file as off-limits.
+- Audit before editing: read every owned file in full against every assigned row, following the `orkestrel-falsify` skill's reference Scoped compliance audit § Pass order.
+- Repair each defect inside the ratified contract with red-then-green proof, and measure cost per `.claude/rules/quality.md` § Performance before any optimization.
+- Return one line per assigned row: compliant with evidence, repaired with its receipt, or escalated with the failing input; read a missing line as an open row.
+- Escalate instead of editing when a row needs a contract change, an added mechanism, a seam ruling, or a file outside the slice; route it per `.agents/orchestration/engines.md` § Routing.
+
+## Sweep a defect class
+
+- When a finding's pattern can recur in a sibling, stop per-file repair and define the class by the violated invariant, covering every input family, state field, and entry door that reaches it.
+- In the same run, census the whole target with an AST query for a code-shaped class, or with `.agents/skills/orkestrel-scout/scripts/map.ts --census` for a text-shaped class, and certify the census with a negative control.
+- Record every census member in `plan.md` as repair, retain, or exclude with a reason, and repair the population in one sweep at its lowest shared owner.
+- Assign a class sweep that crosses slices to one unit owning every member file.
+- Close the class only when a rerun census reports no unruled member and the proof catches a mutation of the shared repair.
+- When a closed class yields another sibling, correct the membership rule and rerun the census; never patch that sibling alone.
+
+## Review deferral triggers
+
+- Before each reassessment, falsification, and closure round, run `node .agents/skills/orkestrel-dispatch/scripts/deferral.ts --check PATH` on `plan.md` and repair every refusal.
+- Put contract claims and blocking findings in Part 1, and the full `## Deferrals` table plus research, receipts, and consumer readings gathered since the last review in Part 2.
+- Hand Part 2 to both deep lanes: in the same brief as Part 1 on a reassessment or falsification, and in its own brief beside the closure check on a closure round.
+- Have each lane test every open row's trigger against the Part 2 evidence and return one ruling line per row citing that evidence; read a missing line as an unruled row.
+- Rule `PROMOTE` when the trigger fired, `KILL` when evidence disproves or obsoletes the subject, and `HOLD` when the trigger is unmet; revise the trigger or scope when evidence sharpens or reframes the row.
+- When Part 2 evidence falsifies a contract claim, report it as a Part 1 finding; keep every other Part 2 ruling out of `SETTLED`, `SWEEP`, and `VERDICT`.
+- When the lanes split on a row, run its trigger condition against the cited evidence; keep `HOLD` when that run does not settle the row.
+- On `PROMOTE`, open the row in the matrix, schedule it in `plan.md` § Sequence, cite that step in `Evidence`, and draw its slice in the next sweep.
+- When a row is promoted at or after falsification, run it through **Lock contracts**, **Swarm the rubric**, and **Verify the sweep**, rerun the gates it invalidates, and add it to the closure check.
+- On `KILL`, record the mechanism, bar, and failing reading in `.orkestrel/<package>/kills.md`, or the evidence in `plan.md` § State when the subject is no mechanism, then remove the row.
+- On `HOLD` or a revision, update the row per `.claude/rules/campaign.md` § Deferrals and keep it out of every slice brief.
 
 ## Use real implementations
 
@@ -77,9 +126,9 @@ Set each pressure proof's load and concurrency from the coordination defect it m
 
 A seam's finding concerns the package when it falsifies a promise the contract makes; it concerns the host when it describes how a boundary the package does not own behaves.
 
-- When a finding falsifies a promise, repair it within its row and close the repair with the mutation probe `.agents/orchestration.md` § Size gate names.
+- When a finding falsifies a promise, repair its class per § Sweep a defect class and close each repair with the mutation probe `.agents/orchestration.md` § Size gate names.
 - When a finding describes a host behavior the contract never promised to survive, open one design question on the package's dependence on that behavior: remove the dependence, narrow the promise, or refuse on that host. Never add a mechanism around the behavior.
-- When a finding is outside the bounds and below the release bar, record it in the deferral list (`.claude/rules/campaign.md` § Content), and reopen it only when its trigger fires.
+- When a finding is outside the bounds and does not block, record it in the deferral list (`.claude/rules/campaign.md` § Deferrals), and reopen it only when its trigger fires.
 - Before another round at one seam, weigh a further repair against a design question and re-examine the stop set for that seam against the signals `.agents/orchestration.md` § Size gate names; a hardening selection adds one: findings move from the contract to the host.
 - A seam that reprices on every edit (a count, a timing) is not a seam; drop the claim per the `orkestrel-falsify` skill § End the depth search.
 

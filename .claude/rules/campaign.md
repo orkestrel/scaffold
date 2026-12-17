@@ -55,6 +55,7 @@ Record every deferred claim, bar, skill step, or capability in `plan.md` under `
 - Validate `## Deferrals` with `node .agents/skills/orkestrel-dispatch/scripts/deferral.ts --check PATH [--final]` and pass `--deferrals PATH` to `brief.ts --check`.
 - Every `Trigger` must be a concrete verifiable condition; `deferral.ts` refuses vague tokens (`later`, `soon`, `tbd`, `eventually`).
 - Valid `Disposition` values: `PROMOTE` (must appear scheduled in `§ Sequence`), `HOLD (count=N)` (`N < 3`; `N >= 3` is refused and forces `PROMOTE` or `KILL`), or `KILL` (dropped with user ruling or evidence).
+- Within one perfection cycle, raise a row's `HOLD` count at most one time; on every other in-cycle review, update `Reviewed` and `Evidence` alone.
 - For a deferral waiting on an upstream wave, write the trigger as `<package>@<version>` published and re-rule the row when that version lands.
 - At campaign close, run `deferral.ts --check PATH --final`; every `HOLD` must resolve and every `KILL` row must be removed before acceptance.
 
