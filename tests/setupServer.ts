@@ -6631,19 +6631,29 @@ export class TestLaneRun {
 	 * @param group - If `true`, starts the child as the leader of its own process group everywhere but
 	 * Windows, as the `startLauncher` function starts the launcher a run record names; if `false`, the
 	 * child joins this process's group. Default: `false`.
+	 * @param board - Optional peer-board root assigned to `ORKESTREL_BOARD_ROOT`.
 	 *
 	 * @remarks
 	 * The group is platform-defined, as the `readTree` function's remarks state: a host other than
 	 * Windows reads a run's tree as the launcher's process group, so a child that stands in for a
 	 * launcher there must lead one.
 	 */
-	constructor(args: readonly string[], cwd?: string, entry?: string, group = false) {
-		// Clear an outer lane's injected progress variable so inner lane tests observe clean arrival state.
-		const env = Object.fromEntries(
-			Object.entries(buildEnvironment(undefined)).filter(
-				([key]) => key.toLowerCase() !== 'orkestrel_progress_file',
+	constructor(
+		args: readonly string[],
+		cwd?: string,
+		entry?: string,
+		group = false,
+		board?: string,
+	) {
+		// Clear an outer lane's injected progress variable and isolate the peer board root when requested.
+		const env = Object.fromEntries([
+			...Object.entries(buildEnvironment(undefined)).filter(
+				([key]) =>
+					key.toLowerCase() !== 'orkestrel_progress_file' &&
+					(board === undefined || key.toLowerCase() !== 'orkestrel_board_root'),
 			),
-		)
+			...(board === undefined ? [] : [['ORKESTREL_BOARD_ROOT', board]]),
+		])
 		const child = spawn(process.execPath, [entry ?? join(WORKSPACE_ROOT, LANE_SCRIPT), ...args], {
 			cwd: cwd ?? WORKSPACE_ROOT,
 			env,
@@ -6742,7 +6752,7 @@ export class TestLaneBench {
 	 * @returns The started child.
 	 */
 	spawn(args: readonly string[], cwd?: string, entry?: string, group = false): TestLaneRun {
-		const run = new TestLaneRun(args, cwd, entry, group)
+		const run = new TestLaneRun(args, cwd, entry, group, join(this.scratch.path, 'board'))
 		this.#runs.add(run)
 		return run
 	}
