@@ -12,6 +12,7 @@ import { createScratch, destroyScratch } from '@orkestrel/test/server'
 import {
 	buildEnvironment as buildTestEnvironment,
 	buildSkillRun,
+	createClaudeExecutable,
 	createRepository,
 	LAUNCH_SCRIPT,
 	runSkillScript,
@@ -19,8 +20,17 @@ import {
 	runFlagRefusals,
 } from '../../../../setupServer.js'
 import {
+	ANTHROPIC_API_KEY_VARIABLE,
+	applyClaudeAuthEnvironment,
 	BOARD_PROTOCOL,
+	CLAUDE_AUTH_MODES,
+	CLAUDE_SECRET_VARIABLES,
+	hasMaxBudgetUsd,
+	isClaudeAuthMode,
+	isClaudeCommand,
+	isClaudeSecretVariable,
 	OPTIONS,
+	ORKESTREL_ANTHROPIC_API_KEY_VARIABLE,
 	ROLE_VARIABLE,
 	SESSION_VARIABLE,
 	SUBAGENT_VARIABLE,
@@ -40,6 +50,7 @@ import {
 	parseArguments,
 	parseCreation,
 	parseHandoff,
+	parsePositiveBudget,
 	POWERSHELL_MS,
 	quoteArgument,
 	readBoardAlerts,
@@ -55,6 +66,7 @@ import {
 	runDetach,
 	runPowerShell,
 	startCommand,
+	stripEnvVariables,
 	waitForConfirmation,
 	waitForExit,
 	writeClosing,
@@ -1962,6 +1974,459 @@ describe('launch.ts', () => {
 				expect(blocked.status).toBe(75)
 				expect(blocked.stderr).toContain('launch: refused by active board stop sequence=3')
 				expect(scratch.has('tmp/units/blocked.jsonl')).toBe(false)
+			} finally {
+				scratch.destroy()
+			}
+		})
+	})
+
+	describe('the Claude auth mode', () => {
+		it('guards auth modes, secret names, claude binaries, and positive budget flags', () => {
+			expect(CLAUDE_AUTH_MODES).toEqual(['subscription', 'api'])
+			expect(CLAUDE_SECRET_VARIABLES).toEqual([
+				ANTHROPIC_API_KEY_VARIABLE,
+				ORKESTREL_ANTHROPIC_API_KEY_VARIABLE,
+			])
+			expect(isClaudeAuthMode('subscription')).toBe(true)
+			expect(isClaudeAuthMode('api')).toBe(true)
+			expect(isClaudeAuthMode('both')).toBe(false)
+			expect(isClaudeAuthMode(undefined)).toBe(false)
+			expect(isClaudeSecretVariable('ANTHROPIC_API_KEY')).toBe(true)
+			expect(isClaudeSecretVariable('anthropic_api_key')).toBe(true)
+			expect(isClaudeSecretVariable('ORKESTREL_ANTHROPIC_API_KEY')).toBe(true)
+			expect(isClaudeSecretVariable('orkestrel_anthropic_api_key')).toBe(true)
+			expect(isClaudeSecretVariable('PATH')).toBe(false)
+			expect(isClaudeCommand('claude')).toBe(true)
+			expect(isClaudeCommand('Claude.EXE')).toBe(true)
+			expect(isClaudeCommand('C:\\tools\\claude.cmd')).toBe(true)
+			expect(isClaudeCommand('/usr/local/bin/claude')).toBe(true)
+			expect(isClaudeCommand(process.execPath)).toBe(false)
+			expect(parsePositiveBudget('0.25')).toBe(0.25)
+			expect(parsePositiveBudget('0')).toBeUndefined()
+			expect(parsePositiveBudget('-1')).toBeUndefined()
+			expect(parsePositiveBudget('Infinity')).toBeUndefined()
+			expect(parsePositiveBudget('abc')).toBeUndefined()
+			expect(parsePositiveBudget('')).toBeUndefined()
+			expect(hasMaxBudgetUsd(['--max-budget-usd', '0.25'])).toBe(true)
+			expect(hasMaxBudgetUsd(['--max-budget-usd=1.5'])).toBe(true)
+			expect(hasMaxBudgetUsd(['-p', 'hi'])).toBe(false)
+			expect(hasMaxBudgetUsd(['--max-budget-usd', '0'])).toBe(false)
+			expect(hasMaxBudgetUsd(['--max-budget-usd=-1'])).toBe(false)
+			expect(hasMaxBudgetUsd(['--max-budget-usd', '0.25', '--max-budget-usd', '0'])).toBe(false)
+			expect(hasMaxBudgetUsd(['--', '--max-budget-usd', '0.25'])).toBe(false)
+			expect(
+				stripEnvVariables(
+					{
+						PATH: 'x',
+						anthropic_api_key: 'a',
+						ORKESTREL_ANTHROPIC_API_KEY: 'b',
+						KEEP: '1',
+					},
+					CLAUDE_SECRET_VARIABLES,
+				),
+			).toEqual({ PATH: 'x', KEEP: '1' })
+		})
+
+		it('builds in-memory environments for subscription and api modes and drops secret variables from collectVariables', () => {
+			expect(
+				applyClaudeAuthEnvironment(
+					{
+						PATH: 'x',
+						anthropic_api_key: 'stale',
+						orkestrel_anthropic_api_key: 'secret-val',
+					},
+					'subscription',
+				),
+			).toEqual({ ok: true, env: { PATH: 'x' } })
+			expect(
+				applyClaudeAuthEnvironment(
+					{
+						PATH: 'x',
+						anthropic_api_key: 'old-key',
+						orkestrel_anthropic_api_key: 'fresh-api-key',
+					},
+					'api',
+				),
+			).toEqual({ ok: true, env: { PATH: 'x', ANTHROPIC_API_KEY: 'fresh-api-key' } })
+			const missing = applyClaudeAuthEnvironment({ PATH: 'x', ANTHROPIC_API_KEY: 'ambient' }, 'api')
+			expect(missing.ok).toBe(false)
+			expect(JSON.stringify(missing)).not.toContain('ambient')
+			expect(applyClaudeAuthEnvironment({ ORKESTREL_ANTHROPIC_API_KEY: '   ' }, 'api').ok).toBe(
+				false,
+			)
+			expect(
+				collectVariables(['KEEP', 'ANTHROPIC_API_KEY', 'orkestrel_anthropic_api_key'], {
+					PATH: 'lead',
+					KEEP: 'kept',
+					ANTHROPIC_API_KEY: 'k1',
+					orkestrel_anthropic_api_key: 'k2',
+				}),
+			).toEqual({ PATH: 'lead', KEEP: 'kept' })
+		})
+
+		it('validates optional claudeAuth and refuses secret variables in handoff records', () => {
+			const base = {
+				command: [process.execPath, '-v'],
+				cwd: WORKSPACE_ROOT,
+				cap: 5,
+				status: false,
+				journal: join(WORKSPACE_ROOT, 'tmp', 'units', 'auth-guard.jsonl'),
+				errors: join(WORKSPACE_ROOT, 'tmp', 'units', 'auth-guard.err'),
+				variables: { PATH: 'lead' },
+			}
+			const validSub = { ...base, claudeAuth: 'subscription' }
+			const validApi = {
+				...base,
+				command: ['C:\\tools\\claude.exe', '-p', 'hi', '--max-budget-usd', '0.25'],
+				claudeAuth: 'api',
+			}
+			expect(isHandoff(validSub)).toBe(true)
+			expect(parseHandoff(JSON.stringify(validSub))).toEqual(validSub)
+			expect(isHandoff(validApi)).toBe(true)
+			expect(parseHandoff(JSON.stringify(validApi))).toEqual(validApi)
+			for (const refused of [
+				{ ...base, claudeAuth: 'bogus' },
+				{ ...base, claudeAuth: undefined },
+				{ ...base, claudeAuth: 'api' },
+				{ ...base, command: ['claude', '-p', 'hi'], claudeAuth: 'api' },
+				{ ...base, command: ['claude', '-p', 'hi', '--max-budget-usd', '0'], claudeAuth: 'api' },
+				{ ...base, variables: { PATH: 'lead', ANTHROPIC_API_KEY: 'secret' } },
+				{ ...base, variables: { PATH: 'lead', orkestrel_anthropic_api_key: 'secret' } },
+			]) {
+				expect(isHandoff(refused)).toBe(false)
+			}
+		})
+
+		it('strips ANTHROPIC_API_KEY and ORKESTREL_ANTHROPIC_API_KEY in default and explicit subscription runs', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-launch-sub-strip-' })
+			try {
+				scratch.write(
+					'env-check.cjs',
+					'process.stdout.write(JSON.stringify({anthropic:process.env.ANTHROPIC_API_KEY??null,ork:process.env.ORKESTREL_ANTHROPIC_API_KEY??null}))\n',
+				)
+				for (const flag of [[], ['--claude-auth', 'subscription']]) {
+					const run = runSkillScript(
+						LAUNCH_SCRIPT,
+						[
+							'--journal',
+							'tmp/units/sub.jsonl',
+							'--errors',
+							'tmp/units/sub.err',
+							'--cap',
+							'30',
+							...flag,
+							'--',
+							process.execPath,
+							'env-check.cjs',
+						],
+						{
+							cwd: scratch.path,
+							env: {
+								ORKESTREL_BOARD_ROOT: join(scratch.path, 'absent-board'),
+								ANTHROPIC_API_KEY: 'ambient-secret',
+								ORKESTREL_ANTHROPIC_API_KEY: 'ork-secret',
+							},
+						},
+					)
+					expect(run.status).toBe(0)
+					expect(parseJSON(scratch.read('tmp/units/sub.jsonl') ?? '')).toEqual({
+						anthropic: null,
+						ork: null,
+					})
+				}
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('maps ORKESTREL_ANTHROPIC_API_KEY to ANTHROPIC_API_KEY in memory under --claude-auth api and leaks no secret', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-launch-api-mode-' })
+			try {
+				const claudeExe = createClaudeExecutable(scratch)
+				const childScript = scratch.write(
+					'claude-child.cjs',
+					'process.stdout.write(JSON.stringify({anthropic:process.env.ANTHROPIC_API_KEY??null,ork:process.env.ORKESTREL_ANTHROPIC_API_KEY??null,args:process.argv.slice(2)}))\n',
+				)
+				const sentinel = 'sk-ant-test-inmemory-only-token'
+				const run = runSkillScript(
+					LAUNCH_SCRIPT,
+					[
+						'--journal',
+						'tmp/units/api.jsonl',
+						'--errors',
+						'tmp/units/api.err',
+						'--cap',
+						'30',
+						'--claude-auth',
+						'api',
+						'--',
+						claudeExe,
+						childScript,
+						'--max-budget-usd',
+						'0.25',
+					],
+					{
+						cwd: scratch.path,
+						env: {
+							ORKESTREL_BOARD_ROOT: join(scratch.path, 'absent-board'),
+							ANTHROPIC_API_KEY: 'stale-ambient-value',
+							ORKESTREL_ANTHROPIC_API_KEY: sentinel,
+						},
+					},
+				)
+				expect(run.status).toBe(0)
+				expect(parseJSON(scratch.read('tmp/units/api.jsonl') ?? '')).toEqual({
+					anthropic: sentinel,
+					ork: null,
+					args: ['--max-budget-usd', '0.25'],
+				})
+				expect(run.stdout).not.toContain(sentinel)
+				expect(run.stderr).not.toContain(sentinel)
+				expect(scratch.read('tmp/units/api.err')).not.toContain(sentinel)
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it.each([
+			[
+				'invalid --claude-auth mode',
+				[
+					'--journal',
+					'j',
+					'--errors',
+					'e',
+					'--cap',
+					'5',
+					'--claude-auth',
+					'bogus',
+					'--',
+					process.execPath,
+					'-v',
+				],
+				'--claude-auth takes one of subscription, api',
+			],
+			[
+				'--claude-auth api with a non-claude executable',
+				[
+					'--journal',
+					'j',
+					'--errors',
+					'e',
+					'--cap',
+					'5',
+					'--claude-auth',
+					'api',
+					'--',
+					process.execPath,
+					'--max-budget-usd',
+					'0.25',
+				],
+				'--claude-auth api requires a claude command',
+			],
+			[
+				'--claude-auth api without --max-budget-usd',
+				[
+					'--journal',
+					'j',
+					'--errors',
+					'e',
+					'--cap',
+					'5',
+					'--claude-auth',
+					'api',
+					'--',
+					'claude',
+					'-p',
+					'hi',
+				],
+				'--claude-auth api requires a positive --max-budget-usd',
+			],
+			[
+				'--claude-auth api with zero --max-budget-usd',
+				[
+					'--journal',
+					'j',
+					'--errors',
+					'e',
+					'--cap',
+					'5',
+					'--claude-auth',
+					'api',
+					'--',
+					'claude',
+					'--max-budget-usd=0',
+				],
+				'--claude-auth api requires a positive --max-budget-usd',
+			],
+			[
+				'attached --claude-auth api without ORKESTREL_ANTHROPIC_API_KEY',
+				[
+					'--journal',
+					'j',
+					'--errors',
+					'e',
+					'--cap',
+					'5',
+					'--claude-auth',
+					'api',
+					'--',
+					'claude',
+					'--max-budget-usd',
+					'0.25',
+				],
+				'--claude-auth api requires ORKESTREL_ANTHROPIC_API_KEY',
+			],
+			[
+				'--detach --env naming ANTHROPIC_API_KEY',
+				[
+					'--journal',
+					'j',
+					'--errors',
+					'e',
+					'--cap',
+					'5',
+					'--detach',
+					'--env',
+					'ANTHROPIC_API_KEY',
+					'--',
+					process.execPath,
+					'-v',
+				],
+				'--env refuses secret variables',
+			],
+			[
+				'--detach --env naming orkestrel_anthropic_api_key',
+				[
+					'--journal',
+					'j',
+					'--errors',
+					'e',
+					'--cap',
+					'5',
+					'--detach',
+					'--env',
+					'orkestrel_anthropic_api_key',
+					'--',
+					process.execPath,
+					'-v',
+				],
+				'--env refuses secret variables',
+			],
+			[
+				'--handoff beside --claude-auth',
+				['--handoff', `j${HANDOFF_SUFFIX}`, '--claude-auth', 'subscription'],
+				'--handoff takes no other flag and no `--`, not --claude-auth',
+			],
+		])('exits 64 and creates nothing for %s', (_name, args, text) => {
+			const scratch = createScratch({ prefix: 'orkestrel-launch-auth-usage-' })
+			try {
+				const run = runSkillScript(LAUNCH_SCRIPT, args, {
+					cwd: scratch.path,
+					env: {
+						ORKESTREL_LANE: '',
+						ANTHROPIC_API_KEY: 'ambient-key',
+						ORKESTREL_ANTHROPIC_API_KEY: '',
+					},
+				})
+				expect(run.status).toBe(64)
+				expect(run.stderr).toContain(text)
+				expect(run.stderr).toContain('usage: launch.ts')
+				expect(run.stdout).toBe('')
+				expect(scratch.names('')).toEqual([])
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('reads ORKESTREL_ANTHROPIC_API_KEY from the launcher environment for api handoff records and refuses when missing or when records carry secrets', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-launch-auth-handoff-' })
+			try {
+				const claudeExe = createClaudeExecutable(scratch)
+				const childScript = scratch.write(
+					'handoff-child.cjs',
+					'process.stdout.write(JSON.stringify({anthropic:process.env.ANTHROPIC_API_KEY??null,ork:process.env.ORKESTREL_ANTHROPIC_API_KEY??null}))\n',
+				)
+				const okRecord = join(scratch.path, 'tmp', 'units', `api-ok.jsonl${HANDOFF_SUFFIX}`)
+				scratch.write(
+					`tmp/units/api-ok.jsonl${HANDOFF_SUFFIX}`,
+					JSON.stringify({
+						command: [claudeExe, childScript, '--max-budget-usd=0.25'],
+						cwd: scratch.path,
+						cap: 30,
+						status: false,
+						journal: join(scratch.path, 'tmp', 'units', 'api-ok.jsonl'),
+						errors: join(scratch.path, 'tmp', 'units', 'api-ok.err'),
+						variables: { PATH: process.env.PATH ?? '' },
+						claudeAuth: 'api',
+					}),
+				)
+				const sentinel = 'sk-ant-handoff-registry-secret'
+				const okRun = runSkillScript(LAUNCH_SCRIPT, ['--handoff', okRecord], {
+					cwd: scratch.path,
+					env: {
+						ORKESTREL_BOARD_ROOT: join(scratch.path, 'absent-board'),
+						ORKESTREL_ANTHROPIC_API_KEY: sentinel,
+					},
+				})
+				expect(okRun.status).toBe(0)
+				expect(parseJSON(scratch.read('tmp/units/api-ok.jsonl') ?? '')).toEqual({
+					anthropic: sentinel,
+					ork: null,
+				})
+				expect(okRun.stdout).not.toContain(sentinel)
+				expect(scratch.read('tmp/units/api-ok.err')).not.toContain(sentinel)
+
+				const missingRecord = join(
+					scratch.path,
+					'tmp',
+					'units',
+					`api-missing.jsonl${HANDOFF_SUFFIX}`,
+				)
+				scratch.write(
+					`tmp/units/api-missing.jsonl${HANDOFF_SUFFIX}`,
+					JSON.stringify({
+						command: [claudeExe, childScript, '--max-budget-usd', '0.25'],
+						cwd: scratch.path,
+						cap: 30,
+						status: false,
+						journal: join(scratch.path, 'tmp', 'units', 'api-missing.jsonl'),
+						errors: join(scratch.path, 'tmp', 'units', 'api-missing.err'),
+						variables: { PATH: process.env.PATH ?? '' },
+						claudeAuth: 'api',
+					}),
+				)
+				const missingRun = runSkillScript(LAUNCH_SCRIPT, ['--handoff', missingRecord], {
+					cwd: scratch.path,
+					env: { ORKESTREL_ANTHROPIC_API_KEY: '' },
+				})
+				expect(missingRun.status).toBe(75)
+				expect(missingRun.stderr).toContain('ORKESTREL_ANTHROPIC_API_KEY')
+				expect(
+					scratch.read(`tmp/units/api-missing.jsonl${HANDOFF_SUFFIX}${REFUSED_SUFFIX}`),
+				).toContain('ORKESTREL_ANTHROPIC_API_KEY')
+				expect(scratch.has('tmp/units/api-missing.jsonl')).toBe(false)
+
+				const leakRecord = join(scratch.path, 'tmp', 'units', `api-leak.jsonl${HANDOFF_SUFFIX}`)
+				scratch.write(
+					`tmp/units/api-leak.jsonl${HANDOFF_SUFFIX}`,
+					JSON.stringify({
+						command: [claudeExe, childScript, '--max-budget-usd', '0.25'],
+						cwd: scratch.path,
+						cap: 30,
+						status: false,
+						journal: join(scratch.path, 'tmp', 'units', 'api-leak.jsonl'),
+						errors: join(scratch.path, 'tmp', 'units', 'api-leak.err'),
+						variables: { PATH: process.env.PATH ?? '', ANTHROPIC_API_KEY: 'forbidden' },
+						claudeAuth: 'api',
+					}),
+				)
+				const leakRun = runSkillScript(LAUNCH_SCRIPT, ['--handoff', leakRecord], {
+					cwd: scratch.path,
+				})
+				expect(leakRun.status).toBe(75)
+				expect(leakRun.stderr).toContain('is not a handoff record')
+				expect(scratch.has('tmp/units/api-leak.jsonl')).toBe(false)
 			} finally {
 				scratch.destroy()
 			}

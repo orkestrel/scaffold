@@ -1,8 +1,18 @@
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { isString } from '@orkestrel/contract'
 import { createScratch } from '@orkestrel/test/server'
-import { runSkillScript, BENCH_SCRIPT, runFlagRefusals } from '../../../../setupServer.js'
 import {
+	BENCH_SCRIPT,
+	buildEnvironment as buildTestEnvironment,
+	createClaudeExecutable,
+	runFlagRefusals,
+	runSkillScript,
+} from '../../../../setupServer.js'
+import {
+	AUTH_MODES,
+	buildClaudeArgs,
+	CLAUDE_API_BUDGET,
 	OPTIONS,
 	DEFAULT_CAP,
 	MAX_CAP_SECONDS,
@@ -87,6 +97,28 @@ describe('bench.ts', () => {
 			expect({ bench, status: run.status }).toEqual({ bench, status: 64 })
 			expect(run.stderr).toContain('--resolve belongs to --cursor')
 			expect(run.stdout).toBe('')
+		}
+	})
+
+	it('refuses --auth off --claude and invalid --auth values as usage faults', () => {
+		const dark = { PATH: '', Path: '' }
+		expect(AUTH_MODES).toEqual(['subscription', 'api', 'both'])
+		expect(CLAUDE_API_BUDGET).toBe('0.25')
+		for (const bench of ['--cursor', '--codex']) {
+			const run = runSkillScript(BENCH_SCRIPT, [bench, '--auth', 'subscription'], { env: dark })
+			expect({ bench, status: run.status }).toEqual({ bench, status: 64 })
+			expect(run.stderr).toContain('--auth belongs to --claude')
+			expect(run.stdout).toBe('')
+		}
+		for (const mode of ['bogus', 'API', '']) {
+			const run = runSkillScript(BENCH_SCRIPT, ['--claude', '--auth', mode], { env: dark })
+			expect({ mode, status: run.status }).toEqual({ mode, status: 64 })
+			expect(run.stderr).toContain('--auth takes one of subscription, api, both')
+			expect(run.stdout).toBe('')
+		}
+		for (const mode of AUTH_MODES) {
+			const run = runSkillScript(BENCH_SCRIPT, ['--claude', '--auth', mode], { env: dark })
+			expect({ mode, status: run.status }).toEqual({ mode, status: 3 })
 		}
 	})
 
@@ -224,6 +256,127 @@ describe('bench.ts', () => {
 				)
 				expect(probe).toEqual({ report: { bench: 'claude', live: false }, exit: 3 })
 				expect(scratch.has('tmp')).toBe(false)
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('builds subscription arguments without budget flags and api arguments with --bare and --max-budget-usd 0.25', () => {
+			expect(buildClaudeArgs(['claude'], 'opus', 'subscription')).toEqual([
+				'claude',
+				'-p',
+				'Reply with the single word READY and nothing else.',
+				'--output-format',
+				'stream-json',
+				'--verbose',
+				'--strict-mcp-config',
+				'--no-session-persistence',
+				'--model',
+				'opus',
+			])
+			expect(buildClaudeArgs(['claude'], 'sonnet', 'api')).toEqual([
+				'claude',
+				'-p',
+				'Reply with the single word READY and nothing else.',
+				'--output-format',
+				'stream-json',
+				'--verbose',
+				'--strict-mcp-config',
+				'--no-session-persistence',
+				'--model',
+				'sonnet',
+				'--bare',
+				'--max-budget-usd',
+				'0.25',
+			])
+		})
+
+		it('probes subscription, api, and both modes using isolated journals and in-memory API auth', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-bench-dual-auth-' })
+			try {
+				const claudeExe = createClaudeExecutable(scratch)
+				const childScript = join(scratch.path, 'claude-fixture.cjs')
+				scratch.write(
+					'claude-fixture.cjs',
+					[
+						'const args = process.argv.slice(2);',
+						"if (args[0] === '--version') { process.stdout.write('2.1.0 (fixture)\\n'); process.exit(0); }",
+						"const apiOk = args.includes('--bare') && args[args.indexOf('--max-budget-usd') + 1] === '0.25' && process.env.ANTHROPIC_API_KEY === 'fixture-api-secret' && process.env.ORKESTREL_ANTHROPIC_API_KEY === undefined;",
+						"const subOk = !args.includes('--bare') && process.env.ANTHROPIC_API_KEY === undefined && process.env.ORKESTREL_ANTHROPIC_API_KEY === undefined;",
+						"const ok = args.includes('--bare') ? apiOk : subOk;",
+						"process.stdout.write(JSON.stringify({ type: 'system', subtype: 'init', session_id: args.includes('--bare') ? 'sess-api' : 'sess-sub' }) + '\\n');",
+						"process.stdout.write(JSON.stringify({ type: 'result', result: ok ? 'READY' : 'BAD_ENV', duration_ms: 5 }) + '\\n');",
+					].join('\n'),
+				)
+				const baseEnv = buildTestEnvironment({
+					ANTHROPIC_API_KEY: 'ambient-must-strip',
+					ORKESTREL_ANTHROPIC_API_KEY: 'fixture-api-secret',
+				})
+				const sub = probeClaude([claudeExe, childScript], {}, 60, scratch.path, baseEnv)
+				expect(sub.exit).toBe(0)
+				expect(sub.report).toMatchObject({
+					bench: 'claude',
+					auth: 'subscription',
+					version: '2.1.0 (fixture)',
+					model: 'opus',
+					session: 'sess-sub',
+					answer: 'READY',
+					live: true,
+					journal: 'tmp/claude/bench.jsonl',
+				})
+
+				const api = probeClaude(
+					[claudeExe, childScript],
+					{ auth: 'api' },
+					60,
+					scratch.path,
+					baseEnv,
+				)
+				expect(api.exit).toBe(0)
+				expect(api.report).toMatchObject({
+					bench: 'claude',
+					auth: 'api',
+					version: '2.1.0 (fixture)',
+					model: 'opus',
+					session: 'sess-api',
+					answer: 'READY',
+					live: true,
+					journal: 'tmp/claude/bench-api.jsonl',
+				})
+				expect(scratch.read('tmp/claude/bench-api-answer.md')).toBe('READY')
+				expect(scratch.read('tmp/claude/bench-api.err')).not.toContain('fixture-api-secret')
+
+				const bothOk = probeClaude(
+					[claudeExe, childScript],
+					{ auth: 'both' },
+					60,
+					scratch.path,
+					baseEnv,
+				)
+				expect(bothOk.exit).toBe(0)
+				expect(bothOk.report).toMatchObject({
+					bench: 'claude',
+					auth: 'both',
+					live: true,
+					subscription: { auth: 'subscription', live: true, journal: 'tmp/claude/bench.jsonl' },
+					api: { auth: 'api', live: true, journal: 'tmp/claude/bench-api.jsonl' },
+				})
+
+				const bothNoKey = probeClaude(
+					[claudeExe, childScript],
+					{ auth: 'both' },
+					60,
+					scratch.path,
+					buildTestEnvironment({ ANTHROPIC_API_KEY: 'ambient', ORKESTREL_ANTHROPIC_API_KEY: '' }),
+				)
+				expect(bothNoKey.exit).toBe(3)
+				expect(bothNoKey.report).toMatchObject({
+					bench: 'claude',
+					auth: 'both',
+					live: false,
+					subscription: { auth: 'subscription', live: true },
+					api: { auth: 'api', live: false, answer: undefined },
+				})
 			} finally {
 				scratch.destroy()
 			}

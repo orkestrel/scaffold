@@ -38,8 +38,10 @@ import { resolveCompiler } from '../configs/helpers.js'
 import { once } from 'node:events'
 import {
 	chmodSync,
+	copyFileSync,
 	existsSync,
 	globSync,
+	linkSync,
 	lstatSync,
 	mkdirSync,
 	readFileSync,
@@ -11987,4 +11989,25 @@ function admitLaneReplayHeavy(state: LaneReplayState): LaneReplayState | undefin
 function admitLaneReplay(state: LaneReplayState): LaneReplayState {
 	const admitted = admitLaneReplayLight(state) ?? admitLaneReplayHeavy(state)
 	return admitted === undefined ? state : admitLaneReplay(admitted)
+}
+
+/**
+ * Creates a runnable `claude` binary shim inside a scratch directory backed by `process.execPath`.
+ *
+ * @param scratch - Scratch directory helper holding the test fixture tree.
+ * @returns Absolute path to `bin/claude.exe` on Windows or `bin/claude` elsewhere.
+ */
+export function createClaudeExecutable(scratch: ScratchInterface): string {
+	const binDir = scratch.ensure('bin')
+	const target = join(binDir, process.platform === 'win32' ? 'claude.exe' : 'claude')
+	if (process.platform === 'win32') {
+		try {
+			linkSync(process.execPath, target)
+		} catch {
+			copyFileSync(process.execPath, target)
+		}
+		return target
+	}
+	symlinkSync(process.execPath, target)
+	return target
 }

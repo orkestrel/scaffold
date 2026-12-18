@@ -1,7 +1,7 @@
 // Probe a bench with one bounded round trip and resolve its entry. Run from the checkout root:
 //   node .agents/skills/orkestrel-dispatch/scripts/bench.ts --cursor [--resolve] [--model ID] [--cap SECONDS]
 //   node .agents/skills/orkestrel-dispatch/scripts/bench.ts --codex [--model ID] [--sandbox MODE] [--cap SECONDS]
-//   node .agents/skills/orkestrel-dispatch/scripts/bench.ts --claude [--model fable|opus|sonnet] [--cap SECONDS]
+//   node .agents/skills/orkestrel-dispatch/scripts/bench.ts --claude [--model fable|opus|sonnet] [--auth subscription|api|both] [--cap SECONDS]
 // --cursor resolves the Cursor CLI entry (the newest versioned install under LOCALAPPDATA on
 // Windows, `agent` on PATH elsewhere), reads its version (an entry that cannot answer `--version` is
 // dark, with or without --resolve), and runs one bounded prompt through
@@ -10,15 +10,20 @@
 // `codex --version` and `codex login status`, then runs one bounded exec into tmp/codex/bench.jsonl
 // under the sandbox the host allows (danger-full-access on Windows, read-only elsewhere) unless
 // --sandbox names read-only, workspace-write, or danger-full-access. --claude
-// reads `claude --version` and runs one bounded print-mode prompt into tmp/claude/bench.jsonl. The
+// reads `claude --version` and runs bounded print-mode prompts according to `--auth` (`subscription`
+// by default, `api`, or `both`; `--auth` belongs to `--claude` alone): `subscription` runs through
+// `launch.ts --claude-auth subscription` into `tmp/claude/bench.jsonl`, while `api` passes
+// `--claude-auth api` to `launch.ts` and `--bare --max-budget-usd 0.25` to `claude` into
+// `tmp/claude/bench-api.jsonl`. The
 // script runs launch.ts and result.ts as child processes beside it and imports neither. The JSON
 // summary carries the command, the version, the session id, the answer, and `live`. --cap is a
 // number of seconds above 0 and at most 2147483, checked before any probe runs. Name one bench per
 // run; the script reads its flags with `parseArgs` in strict mode. Exit 0 when the bench answered
 // READY, 3 when it is dark, 64 on usage.
 import type { ParseArgsOptionsConfig } from 'node:util'
+import type { SpawnSyncOptionsWithStringEncoding } from 'node:child_process'
 import { spawnSync } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { dirname, extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
@@ -54,9 +59,21 @@ export const SANDBOX_MODES: readonly string[] = [
 	'danger-full-access',
 ]
 
+/** Lists the Claude authentication probe modes admitted by `--auth`. */
+export const AUTH_MODES = Object.freeze(['subscription', 'api', 'both'] as const)
+
+/** Names a Claude authentication probe mode admitted by `--auth`. */
+export type AuthMode = (typeof AUTH_MODES)[number]
+
+/** Names a single Claude authentication mode forwarded to `launch.ts --claude-auth`. */
+export type ClaudeLaunchAuth = 'subscription' | 'api'
+
+/** Holds the per-probe `--max-budget-usd` ceiling forwarded for `--claude --auth api`. */
+export const CLAUDE_API_BUDGET = '0.25'
+
 /** Holds the usage line printed when a call names no bench or more than one. */
 export const USAGE =
-	'usage: bench.ts --cursor [--resolve] [--model ID] [--cap SECONDS] | --codex [--model ID] [--sandbox MODE] [--cap SECONDS] | --claude [--model ALIAS] [--cap SECONDS]; name one bench'
+	'usage: bench.ts --cursor [--resolve] [--model ID] [--cap SECONDS] | --codex [--model ID] [--sandbox MODE] [--cap SECONDS] | --claude [--model ALIAS] [--auth subscription|api|both] [--cap SECONDS]; name one bench'
 
 /** Declares every flag the script reads, for `parseArgs`. */
 export const OPTIONS: ParseArgsOptionsConfig = Object.freeze({
@@ -65,6 +82,7 @@ export const OPTIONS: ParseArgsOptionsConfig = Object.freeze({
 	claude: Object.freeze({ type: 'boolean' }),
 	resolve: Object.freeze({ type: 'boolean' }),
 	model: Object.freeze({ type: 'string' }),
+	auth: Object.freeze({ type: 'string' }),
 	cap: Object.freeze({ type: 'string' }),
 	sandbox: Object.freeze({ type: 'string' }),
 })
@@ -119,6 +137,20 @@ export interface Summary {
 	readonly exit: number | undefined
 	readonly capped: boolean
 	readonly durationMs: number | undefined
+}
+
+/** Configures journal naming, Claude auth forwarding, and child environment for {@link runRoundTrip}. */
+export interface RoundTripOptions {
+	readonly stem?: string
+	readonly claudeAuth?: ClaudeLaunchAuth
+	readonly env?: Readonly<Record<string, string | undefined>>
+}
+
+/** Describes what one Claude auth mode probe (`subscription` or `api`) observed. */
+export interface ClaudeModeReport extends Summary {
+	readonly auth: ClaudeLaunchAuth
+	readonly live: boolean
+	readonly journal: string
 }
 
 /** Describes what a probe decided: the JSON report to print and the exit code to return. */
@@ -205,12 +237,20 @@ export function parseCap(text: string | undefined): number | undefined {
  * Reads the version a command prints for `--version`.
  *
  * @param command - The executable and the arguments that precede the flag.
+ * @param env - Optional environment override passed to the version process.
  * @returns The trimmed output, or undefined when the command is empty, cannot start, or exits non-zero.
  */
-export function readVersion(command: readonly string[]): string | undefined {
+export function readVersion(
+	command: readonly string[],
+	env?: Readonly<Record<string, string | undefined>>,
+): string | undefined {
 	const [file, ...args] = command
 	if (file === undefined) return undefined
-	const result = spawnSync(file, [...args, '--version'], { encoding: 'utf8', windowsHide: true })
+	const result = spawnSync(file, [...args, '--version'], {
+		encoding: 'utf8',
+		windowsHide: true,
+		...(env === undefined ? {} : { env }),
+	})
 	return result.status === 0 ? result.stdout.trim() : undefined
 }
 
@@ -253,6 +293,7 @@ export function resolveCursor(): Entry {
  * @param command - The bench command with its arguments and prompt.
  * @param cap - The seconds the launcher allows the command.
  * @param root - The directory the children run in, which holds the `tmp/<bench>` files.
+ * @param options - Optional stem override, `--claude-auth` flag, and child environment.
  * @returns What the launcher and the result reader reported.
  */
 export function runRoundTrip(
@@ -260,10 +301,23 @@ export function runRoundTrip(
 	command: readonly string[],
 	cap: number,
 	root: string,
+	options?: RoundTripOptions,
 ): Summary {
-	const journal = `tmp/${bench}/bench.jsonl`
-	const errors = `tmp/${bench}/bench.err`
-	const answer = `tmp/${bench}/bench-answer.md`
+	const stem = options?.stem ?? 'bench'
+	const journal = `tmp/${bench}/${stem}.jsonl`
+	const errors = `tmp/${bench}/${stem}.err`
+	const answer = `tmp/${bench}/${stem}-answer.md`
+	const answerPath = join(root, answer)
+	const journalPath = join(root, journal)
+	rmSync(answerPath, { force: true })
+	rmSync(journalPath, { force: true })
+	const spawnOptions: SpawnSyncOptionsWithStringEncoding = {
+		cwd: root,
+		encoding: 'utf8',
+		stdio: ['ignore', 'pipe', 'inherit'],
+		windowsHide: true,
+		...(options?.env === undefined ? {} : { env: options.env }),
+	}
 	const launch = spawnSync(
 		process.execPath,
 		[
@@ -274,19 +328,28 @@ export function runRoundTrip(
 			errors,
 			'--cap',
 			String(cap),
+			...(options?.claudeAuth === undefined ? [] : ['--claude-auth', options.claudeAuth]),
 			'--',
 			...command,
 		],
-		{ cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], windowsHide: true },
+		spawnOptions,
 	)
 	const launched = parseJSONLine(launch.stdout)
+	if (!existsSync(journalPath)) {
+		return {
+			session: undefined,
+			answer: undefined,
+			exit: readNumber(launched, 'exit'),
+			capped: launched?.capped === true,
+			durationMs: readNumber(launched, 'durationMs'),
+		}
+	}
 	const result = spawnSync(
 		process.execPath,
 		[join(SCRIPTS, `result${EXTENSION}`), `--${bench}`, journal, '--out', answer],
-		{ cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], windowsHide: true },
+		spawnOptions,
 	)
 	const read = parseJSONLine(result.stdout)
-	const answerPath = join(root, answer)
 	return {
 		session: readString(read, 'session'),
 		answer: existsSync(answerPath)
@@ -435,12 +498,70 @@ export function probeCodex(
 }
 
 /**
- * Probes the Claude bench: its version and one bounded print-mode prompt.
+ * Builds the `claude` print-mode argument vector for a given auth mode.
+ *
+ * @param command - Executable and prefix arguments.
+ * @param model - Claude model alias.
+ * @param mode - Claude authentication mode (`subscription` or `api`).
+ * @returns Complete command vector passed to `launch.ts`.
+ */
+export function buildClaudeArgs(
+	command: readonly string[],
+	model: string,
+	mode: ClaudeLaunchAuth,
+): readonly string[] {
+	return [
+		...command,
+		'-p',
+		PROMPT,
+		'--output-format',
+		'stream-json',
+		'--verbose',
+		'--strict-mcp-config',
+		'--no-session-persistence',
+		'--model',
+		model,
+		...(mode === 'api' ? ['--bare', '--max-budget-usd', CLAUDE_API_BUDGET] : []),
+	]
+}
+
+/**
+ * Runs one Claude auth mode probe (`subscription` or `api`) into its mode-specific journal path.
+ *
+ * @param command - Executable and prefix arguments.
+ * @param model - Claude model alias.
+ * @param mode - Claude authentication mode (`subscription` or `api`).
+ * @param cap - Validated cap in seconds.
+ * @param root - Directory holding `tmp/claude/`.
+ * @param env - Optional environment override passed to child processes.
+ * @returns Structured summary with liveness and journal path.
+ */
+export function runClaudeMode(
+	command: readonly string[],
+	model: string,
+	mode: ClaudeLaunchAuth,
+	cap: number,
+	root: string,
+	env?: Readonly<Record<string, string | undefined>>,
+): ClaudeModeReport {
+	const stem = mode === 'api' ? 'bench-api' : 'bench'
+	const journal = `tmp/claude/${stem}.jsonl`
+	const summary = runRoundTrip('claude', buildClaudeArgs(command, model, mode), cap, root, {
+		stem,
+		claudeAuth: mode,
+		...(env === undefined ? {} : { env }),
+	})
+	return { auth: mode, ...summary, live: isLive(summary), journal }
+}
+
+/**
+ * Probes the Claude bench: its version and one or both bounded print-mode prompts.
  *
  * @param command - The executable and the arguments that precede the Claude arguments, such as `['claude']`.
  * @param values - The flag values `parseArgs` read.
  * @param cap - The validated cap in seconds.
  * @param root - The directory the round trip runs in.
+ * @param env - Optional environment override passed to version and round-trip processes.
  * @returns Exit 0 when live, 3 when dark, with the report to print.
  */
 export function probeClaude(
@@ -448,40 +569,34 @@ export function probeClaude(
 	values: Arguments['values'],
 	cap: number,
 	root: string,
+	env?: Readonly<Record<string, string | undefined>>,
 ): Probe {
-	const version = readVersion(command)
+	const auth: AuthMode =
+		values.auth === 'api' || values.auth === 'both' ? values.auth : 'subscription'
+	const version = readVersion(command, env)
 	const model = typeof values.model === 'string' ? values.model : CLAUDE_MODEL
 	if (version === undefined) {
-		return { report: { bench: 'claude', version, live: false }, exit: 3 }
+		return {
+			report:
+				values.auth === undefined
+					? { bench: 'claude', version, live: false }
+					: { bench: 'claude', auth, version, live: false },
+			exit: 3,
+		}
 	}
-	const summary = runRoundTrip(
-		'claude',
-		[
-			...command,
-			'-p',
-			PROMPT,
-			'--output-format',
-			'stream-json',
-			'--verbose',
-			'--strict-mcp-config',
-			'--no-session-persistence',
-			'--model',
-			model,
-		],
-		cap,
-		root,
-	)
-	const live = isLive(summary)
+	if (auth === 'both') {
+		const subscription = runClaudeMode(command, model, 'subscription', cap, root, env)
+		const api = runClaudeMode(command, model, 'api', cap, root, env)
+		const live = subscription.live && api.live
+		return {
+			report: { bench: 'claude', auth: 'both', version, model, live, subscription, api },
+			exit: live ? 0 : 3,
+		}
+	}
+	const outcome = runClaudeMode(command, model, auth, cap, root, env)
 	return {
-		report: {
-			bench: 'claude',
-			version,
-			model,
-			...summary,
-			live,
-			journal: 'tmp/claude/bench.jsonl',
-		},
-		exit: live ? 0 : 3,
+		report: { bench: 'claude', version, model, ...outcome },
+		exit: outcome.live ? 0 : 3,
 	}
 }
 
@@ -518,6 +633,17 @@ export function main(argv: readonly string[]): number {
 	}
 	if (values.resolve === true && values.cursor !== true) {
 		console.error('bench: --resolve belongs to --cursor and reads nothing for another bench')
+		return 64
+	}
+	const auth = typeof values.auth === 'string' ? values.auth : undefined
+	if (auth !== undefined && values.claude !== true) {
+		console.error('bench: --auth belongs to --claude and reads nothing for another bench')
+		return 64
+	}
+	if (auth !== undefined && !AUTH_MODES.some((mode) => mode === auth)) {
+		console.error(
+			`bench: --auth takes one of ${AUTH_MODES.join(', ')}, not ${quote(auth)}; ${USAGE}`,
+		)
 		return 64
 	}
 	const sandbox = typeof values.sandbox === 'string' ? values.sandbox : undefined

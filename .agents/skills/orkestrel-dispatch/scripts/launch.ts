@@ -1,10 +1,16 @@
 // Journaled launch of a bench exec or any command that outlives a turn. Run from the checkout root:
-//   node .agents/skills/orkestrel-dispatch/scripts/launch.ts --journal tmp/codex/UNIT.jsonl --errors tmp/codex/UNIT.err --cap 1500 [--status] [--watch MODE] [--detach [--env NAME]...] -- codex exec --json ...
+//   node .agents/skills/orkestrel-dispatch/scripts/launch.ts --journal tmp/codex/UNIT.jsonl --errors tmp/codex/UNIT.err --cap 1500 [--status] [--watch MODE] [--claude-auth subscription|api] [--detach [--env NAME]...] -- codex exec --json ...
 //   node .agents/skills/orkestrel-dispatch/scripts/launch.ts --handoff tmp/codex/UNIT.jsonl.handoff.json
 // The command's stdout goes to --journal and its stderr to --errors; attached runs also mirror
 // sanitized child stderr lines live to stderr (and emit 15 s quiet pulses when --watch is absent);
 // stdin is closed. Arguments after
-// `--` pass to the command verbatim, so no shell quoting is involved. On Windows, an `npm` or `npx`
+// `--` pass to the command verbatim, so no shell quoting is involved. `--claude-auth` defaults to
+// `subscription`, which strips `ANTHROPIC_API_KEY` and `ORKESTREL_ANTHROPIC_API_KEY` from the child
+// environment; `--claude-auth api` requires a `claude` command (`claude`, `claude.exe`,
+// `claude.cmd`, or path ending in one), a positive `--max-budget-usd` argument in child args, and
+// `ORKESTREL_ANTHROPIC_API_KEY` in the runtime environment, mapping it in-memory only to
+// `ANTHROPIC_API_KEY` while stripping `ORKESTREL_ANTHROPIC_API_KEY` from the child and writing no
+// secret to handoff files, stdout, stderr, or logs. On Windows, an `npm` or `npx`
 // command, `.cmd` or bare, runs as Node over the `npm-cli.js` or `npx-cli.js` entry beside the
 // command or beside Node, because Windows spawns no `.cmd` shim without a shell. --cap is in seconds: when it
 // expires the process tree is killed and the errors file records `capped=true`; a command that had
@@ -21,11 +27,13 @@
 // --detach starts the launch outside the caller's process tree, on Windows alone, through WMI's
 // `Win32_Process` `Create` method, which gives the launcher the user's registry environment. The
 // caller writes `<journal>.handoff.json` holding the command, its working directory, the cap, the
-// --status switch, the absolute journal and errors paths, `PATH`, and each variable an --env NAME
-// names (it repeats); never name a variable that holds a secret, because the record is a plain file.
+// --status switch, the absolute journal and errors paths, `PATH`, each variable an --env NAME
+// names (it repeats), and optional `claudeAuth`; never name `ANTHROPIC_API_KEY`,
+// `ORKESTREL_ANTHROPIC_API_KEY`, or any secret variable, because the record is a plain file.
 // The detached launcher runs `--handoff` on that record: it writes its own id to
 // `<journal>.launcher.pid`, deletes the record before the spawn, merges its variables over its own
-// environment by case-folded name, writes every file an attached run writes, and writes its summary
+// environment by case-folded name, applies `claudeAuth` against its own registry environment, writes
+// every file an attached run writes, and writes its summary
 // line to `<journal>.summary.json`. When it refuses the record, it writes the reason to
 // `<journal>.handoff.json.refused`. The caller bounds each PowerShell call by `POWERSHELL_MS`, waits
 // up to `HANDOFF_MS` for `<journal>.pid`, the errors file's `exit=` line, or the refusal file, prints
@@ -38,13 +46,17 @@
 // passes every argument after it to the command. Exit: the command's code; 124 when capped;
 // 127 when the command could not start (the errors file names why); 64 on usage, including a
 // journal and errors path that resolve to one file (case-folded on Windows) in either form, a cap
-// that is not a number of seconds from 0 to 2147483, --detach with no cap or a cap of 0 or with
-// `ORKESTREL_LANE` set, an --env without --detach or naming a variable that is unset or holds `=`,
+// that is not a number of seconds from 0 to 2147483, invalid `--claude-auth`, `--claude-auth api`
+// without a `claude` command, positive `--max-budget-usd`, or attached `ORKESTREL_ANTHROPIC_API_KEY`,
+// --detach with no cap or a cap of 0 or with
+// `ORKESTREL_LANE` set, an --env without --detach or naming `ANTHROPIC_API_KEY` or
+// `ORKESTREL_ANTHROPIC_API_KEY` or a variable that is unset or holds `=`,
 // and --handoff beside any other flag or a bare `--`; 69 when --detach runs on a host other than
 // Windows; 75 when --detach finds `<journal>.launcher.pid` naming a live process, when PowerShell
 // or `Create` fails or outlasts its bound, when the launcher refuses the record, or when the
 // confirmation wait ends, and when --handoff refuses its record (a path without the record's name
-// ending, a missing or malformed record, or one it cannot delete or whose launcher pid file it
+// ending, a missing or malformed record, missing `ORKESTREL_ANTHROPIC_API_KEY` under `api`, or one
+// it cannot delete or whose launcher pid file it
 // cannot write), which runs nothing and creates no journal.
 import type { ParseArgsOptionsConfig } from 'node:util'
 import type { ChildProcess } from 'node:child_process'
@@ -84,10 +96,36 @@ export const MAX_CAP_SECONDS = 2_147_483
 
 /** Holds the usage line printed when a call names no journal, no errors file, or no command. */
 export const USAGE =
-	'usage: launch.ts --journal PATH --errors PATH [--cap SECONDS] [--status] [--watch MODE] [--detach [--env NAME]...] -- COMMAND [ARGS...] | launch.ts --handoff FILE; --env repeats, and --detach takes a cap above 0'
+	'usage: launch.ts --journal PATH --errors PATH [--cap SECONDS] [--status] [--watch MODE] [--claude-auth subscription|api] [--detach [--env NAME]...] -- COMMAND [ARGS...] | launch.ts --handoff FILE; --env repeats, and --detach takes a cap above 0'
 
 /** Lists the live journal watch modes admitted by `--watch`. */
 export const WATCH_MODES: readonly string[] = Object.freeze(['claude', 'cursor', 'codex', 'text'])
+
+/** Lists the Claude authentication modes admitted by `--claude-auth`. */
+export const CLAUDE_AUTH_MODES = Object.freeze(['subscription', 'api'] as const)
+
+/** Names a Claude authentication mode admitted by `--claude-auth`. */
+export type ClaudeAuthMode = (typeof CLAUDE_AUTH_MODES)[number]
+
+/** Holds the standard Anthropic API key environment variable name. */
+export const ANTHROPIC_API_KEY_VARIABLE = 'ANTHROPIC_API_KEY'
+
+/** Holds the Orkestrel-scoped environment variable that supplies an Anthropic API key for `api` mode. */
+export const ORKESTREL_ANTHROPIC_API_KEY_VARIABLE = 'ORKESTREL_ANTHROPIC_API_KEY'
+
+/** Lists Claude secret environment variable names excluded from `--env`, handoff files, and default child envs. */
+export const CLAUDE_SECRET_VARIABLES: readonly string[] = Object.freeze([
+	ANTHROPIC_API_KEY_VARIABLE,
+	ORKESTREL_ANTHROPIC_API_KEY_VARIABLE,
+])
+
+/** Lists optional keys a handoff record may carry in addition to {@link HANDOFF_KEYS}. */
+export const HANDOFF_OPTIONAL_KEYS: readonly string[] = Object.freeze(['claudeAuth'])
+
+/** Describes the child environment produced for a Claude authentication mode, or its refusal reason. */
+export type ClaudeAuthEnvironmentResult =
+	| { readonly ok: true; readonly env: Readonly<Record<string, string | undefined>> }
+	| { readonly ok: false; readonly error: string }
 
 /** Holds the default quiet heartbeat interval in milliseconds for attached runs without `--watch`. */
 export const QUIET_HEARTBEAT_MS = 15_000
@@ -99,6 +137,7 @@ export const OPTIONS: ParseArgsOptionsConfig = Object.freeze({
 	cap: Object.freeze({ type: 'string' }),
 	status: Object.freeze({ type: 'boolean' }),
 	watch: Object.freeze({ type: 'string' }),
+	'claude-auth': Object.freeze({ type: 'string' }),
 	detach: Object.freeze({ type: 'boolean' }),
 	env: Object.freeze({ type: 'string', multiple: true }),
 	handoff: Object.freeze({ type: 'string' }),
@@ -660,6 +699,7 @@ export interface Handoff {
 	readonly journal: string
 	readonly errors: string
 	readonly variables: Readonly<Record<string, string>>
+	readonly claudeAuth?: ClaudeAuthMode
 }
 
 /** Describes what WMI's `Create` method answered: its return value, and the process id on a success. */
@@ -727,6 +767,7 @@ export interface Launch {
 	readonly placement: Placement
 	readonly detached: boolean
 	readonly watch?: string
+	readonly claudeAuth?: ClaudeAuthMode
 }
 
 /** Describes the arguments `parseArgs` read: each flag's value by name, and the positionals. */
@@ -1160,21 +1201,127 @@ export function buildEnvironment(
 }
 
 /**
+ * Checks whether a value names an admitted Claude authentication mode.
+ *
+ * @param value - Candidate mode value.
+ * @returns True for `'subscription'` or `'api'`; false otherwise.
+ */
+export function isClaudeAuthMode(value: unknown): value is ClaudeAuthMode {
+	return typeof value === 'string' && CLAUDE_AUTH_MODES.some((mode) => mode === value)
+}
+
+/**
+ * Checks whether an environment variable name refers to a restricted Claude API secret key.
+ *
+ * @param name - Environment variable name.
+ * @returns True when `name` matches `ANTHROPIC_API_KEY` or `ORKESTREL_ANTHROPIC_API_KEY` case-insensitively.
+ */
+export function isClaudeSecretVariable(name: string): boolean {
+	const lowered = name.toLowerCase()
+	return CLAUDE_SECRET_VARIABLES.some((secret) => secret.toLowerCase() === lowered)
+}
+
+/**
+ * Checks whether a command string invokes the `claude` CLI executable.
+ *
+ * @param command - Executable name or path.
+ * @returns True when the final path segment is `claude`, `claude.exe`, or `claude.cmd` case-insensitively.
+ */
+export function isClaudeCommand(command: string): boolean {
+	const base = basename(command.replaceAll('\\', '/')).toLowerCase()
+	return base === 'claude' || base === 'claude.exe' || base === 'claude.cmd'
+}
+
+/**
+ * Parses a `--max-budget-usd` string as a strictly positive finite number.
+ *
+ * @param text - Flag value string, or undefined when missing.
+ * @returns Parsed finite number above 0, or undefined.
+ */
+export function parsePositiveBudget(text: string | undefined): number | undefined {
+	if (text === undefined || text.trim() === '') return undefined
+	const value = Number(text)
+	return Number.isFinite(value) && value > 0 ? value : undefined
+}
+
+/**
+ * Checks whether `claude` arguments before the first `--` declare at least one positive `--max-budget-usd`.
+ *
+ * @param args - Child command arguments.
+ * @returns True when `--max-budget-usd` is present at least once and every occurrence carries a positive finite number.
+ */
+export function hasMaxBudgetUsd(args: readonly string[]): boolean {
+	const stop = args.indexOf('--')
+	const flags = stop === -1 ? args : args.slice(0, stop)
+	const values = flags.flatMap((arg, index) => {
+		if (arg === '--max-budget-usd') return [flags[index + 1]]
+		if (arg.startsWith('--max-budget-usd=')) return [arg.slice('--max-budget-usd='.length)]
+		return []
+	})
+	return values.length > 0 && values.every((value) => parsePositiveBudget(value) !== undefined)
+}
+
+/**
+ * Returns a shallow copy of `env` with every named variable removed case-insensitively.
+ *
+ * @param env - Environment mapping.
+ * @param names - Variable names to exclude.
+ * @returns Environment mapping without any matching variable.
+ */
+export function stripEnvVariables(
+	env: Readonly<Record<string, string | undefined>>,
+	names: readonly string[],
+): Readonly<Record<string, string | undefined>> {
+	const stripped = new Set(names.map((name) => name.toLowerCase()))
+	return Object.fromEntries(
+		Object.entries(env).filter(([name]) => !stripped.has(name.toLowerCase())),
+	)
+}
+
+/**
+ * Applies the selected Claude authentication policy to a base child environment in memory.
+ *
+ * @param base - Inherited and propagated environment variables.
+ * @param mode - Selected Claude authentication mode. Default: `'subscription'`.
+ * @returns Sanitized child environment on success, or an error without secret values.
+ */
+export function applyClaudeAuthEnvironment(
+	base: Readonly<Record<string, string | undefined>>,
+	mode: ClaudeAuthMode = 'subscription',
+): ClaudeAuthEnvironmentResult {
+	const cleaned = stripEnvVariables(base, CLAUDE_SECRET_VARIABLES)
+	if (mode === 'subscription') return { ok: true, env: cleaned }
+	const apiKey = readEnvVariable(base, ORKESTREL_ANTHROPIC_API_KEY_VARIABLE)
+	if (apiKey === undefined || apiKey.trim() === '') {
+		return {
+			ok: false,
+			error: `--claude-auth api requires ${ORKESTREL_ANTHROPIC_API_KEY_VARIABLE} in the environment (never pass secrets through --env or handoff files)`,
+		}
+	}
+	return {
+		ok: true,
+		env: buildEnvironment(cleaned, { [ANTHROPIC_API_KEY_VARIABLE]: apiKey }),
+	}
+}
+
+/**
  * Collects `PATH` and each named variable that a source environment sets.
  *
  * @param names - The variables --env names.
  * @param source - The caller's environment.
  * @returns Each set variable by the name it was asked for, `PATH` first, keeping the first of names
- * that differ only by case.
+ * that differ only by case and excluding secret variables.
  */
 export function collectVariables(
 	names: readonly string[],
 	source: Readonly<Record<string, string | undefined>>,
 ): Readonly<Record<string, string>> {
-	const entries = ['PATH', ...names].flatMap((name) => {
-		const value = source[name]
-		return value === undefined ? [] : [[name, value] as const]
-	})
+	const entries = ['PATH', ...names]
+		.filter((name) => !isClaudeSecretVariable(name))
+		.flatMap((name) => {
+			const value = source[name]
+			return value === undefined ? [] : [[name, value] as const]
+		})
 	return Object.fromEntries(
 		entries.filter(
 			([name], index) =>
@@ -1205,42 +1352,56 @@ export function isVariables(value: unknown): value is Readonly<Record<string, st
  * Checks whether a value is a handoff record.
  *
  * @param value - The parsed JSON value.
- * @returns True when the value holds exactly {@link HANDOFF_KEYS}, a command whose executable is a
- * non-empty string and whose every argument is a string, an absolute working directory, a cap above 0
- * up to {@link MAX_CAP_SECONDS}, a boolean status, two different absolute paths, and its variables;
- * false otherwise, a value whose read throws included.
+ * @returns True when the value holds {@link HANDOFF_KEYS} (and optional `claudeAuth`), a command whose
+ * executable is a non-empty string and whose every argument is a string, an absolute working
+ * directory, a cap above 0 up to {@link MAX_CAP_SECONDS}, a boolean status, two different absolute
+ * paths, non-secret variables, and valid `api` budget guards; false otherwise, a value whose read
+ * throws included.
  */
 export function isHandoff(value: unknown): value is Handoff {
 	try {
+		if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+		const keys = Object.keys(value)
+		const requiredPresent = HANDOFF_KEYS.every((key) => keys.includes(key))
+		const allAllowed = keys.every(
+			(key) => HANDOFF_KEYS.includes(key) || HANDOFF_OPTIONAL_KEYS.includes(key),
+		)
+		if (!requiredPresent || !allAllowed) return false
+		if (
+			!('command' in value) ||
+			!Array.isArray(value.command) ||
+			!value.command.every((part: unknown) => typeof part === 'string') ||
+			typeof value.command[0] !== 'string' ||
+			value.command[0] === '' ||
+			!('cwd' in value) ||
+			typeof value.cwd !== 'string' ||
+			!isAbsolute(value.cwd) ||
+			!('cap' in value) ||
+			typeof value.cap !== 'number' ||
+			!Number.isFinite(value.cap) ||
+			value.cap <= 0 ||
+			value.cap > MAX_CAP_SECONDS ||
+			!('status' in value) ||
+			typeof value.status !== 'boolean' ||
+			!('journal' in value) ||
+			typeof value.journal !== 'string' ||
+			!isAbsolute(value.journal) ||
+			!('errors' in value) ||
+			typeof value.errors !== 'string' ||
+			!isAbsolute(value.errors) ||
+			value.journal === value.errors ||
+			!('variables' in value) ||
+			!isVariables(value.variables) ||
+			Object.keys(value.variables).some((name) => isClaudeSecretVariable(name))
+		) {
+			return false
+		}
+		if (!('claudeAuth' in value)) return true
+		const auth: unknown = value.claudeAuth
+		if (!isClaudeAuthMode(auth)) return false
 		return (
-			typeof value === 'object' &&
-			value !== null &&
-			!Array.isArray(value) &&
-			Object.keys(value).toSorted().join(',') === HANDOFF_KEYS.join(',') &&
-			'command' in value &&
-			Array.isArray(value.command) &&
-			value.command.every((part: unknown) => typeof part === 'string') &&
-			typeof value.command[0] === 'string' &&
-			value.command[0] !== '' &&
-			'cwd' in value &&
-			typeof value.cwd === 'string' &&
-			isAbsolute(value.cwd) &&
-			'cap' in value &&
-			typeof value.cap === 'number' &&
-			Number.isFinite(value.cap) &&
-			value.cap > 0 &&
-			value.cap <= MAX_CAP_SECONDS &&
-			'status' in value &&
-			typeof value.status === 'boolean' &&
-			'journal' in value &&
-			typeof value.journal === 'string' &&
-			isAbsolute(value.journal) &&
-			'errors' in value &&
-			typeof value.errors === 'string' &&
-			isAbsolute(value.errors) &&
-			value.journal !== value.errors &&
-			'variables' in value &&
-			isVariables(value.variables)
+			auth !== 'api' ||
+			(isClaudeCommand(value.command[0]) && hasMaxBudgetUsd(value.command.slice(1)))
 		)
 	} catch {
 		return false
@@ -1563,7 +1724,14 @@ export async function finishWatcher(watcher: ChildProcess | undefined): Promise<
 export async function runLaunch(launch: Launch): Promise<number> {
 	const { journal, errors, status, placement } = launch
 	const effectiveCwd = placement.cwd ?? process.cwd()
-	const childEnv = buildChildEnvironment(placement.env ?? process.env)
+	const propagatedEnv = buildChildEnvironment(placement.env ?? process.env)
+	const authResult = applyClaudeAuthEnvironment(propagatedEnv, launch.claudeAuth ?? 'subscription')
+	if (!authResult.ok) {
+		console.error(`launch: ${authResult.error}`)
+		return launch.detached ? 75 : 64
+	}
+	const childEnv = authResult.env
+	const statusEnv = stripEnvVariables(childEnv, CLAUDE_SECRET_VARIABLES)
 	const session = readEnvVariable(childEnv, SESSION_VARIABLE)
 	const boardRoot = resolveBoardRoot(childEnv)
 	const boardReader: BoardReader = {
@@ -1585,10 +1753,7 @@ export async function runLaunch(launch: Launch): Promise<number> {
 	mkdirSync(dirname(journal), { recursive: true })
 	mkdirSync(dirname(errors), { recursive: true })
 	if (status)
-		writeFileSync(
-			`${journal}.status-before.txt`,
-			readGitStatus(childPlacement.cwd, childPlacement.env),
-		)
+		writeFileSync(`${journal}.status-before.txt`, readGitStatus(childPlacement.cwd, statusEnv))
 	const journalFd = openSync(journal, 'w')
 	const errorsFd = openSync(errors, 'w')
 	rmSync(`${journal}.pid`, { force: true })
@@ -1644,7 +1809,7 @@ export async function runLaunch(launch: Launch): Promise<number> {
 		journal,
 		errors,
 		summary: launch.detached ? `${summary}\n` : undefined,
-		status: status ? readGitStatus(childPlacement.cwd, childPlacement.env) : undefined,
+		status: status ? readGitStatus(childPlacement.cwd, statusEnv) : undefined,
 		trailer: `${exit.error === undefined ? '' : `launch: the command could not start: ${exit.error}\n`}\nexit=${exit.error === undefined ? (exit.code ?? 'null') : '127'} signal=${exit.signal ?? 'none'} capped=${capped} duration_ms=${durationMs}\n`,
 	})
 	await finishWatcher(watcher)
@@ -1803,8 +1968,14 @@ export async function runHandoff(path: string): Promise<number> {
 	if (handoff === undefined) {
 		return refuseHandoff(
 			path,
-			`${JSON.stringify(path)} is not a handoff record: it must hold exactly ${HANDOFF_KEYS.join(', ')}, with absolute paths and a cap above 0; nothing ran`,
+			`${JSON.stringify(path)} is not a handoff record: it must hold ${HANDOFF_KEYS.join(', ')} (optional claudeAuth), with absolute paths, no secret variables, and a cap above 0; nothing ran`,
 		)
+	}
+	const mergedEnv = buildEnvironment(process.env, handoff.variables)
+	const authMode: ClaudeAuthMode = handoff.claudeAuth ?? 'subscription'
+	const authCheck = applyClaudeAuthEnvironment(mergedEnv, authMode)
+	if (!authCheck.ok) {
+		return refuseHandoff(path, `${authCheck.error}; nothing ran`)
 	}
 	try {
 		writeFileSync(`${handoff.journal}.launcher.pid`, `${process.pid}\n`)
@@ -1823,8 +1994,9 @@ export async function runHandoff(path: string): Promise<number> {
 		errors: handoff.errors,
 		cap: handoff.cap,
 		status: handoff.status,
-		placement: { cwd: handoff.cwd, env: buildEnvironment(process.env, handoff.variables) },
+		placement: { cwd: handoff.cwd, env: mergedEnv },
 		detached: true,
+		claudeAuth: authMode,
 	})
 }
 
@@ -1916,6 +2088,29 @@ export async function main(argv: readonly string[]): Promise<number> {
 		)
 		return 64
 	}
+	const rawAuth = typeof values['claude-auth'] === 'string' ? values['claude-auth'] : undefined
+	if (rawAuth !== undefined && !isClaudeAuthMode(rawAuth)) {
+		console.error(
+			`launch: --claude-auth takes one of ${CLAUDE_AUTH_MODES.join(', ')}, not ${JSON.stringify(rawAuth)}; ${USAGE}`,
+		)
+		return 64
+	}
+	const claudeAuth: ClaudeAuthMode =
+		rawAuth !== undefined && isClaudeAuthMode(rawAuth) ? rawAuth : 'subscription'
+	if (claudeAuth === 'api') {
+		if (!isClaudeCommand(command)) {
+			console.error(
+				`launch: --claude-auth api requires a claude command, not ${JSON.stringify(command)}; ${USAGE}`,
+			)
+			return 64
+		}
+		if (!hasMaxBudgetUsd(args)) {
+			console.error(
+				`launch: --claude-auth api requires a positive --max-budget-usd in the claude arguments; ${USAGE}`,
+			)
+			return 64
+		}
+	}
 	const names =
 		typeof values.env === 'object'
 			? values.env.flatMap((name) => (typeof name === 'string' ? [name] : []))
@@ -1923,6 +2118,11 @@ export async function main(argv: readonly string[]): Promise<number> {
 	if (values.detach !== true) {
 		if (names.length > 0) {
 			console.error(`launch: --env belongs to --detach, which hands the variable over; ${USAGE}`)
+			return 64
+		}
+		const authCheck = applyClaudeAuthEnvironment(process.env, claudeAuth)
+		if (!authCheck.ok) {
+			console.error(`launch: ${authCheck.error}; ${USAGE}`)
 			return 64
 		}
 		return runLaunch({
@@ -1934,6 +2134,7 @@ export async function main(argv: readonly string[]): Promise<number> {
 			status,
 			placement: { cwd: undefined, env: undefined },
 			detached: false,
+			claudeAuth,
 			...(watchMode === undefined ? {} : { watch: watchMode }),
 		})
 	}
@@ -1948,6 +2149,15 @@ export async function main(argv: readonly string[]): Promise<number> {
 		return 64
 	}
 	const malformed = names.filter((name) => name === '' || name.includes('='))
+	const forbidden = names.filter(
+		(name) => !malformed.includes(name) && isClaudeSecretVariable(name),
+	)
+	if (forbidden.length > 0) {
+		console.error(
+			`launch: --env refuses secret variables (${forbidden.map((name) => JSON.stringify(name)).join(', ')}); detached --claude-auth api reads ${ORKESTREL_ANTHROPIC_API_KEY_VARIABLE} from the launcher environment; ${USAGE}`,
+		)
+		return 64
+	}
 	const unset = names.filter((name) => !malformed.includes(name) && process.env[name] === undefined)
 	if (malformed.length > 0 || unset.length > 0) {
 		console.error(
@@ -1974,6 +2184,7 @@ export async function main(argv: readonly string[]): Promise<number> {
 				[...names, SESSION_VARIABLE, ROLE_VARIABLE, 'ORKESTREL_BOARD_ROOT'],
 				process.env,
 			),
+			...(rawAuth === undefined ? {} : { claudeAuth }),
 		},
 		process.platform,
 	)
