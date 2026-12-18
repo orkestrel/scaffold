@@ -4,7 +4,7 @@ Applies `.agents/orchestration.md` authority to engine tiers, role maps, and rou
 
 ## Engines
 
-Access: Claude Code/CLI; Codex native/CLI; Cursor CLI (Grok 4.7 Extra High); Antigravity (subagents/`agy` CLI). Codex-family: Astra/Sol/Luna; Gemini-family: Carbon/Neon/Hydrogen/Flash-Lite.
+Access: Claude Code/CLI; Codex native/CLI; Cursor CLI (Grok 4.7 Extra High); Antigravity (subagents/`agy` CLI). Codex-family: Astra/Sol/Luna; Gemini-family: Carbon/Neon/Helium/Flash-Lite.
 
 | Engine                | Job                                            | Posture                                  |
 | --------------------- | ---------------------------------------------- | ---------------------------------------- |
@@ -18,14 +18,14 @@ Access: Claude Code/CLI; Codex native/CLI; Cursor CLI (Grok 4.7 Extra High); Ant
 | GPT-6 Luna            | mechanical units, drivers, lookups, gates      | executes specified brief                 |
 | Gemini 4 Carbon       | Antigravity orchestration, deep objective      | read-only deep/consult; no writer        |
 | Gemini 4 Neon         | orchestration, design, audit, review, build    | proposes, audits, builds; no self-accept |
-| Gemini 4 Hydrogen     | closed-shape build, ecosystem reconcile        | executes specified brief                 |
+| Gemini Helium         | closed-shape build, ecosystem reconcile        | executes specified brief                 |
 | Gemini 3.5 Flash-Lite | drivers, lookups, conformance, gates           | executes brief; edits no source          |
 
 | Tier           | Claude                | Codex                          | Gemini                               |
 | -------------- | --------------------- | ------------------------------ | ------------------------------------ |
 | Deep / consult | Fable 5.2 (`fable`)   | Astra (`gpt-6-astra`, `xhigh`) | Carbon (`gemini-4-carbon`)           |
 | Frontier       | Opus 5.5 (`opus`)     | Astra (`gpt-6-astra`, `high`)  | Neon (`gemini-4-neon`, `high`)       |
-| Closed-shape   | Sonnet 5.5 (`sonnet`) | Sol (`gpt-6.1-sol`)            | Hydrogen (`gemini-4-hydrogen`)       |
+| Closed-shape   | Sonnet 5.5 (`sonnet`) | Sol (`gpt-6.1-sol`)            | Helium (`gemini-helium`)             |
 | Mechanical     | Haiku 5.5 (`haiku`)   | Luna (`gpt-6-luna`)            | Flash-Lite (`gemini-3.5-flash-lite`) |
 
 - Each harness orchestrates on its frontier engine (Fable/Opus, Astra, Grok, Carbon/Neon) and maps roles from § Roles.
@@ -33,6 +33,7 @@ Access: Claude Code/CLI; Codex native/CLI; Cursor CLI (Grok 4.7 Extra High); Ant
 - Run a deep round (blind Fable 5.2 + Carbon) when usage allows for user request, perfection cycle, cross-package contract/protocol, irreversible action, or unresolved frontier seam.
 - Keep routine design, audit, review, and falsify on the frontier pair (`Opus 5.5` + `Neon` or `Astra`).
 - If a deep engine is dark, log it per `sessions.md` § Benches and seat its fallback: `Opus 5.5` for Fable; `Neon` then `Astra` `xhigh` for Carbon.
+- If Helium is unavailable (older client or Enterprise Orchestrator), seat `Gemini 4 Hydrogen` (`gemini-4-hydrogen`) as closed-shape fallback.
 - On Antigravity, reach Carbon through `/swarm` (`gemini-4-carbon-high`), `invoke_subagent` `Model: "inherit"` under Carbon parent, or `agy` CLI; mark dark if all three fail.
 - Codex and Antigravity run native mapped roles without probing external benches unless cross-family pairing is dispatched; Claude Code drives external frontier benches unless dark.
 
@@ -47,13 +48,13 @@ Access: Claude Code/CLI; Codex native/CLI; Cursor CLI (Grok 4.7 Extra High); Ant
 | `reviewer`   | design-fit or correctness review      | subjective   | opus         | astra       | neon              |
 | `opus`       | subjective build (API, naming, voice) | subjective   | opus         | astra       | neon              |
 | `neon`       | frontier build on Gemini 4 Neon       | subj/obj     | haiku driver | astra       | neon              |
-| `builder`    | fully specified closed-shape unit     | closed-shape | sonnet       | sol         | hydrogen          |
+| `builder`    | fully specified closed-shape unit     | closed-shape | sonnet       | sol         | helium            |
 | `checker`    | mechanical conformance audit          | mechanical   | haiku        | luna        | flash-lite        |
 | `verifier`   | gates and evidence, exit-code truth   | mechanical   | haiku        | luna        | flash-lite        |
 | `scout`      | exact lookup; mark supplied lists     | mechanical   | haiku        | luna        | flash-lite        |
 | `distiller`  | bulk reading when Cursor is dark      | reader       | haiku        | luna        | flash-lite        |
 | `researcher` | primary research when Cursor is dark  | reader       | haiku        | luna        | flash-lite        |
-| `orkestrel`  | ecosystem reconcile on supplied files | reader       | sonnet       | sol         | hydrogen          |
+| `orkestrel`  | ecosystem reconcile on supplied files | reader       | sonnet       | sol         | helium            |
 
 - Capability names default lane (`reviewer` accepts objective). `planner` holds subjective deep/consult lanes; `analyst` (or objective `planner` on Carbon) holds objective.
 - Qualify `census`: `map.ts --census` counts terms; `discovery.ts` lists tests; `bindings.md` sweeps keys; `plan.md` class census maps one defect class across packages.
@@ -70,4 +71,4 @@ Access: Claude Code/CLI; Codex native/CLI; Cursor CLI (Grok 4.7 Extra High); Ant
 - Route measurement-instrument authoring to a writer (`opus`, `astra`, `neon`, `builder`), never `verifier`.
 - Orchestrator runs release visits and install chains (commits/installs); `verifier` reruns size-gate checks on the committed result.
 - Record mechanical source adoption as Orchestrator integration or a writer unit; reserve `verifier` for zero-edit gate runs.
-- Route scoped compliance to closed-shape `reviewer` (`sonnet`/`sol`/`hydrogen`); keep contracts, Checkpoint A, and runtime claims on frontier `opus`/`astra`/`neon`; keep mechanical tiers off claim lanes.
+- Route scoped compliance to closed-shape `reviewer` (`sonnet`/`sol`/`helium`); keep contracts, Checkpoint A, and runtime claims on frontier `opus`/`astra`/`neon`; keep mechanical tiers off claim lanes.

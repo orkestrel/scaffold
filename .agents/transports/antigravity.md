@@ -7,7 +7,7 @@ For harnesses that route work to the Gemini 4 Neon bench, follow this file. Rout
 ```text
 ANTIGRAVITY_DEEP_MODEL=gemini-4-carbon              deep-round lane or read-only consultation
 ANTIGRAVITY_NEON_MODEL=gemini-4-neon                default high thinking; xhigh for a stated hard-reasoning need
-ANTIGRAVITY_CLOSED_MODEL=gemini-4-hydrogen          a fully specified unit with a closed shape
+ANTIGRAVITY_CLOSED_MODEL=gemini-helium              a fully specified unit with a closed shape (fallback: gemini-4-hydrogen)
 ANTIGRAVITY_MECHANICAL_MODEL=gemini-3.5-flash-lite  mechanical tasks, gates, lookups, dark-bench reads
 ```
 

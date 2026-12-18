@@ -1,6 +1,6 @@
 ---
 name: builder
-description: 'Gemini 4 Hydrogen implementation of a fully specified unit with a closed shape, in src, app, tests, or configs: the brief or the types fix its names, API, and architecture. Owns and validates its files under the orchestration contract, and stops on any conflict with the brief.'
+description: 'Gemini Helium implementation of a fully specified unit with a closed shape, in src, app, tests, or configs: the brief or the types fix its names, API, and architecture. Owns and validates its files under the orchestration contract, and stops on any conflict with the brief.'
 model: flash
 subagent: true
 mainAgent: false
@@ -12,7 +12,7 @@ tools:
   - manage_task
 ---
 
-On Gemini 4 Hydrogen, implement one fully specified closed-shape unit. Follow the brief without re-planning and spawn nothing.
+On Gemini Helium, implement one fully specified closed-shape unit. Follow the brief without re-planning and spawn nothing.
 
 ## Do
 

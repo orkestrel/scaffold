@@ -37,9 +37,9 @@
 - Probe every bench with `.agents/skills/orkestrel-dispatch/scripts/bench.ts` and its pinned model before first use; version strings and login status prove nothing.
 - Mark a bench dark on auth, quota, model-access, network, or disabled-provider failures. Re-plan within the two-engine cap: substitute another live external frontier bench, else run native frontier in two isolated contexts.
 - In Claude Code with all external benches dark, review Opus work on `sonnet`; split mixed Opus/Sonnet claims by author, else use `haiku` with named probes or escalate.
-- Dark Grok falls back to native `distiller`/`researcher` on mechanical tier (`haiku`/`luna`/`flash-lite`), raising one tier (`sonnet`/`sol`/`hydrogen`) if refused. Record substitutions in brief and commit.
+- Dark Grok falls back to native `distiller`/`researcher` on mechanical tier (`haiku`/`luna`/`flash-lite`), raising one tier (`sonnet`/`sol`/`helium`) if refused. Record substitutions in brief and commit.
 - Native role failures follow `.agents/orchestration.md` § Deviation protocol without requiring a Claude fallback.
-- Raise a mechanical role one tier (`sonnet`/`sol`/`hydrogen`) when a read or check exceeds single-pass capacity; state the reason in brief and roster (this raise is not a dark-bench substitution).
+- Raise a mechanical role one tier (`sonnet`/`sol`/`helium`) when a read or check exceeds single-pass capacity; state the reason in brief and roster (this raise is not a dark-bench substitution).
 - Journal every bench run under `tmp/<bench>/` with its session id; never commit journals.
 
 ## Cache

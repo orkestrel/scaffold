@@ -15,9 +15,9 @@ Map `.agents/orchestration.md` § Engines tiers to `invoke_subagent` `Model` ali
 
 - `gemini-4-carbon`: Antigravity orchestration, deep-round objective lane, and consultation (`/swarm` `gemini-4-carbon-high`; `invoke_subagent` `Model: "inherit"` when parent runs Carbon).
 - `gemini-4-neon` (High thinking default; Low/Medium/High/Extra High): `Model: "pro"` — orchestration, design, audit, review, nontrivial implementation.
-- `gemini-4-hydrogen` (Low/Medium/High/Extra High): `Model: "flash"` — closed-shape implementation and ecosystem reconciliation.
+- `gemini-helium` (High default; Low/Medium/High/Extra High): `Model: "flash"` — closed-shape work, reconciliation, and Orchestrator executor (`gemini-4-hydrogen` fallback).
 - `gemini-3.5-flash-lite`: `Model: "flash_lite"` — conformance, gates, lookups, bench drivers, dark-bench bulk reads (raise to `flash` when capacity requires).
-- `gemini-4-argon`: superseded by `gemini-4-hydrogen` and `gemini-4-neon`; assign no role to it.
+- `gemini-4-argon`: superseded by `gemini-helium`, `gemini-4-hydrogen`, and `gemini-4-neon`; assign no role to it.
 - Pass explicit `Model` (`pro`, `flash`, `flash_lite`) to `invoke_subagent` for pinned tiers or independent reviews; pass `inherit` only when parent tier matches and isolation holds.
 - Run the main session on `Gemini 4 Carbon` or `Gemini 4 Neon` (High thinking).
 - Reach Grok (`.agents/transports/cursor.md`), Claude Opus (`.agents/transports/claude-cli.md`), and Codex Astra (`.agents/transports/codex.md`), bounded to two frontier engines per design or falsify round.
