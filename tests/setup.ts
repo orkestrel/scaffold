@@ -3038,6 +3038,39 @@ export class TestHolder<TValue> {
 }
 
 /**
+ * Runs a callback over inputs in consecutive batches, each batch settled before the next starts.
+ *
+ * @param inputs - The inputs in order.
+ * @param limit - The batch size, a positive safe integer.
+ * @param callback - Receives each input and its index.
+ * @returns The callback results in input order.
+ * @throws Thrown when `limit` is not a positive safe integer, or with the first rejection in input
+ * order of the first batch holding one; no later batch starts.
+ */
+export async function collectBatches<TInput, TOutput>(
+	inputs: readonly TInput[],
+	limit: number,
+	callback: (input: TInput, index: number) => Promise<TOutput>,
+): Promise<readonly TOutput[]> {
+	if (!Number.isSafeInteger(limit) || limit < 1) {
+		throw new Error(`collectBatches needs a positive safe integer limit: ${String(limit)}`)
+	}
+	const batches = Array.from({ length: Math.ceil(inputs.length / limit) }, (_, batch) =>
+		inputs.slice(batch * limit, (batch + 1) * limit),
+	)
+	const log: Array<readonly TOutput[]> = []
+	for (const [batch, members] of batches.entries()) {
+		const settled = await Promise.allSettled(
+			members.map((input, offset) => callback(input, batch * limit + offset)),
+		)
+		const rejected = settled.find((result) => result.status === 'rejected')
+		if (rejected !== undefined) throw rejected.reason
+		log.push(settled.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : [])))
+	}
+	return log.flat()
+}
+
+/**
  * Holds a setup module a maintainer wrote into.
  *
  * A setup module a maintainer wrote into. What separates it from what scaffold

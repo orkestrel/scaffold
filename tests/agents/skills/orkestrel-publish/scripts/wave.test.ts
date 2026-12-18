@@ -14,7 +14,7 @@ import {
 } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { isArray, isRecord, isString } from '@orkestrel/contract'
 import { requireValue, waitForEvent } from '@orkestrel/test'
 import { createScratch, readInventory, supportsDirectoryLinks } from '@orkestrel/test/server'
@@ -79,10 +79,13 @@ import type {
 	StepResult,
 	Visit,
 } from '../../../../../.agents/skills/orkestrel-publish/scripts/wave.ts'
+import type { TestWaveSession } from '../../../../setupServer.js'
+import { TestHolder } from '../../../../setup.js'
 import {
 	buildDirtyStatus,
 	buildSpawnResult,
 	commitFiles,
+	copyWaveSession,
 	buildCLIOptions,
 	buildPackument,
 	createFleet,
@@ -111,10 +114,16 @@ import {
 	runFlagRefusals,
 } from '../../../../setupServer.js'
 
+const WAVE_TEMPLATE = new TestHolder<TestWaveSession>()
+
 describe('wave.ts', () => {
-	beforeAll(() => {
+	beforeAll(async () => {
 		mkdirSync(join(WORKSPACE_ROOT, 'tmp', 'units'), { recursive: true })
-	})
+		WAVE_TEMPLATE.hold(await createWaveSession('orkestrel-wave-template-'))
+	}, 60_000)
+	afterAll(async () => {
+		await WAVE_TEMPLATE.clear()?.destroy()
+	}, 60_000)
 	// Each row states the working-tree state it leaves after the record, the formatter's trailing
 	// statement, and what the visit returns; `{version}` stands for the installed formatter's version.
 	it.for([
@@ -498,7 +507,7 @@ describe('wave.ts', () => {
 	it.each(WAVE_JOURNAL_FAILURES)(
 		'preserves the installation when completion journaling fails, restored=%s',
 		async (restored) => {
-			const session = await createWaveSession('orkestrel-wave-journal-failure-')
+			const session = copyWaveSession(WAVE_TEMPLATE.value, 'orkestrel-wave-journal-failure-')
 			try {
 				session.scratch.write(
 					'consumer/hook.ts',
@@ -554,7 +563,7 @@ describe('wave.ts', () => {
 	it.skipIf(!supportsDirectoryLinks())(
 		'refuses a destination ancestor junction before writes and preserves the outside sentinel',
 		async () => {
-			const session = await createWaveSession('orkestrel-wave-destination-')
+			const session = copyWaveSession(WAVE_TEMPLATE.value, 'orkestrel-wave-destination-')
 			const link = join(session.target, 'tmp', 'units')
 			try {
 				const outside = session.scratch.ensure('outside-target')
@@ -619,7 +628,7 @@ describe('wave.ts', () => {
 	it.skipIf(!supportsDirectoryLinks())(
 		'refuses the journal of a visit whose units directory is a junction',
 		async () => {
-			const session = await createWaveSession('orkestrel-wave-journal-junction-')
+			const session = copyWaveSession(WAVE_TEMPLATE.value, 'orkestrel-wave-journal-junction-')
 			const link = join(session.target, 'tmp', 'units')
 			try {
 				const outside = session.scratch.ensure('outside-target')
@@ -645,7 +654,7 @@ describe('wave.ts', () => {
 	)
 
 	it('keeps the active installation when the rollback backup is unavailable', async () => {
-		const session = await createWaveSession('orkestrel-wave-missing-backup-')
+		const session = copyWaveSession(WAVE_TEMPLATE.value, 'orkestrel-wave-missing-backup-')
 		try {
 			session.scratch.write(
 				'consumer/hook.ts',
@@ -680,7 +689,7 @@ describe('wave.ts', () => {
 	it.skipIf(!supportsDirectoryLinks())(
 		'revalidates cleanup ancestry and keeps the proved installation on backup cleanup failure',
 		async () => {
-			const session = await createWaveSession('orkestrel-wave-cleanup-ancestor-')
+			const session = copyWaveSession(WAVE_TEMPLATE.value, 'orkestrel-wave-cleanup-ancestor-')
 			const link = join(session.target, 'tmp', 'units', 'wave')
 			try {
 				const outside = session.scratch.ensure('outside-target')
@@ -744,7 +753,7 @@ describe('wave.ts', () => {
 	it.skipIf(!existsSync(addon))(
 		'keeps the exit of a proved regeneration when a process holds a file in the moved tree',
 		async () => {
-			const session = await createWaveSession('orkestrel-wave-held-')
+			const session = copyWaveSession(WAVE_TEMPLATE.value, 'orkestrel-wave-held-')
 			const copy = join(session.scratch.ensure('consumer/node_modules/held'), 'held.node')
 			copyFileSync(addon, copy)
 			const holder = spawn(
@@ -1030,7 +1039,7 @@ describe('wave.ts', () => {
 		)
 	})
 	it('refuses ERESOLVE without regeneration and preserves the locked tree', async () => {
-		const session = await createWaveSession('orkestrel-wave-refuse-')
+		const session = copyWaveSession(WAVE_TEMPLATE.value, 'orkestrel-wave-refuse-')
 		try {
 			const lock = readFileSync(join(session.target, 'package-lock.json'))
 			const inventory = readInventory(session.target, ['node_modules'])
@@ -1067,7 +1076,7 @@ describe('wave.ts', () => {
 	it.skipIf(!supportsDirectoryLinks())(
 		'regenerates the peer cluster and preserves a junction target when deleting the moved tree',
 		async () => {
-			const session = await createWaveSession('orkestrel-wave-regenerate-')
+			const session = copyWaveSession(WAVE_TEMPLATE.value, 'orkestrel-wave-regenerate-')
 			try {
 				const sentinel = session.scratch.write('sentinel/keep.txt', 'keep\n')
 				symlinkSync(
@@ -1140,7 +1149,7 @@ describe('wave.ts', () => {
 	)
 
 	it('restores the tree and lock when a regenerated peer cluster is unsatisfiable', async () => {
-		const session = await createWaveSession('orkestrel-wave-rollback-')
+		const session = copyWaveSession(WAVE_TEMPLATE.value, 'orkestrel-wave-rollback-')
 		try {
 			const manifest = readInstalledRecord(session.target)
 			if (!isRecord(manifest.devDependencies)) throw new Error('No wave dependencies')
@@ -1171,7 +1180,7 @@ describe('wave.ts', () => {
 	// table the fixture reports against.
 	it('refuses regeneration before moving anything: link', async () => {
 		const reason = requireValue(new Map(WAVE_REFUSALS).get('link'))
-		const session = await createWaveSession('orkestrel-wave-guard-')
+		const session = copyWaveSession(WAVE_TEMPLATE.value, 'orkestrel-wave-guard-')
 		try {
 			const target = session.target
 			const moved = join(session.scratch.path, 'linked-modules')
@@ -1196,7 +1205,7 @@ describe('wave.ts', () => {
 
 	it('refuses regeneration before moving anything: untracked', async () => {
 		const reason = requireValue(new Map(WAVE_REFUSALS).get('untracked'))
-		const session = await createWaveSession('orkestrel-wave-guard-')
+		const session = copyWaveSession(WAVE_TEMPLATE.value, 'orkestrel-wave-guard-')
 		try {
 			const target = session.target
 			spawnSync('git', ['rm', '--cached', 'package-lock.json'], { cwd: target })
@@ -1217,7 +1226,7 @@ describe('wave.ts', () => {
 
 	it('refuses regeneration before moving anything: dirty', async () => {
 		const reason = requireValue(new Map(WAVE_REFUSALS).get('dirty'))
-		const session = await createWaveSession('orkestrel-wave-guard-')
+		const session = copyWaveSession(WAVE_TEMPLATE.value, 'orkestrel-wave-guard-')
 		try {
 			const target = session.target
 			writeFileSync(
@@ -1248,7 +1257,7 @@ describe('wave.ts', () => {
 		{ timeout: 60_000 },
 		async ({ condition, fields }) => {
 			const reason = requireValue(new Map(WAVE_REFUSALS).get(condition))
-			const session = await createWaveSession('orkestrel-wave-guard-')
+			const session = copyWaveSession(WAVE_TEMPLATE.value, 'orkestrel-wave-guard-')
 			try {
 				const target = session.target
 				writeFileSync(
@@ -1273,7 +1282,7 @@ describe('wave.ts', () => {
 
 	it('refuses regeneration before moving anything: ignored', async () => {
 		const reason = requireValue(new Map(WAVE_REFUSALS).get('ignored'))
-		const session = await createWaveSession('orkestrel-wave-guard-')
+		const session = copyWaveSession(WAVE_TEMPLATE.value, 'orkestrel-wave-guard-')
 		try {
 			const target = session.target
 			writeFileSync(join(target, '.gitignore'), 'node_modules/\n')
@@ -1294,7 +1303,7 @@ describe('wave.ts', () => {
 
 	it('refuses regeneration before moving anything: nested', async () => {
 		const reason = requireValue(new Map(WAVE_REFUSALS).get('nested'))
-		const session = await createWaveSession('orkestrel-wave-guard-')
+		const session = copyWaveSession(WAVE_TEMPLATE.value, 'orkestrel-wave-guard-')
 		try {
 			const target = session.scratch.ensure('consumer/nested')
 			for (const entry of session.scratch
@@ -2716,7 +2725,7 @@ describe('wave.ts', () => {
 
 	describe('the pin step', () => {
 		it('raises a failing peer-only range from its own lookup, keeps a satisfied peer, and names both', async () => {
-			const session = await createWaveSession('orkestrel-wave-peer-')
+			const session = copyWaveSession(WAVE_TEMPLATE.value, 'orkestrel-wave-peer-')
 			try {
 				session.scratch.write(
 					'consumer/package.json',
@@ -2780,7 +2789,7 @@ describe('wave.ts', () => {
 		})
 
 		it('stops before the rewrite and the install when a peer-only lookup exits non-zero', async () => {
-			const session = await createWaveSession('orkestrel-wave-lookup-')
+			const session = copyWaveSession(WAVE_TEMPLATE.value, 'orkestrel-wave-lookup-')
 			try {
 				const manifest = renderPackageManifest({
 					...readInstalledRecord(session.target),
@@ -2821,7 +2830,7 @@ describe('wave.ts', () => {
 		})
 
 		it('looks up no peer-only release offline and keeps that peer as having no release reading', async () => {
-			const session = await createWaveSession('orkestrel-wave-offline-')
+			const session = copyWaveSession(WAVE_TEMPLATE.value, 'orkestrel-wave-offline-')
 			try {
 				session.scratch.write(
 					'consumer/package.json',

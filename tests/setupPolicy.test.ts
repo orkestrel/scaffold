@@ -201,12 +201,13 @@ describe('createPolicyScratch configuration infrastructure', () => {
 				expect(result.stdout).toBe('')
 				expect(result.stderr).toMatch(new RegExp(`\\(${String(passed)} passed,`, 'u'))
 				for (const mutation of control === undefined ? [] : [control]) {
+					expect(result.stderr.includes(mutation.failure)).toBe(false)
 					const path = resolve(scratch.path, 'vite.config.ts')
 					const original = readFileSync(path)
 					const config = original.toString('utf8')
 					expect(config).toContain(mutation.before)
 					try {
-						for (const mutated of [false, true, false]) {
+						for (const mutated of [true, false]) {
 							writeFileSync(
 								path,
 								mutated ? config.replace(mutation.before, mutation.after) : original,

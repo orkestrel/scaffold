@@ -2042,7 +2042,7 @@ describe('readHostFloor', () => {
 			valued.destroy()
 			workspace.destroy()
 		}
-	})
+	}, 10_000)
 
 	it('refuses an unreadable root, manifest, or declared file with TARGET', () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })

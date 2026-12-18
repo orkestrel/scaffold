@@ -1,3 +1,4 @@
+import { createRecorder, waitForDelay } from '@orkestrel/test'
 import { describe, expect, it } from 'vitest'
 import {
 	contentToHex,
@@ -10,6 +11,7 @@ import {
 	BENIGN_ACCESSOR_DESCRIPTOR,
 	BROWSER_PLUGIN_DECLARATIONS,
 	BROWSER_RESOLVER_EXPORTS,
+	collectBatches,
 	buildAudit,
 	buildBlueprint,
 	buildEmissionMatrix,
@@ -1101,6 +1103,74 @@ describe('MATERIALIZED_PATHS the artifact fixtures', () => {
 	it('lists the first materialized paths once each, the manifest among them', () => {
 		expect(new Set(MATERIALIZED_PATHS).size).toBe(MATERIALIZED_PATHS.length)
 		expect(MATERIALIZED_PATHS).toContain('package.json')
+	})
+})
+
+describe('collectBatches the bounded batches', () => {
+	it('runs each batch to its end before the next starts and returns outputs in input order', async () => {
+		const recorder = createRecorder<[string, number]>()
+		const outputs = await collectBatches(['a', 'b', 'c', 'd', 'e'], 2, async (input, index) => {
+			recorder.handler('enter', index)
+			await Promise.resolve()
+			recorder.handler('leave', index)
+			return input.toUpperCase()
+		})
+		expect(outputs).toStrictEqual(['A', 'B', 'C', 'D', 'E'])
+		expect(recorder.calls).toStrictEqual([
+			['enter', 0],
+			['enter', 1],
+			['leave', 0],
+			['leave', 1],
+			['enter', 2],
+			['enter', 3],
+			['leave', 2],
+			['leave', 3],
+			['enter', 4],
+			['leave', 4],
+		])
+	})
+
+	it('returns an empty list without calling back when the inputs are empty', async () => {
+		const recorder = createRecorder<[string, number]>()
+		const outputs = await collectBatches([], 2, async (input: string, index) => {
+			recorder.handler(input, index)
+			return input
+		})
+		expect(outputs).toStrictEqual([])
+		expect(recorder.count).toBe(0)
+	})
+
+	it('rejects a limit that is not a positive safe integer', async () => {
+		await Promise.all(
+			[0, 1.5, Number.NaN, -1].map(async (limit) =>
+				expect(collectBatches(['a'], limit, async (input) => input)).rejects.toThrow(
+					/positive safe integer limit/,
+				),
+			),
+		)
+	})
+
+	it('rejects with the first failure of a batch and starts no later batch', async () => {
+		const recorder = createRecorder<[string, number]>()
+		await expect(
+			collectBatches(['a', 'b', 'c', 'd'], 3, async (input, index) => {
+				recorder.handler('enter', index)
+				await waitForDelay(input === 'a' ? 30 : input === 'b' ? 5 : 15)
+				await (input === 'a'
+					? Promise.reject(new Error('first'))
+					: input === 'b'
+						? Promise.reject(new Error('second'))
+						: Promise.resolve(input))
+				recorder.handler('leave', index)
+				return input
+			}),
+		).rejects.toThrow('first')
+		expect(recorder.calls).toStrictEqual([
+			['enter', 0],
+			['enter', 1],
+			['enter', 2],
+			['leave', 2],
+		])
 	})
 })
 

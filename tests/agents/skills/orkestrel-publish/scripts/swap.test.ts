@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { isRecord } from '@orkestrel/contract'
 import { createScratch, supportsDirectoryLinks } from '@orkestrel/test/server'
 import {
@@ -68,6 +68,8 @@ import type {
 	LedgerEntry,
 	Tarball,
 } from '../../../../../.agents/skills/orkestrel-publish/scripts/swap.ts'
+import type { TestSwapSession } from '../../../../setupServer.js'
+import { TestHolder } from '../../../../setup.js'
 import {
 	appendSwapLedgerRow,
 	buildSwapEnvironment,
@@ -79,6 +81,7 @@ import {
 	buildSwapValidNames,
 	checkFormat,
 	commitFiles,
+	copySwapSession,
 	createRepository,
 	createSwapSession,
 	createUpstreamServer,
@@ -108,11 +111,21 @@ import {
 } from '../../../../setupServer.js'
 
 describe('swap.ts', () => {
+	const SWAP_TEMPLATE = new TestHolder<TestSwapSession>()
+
+	beforeAll(async () => {
+		const session = SWAP_TEMPLATE.hold(await createSwapSession('orkestrel-swap-template-'))
+		await installSwapFixture(session.fixture.consumer, session.environment)
+	}, 60_000)
+
+	afterAll(async () => {
+		await SWAP_TEMPLATE.clear()?.destroy()
+	}, 60_000)
+
 	it('pins sources to absolute tarball specs, proves the install, reports status, and restores the original bytes', async () => {
-		const session = await createSwapSession('orkestrel-swap-pin-')
+		const session = copySwapSession(SWAP_TEMPLATE.value, 'orkestrel-swap-pin-')
 		try {
 			const { scratch, fixture, environment } = session
-			await installSwapFixture(fixture.consumer, environment)
 			const manifestPath = join(fixture.consumer, 'package.json')
 			const original = readFileSync(manifestPath, 'utf8')
 			expect(checkFormat(manifestPath)).toBe(0)
@@ -252,14 +265,13 @@ describe('swap.ts', () => {
 	})
 
 	it('keeps the first replaced range across re-pins over the absolute and the relative spec, and reports each drift', async () => {
-		const session = await createSwapSession('orkestrel-swap-repin-')
+		const session = copySwapSession(SWAP_TEMPLATE.value, 'orkestrel-swap-repin-')
 		try {
 			const { scratch, fixture, environment } = session
 			scratch.write('alpha/.gitignore', 'node_modules\n')
 			createRepository(fixture.alpha)
 			trackFiles(fixture.alpha)
 			commitFiles(fixture.alpha)
-			await installSwapFixture(fixture.consumer, environment)
 			const options = { cwd: scratch.path, env: environment }
 			const first = await spawnSkillScript(
 				SWAP_SCRIPT,
@@ -403,11 +415,10 @@ describe('swap.ts', () => {
 	})
 
 	it('reports drift when the manifest names another directory than the ledger archive, and accepts the relative spec that resolves to it', async () => {
-		const session = await createSwapSession('orkestrel-swap-location-')
+		const session = copySwapSession(SWAP_TEMPLATE.value, 'orkestrel-swap-location-')
 		try {
 			const { scratch, fixture, environment } = session
 			const options = { cwd: scratch.path, env: environment }
-			await installSwapFixture(fixture.consumer, environment)
 			const pinned = await spawnSkillScript(
 				SWAP_SCRIPT,
 				['--pin', '--consumer', fixture.consumer, '--source', fixture.alpha, '--no-build'],
@@ -460,11 +471,10 @@ describe('swap.ts', () => {
 	})
 
 	it('packs a pinned consumer that installs elsewhere, and packs a pinned source with the ranges it replaced', async () => {
-		const session = await createSwapSession('orkestrel-swap-pack-')
+		const session = copySwapSession(SWAP_TEMPLATE.value, 'orkestrel-swap-pack-')
 		try {
 			const { scratch, fixture, environment } = session
 			const options = { cwd: scratch.path, env: environment }
-			await installSwapFixture(fixture.consumer, environment)
 			const pinned = await spawnSkillScript(
 				SWAP_SCRIPT,
 				[
@@ -533,11 +543,10 @@ describe('swap.ts', () => {
 	})
 
 	it('packs a source that carries its own pins with the ranges its ledger replaced and leaves its manifest unchanged', async () => {
-		const session = await createSwapSession('orkestrel-swap-guard-')
+		const session = copySwapSession(SWAP_TEMPLATE.value, 'orkestrel-swap-guard-')
 		try {
 			const { scratch, fixture, environment } = session
 			const options = { cwd: scratch.path, env: environment }
-			await installSwapFixture(fixture.consumer, environment)
 			const pinned = await spawnSkillScript(
 				SWAP_SCRIPT,
 				[
@@ -582,11 +591,10 @@ describe('swap.ts', () => {
 	})
 
 	it('refuses to pack a source that holds an unrecorded local dependency spec, and accepts every remote form', async () => {
-		const session = await createSwapSession('orkestrel-swap-local-')
+		const session = copySwapSession(SWAP_TEMPLATE.value, 'orkestrel-swap-local-')
 		try {
 			const { scratch, fixture, environment } = session
 			const options = { cwd: scratch.path, env: environment }
-			await installSwapFixture(fixture.consumer, environment)
 			const manifestPath = join(fixture.consumer, 'package.json')
 			const original = readFileSync(manifestPath, 'utf8')
 			const missing = writeSwapSource(scratch.path, 'beta-local', {
@@ -903,11 +911,10 @@ describe('swap.ts', () => {
 	})
 
 	it('restores a served package from the registry and keeps the recorded range of one the registry answers 404 for', async () => {
-		const session = await createSwapSession('orkestrel-swap-kept-')
+		const session = copySwapSession(SWAP_TEMPLATE.value, 'orkestrel-swap-kept-')
 		try {
 			const { scratch, fixture, environment } = session
 			const options = { cwd: scratch.path, env: environment }
-			await installSwapFixture(fixture.consumer, environment)
 			const delta = writeSwapSource(scratch.path, 'delta')
 			const manifestPath = join(fixture.consumer, 'package.json')
 			const record = readInstalledRecord(fixture.consumer)
@@ -977,14 +984,13 @@ describe('swap.ts', () => {
 	})
 
 	it('exits 1 and writes nothing when the registry answers neither a release nor a 404 for a pinned package', async () => {
-		const session = await createSwapSession('orkestrel-swap-silent-')
+		const session = copySwapSession(SWAP_TEMPLATE.value, 'orkestrel-swap-silent-')
 		const failing = await createUpstreamServer({
 			'/@orkestrel%2fswapfix-delta': { status: 500, body: '{"error":"Internal"}' },
 		})
 		try {
 			const { scratch, fixture, environment } = session
 			const options = { cwd: scratch.path, env: environment }
-			await installSwapFixture(fixture.consumer, environment)
 			const delta = writeSwapSource(scratch.path, 'delta')
 			const manifestPath = join(fixture.consumer, 'package.json')
 			const record = readInstalledRecord(fixture.consumer)
@@ -1030,11 +1036,10 @@ describe('swap.ts', () => {
 	})
 
 	it('refuses a mixed restore before writing when a kept package is locked outside its recorded range', async () => {
-		const session = await createSwapSession('orkestrel-swap-outside-')
+		const session = copySwapSession(SWAP_TEMPLATE.value, 'orkestrel-swap-outside-')
 		try {
 			const { scratch, fixture, environment } = session
 			const options = { cwd: scratch.path, env: environment }
-			await installSwapFixture(fixture.consumer, environment)
 			const delta = writeSwapSource(scratch.path, 'delta', { version: '0.0.2' })
 			const manifestPath = join(fixture.consumer, 'package.json')
 			const record = readInstalledRecord(fixture.consumer)
@@ -1083,11 +1088,10 @@ describe('swap.ts', () => {
 	})
 
 	it('refuses a restore whose ledger names something that is not a package, and deletes and writes nothing', async () => {
-		const session = await createSwapSession('orkestrel-swap-names-')
+		const session = copySwapSession(SWAP_TEMPLATE.value, 'orkestrel-swap-names-')
 		try {
 			const { scratch, fixture, environment } = session
 			const options = { cwd: scratch.path, env: environment }
-			await installSwapFixture(fixture.consumer, environment)
 			const pinned = await spawnSkillScript(
 				SWAP_SCRIPT,
 				['--pin', '--consumer', fixture.consumer, '--source', fixture.alpha, '--no-build'],
@@ -1165,11 +1169,10 @@ describe('swap.ts', () => {
 	it.skipIf(!supportsDirectoryLinks())(
 		'refuses a restore whose package name is valid but whose install path leads out of node_modules through a link',
 		async () => {
-			const session = await createSwapSession('orkestrel-swap-contain-')
+			const session = copySwapSession(SWAP_TEMPLATE.value, 'orkestrel-swap-contain-')
 			try {
 				const { scratch, fixture, environment } = session
 				const options = { cwd: scratch.path, env: environment }
-				await installSwapFixture(fixture.consumer, environment)
 				const pinned = await spawnSkillScript(
 					SWAP_SCRIPT,
 					['--pin', '--consumer', fixture.consumer, '--source', fixture.alpha, '--no-build'],
@@ -1206,11 +1209,10 @@ describe('swap.ts', () => {
 	it.skipIf(!probeManifestLock())(
 		'records the replaced range in the ledger before it writes the manifest',
 		async () => {
-			const session = await createSwapSession('orkestrel-swap-order-')
+			const session = copySwapSession(SWAP_TEMPLATE.value, 'orkestrel-swap-order-')
 			try {
 				const { scratch, fixture, environment } = session
 				const options = { cwd: scratch.path, env: environment }
-				await installSwapFixture(fixture.consumer, environment)
 				const manifestPath = join(fixture.consumer, 'package.json')
 				const original = readFileSync(manifestPath, 'utf8')
 				scratch.ensure('consumer/tmp/tarballs')

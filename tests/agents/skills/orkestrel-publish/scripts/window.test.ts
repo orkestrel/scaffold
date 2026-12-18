@@ -752,6 +752,7 @@ describe('window.ts', () => {
 				)
 				const elapsed = performance.now() - started
 				expect(run.status).toBe(3)
+				expect(run.stderr).toContain('window: listing @fixture/pkg@1.0.0 failed (exit null)')
 				expect(run.json).toEqual({
 					mode: 'confirm',
 					results: [
@@ -1120,12 +1121,15 @@ describe('window.ts', () => {
 			)
 			const scratch = createScratch({ prefix: 'orkestrel-window-listing-' })
 			try {
-				const env = buildWhoamiEnvironment(scratch.path, {
-					url: `${server.url}/`,
-					port: server.port,
-					requests: [],
-					destroy: server.destroy,
-				})
+				const env = {
+					...buildWhoamiEnvironment(scratch.path, {
+						url: `${server.url}/`,
+						port: server.port,
+						requests: [],
+						destroy: server.destroy,
+					}),
+					npm_config_fetch_retries: '0',
+				}
 				const notFound = await spawnSkillScript(
 					WINDOW_SCRIPT,
 					['--confirm', '@fixture/missing@1.0.0', '--wait', '0'],
@@ -1139,7 +1143,7 @@ describe('window.ts', () => {
 					{ cwd: scratch.path, env },
 				)
 				expect(broken.status).toBe(3)
-				expect(broken.stderr).toContain('window: listing @fixture/broken@1.0.0 failed')
+				expect(broken.stderr).toContain('window: listing @fixture/broken@1.0.0 failed (E500)')
 				expect(readListing('@fixture/missing', '1.0.0', READ_MS, buildNpmEnvironment(env))).toEqual(
 					{
 						listed: false,

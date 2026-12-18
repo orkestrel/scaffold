@@ -31,7 +31,7 @@ import type {
 	Visit as WaveVisit,
 } from '../.agents/skills/orkestrel-publish/scripts/wave.ts'
 import type { MatrixCase, StateScenario } from '@orkestrel/test'
-import type { ScratchInterface } from '@orkestrel/test/server'
+import type { ScratchInterface, ScratchOptions } from '@orkestrel/test/server'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { resolveCompiler } from '../configs/helpers.js'
@@ -39,12 +39,15 @@ import { once } from 'node:events'
 import {
 	chmodSync,
 	copyFileSync,
+	cpSync,
 	existsSync,
 	globSync,
 	linkSync,
 	lstatSync,
 	mkdirSync,
+	readdirSync,
 	readFileSync,
+	readlinkSync,
 	realpathSync,
 	renameSync,
 	rmSync,
@@ -54,14 +57,16 @@ import {
 } from 'node:fs'
 import { createServer } from 'node:http'
 import { connect, createServer as createSocketServer, isIP } from 'node:net'
-import { hostname as readHostname } from 'node:os'
+import { availableParallelism, hostname as readHostname } from 'node:os'
 import {
 	basename,
 	delimiter,
 	dirname,
+	isAbsolute,
 	join,
 	relative as relativePath,
 	resolve as resolvePath,
+	sep,
 } from 'node:path'
 import { createInterface } from 'node:readline'
 import { text as consumeText } from 'node:stream/consumers'
@@ -2143,6 +2148,42 @@ export function createStagedHost(workspace: ScratchInterface): string {
 	return root
 }
 
+/** Describes one staged host that several cases read and none may change. */
+export interface TestSharedHost {
+	readonly scratch: ScratchInterface
+	readonly root: string
+	readonly digest: string
+	destroy(): void
+}
+
+/**
+ * Stages this checkout's real vendored host once for cases that only read it.
+ *
+ * @returns The shared host, which the caller destroys after its last case.
+ * @throws Thrown by `destroy` when the staged host's digest, dot entries included, differs from the digest taken at staging.
+ */
+export function createSharedHost(): TestSharedHost {
+	const scratch = createScratch({ prefix: SCRATCH_PREFIX })
+	try {
+		const root = createStagedHost(scratch)
+		const digest = readTreeDigest(root, true)
+		return {
+			scratch,
+			root,
+			digest,
+			destroy() {
+				const current = readTreeDigest(root, true)
+				scratch.destroy()
+				if (current !== digest)
+					throw new Error(`The staged host at ${root} changed under its cases`)
+			},
+		}
+	} catch (error) {
+		scratch.destroy()
+		throw error
+	}
+}
+
 /**
  * Lists every text whose SHA-256 is a published, externally checkable value.
  *
@@ -2776,6 +2817,59 @@ export function commitFiles(path: string): void {
 }
 
 /**
+ * Copies a directory into a new scratch directory and refuses a copy that names its source.
+ *
+ * @param source - The directory to copy.
+ * @param options - The scratch options for the copy. Default: none.
+ * @param exclude - Slash-separated paths relative to `source` that the copy skips with everything
+ * under them, so the scan never reads them. Default: none.
+ * @returns The scratch that holds the copy, which the caller destroys.
+ * @throws Thrown when a copied file's bytes or a copied link's target contain `source`, or when a
+ * copied link's target, resolved against the link's own directory in the copy, lies inside `source`.
+ */
+export function copyScratch(
+	source: string,
+	options?: ScratchOptions,
+	exclude: readonly string[] = [],
+): ScratchInterface {
+	const scratch = createScratch(options)
+	try {
+		cpSync(source, scratch.path, {
+			recursive: true,
+			verbatimSymlinks: true,
+			preserveTimestamps: true,
+			filter: (path) => {
+				const relation = relativePath(source, path).split(sep).join('/')
+				return !exclude.some((entry) => relation === entry || relation.startsWith(`${entry}/`))
+			},
+		})
+		const named = readdirSync(scratch.path, { recursive: true, withFileTypes: true }).find(
+			(entry) => {
+				const path = join(entry.parentPath, entry.name)
+				if (entry.isSymbolicLink()) {
+					const target = readlinkSync(path)
+					const reach = relativePath(source, resolvePath(entry.parentPath, target))
+					return (
+						target.includes(source) ||
+						(reach !== '..' && !reach.startsWith(`..${sep}`) && !isAbsolute(reach))
+					)
+				}
+				return entry.isFile() && readFileSync(path).includes(source)
+			},
+		)
+		if (named !== undefined) {
+			throw new Error(
+				`The copy of ${source} names its source root in ${join(named.parentPath, named.name)}`,
+			)
+		}
+		return scratch
+	} catch (error) {
+		scratch.destroy()
+		throw error
+	}
+}
+
+/**
  * Reads the bytes one path holds in the commit at `HEAD`, as git answers them.
  *
  * @param path - The repository to read.
@@ -2833,9 +2927,10 @@ export interface TestBornTarget {
 /**
  * Creates a target through the real `new` verb from this checkout's staged host, and commits it.
  *
- * @param workspace - The temporary workspace that receives the host and the `fixture` target.
+ * @param workspace - The temporary workspace that receives the `fixture` target, and the host when `host` is omitted.
  * @param cli - The executable that runs `new`.
  * @param selection - The environment and extension flags the target is born with.
+ * @param host - A staged host root to read. Default: a host staged into `workspace`.
  * @returns The target's absolute path and the arguments that aim a later offline JSON run at it.
  * @throws Thrown when `new` does not exit 0.
  */
@@ -2843,10 +2938,11 @@ export async function createBornTarget(
 	workspace: ScratchInterface,
 	cli: { execute(argv: readonly string[]): Promise<number> },
 	selection: readonly string[],
+	host?: string,
 ): Promise<TestBornTarget> {
-	const host = createStagedHost(workspace)
+	const root = host ?? createStagedHost(workspace)
 	const target = workspace.ensure('fixture')
-	const args = ['--offline', '--from', host, '--target', target, '--json']
+	const args = ['--offline', '--from', root, '--target', target, '--json']
 	const exit = await cli.execute(['new', 'fixture', ...selection, ...args])
 	if (exit !== 0) throw new Error(`The fixture was not born: new exited ${String(exit)}.`)
 	createRepository(target)
@@ -4780,6 +4876,15 @@ export function runEntry(
 			),
 		stderr: run.stderr,
 	}
+}
+
+/**
+ * Reads how many child processes one batch runs at once.
+ *
+ * @returns Half the available parallelism, rounded down, and at least 1.
+ */
+export function readSpawnLimit(): number {
+	return Math.max(1, Math.floor(availableParallelism() / 2))
 }
 
 /**
@@ -7214,7 +7319,9 @@ export function buildFlagRefusals(options: ParseArgsOptionsConfig): readonly Tes
  *
  * @remarks
  * The twin is read only where it exists, because the build that writes it runs after the source
- * proofs in a fresh checkout.
+ * proofs in a fresh checkout. Only the link runs the first three refusals, because it reaches the
+ * same file as the source; the twin runs the full table, because a stale twin can read a later
+ * string flag as boolean.
  *
  * @param script - The script path relative to the checkout root.
  * @param options - The script's exported `parseArgs` options table.
@@ -7238,8 +7345,9 @@ export function runFlagRefusals(
 			join(links.path, 'scripts', basename(script)),
 			...(existsSync(twin) ? [twin] : []),
 		]
-		return files.flatMap((file) =>
-			buildFlagRefusals(options).flatMap(([args, named]) => {
+		const refusals = buildFlagRefusals(options)
+		return files.flatMap((file, index) =>
+			(index === 1 ? refusals.slice(0, 3) : refusals).flatMap(([args, named]) => {
 				const run = runScriptFile(file, args, { cwd: work.path })
 				const where = `${file} ${JSON.stringify(args)}`
 				return [
@@ -7259,11 +7367,15 @@ export function runFlagRefusals(
  * Reads a directory as one digest of its entry paths and the bytes of its files.
  *
  * @param root - The directory to read.
+ * @param hidden - If `true`, lists dot entries and everything under them; if `false`, lists the rest. Default: `false`.
  * @returns The hex digest; two reads differ when an entry was added, removed, or changed.
  */
-export function readTreeDigest(root: string): string {
+export function readTreeDigest(root: string, hidden = false): string {
 	const hash = createHash('sha256')
-	for (const path of globSync('**/*', { cwd: root }).sort()) {
+	const paths = hidden
+		? readdirSync(root, { recursive: true, encoding: 'utf8' })
+		: globSync('**/*', { cwd: root })
+	for (const path of paths.sort()) {
 		hash.update(`${path}\0`)
 		if (namesFile(join(root, path))) hash.update(readFileSync(join(root, path)))
 		hash.update('\0')
@@ -7695,6 +7807,37 @@ export async function createSwapSession(
 }
 
 /**
+ * Copies a swap session's scratch tree and aims a session at the copy and the template's registry.
+ *
+ * @param template - The session to copy; the copy never destroys it or its registry.
+ * @param prefix - The copy's scratch name prefix.
+ * @returns A session whose paths sit under the copy and whose `registry` is the template's.
+ * @throws Thrown when the copied tree names the template's path.
+ * @remarks
+ * The copy skips `npm-cache`: the cache index names the template path, and each copy starts a fresh cache under its own `npm_config_cache`.
+ */
+export function copySwapSession(template: TestSwapSession, prefix: string): TestSwapSession {
+	const copy = copyScratch(template.scratch.path, { prefix }, ['npm-cache'])
+	const root = template.scratch.path
+	return {
+		scratch: copy,
+		fixture: {
+			root: copy.path,
+			alpha: join(copy.path, relativePath(root, template.fixture.alpha)),
+			beta: join(copy.path, relativePath(root, template.fixture.beta)),
+			gamma: join(copy.path, relativePath(root, template.fixture.gamma)),
+			consumer: join(copy.path, relativePath(root, template.fixture.consumer)),
+		},
+		registry: template.registry,
+		environment: {
+			...template.environment,
+			...buildSwapEnvironment(copy.path, template.registry.url),
+		},
+		destroy: async () => copy.destroy(),
+	}
+}
+
+/**
  * Lists a dependency field and a local spec the swap script must refuse to pack, one pair per form.
  *
  * @returns Each manifest field and a spec that npm resolves on the packing host instead of from a
@@ -8063,6 +8206,32 @@ export async function createWaveSession(prefix: string): Promise<TestWaveSession
 	} catch (error) {
 		scratch.destroy()
 		throw error
+	}
+}
+
+/**
+ * Copies a wave session's scratch tree and aims a session at the copy and the template's registry.
+ *
+ * @param template - The session to copy; the copy never destroys it or its registry.
+ * @param prefix - The copy's scratch name prefix.
+ * @returns A session whose paths sit under the copy and whose `registry` is the template's.
+ * @throws Thrown when the copied tree names the template's path.
+ * @remarks
+ * The copy skips `npm-cache`: the cache index names the template path, and each copy starts a fresh cache under its own `npm_config_cache`.
+ */
+export function copyWaveSession(template: TestWaveSession, prefix: string): TestWaveSession {
+	const parent = join(WORKSPACE_ROOT, 'tmp', 'units')
+	mkdirSync(parent, { recursive: true })
+	const copy = copyScratch(template.scratch.path, { parent, prefix }, ['npm-cache'])
+	return {
+		scratch: copy,
+		target: join(copy.path, relativePath(template.scratch.path, template.target)),
+		registry: template.registry,
+		environment: {
+			...template.environment,
+			...buildSwapEnvironment(copy.path, template.registry.url),
+		},
+		destroy: async () => copy.destroy(),
 	}
 }
 

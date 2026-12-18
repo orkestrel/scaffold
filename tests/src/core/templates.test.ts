@@ -29,6 +29,7 @@ import {
 	buildModules,
 	buildResolveCall,
 	buildSelections,
+	collectBatches,
 	CLASSIFIER_CASES,
 	CLASSIFIER_DECLARATIONS,
 	countEmitters,
@@ -54,6 +55,7 @@ import {
 	DISTRIBUTION_PROOF_TEXTS,
 	DISTRIBUTION_LIFECYCLE_TEXT,
 	ensureTmpRoot,
+	readSpawnLimit,
 	writeDistributionHarness,
 	writeDistributionFixture,
 	buildDistributionObservation,
@@ -764,7 +766,7 @@ describe('CONFIG_TEMPLATES emitted workspaces under their own gates', () => {
 	it('runs the vendored registration and gate proofs with and without tree and two services', async () => {
 		const workspace = createScratch({ parent: ensureTmpRoot(), prefix: 'scaffold-tree-config-' })
 		try {
-			for (const { prefix, tree, services, proofs } of [
+			const arms = [
 				{ prefix: 'absent', tree: false, services: [], proofs: [] },
 				{ prefix: 'present', tree: true, services: [], proofs: ['tests/tree.test.ts'] },
 				// One service owns its setup module and the other does not.
@@ -778,7 +780,9 @@ describe('CONFIG_TEMPLATES emitted workspaces under their own gates', () => {
 						'tests/setupOllama.ts',
 					],
 				},
-			]) {
+			]
+			const settled = await collectBatches(arms, readSpawnLimit(), async (arm) => {
+				const { prefix, tree, services, proofs } = arm
 				const blueprint = createBlueprint('sample', { src: ['core'], tree, services })
 				stageRootConfig(blueprint, workspace, prefix)
 				workspace.link(`${prefix}/node_modules/@orkestrel/scaffold`, resolve('.'))
@@ -811,6 +815,9 @@ describe('CONFIG_TEMPLATES emitted workspaces under their own gates', () => {
 					{ workspace: join(workspace.path, prefix), timeout: 90_000, strict: false },
 				)
 				if (result.failed) throw new Error(result.stdout + result.stderr)
+				return { code: result.code, stdout: result.stdout, stderr: result.stderr }
+			})
+			for (const result of settled) {
 				expect(result.code).toBe(0)
 				expect(result.stdout).toBe('')
 				expect(result.stderr).toMatch(/2 passed/u)
@@ -1809,7 +1816,8 @@ export default appServer(override)
 		]
 		const workspace = createScratch({ parent: ensureTmpRoot(), prefix: 'scaffold-vendored-' })
 		try {
-			for (const { prefix, mixed, sideEffects, edits, code, text } of cases) {
+			const settled = await collectBatches(cases, readSpawnLimit(), async (arm) => {
+				const { prefix, mixed, sideEffects, edits } = arm
 				const blueprint = mixed
 					? createBlueprint('sample', { src: ['core', 'server'], app: ['core', 'server'] })
 					: createBlueprint('sample', { app: ['core', 'server'] })
@@ -1853,8 +1861,11 @@ export default appServer(override)
 					},
 					{ workspace: staged, timeout: 90_000, strict: false },
 				)
-				expect(`${result.stdout}${result.stderr}`).toContain(text)
-				expect(result.code).toBe(code)
+				return { ...arm, actual: result.code, output: `${result.stdout}${result.stderr}` }
+			})
+			for (const { code, text, actual, output } of settled) {
+				expect(output).toContain(text)
+				expect(actual).toBe(code)
 			}
 		} finally {
 			workspace.destroy()
@@ -1904,7 +1915,8 @@ export default appServer(override)
 			prefix: 'scaffold-barrel-vendored-',
 		})
 		try {
-			for (const { prefix, edits, code, text } of cases) {
+			const settled = await collectBatches(cases, readSpawnLimit(), async (arm) => {
+				const { prefix, edits } = arm
 				const blueprint = createBlueprint('sample', { app: ['core', 'server'], studies: true })
 				stageRootConfig(blueprint, workspace, prefix)
 				workspace.link(`${prefix}/node_modules/@orkestrel/scaffold`, resolve('.'))
@@ -1943,8 +1955,11 @@ export default appServer(override)
 					},
 					{ workspace: staged, timeout: 90_000, strict: false },
 				)
-				expect(`${result.stdout}${result.stderr}`).toContain(text)
-				expect(result.code).toBe(code)
+				return { ...arm, actual: result.code, output: `${result.stdout}${result.stderr}` }
+			})
+			for (const { code, text, actual, output } of settled) {
+				expect(output).toContain(text)
+				expect(actual).toBe(code)
 			}
 		} finally {
 			workspace.destroy()
@@ -2008,7 +2023,8 @@ export default appServer(override)
 			prefix: 'scaffold-bin-vendored-',
 		})
 		try {
-			for (const { prefix, from, to, code, text } of cases) {
+			const settled = await collectBatches(cases, readSpawnLimit(), async (arm) => {
+				const { prefix, from, to } = arm
 				const blueprint = createBlueprint('sample', {
 					src: ['core', 'server'],
 					bin: ['main', 'reporter'],
@@ -2054,8 +2070,11 @@ export default appServer(override)
 					},
 					{ workspace: staged, timeout: 150_000, strict: false },
 				)
-				expect(`${result.stdout}${result.stderr}`).toContain(text)
-				expect(result.code).toBe(code)
+				return { ...arm, actual: result.code, output: `${result.stdout}${result.stderr}` }
+			})
+			for (const { code, text, actual, output } of settled) {
+				expect(output).toContain(text)
+				expect(actual).toBe(code)
 			}
 		} finally {
 			workspace.destroy()

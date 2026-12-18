@@ -238,6 +238,7 @@ describe('decision matrices under tests/fixtures/matrices', () => {
 		).toStrictEqual([])
 
 		const observed = observeMaterializerCases()
+		expect(observed.repair.length).toBeGreaterThan(0)
 		expect(scanMatrixCases(repair, filterMatrixDistinct(observed.repair), 'today')).toStrictEqual(
 			[],
 		)
@@ -269,6 +270,7 @@ describe('decision matrices under tests/fixtures/matrices', () => {
 		expect(scanMatrixSpoken(matrix, [[/\boffline\b/iu, ['offline']]])).toStrictEqual([])
 
 		const observed = await observeCliOverwriteCases()
+		expect(observed.length).toBeGreaterThan(0)
 		expect(scanMatrixCases(matrix, filterMatrixDistinct(observed), 'today')).toStrictEqual([])
 	}, 60_000)
 
@@ -309,6 +311,7 @@ describe('decision matrices under tests/fixtures/matrices', () => {
 		).toStrictEqual([])
 
 		const observed = await observeWaveCases()
+		expect(observed.length).toBeGreaterThan(0)
 		expect(scanMatrixCases(matrix, filterMatrixDistinct(observed), 'today')).toStrictEqual([])
 	}, 60_000)
 
@@ -357,6 +360,7 @@ describe('decision matrices under tests/fixtures/matrices', () => {
 		).toStrictEqual([])
 
 		const observed = await observeSkillsCases()
+		expect(observed.swap.length).toBeGreaterThan(0)
 		expect(scanMatrixCases(lane, filterMatrixDistinct(observed.lane), 'today')).toStrictEqual([])
 		expect(
 			scanMatrixCases(

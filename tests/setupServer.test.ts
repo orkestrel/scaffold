@@ -4,20 +4,30 @@ import { createHash } from 'node:crypto'
 import {
 	chmodSync,
 	existsSync,
+	lstatSync,
 	mkdirSync,
 	readdirSync,
 	readFileSync,
+	realpathSync,
 	renameSync,
 	statSync,
+	symlinkSync,
+	writeFileSync,
 } from 'node:fs'
 import { createServer } from 'node:http'
+import { availableParallelism } from 'node:os'
 import { basename, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { CLI } from '../src/bin/CLI.js'
 import { isObject, isString } from '@orkestrel/contract'
 import { createRecorder, createTeardown, requireValue, waitForCondition } from '@orkestrel/test'
-import { createLoopback, createScratch, supportsMode } from '@orkestrel/test/server'
+import {
+	createLoopback,
+	createScratch,
+	supportsFileLinks,
+	supportsMode,
+} from '@orkestrel/test/server'
 import {
 	CONFIG_TEMPLATES,
 	contentToHex,
@@ -176,8 +186,13 @@ import {
 	HOST_DIRECTORY_PATHS,
 	HOSTILE_ARGUMENT,
 	HOSTILE_BYTES,
-	installGeneratedWorkspace,
 	installPackedScaffold,
+	copyScratch,
+	copySwapSession,
+	copyWaveSession,
+	createSharedHost,
+	readSpawnLimit,
+	WAVE_IDENTITY,
 	installSwapFixture,
 	isProcessRunning,
 	LAUNCH_SCRIPT,
@@ -298,11 +313,7 @@ import {
 	MATRIX_ROOT,
 	MATRIX_SCOPES,
 	MIRROR_OBSERVED_STATES,
-	observeCliOverwriteCases,
 	observeGitQueryCases,
-	observeMaterializerCases,
-	observeSkillsCases,
-	observeWaveCases,
 	observeWriteTransactionCases,
 	SWAP_LEDGER_STATES,
 	SWAP_MANIFEST_STATES,
@@ -597,6 +608,52 @@ describe('createHostRoot the real host and checkout fixtures', () => {
 		} finally {
 			workspace.destroy()
 		}
+	}, 10_000)
+
+	it('destroys a shared host whose digest the cases kept', () => {
+		const shared = createSharedHost()
+		expect(shared.digest).toBe(readTreeDigest(shared.root, true))
+		expect(() => shared.destroy()).not.toThrow()
+		expect(existsSync(shared.scratch.path)).toBe(false)
+	}, 10_000)
+
+	it('throws from destroy when a case changed the shared host', () => {
+		const shared = createSharedHost()
+		writeFileSync(join(shared.root, 'stray.txt'), 'changed')
+		expect(() => shared.destroy()).toThrow(/changed under its cases/)
+		expect(existsSync(shared.scratch.path)).toBe(false)
+	}, 10_000)
+
+	it('lists dot entries in a tree digest only when asked to', () => {
+		const scratch = createScratch({ prefix: SCRATCH_PREFIX })
+		try {
+			scratch.write('plain.txt', 'plain')
+			scratch.write('.hidden/inner.txt', 'inner')
+			const visible = readTreeDigest(scratch.path)
+			const hidden = readTreeDigest(scratch.path, true)
+			expect(hidden).not.toBe(visible)
+			scratch.write('.hidden/inner.txt', 'changed')
+			scratch.write('.stray', 'stray')
+			expect(readTreeDigest(scratch.path)).toBe(visible)
+			expect(readTreeDigest(scratch.path, false)).toBe(visible)
+			expect(readTreeDigest(scratch.path, true)).not.toBe(hidden)
+		} finally {
+			scratch.destroy()
+		}
+	})
+
+	it('throws from destroy when a case wrote a dot entry into the staged host root', () => {
+		const shared = createSharedHost()
+		writeFileSync(join(shared.root, '.stray'), 'changed')
+		expect(() => shared.destroy()).toThrow(/changed under its cases/)
+		expect(existsSync(shared.scratch.path)).toBe(false)
+	}, 10_000)
+
+	it('throws from destroy when a case wrote a file under a dot directory of the staged host', () => {
+		const shared = createSharedHost()
+		shared.scratch.write('host/.claude/stray.txt', 'changed')
+		expect(() => shared.destroy()).toThrow(/changed under its cases/)
+		expect(existsSync(shared.scratch.path)).toBe(false)
 	}, 10_000)
 
 	it('writes every staged path into a checkout and declares exactly it in the manifest', () => {
@@ -3128,6 +3185,208 @@ describe('appendSwapLedgerRow the swap fixtures', () => {
 	}, 60_000)
 })
 
+describe('copyScratch the relocatable fixture copies', () => {
+	it('copies a committed repository with its bytes, history, and modes and leaves the source alone', () => {
+		const source = createScratch({ prefix: SCRATCH_PREFIX })
+		try {
+			source.write('nested/deep/file.txt', 'deep\n')
+			source.write('run.sh', 'echo run\n')
+			chmodSync(join(source.path, 'run.sh'), 0o755)
+			createRepository(source.path)
+			trackFiles(source.path)
+			commitFiles(source.path)
+			const before = readTreeDigest(source.path)
+			const copy = copyScratch(source.path, { prefix: SCRATCH_PREFIX })
+			try {
+				expect(readTreeDigest(copy.path)).toBe(before)
+				expect(
+					execFileSync('git', ['status', '--porcelain'], { cwd: copy.path, encoding: 'utf8' }),
+				).toBe('')
+				expect(supportsMode() ? statSync(join(copy.path, 'run.sh')).mode & 0o777 : 0o755).toBe(
+					0o755,
+				)
+				copy.write('nested/deep/file.txt', 'changed\n')
+				expect(readTreeDigest(source.path)).toBe(before)
+			} finally {
+				copy.destroy()
+			}
+			expect(existsSync(join(source.path, 'run.sh'))).toBe(true)
+		} finally {
+			source.destroy()
+		}
+	}, 30_000)
+
+	// `cpSync` re-creates each link as a directory symbolic link, which needs the privilege `supportsFileLinks` probes.
+	it.skipIf(!supportsFileLinks())(
+		'keeps a link to an outside directory as a link to the same directory',
+		() => {
+			const source = createScratch({ prefix: SCRATCH_PREFIX })
+			const outside = createScratch({ prefix: SCRATCH_PREFIX })
+			try {
+				symlinkSync(outside.path, join(source.path, 'outside'), 'junction')
+				const copy = copyScratch(source.path, { prefix: SCRATCH_PREFIX })
+				try {
+					const link = join(copy.path, 'outside')
+					expect(lstatSync(link).isSymbolicLink()).toBe(true)
+					expect(realpathSync(link)).toBe(realpathSync(outside.path))
+				} finally {
+					copy.destroy()
+				}
+			} finally {
+				outside.destroy()
+				source.destroy()
+			}
+		},
+	)
+
+	it('throws when a copied file names the source root', () => {
+		const source = createScratch({ prefix: SCRATCH_PREFIX })
+		try {
+			source.write('note.txt', `kept at ${source.path}\n`)
+			expect(() => copyScratch(source.path, { prefix: SCRATCH_PREFIX })).toThrow(
+				/names its source root/,
+			)
+		} finally {
+			source.destroy()
+		}
+	})
+
+	// `cpSync` re-creates each link as a directory symbolic link, which needs the privilege `supportsFileLinks` probes.
+	it.skipIf(!supportsFileLinks())('throws when a copied link points into the source root', () => {
+		const source = createScratch({ prefix: SCRATCH_PREFIX })
+		try {
+			source.ensure('inner')
+			symlinkSync(join(source.path, 'inner'), join(source.path, 'link'), 'junction')
+			expect(() => copyScratch(source.path, { prefix: SCRATCH_PREFIX })).toThrow(
+				/names its source root/,
+			)
+		} finally {
+			source.destroy()
+		}
+	})
+
+	// `cpSync` re-creates each link as a directory symbolic link, which needs the privilege `supportsFileLinks` probes.
+	it.skipIf(!supportsFileLinks())(
+		'throws when a copied relative link re-enters the source through the shared parent',
+		() => {
+			const source = createScratch({ prefix: SCRATCH_PREFIX })
+			try {
+				source.ensure('inner')
+				symlinkSync(join('..', basename(source.path), 'inner'), join(source.path, 'up'), 'junction')
+				expect(() => copyScratch(source.path, { prefix: SCRATCH_PREFIX })).toThrow(
+					/names its source root/,
+				)
+			} finally {
+				source.destroy()
+			}
+		},
+	)
+
+	it('leaves an excluded directory out of the copy and keeps the rest equal', () => {
+		const source = createScratch({ prefix: SCRATCH_PREFIX })
+		try {
+			source.write('kept/file.txt', 'kept\n')
+			source.write('npm-cache/_cacache/index-v5/aa/bb/entry', `at ${source.path}\n`)
+			source.write('npm-cache/_logs/debug.log', `at ${source.path}\n`)
+			const copy = copyScratch(source.path, { prefix: SCRATCH_PREFIX }, ['npm-cache'])
+			try {
+				expect(existsSync(join(copy.path, 'npm-cache'))).toBe(false)
+				expect(readFileSync(join(copy.path, 'kept', 'file.txt'), 'utf8')).toBe('kept\n')
+				expect(readdirSync(copy.path)).toStrictEqual(['kept'])
+				expect(readTreeDigest(join(copy.path, 'kept'))).toBe(
+					readTreeDigest(join(source.path, 'kept')),
+				)
+			} finally {
+				copy.destroy()
+			}
+		} finally {
+			source.destroy()
+		}
+	})
+
+	it('throws when a file outside the excluded directory names the source root', () => {
+		const source = createScratch({ prefix: SCRATCH_PREFIX })
+		try {
+			source.write('npm-cache/_logs/debug.log', `at ${source.path}\n`)
+			source.write('note.txt', `kept at ${source.path}\n`)
+			expect(() => copyScratch(source.path, { prefix: SCRATCH_PREFIX }, ['npm-cache'])).toThrow(
+				/names its source root/,
+			)
+		} finally {
+			source.destroy()
+		}
+	})
+
+	it('copies a wave session onto the same registry and removes only the copy on destroy', async () => {
+		const scratch = createScratch({ prefix: SCRATCH_PREFIX })
+		const registry = await createSwapRegistry(scratch.path, [])
+		try {
+			scratch.write('consumer/package.json', '{}\n')
+			scratch.write('npm-cache/_cacache/index-v5/aa/bb/entry', `at ${scratch.path}\n`)
+			const copy = copyWaveSession(
+				{
+					scratch,
+					target: join(scratch.path, 'consumer'),
+					registry,
+					environment: { ...buildSwapEnvironment(scratch.path, registry.url), ...WAVE_IDENTITY },
+					destroy: async () => scratch.destroy(),
+				},
+				'orkestrel-wave-copy-',
+			)
+			expect(copy.target).toBe(join(copy.scratch.path, 'consumer'))
+			expect(existsSync(join(copy.target, 'package.json'))).toBe(true)
+			expect(copy.registry).toBe(registry)
+			expect(copy.environment.npm_config_cache).toBe(join(copy.scratch.path, 'npm-cache'))
+			expect(existsSync(join(copy.scratch.path, 'npm-cache'))).toBe(false)
+			expect(Object.keys(copy.environment)).toStrictEqual(
+				expect.arrayContaining(Object.keys(WAVE_IDENTITY)),
+			)
+			await copy.destroy()
+			expect(existsSync(copy.scratch.path)).toBe(false)
+			expect(existsSync(scratch.path)).toBe(true)
+		} finally {
+			await registry.destroy()
+			scratch.destroy()
+		}
+	}, 30_000)
+
+	it('copies a swap session onto the same registry and removes only the copy on destroy', async () => {
+		const scratch = createScratch({ prefix: SCRATCH_PREFIX })
+		const registry = await createSwapRegistry(scratch.path, [])
+		try {
+			scratch.write('npm-cache/_cacache/index-v5/aa/bb/entry', `at ${scratch.path}\n`)
+			const copy = copySwapSession(
+				{
+					scratch,
+					fixture: writeSwapFixture(scratch.path),
+					registry,
+					environment: buildSwapEnvironment(scratch.path, registry.url),
+					destroy: async () => scratch.destroy(),
+				},
+				'orkestrel-swap-copy-',
+			)
+			const paths = [
+				copy.fixture.alpha,
+				copy.fixture.beta,
+				copy.fixture.gamma,
+				copy.fixture.consumer,
+			]
+			expect(copy.fixture.root).toBe(copy.scratch.path)
+			expect(paths.filter((path) => !path.startsWith(copy.scratch.path))).toStrictEqual([])
+			expect(paths.filter((path) => !existsSync(join(path, 'package.json')))).toStrictEqual([])
+			expect(copy.registry).toBe(registry)
+			expect(copy.environment.npm_config_cache).toBe(join(copy.scratch.path, 'npm-cache'))
+			expect(existsSync(join(copy.scratch.path, 'npm-cache'))).toBe(false)
+			await copy.destroy()
+			expect(existsSync(copy.scratch.path)).toBe(false)
+			expect(existsSync(scratch.path)).toBe(true)
+		} finally {
+			await registry.destroy()
+			scratch.destroy()
+		}
+	}, 30_000)
+})
+
 describe('remaining server setup exports', () => {
 	it('builds pure test fixtures, reports, tar headers, and manifests cleanly', () => {
 		const side = buildInterleaveSide(
@@ -3217,6 +3476,16 @@ describe('remaining server setup exports', () => {
 					.status,
 			).toBe(64)
 			expect(runFlagRefusals(COMPARE_SCRIPT, { package: { type: 'string' } })).toStrictEqual([])
+			// The control: `--json` is boolean in the script, so each file that runs the full table names it:
+			// the source entry, and the built twin where a build wrote one.
+			const twin = join(WORKSPACE_ROOT, readBuiltScript(COMPARE_SCRIPT))
+			expect(
+				runFlagRefusals(COMPARE_SCRIPT, { package: { type: 'string' }, json: { type: 'string' } }),
+			).toStrictEqual(
+				[join(WORKSPACE_ROOT, COMPARE_SCRIPT), ...(existsSync(twin) ? [twin] : [])].map(
+					(file) => `${file} ["--json","--no-such-flag"] did not name '--json'`,
+				),
+			)
 		} finally {
 			scratch.destroy()
 		}
@@ -3330,11 +3599,17 @@ describe('remaining server setup exports', () => {
 		)
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
-			const born = await createBornTarget(workspace, new CLI(createSink().options), [
-				'--src',
-				'core',
-			])
+			const host = createStagedHost(workspace)
+			const digest = readTreeDigest(host)
+			const born = await createBornTarget(
+				workspace,
+				new CLI(createSink().options),
+				['--src', 'core'],
+				host,
+			)
 			expect(existsSync(join(born.target, 'package.json'))).toBe(true)
+			expect(born.args).toContain(host)
+			expect(readTreeDigest(host)).toBe(digest)
 		} finally {
 			workspace.destroy()
 		}
@@ -3357,13 +3632,6 @@ describe('remaining server setup exports', () => {
 			)
 			const archive = installPackedScaffold(distWorkspace, environment)
 			expect(existsSync(archive)).toBe(true)
-			const generated = installGeneratedWorkspace(
-				distWorkspace,
-				archive,
-				"createBlueprint('fixture', { src: ['core'] })",
-				environment,
-			)
-			expect(existsSync(join(generated.path, 'package.json'))).toBe(true)
 		} finally {
 			distWorkspace.destroy()
 		}
@@ -3396,9 +3664,15 @@ describe('remaining server setup exports', () => {
 
 		expect(observeWriteTransactionCases().lifecycle.length).toBeGreaterThan(0)
 		expect((await observeGitQueryCases()).lifecycle.length).toBeGreaterThan(0)
-		expect(observeMaterializerCases().repair.length).toBeGreaterThan(0)
-		expect((await observeCliOverwriteCases()).length).toBeGreaterThan(0)
-		expect((await observeWaveCases()).length).toBeGreaterThan(0)
-		expect((await observeSkillsCases()).swap.length).toBeGreaterThan(0)
 	}, 120_000)
+})
+
+describe('readSpawnLimit the child-process batch size', () => {
+	it('reads a spawn limit from 1 to the available parallelism', () => {
+		const limit = readSpawnLimit()
+		expect(Number.isSafeInteger(limit)).toBe(true)
+		expect(limit).toBeGreaterThanOrEqual(1)
+		expect(limit * 2).toBeLessThanOrEqual(Math.max(2, availableParallelism()))
+		expect((limit + 1) * 2).toBeGreaterThan(availableParallelism())
+	})
 })

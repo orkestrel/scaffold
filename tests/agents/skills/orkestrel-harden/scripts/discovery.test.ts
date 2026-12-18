@@ -1700,36 +1700,43 @@ export default ({ mode }) => {
 			'templates',
 			'distribution',
 		].join(',')
-		const run = runSkillScript(DISCOVERY_SCRIPT, ['--json', '--projects', tracked], {
-			cwd: WORKSPACE_ROOT,
-		})
-		expect(run).toMatchObject({ status: 0 })
-		const projects = run.json?.projects
-		if (!isArray(projects)) throw new Error('The census carries no projects')
-		const gates = new Map(
-			projects.map((project) =>
-				isRecord(project) ? [project.name, project.gate] : ['', undefined],
-			),
-		)
-		expect(gates.get('policy')).toBe('test > test:policy')
-		expect(gates.get('skills')).toBe('test > test:skills')
-		expect(gates.get('distribution')).toBe('prepublishOnly > test:distribution')
-		expect(gates.has('probe')).toBe(false)
-		expect(run.json?.ungated).toEqual([])
-		expect(run.json?.empty).toEqual([])
-		const census = run.json?.census
-		if (!isArray(census)) throw new Error('The census carries no file rows')
-		const helpers = census.find(
-			(entry) => isRecord(entry) && entry.file === 'tests/src/server/helpers.test.ts',
-		)
-		const skipIf = isRecord(helpers) && isRecord(helpers.markers) ? helpers.markers['.skipIf'] : 0
-		expect(skipIf).toBeGreaterThan(0)
-		const text = runSkillScript(DISCOVERY_SCRIPT, ['--projects', tracked], { cwd: WORKSPACE_ROOT })
-		expect(text.status).toBe(0)
-		expect(text.stdout).toMatch(
-			/^discovery: policy\s+\d+ file\(s\)\s+\d+ test\(s\) gate=test > test:policy$/mu,
-		)
-		expect(text.stdout).not.toMatch(/^discovery: probe\s/mu)
+		const scratch = createScratch({ prefix: 'orkestrel-discovery-census-' })
+		try {
+			const run = runSkillScript(
+				DISCOVERY_SCRIPT,
+				['--projects', tracked, '--out', join(scratch.path, 'census.json')],
+				{ cwd: WORKSPACE_ROOT },
+			)
+			expect(run.status).toBe(0)
+			expect(run.stdout).toMatch(
+				/^discovery: policy\s+\d+ file\(s\)\s+\d+ test\(s\) gate=test > test:policy$/mu,
+			)
+			expect(run.stdout).not.toMatch(/^discovery: probe\s/mu)
+			const report: unknown = JSON.parse(scratch.read('census.json') ?? 'null')
+			if (!isRecord(report)) throw new Error('The census file holds no report')
+			const projects = report.projects
+			if (!isArray(projects)) throw new Error('The census carries no projects')
+			const gates = new Map(
+				projects.map((project) =>
+					isRecord(project) ? [project.name, project.gate] : ['', undefined],
+				),
+			)
+			expect(gates.get('policy')).toBe('test > test:policy')
+			expect(gates.get('skills')).toBe('test > test:skills')
+			expect(gates.get('distribution')).toBe('prepublishOnly > test:distribution')
+			expect(gates.has('probe')).toBe(false)
+			expect(report.ungated).toEqual([])
+			expect(report.empty).toEqual([])
+			const census = report.census
+			if (!isArray(census)) throw new Error('The census carries no file rows')
+			const helpers = census.find(
+				(entry) => isRecord(entry) && entry.file === 'tests/src/server/helpers.test.ts',
+			)
+			const skipIf = isRecord(helpers) && isRecord(helpers.markers) ? helpers.markers['.skipIf'] : 0
+			expect(skipIf).toBeGreaterThan(0)
+		} finally {
+			scratch.destroy()
+		}
 	}, 180_000)
 
 	it.each(DISCOVERY_MARKER_CASES)(

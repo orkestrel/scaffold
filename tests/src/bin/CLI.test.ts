@@ -9,7 +9,7 @@ import type {
 	OverwriteResult,
 	RepairResult,
 } from '../../../src/bin/types.js'
-import type { TestUpstreamInterface } from '../../setupServer.js'
+import type { TestSharedHost, TestUpstreamInterface } from '../../setupServer.js'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { configDefaults } from 'vitest/config'
 import { globSync } from 'node:fs'
@@ -92,7 +92,7 @@ import {
 	createHostRoot,
 	createRepository,
 	createSink,
-	createStagedHost,
+	createSharedHost,
 	createUpstreamServer,
 	FLEET_ARTIFACT_COUNT,
 	FLEET_BIRTH_COUNT,
@@ -115,6 +115,8 @@ import {
 	USAGE_CASES,
 } from '../../setupServer.js'
 import { createScratch } from '@orkestrel/test/server'
+
+const STAGED_HOST = new TestHolder<TestSharedHost>()
 
 describe('CLI surface command', () => {
 	it('reports recorded and closed collisions from checkout and built inventories without drift', async () => {
@@ -1177,10 +1179,15 @@ describe('CLI surface command', () => {
 })
 
 describe('CLI surface creation and migration', () => {
+	beforeAll(() => {
+		STAGED_HOST.hold(createSharedHost())
+	}, 30_000)
+	afterAll(() => STAGED_HOST.clear()?.destroy(), 30_000)
+
 	it('repairs every selected showcase declaration in both sections and audits secondary drift', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
-			const host = createStagedHost(workspace)
+			const host = STAGED_HOST.value.root
 			const target = workspace.ensure('display')
 			const args = ['--offline', '--from', host, '--target', target, '--json']
 			expect(
@@ -1253,7 +1260,7 @@ describe('CLI surface creation and migration', () => {
 	it('keeps registered browser commands through repair and overwrite and restores a deleted seed', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
-			const host = createStagedHost(workspace)
+			const host = STAGED_HOST.value.root
 			const target = workspace.ensure('display')
 			const args = ['--offline', '--from', host, '--target', target, '--json']
 			expect(
@@ -1295,7 +1302,7 @@ describe('CLI surface creation and migration', () => {
 	it('refuses malformed selected showcase declarations before manifest or configuration writes', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
-			const host = createStagedHost(workspace)
+			const host = STAGED_HOST.value.root
 			const target = workspace.ensure('display')
 			const args = ['--offline', '--from', host, '--target', target, '--json']
 			expect(
@@ -1372,7 +1379,7 @@ describe('CLI surface creation and migration', () => {
 			'/vite-plugin-singlefile': { status: 200, body: buildPackument('2.9.0') },
 		})
 		try {
-			const host = createStagedHost(workspace)
+			const host = STAGED_HOST.value.root
 			const target = workspace.ensure('display')
 			const args = ['--from', host, '--target', target, '--json']
 			expect(
@@ -1459,7 +1466,7 @@ describe('CLI surface creation and migration', () => {
 	it('refuses unsafe showcase overrides before any write and keeps missing dependencies blocked in repair', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
-			const host = createStagedHost(workspace)
+			const host = STAGED_HOST.value.root
 			const target = workspace.ensure('display')
 			const args = ['--offline', '--from', host, '--target', target, '--json']
 			expect(
@@ -1499,7 +1506,7 @@ describe('CLI surface creation and migration', () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		const server = await createUpstreamServer({})
 		try {
-			const host = createStagedHost(workspace)
+			const host = STAGED_HOST.value.root
 			for (const offline of [true, false]) {
 				const name = offline ? 'local' : 'network'
 				const target = workspace.ensure(name)
@@ -1583,7 +1590,7 @@ describe('CLI surface creation and migration', () => {
 	it('creates selected browser tooling and keeps journey implied', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
-			const host = createStagedHost(workspace)
+			const host = STAGED_HOST.value.root
 			const target = workspace.ensure('selected')
 			const sink = createSink()
 			expect(
@@ -1622,7 +1629,7 @@ describe('CLI surface creation and migration', () => {
 	it('keeps an otherwise aligned migration audit clean', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
-			const host = createStagedHost(workspace)
+			const host = STAGED_HOST.value.root
 			const target = workspace.ensure('migration')
 			const created = createSink()
 			expect(
@@ -1678,7 +1685,7 @@ describe('CLI surface creation and migration', () => {
 	it('reports an advisory migration question and refuses repair before writing', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
-			const host = createStagedHost(workspace)
+			const host = STAGED_HOST.value.root
 			const target = workspace.ensure('migration')
 			workspace.write('migration/package.json', '{"name":"migration","private":true}')
 			workspace.write(
@@ -2220,6 +2227,11 @@ describe('CLI new', () => {
 })
 
 describe('CLI upstream baselines', () => {
+	beforeAll(() => {
+		STAGED_HOST.hold(createSharedHost())
+	}, 30_000)
+	afterAll(() => STAGED_HOST.clear()?.destroy(), 30_000)
+
 	beforeAll(async () => {
 		AUDIT_REGISTRY.hold(await createUpstreamServer(AUDIT_REPLIES))
 	})
@@ -2240,7 +2252,7 @@ describe('CLI upstream baselines', () => {
 		const repository = dark.base
 		await dark.destroy()
 		try {
-			const host = createStagedHost(workspace)
+			const host = STAGED_HOST.value.root
 			const target = workspace.ensure('host-baseline')
 			const created = createSink()
 			expect(
@@ -2310,7 +2322,7 @@ describe('CLI upstream baselines', () => {
 			...buildInstalledHostReplies(),
 		})
 		try {
-			const host = createStagedHost(workspace)
+			const host = STAGED_HOST.value.root
 			const target = workspace.ensure('canon-fetch')
 			const created = createSink()
 			expect(
@@ -2407,7 +2419,7 @@ describe('CLI upstream baselines', () => {
 		const base = dark.base
 		await dark.destroy()
 		try {
-			const host = createStagedHost(workspace)
+			const host = STAGED_HOST.value.root
 			for (const name of ['audit-floor', 'forced-repair', 'offline-repair']) {
 				const sink = createSink()
 				expect(
@@ -2483,7 +2495,7 @@ describe('CLI upstream baselines', () => {
 	it('runs the overwrite floor half offline and refuses its catalog half', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
-			const host = createStagedHost(workspace)
+			const host = STAGED_HOST.value.root
 			const target = workspace.ensure('offline-overwrite')
 			const created = createSink()
 			expect(
@@ -2556,6 +2568,11 @@ describe('CLI upstream baselines', () => {
 })
 
 describe('CLI audit', () => {
+	beforeAll(() => {
+		STAGED_HOST.hold(createSharedHost())
+	}, 30_000)
+	afterAll(() => STAGED_HOST.clear()?.destroy(), 30_000)
+
 	beforeAll(async () => {
 		AUDIT_REGISTRY.hold(await createUpstreamServer(AUDIT_REPLIES))
 	})
@@ -2565,7 +2582,7 @@ describe('CLI audit', () => {
 	it('asks for the relative specifier a birth-owned sheet test imports by a root-relative one, and raises nothing over the relative import', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
-			const host = createStagedHost(workspace)
+			const host = STAGED_HOST.value.root
 			const target = workspace.ensure('sheets')
 			expect(
 				await new CLI(createSink().options).execute([
@@ -4395,7 +4412,7 @@ describe('CLI audit', () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		const server = await createUpstreamServer({})
 		try {
-			const host = createStagedHost(workspace)
+			const host = STAGED_HOST.value.root
 			const target = workspace.ensure('isolated')
 			const args = ['--from', host, '--target', target, '--json']
 			expect(
@@ -5354,7 +5371,7 @@ describe('CLI audit', () => {
 	it('adopts planned face wrappers and refuses an authored chain that omits them', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
-			const host = createStagedHost(workspace)
+			const host = STAGED_HOST.value.root
 			const target = workspace.ensure('target')
 			const cli = new CLI(createSink().options)
 			expect(
@@ -6417,7 +6434,7 @@ describe('CLI audit', () => {
 	it('reports one aligned manifest path with one noun inflection', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
-			const host = createStagedHost(workspace)
+			const host = STAGED_HOST.value.root
 			const target = workspace.ensure('fresh')
 			expect(
 				await new CLI({ ...REGISTRY_OPTIONS, ...createSink().options }).execute([
@@ -6518,7 +6535,7 @@ describe('CLI audit', () => {
 	it('reports the grounds that decided every verdict in a vacant target', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
-			const host = createStagedHost(workspace)
+			const host = STAGED_HOST.value.root
 			const target = workspace.ensure('target')
 			workspace.write('target/package.json', ALIGNED_MANIFEST_TEXT)
 			workspace.ensure('target/src/core')
@@ -6741,7 +6758,7 @@ describe('CLI audit', () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		const mirrored = await createUpstreamServer({ ...AUDIT_REPLIES, ...FLEET_MIRROR_REPLIES })
 		try {
-			const host = createStagedHost(workspace)
+			const host = STAGED_HOST.value.root
 			const target = workspace.ensure('fresh')
 			expect(
 				await new CLI({ ...REGISTRY_OPTIONS, ...createSink().options }).execute([
@@ -7929,6 +7946,11 @@ describe('CLI repair', () => {
 })
 
 describe('CLI overwrite', () => {
+	beforeAll(() => {
+		STAGED_HOST.hold(createSharedHost())
+	}, 30_000)
+	afterAll(() => STAGED_HOST.clear()?.destroy(), 30_000)
+
 	beforeAll(async () => {
 		AUDIT_REGISTRY.hold(await createUpstreamServer(AUDIT_REPLIES))
 	})
@@ -8738,7 +8760,7 @@ describe('CLI overwrite', () => {
 			},
 		})
 		try {
-			const host = createStagedHost(workspace)
+			const host = STAGED_HOST.value.root
 			const target = workspace.ensure('fresh')
 			const created = createSink()
 			expect(
@@ -9306,15 +9328,20 @@ describe('CLI overwrite', () => {
 })
 
 describe('CLI wrappers an environment leaves behind', { timeout: 60_000 }, () => {
+	beforeAll(() => {
+		STAGED_HOST.hold(createSharedHost())
+	}, 30_000)
+	afterAll(() => STAGED_HOST.clear()?.destroy(), 30_000)
+
 	it('removes the wrappers of a removed environment and prunes their directory', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
-			const { args } = await createBornTarget(workspace, new CLI(createSink().options), [
-				'--src',
-				'core,server',
-				'--app',
-				'core,server',
-			])
+			const { args } = await createBornTarget(
+				workspace,
+				new CLI(createSink().options),
+				['--src', 'core,server', '--app', 'core,server'],
+				STAGED_HOST.value.root,
+			)
 			removeEnvironment(workspace, 'app', /(^|:)app(:|$)/u)
 			const sink = createSink()
 			expect(
@@ -9356,12 +9383,12 @@ describe('CLI wrappers an environment leaves behind', { timeout: 60_000 }, () =>
 	it('reports the leftovers as foreign in the audit, and repair leaves them standing', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
-			const { args } = await createBornTarget(workspace, new CLI(createSink().options), [
-				'--src',
-				'core,server',
-				'--app',
-				'core,server',
-			])
+			const { args } = await createBornTarget(
+				workspace,
+				new CLI(createSink().options),
+				['--src', 'core,server', '--app', 'core,server'],
+				STAGED_HOST.value.root,
+			)
 			removeEnvironment(workspace, 'app', /(^|:)app(:|$)/u)
 			const sink = createSink()
 			expect(await new CLI(sink.options).execute(['audit', '--groups', 'configs', ...args])).toBe(
@@ -9395,12 +9422,12 @@ describe('CLI wrappers an environment leaves behind', { timeout: 60_000 }, () =>
 	it('leaves an authored neighbor untouched and its directory standing', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
-			const { args } = await createBornTarget(workspace, new CLI(createSink().options), [
-				'--src',
-				'core,server',
-				'--app',
-				'core,server',
-			])
+			const { args } = await createBornTarget(
+				workspace,
+				new CLI(createSink().options),
+				['--src', 'core,server', '--app', 'core,server'],
+				STAGED_HOST.value.root,
+			)
 			const authored = 'export default { mode: "demo" }\n'
 			workspace.write('fixture/configs/app/vite.demo.config.ts', authored)
 			removeEnvironment(workspace, 'app', /(^|:)app(:|$)/u)
@@ -9428,12 +9455,12 @@ describe('CLI wrappers an environment leaves behind', { timeout: 60_000 }, () =>
 	it('keeps the wrappers the plan claims', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
-			const { args } = await createBornTarget(workspace, new CLI(createSink().options), [
-				'--src',
-				'core,server',
-				'--app',
-				'core,server',
-			])
+			const { args } = await createBornTarget(
+				workspace,
+				new CLI(createSink().options),
+				['--src', 'core,server', '--app', 'core,server'],
+				STAGED_HOST.value.root,
+			)
 			const sink = createSink()
 			expect(
 				await new CLI(sink.options).execute([
@@ -9464,12 +9491,12 @@ describe('CLI wrappers an environment leaves behind', { timeout: 60_000 }, () =>
 	it('reports no leftover outside the selected groups', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
-			const { args } = await createBornTarget(workspace, new CLI(createSink().options), [
-				'--src',
-				'core,server',
-				'--app',
-				'core,server',
-			])
+			const { args } = await createBornTarget(
+				workspace,
+				new CLI(createSink().options),
+				['--src', 'core,server', '--app', 'core,server'],
+				STAGED_HOST.value.root,
+			)
 			removeEnvironment(workspace, 'app', /(^|:)app(:|$)/u)
 			const scoped = createSink()
 			expect(await new CLI(scoped.options).execute(['audit', '--groups', 'tests', ...args])).toBe(
@@ -9488,12 +9515,12 @@ describe('CLI wrappers an environment leaves behind', { timeout: 60_000 }, () =>
 	it('skips an untracked wrapper and keeps reporting it', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
-			const { args } = await createBornTarget(workspace, new CLI(createSink().options), [
-				'--src',
-				'core,server',
-				'--app',
-				'core,server',
-			])
+			const { args } = await createBornTarget(
+				workspace,
+				new CLI(createSink().options),
+				['--src', 'core,server', '--app', 'core,server'],
+				STAGED_HOST.value.root,
+			)
 			const untracked = 'configs/app/vite.server.config.ts'
 			const bytes = requireValue(workspace.read(`fixture/${untracked}`))
 			workspace.remove(`fixture/${untracked}`)
@@ -9523,14 +9550,12 @@ describe('CLI wrappers an environment leaves behind', { timeout: 60_000 }, () =>
 	it('covers a browser face on the axis it left and keeps the axis it holds', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
-			const { args } = await createBornTarget(workspace, new CLI(createSink().options), [
-				'--src',
-				'core,browser',
-				'--app',
-				'core,browser',
-				'--extend',
-				'browser:vue',
-			])
+			const { args } = await createBornTarget(
+				workspace,
+				new CLI(createSink().options),
+				['--src', 'core,browser', '--app', 'core,browser', '--extend', 'browser:vue'],
+				STAGED_HOST.value.root,
+			)
 			removeEnvironment(
 				workspace,
 				'app/vue',
@@ -9563,13 +9588,12 @@ describe('CLI wrappers an environment leaves behind', { timeout: 60_000 }, () =>
 	it('leaves a named styles wrapper standing without a finding as the stated limit', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
-			const { args } = await createBornTarget(workspace, new CLI(createSink().options), [
-				'--src',
-				'core',
-				'--styles',
-				'--extend',
-				'styles:print',
-			])
+			const { args } = await createBornTarget(
+				workspace,
+				new CLI(createSink().options),
+				['--src', 'core', '--styles', '--extend', 'styles:print'],
+				STAGED_HOST.value.root,
+			)
 			const wrappers = ['configs/src/tsconfig.print.json', 'configs/src/vite.print.config.ts']
 			// The control: the same paths are planned findings while the face is present.
 			const present = createSink()
@@ -9603,12 +9627,12 @@ describe('CLI wrappers an environment leaves behind', { timeout: 60_000 }, () =>
 	it('removes a committed journey variant list that git can still return', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
-			const { target, args } = await createBornTarget(workspace, new CLI(createSink().options), [
-				'--src',
-				'core',
-				'--app',
-				'browser',
-			])
+			const { target, args } = await createBornTarget(
+				workspace,
+				new CLI(createSink().options),
+				['--src', 'core', '--app', 'browser'],
+				STAGED_HOST.value.root,
+			)
 			const wrapper = 'configs/app/vite.journey.config.ts'
 			workspace.write(`fixture/${wrapper}`, '// adopter variants\n')
 			removeEnvironment(
@@ -9632,12 +9656,12 @@ describe('CLI wrappers an environment leaves behind', { timeout: 60_000 }, () =>
 	it('loses an uncommitted edit to a tracked wrapper under the dirty waiver, and refuses without it', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
-			const { args } = await createBornTarget(workspace, new CLI(createSink().options), [
-				'--src',
-				'core,server',
-				'--app',
-				'core,server',
-			])
+			const { args } = await createBornTarget(
+				workspace,
+				new CLI(createSink().options),
+				['--src', 'core,server', '--app', 'core,server'],
+				STAGED_HOST.value.root,
+			)
 			removeEnvironment(workspace, 'app', /(^|:)app(:|$)/u)
 			const edited = 'configs/app/tsconfig.core.json'
 			workspace.write(`fixture/${edited}`, '{ "edited": true }\n')
@@ -9669,10 +9693,12 @@ describe('CLI wrappers an environment leaves behind', { timeout: 60_000 }, () =>
 	it('removes nothing when the last environment leaves, because no plan compiles', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
-			const { args } = await createBornTarget(workspace, new CLI(createSink().options), [
-				'--app',
-				'browser',
-			])
+			const { args } = await createBornTarget(
+				workspace,
+				new CLI(createSink().options),
+				['--app', 'browser'],
+				STAGED_HOST.value.root,
+			)
 			const wrapper = 'configs/app/vite.journey.config.ts'
 			workspace.write(`fixture/${wrapper}`, '// adopter variants\n')
 			removeEnvironment(
@@ -9698,12 +9724,12 @@ describe('CLI wrappers an environment leaves behind', { timeout: 60_000 }, () =>
 	it('blocks the configs group while a script still names the removed project', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
-			const { args } = await createBornTarget(workspace, new CLI(createSink().options), [
-				'--src',
-				'core,server',
-				'--app',
-				'core,server',
-			])
+			const { args } = await createBornTarget(
+				workspace,
+				new CLI(createSink().options),
+				['--src', 'core,server', '--app', 'core,server'],
+				STAGED_HOST.value.root,
+			)
 			removeEnvironment(workspace, 'app', /^(?!test:app:server$)(.*:)?app(:.*)?$/u)
 			const configuration = workspace.read('fixture/tsconfig.json')
 			const sink = createSink()
@@ -9731,13 +9757,20 @@ describe('CLI wrappers an environment leaves behind', { timeout: 60_000 }, () =>
 })
 
 describe('CLI entries an existing workspace adds', { timeout: 60_000 }, () => {
+	beforeAll(() => {
+		STAGED_HOST.hold(createSharedHost())
+	}, 30_000)
+	afterAll(() => STAGED_HOST.clear()?.destroy(), 30_000)
+
 	it('writes every manifest row a src/bin module plans and reports each one before the write', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
-			const { target, args } = await createBornTarget(workspace, new CLI(createSink().options), [
-				'--src',
-				'core,server',
-			])
+			const { target, args } = await createBornTarget(
+				workspace,
+				new CLI(createSink().options),
+				['--src', 'core,server'],
+				STAGED_HOST.value.root,
+			)
 			workspace.write('fixture/src/bin/reporter.ts', BIN_MODULE_TEXT)
 			const planned = createBlueprint('fixture', { src: ['core', 'server'], bin: ['reporter'] })
 			const scripts = blueprintToScripts(planned)
@@ -9805,10 +9838,12 @@ describe('CLI entries an existing workspace adds', { timeout: 60_000 }, () => {
 	it('writes every manifest row an executable entry plans, creating the bin key', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
-			const { target, args } = await createBornTarget(workspace, new CLI(createSink().options), [
-				'--src',
-				'core,server',
-			])
+			const { target, args } = await createBornTarget(
+				workspace,
+				new CLI(createSink().options),
+				['--src', 'core,server'],
+				STAGED_HOST.value.root,
+			)
 			workspace.write('fixture/src/bin/main.ts', 'export {}\n')
 			const planned = createBlueprint('fixture', { src: ['core', 'server'], bin: ['main'] })
 			const scripts = blueprintToScripts(planned)
@@ -9861,10 +9896,12 @@ describe('CLI entries an existing workspace adds', { timeout: 60_000 }, () => {
 	it('writes the check and build scripts of an added library environment beside its export', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
-			const { args } = await createBornTarget(workspace, new CLI(createSink().options), [
-				'--src',
-				'core,server',
-			])
+			const { args } = await createBornTarget(
+				workspace,
+				new CLI(createSink().options),
+				['--src', 'core,server'],
+				STAGED_HOST.value.root,
+			)
 			workspace.write('fixture/src/browser/index.ts', 'export {}\n')
 			const planned = createBlueprint('fixture', { src: ['core', 'browser', 'server'] })
 			const scripts = blueprintToScripts(planned)
@@ -9894,10 +9931,12 @@ describe('CLI entries an existing workspace adds', { timeout: 60_000 }, () => {
 	it('names the aggregate an application workspace lacks when it adds an executable', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
-			const { target, args } = await createBornTarget(workspace, new CLI(createSink().options), [
-				'--app',
-				'core',
-			])
+			const { target, args } = await createBornTarget(
+				workspace,
+				new CLI(createSink().options),
+				['--app', 'core'],
+				STAGED_HOST.value.root,
+			)
 			workspace.write('fixture/src/bin/main.ts', 'export {}\n')
 			const sink = createSink()
 			await new CLI(sink.options).execute(['audit', ...args])
@@ -9921,10 +9960,12 @@ describe('CLI entries an existing workspace adds', { timeout: 60_000 }, () => {
 	it('names both missing steps when the check chain skips a check:src that omits the entry', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
-			const { target, args } = await createBornTarget(workspace, new CLI(createSink().options), [
-				'--src',
-				'core,server',
-			])
+			const { target, args } = await createBornTarget(
+				workspace,
+				new CLI(createSink().options),
+				['--src', 'core,server'],
+				STAGED_HOST.value.root,
+			)
 			workspace.write('fixture/src/bin/reporter.ts', BIN_MODULE_TEXT)
 			const born = requireValue(workspace.read('fixture/package.json'))
 			const skipped = born.replace(
@@ -9969,10 +10010,12 @@ describe('CLI entries an existing workspace adds', { timeout: 60_000 }, () => {
 	it('keeps a customized library environment build script and reports it as differing', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
-			const { target, args } = await createBornTarget(workspace, new CLI(createSink().options), [
-				'--src',
-				'core,browser,server',
-			])
+			const { target, args } = await createBornTarget(
+				workspace,
+				new CLI(createSink().options),
+				['--src', 'core,browser,server'],
+				STAGED_HOST.value.root,
+			)
 			const born = requireValue(workspace.read('fixture/package.json'))
 			const customized =
 				'vite build --config configs/src/vite.browser.config.ts && npm run copy dist/src/browser/index.d.ts dist/src/browser/index.d.mts'
@@ -9999,10 +10042,12 @@ describe('CLI entries an existing workspace adds', { timeout: 60_000 }, () => {
 	it('asks for each step a package-owned aggregate omits and names it in the refusal', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
-			const { target, args } = await createBornTarget(workspace, new CLI(createSink().options), [
-				'--src',
-				'core,server',
-			])
+			const { target, args } = await createBornTarget(
+				workspace,
+				new CLI(createSink().options),
+				['--src', 'core,server'],
+				STAGED_HOST.value.root,
+			)
 			workspace.write('fixture/src/bin/reporter.ts', BIN_MODULE_TEXT)
 			const born = requireValue(workspace.read('fixture/package.json'))
 			// Each aggregate runs a step or a flag the plan does not generate, so the package owns it.
@@ -10045,6 +10090,11 @@ describe('CLI entries an existing workspace adds', { timeout: 60_000 }, () => {
 })
 
 describe('CLI catalog', () => {
+	beforeAll(() => {
+		STAGED_HOST.hold(createSharedHost())
+	}, 30_000)
+	afterAll(() => STAGED_HOST.clear()?.destroy(), 30_000)
+
 	it('writes a missing guide from the hosted floor after a guide 404 and reports drift', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		const server = await createUpstreamServer({
@@ -10190,7 +10240,7 @@ describe('CLI catalog', () => {
 			},
 		})
 		try {
-			const host = createStagedHost(workspace)
+			const host = STAGED_HOST.value.root
 			const target = workspace.ensure('fresh')
 			const created = createSink()
 			expect(
