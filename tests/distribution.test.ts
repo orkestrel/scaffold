@@ -539,6 +539,7 @@ describe('installed package consumer', () => {
 			'guides/database.md',
 			'guides/emitter.md',
 			'guides/form.md',
+			'guides/foundry.md',
 			'guides/guide.md',
 			'guides/html.md',
 			'guides/image.md',
