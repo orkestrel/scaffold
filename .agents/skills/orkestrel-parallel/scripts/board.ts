@@ -458,6 +458,7 @@ export interface BoardWaiter {
 	readonly from: string
 	readonly cwd: string
 	readonly created: number
+	readonly pid?: number
 }
 
 /** Describes the read-only summary produced by `--status`. */
@@ -1436,7 +1437,9 @@ export function isBoardWaiter(value: unknown): value is BoardWaiter {
 		value.from !== '' &&
 		typeof value.cwd === 'string' &&
 		typeof value.created === 'number' &&
-		Number.isFinite(value.created)
+		Number.isFinite(value.created) &&
+		(value.pid === undefined ||
+			(typeof value.pid === 'number' && Number.isSafeInteger(value.pid) && value.pid > 0))
 	)
 }
 
@@ -2307,7 +2310,35 @@ export async function tryTouchCheckedAsync(
 }
 
 /**
- * Reads joined peer members from `roster/` and derives each member's liveness from heartbeat and session marker timestamps.
+ * Reads session names with a live registered waiter process under `waiters/` without mutating the store.
+ *
+ * @param root - Board root directory.
+ * @returns Set of session names whose waiter descriptor carries a live `pid`.
+ */
+export function readLiveWaiterSessions(root: string): ReadonlySet<string> {
+	const waitersDir = join(root, 'waiters')
+	const waitersSafe = inspectSafeDirectory(waitersDir)
+	if (!waitersSafe.success || !waitersSafe.value) return new Set()
+	const listing = readDirectoryNames(waitersDir)
+	if (!listing.success) return new Set()
+	const live = new Set<string>()
+	for (const fileName of listing.value) {
+		if (!fileName.endsWith('.json')) continue
+		const parsed = readSafeJSONFile(join(waitersDir, fileName))
+		if (
+			isBoardWaiter(parsed) &&
+			parsed.protocol === BOARD_PROTOCOL &&
+			parsed.pid !== undefined &&
+			isProcessAlive(parsed.pid)
+		) {
+			live.add(parsed.from)
+		}
+	}
+	return live
+}
+
+/**
+ * Reads joined peer members from `roster/` and derives each member's liveness from heartbeat, session marker, and live waiter process state.
  *
  * @param root - Board root directory.
  * @param now - Current epoch timestamp in milliseconds. Default: `Date.now()`.
@@ -2326,6 +2357,7 @@ export function readRosterMembers(
 	if (!rosterSafe.value) return { success: true, value: [] }
 	const hashListing = readDirectoryNames(rosterDir)
 	if (!hashListing.success) return hashListing
+	const liveWaiters = readLiveWaiterSessions(root)
 	const entries = hashListing.value.flatMap((hashName): readonly BoardRosterEntry[] => {
 		const memberDir = join(rosterDir, hashName)
 		const memberSafe = inspectSafeDirectory(memberDir)
@@ -2345,7 +2377,13 @@ export function readRosterMembers(
 		if (latest === undefined) return []
 		const sessionMtime = readSessionLatestMtime(join(root, 'sessions', hashName))
 		const heartbeat = Math.max(latest.joined, sessionMtime ?? 0)
-		return [{ member: latest, heartbeat, stale: now - heartbeat > BOARD_ROSTER_STALE_MS }]
+		return [
+			{
+				member: latest,
+				heartbeat,
+				stale: !liveWaiters.has(latest.name) && now - heartbeat > BOARD_ROSTER_STALE_MS,
+			},
+		]
 	})
 	return {
 		success: true,
@@ -4007,6 +4045,7 @@ export async function executeWait(options: BoardWaitOptions): Promise<number> {
 			from: options.session,
 			cwd: normalizeNative(options.cwd),
 			created: Date.now(),
+			pid: process.pid,
 		}
 		writeFileSync(waiterFile, `${JSON.stringify(waiter)}\n`, { flag: 'wx', mode: 0o600 })
 		const immediate = scanWaitMatches(
@@ -4131,6 +4170,7 @@ export async function executeWatch(options: BoardWatchOptions): Promise<number> 
 			from: options.session,
 			cwd: normalizeNative(options.cwd),
 			created: Date.now(),
+			pid: process.pid,
 		}
 		writeFileSync(waiterFile, `${JSON.stringify(waiter)}\n`, { flag: 'wx', mode: 0o600 })
 		const initialFlush = server.flush()

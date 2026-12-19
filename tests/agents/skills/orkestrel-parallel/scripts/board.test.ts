@@ -3215,6 +3215,134 @@ describe('board.ts', () => {
 			expect(refreshedEntry?.stale).toBe(false)
 			expect(refreshedEntry?.heartbeat ?? 0).toBeGreaterThan(staleTimestamp)
 		})
+
+		it('treats peers with live waiter processes as non-stale while still warning on dead waiter descriptors', async () => {
+			const scratch = allocateScratch('board-roster-waiter-')
+			const root = join(scratch.path, 'board')
+			const staleTimestamp = Date.now() - BOARD_ROSTER_STALE_MS - 30_000
+			const baseWaiter = {
+				protocol: BOARD_PROTOCOL,
+				token: '00000000-0000-4000-8000-000000000002',
+				endpoint: '\\\\.\\pipe\\orkestrel-test-waiter',
+				from: 'waiting-peer',
+				cwd: scratch.path,
+				created: staleTimestamp,
+			}
+			expect(isBoardWaiter(baseWaiter)).toBe(true)
+			expect(isBoardWaiter({ ...baseWaiter, pid: process.pid })).toBe(true)
+			for (const badPid of [0, -1, 1.5, '123', null]) {
+				expect(isBoardWaiter({ ...baseWaiter, pid: badPid })).toBe(false)
+			}
+
+			for (const [name, suffix] of [
+				['waiting-peer', '00000000-0000-4000-8000-000000000003'],
+				['dead-peer', '00000000-0000-4000-8000-000000000004'],
+			] as const) {
+				const dir = join(root, 'roster', hashSessionId(name))
+				mkdirSync(dir, { recursive: true })
+				writeFileSync(
+					join(dir, `${String(staleTimestamp).padStart(15, '0')}-${suffix}.json`),
+					`${JSON.stringify({ name, cwd: scratch.path, joined: staleTimestamp })}\n`,
+					'utf8',
+				)
+			}
+
+			const liveWait = spawnWaitProcess(
+				[
+					'--root',
+					root,
+					'--wait',
+					'--as',
+					'waiting-peer',
+					'--all',
+					'--cwd',
+					scratch.path,
+					'--cap',
+					'30',
+				],
+				{ cwd: scratch.path },
+			)
+			try {
+				await waitForWaiterReady(root)
+				const liveRoster = readRosterMembers(root)
+				expect(liveRoster.success).toBe(true)
+				const liveEntry = (liveRoster.success ? liveRoster.value : []).find(
+					(entry) => entry.member.name === 'waiting-peer',
+				)
+				expect(liveEntry?.stale).toBe(false)
+
+				const statusLive = runBoard(['--root', root, '--status'])
+				expect(statusLive.status).toBe(0)
+				expect(statusLive.stderr).not.toContain('stale: waiting-peer')
+				expect(statusLive.stderr).toContain('stale: dead-peer')
+
+				const postToLive = runBoard([
+					'--root',
+					root,
+					'--post',
+					'--as',
+					'lead',
+					'--to',
+					'waiting-peer',
+					'--text',
+					'wake parked waiter',
+				])
+				expect(postToLive.status).toBe(0)
+				expect(postToLive.stderr).not.toContain('stale: waiting-peer')
+				expect((await liveWait.result).status).toBe(0)
+			} finally {
+				// No-op when postToLive already woke and exited the child; avoids hanging 30s on failure.
+				liveWait.child.kill('SIGKILL')
+				await liveWait.result
+			}
+
+			const deadWait = spawnWaitProcess(
+				[
+					'--root',
+					root,
+					'--wait',
+					'--as',
+					'dead-peer',
+					'--all',
+					'--cwd',
+					scratch.path,
+					'--cap',
+					'30',
+				],
+				{ cwd: scratch.path },
+			)
+			try {
+				await waitForWaiterReady(root)
+			} finally {
+				// SIGKILL skips cleanup handlers, leaving a dead waiter descriptor on disk.
+				deadWait.child.kill('SIGKILL')
+				await deadWait.result
+			}
+			expect(readdirSync(join(root, 'waiters'))).toHaveLength(1)
+
+			const deadRoster = readRosterMembers(root)
+			expect(deadRoster.success).toBe(true)
+			const deadEntry = (deadRoster.success ? deadRoster.value : []).find(
+				(entry) => entry.member.name === 'dead-peer',
+			)
+			expect(deadEntry?.stale).toBe(true)
+			const statusDead = runBoard(['--root', root, '--status'])
+			expect(statusDead.status).toBe(0)
+			expect(statusDead.stderr).toContain('stale: dead-peer')
+
+			// Legacy waiter descriptors without `pid` must not keep a silent peer non-stale.
+			writeFileSync(
+				join(root, 'waiters', '00000000-0000-4000-8000-000000000005.json'),
+				`${JSON.stringify({ ...baseWaiter, token: '00000000-0000-4000-8000-000000000005', from: 'dead-peer' })}\n`,
+				'utf8',
+			)
+			const legacyRoster = readRosterMembers(root)
+			expect(legacyRoster.success).toBe(true)
+			const legacyEntry = (legacyRoster.success ? legacyRoster.value : []).find(
+				(entry) => entry.member.name === 'dead-peer',
+			)
+			expect(legacyEntry?.stale).toBe(true)
+		})
 	})
 
 	describe('protocol 2 --check, --ack, --wait cursor/--peek/--all, and --watch', () => {
