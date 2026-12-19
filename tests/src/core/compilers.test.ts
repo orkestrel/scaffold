@@ -5947,6 +5947,7 @@ describe('content artifact compilers', () => {
 			'orkestrel-polish',
 			'orkestrel-publish',
 			'orkestrel-scout',
+			'orkestrel-tla',
 		]
 		const expected = names.flatMap((name) => [
 			{

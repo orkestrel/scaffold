@@ -482,6 +482,7 @@ export const TARGET_SKILL_NAMES: readonly string[] = Object.freeze([
 	'orkestrel-polish',
 	'orkestrel-publish',
 	'orkestrel-scout',
+	'orkestrel-tla',
 ])
 
 /** Names the inventory skeleton a workspace with declared service vendors is given once. */

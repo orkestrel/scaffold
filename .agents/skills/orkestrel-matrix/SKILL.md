@@ -1,6 +1,6 @@
 ---
 name: orkestrel-matrix
-description: Scan codebases for implicit state machines and author, audit, and verify explicit state-transition models and multi-axis domain specifications as Markdown decision matrices under tests/fixtures/matrices/, using @orkestrel/test's matrix parser, evaluator, scanners, StateScenario runner, and optional @orkestrel/reason parity bridge. Use when extracting scattered boolean flags, nullable phase fields, or guarded lifecycles into explicit state machines, or when designing, changing, or reviewing multi-axis domain rules (statuses, relations, permissions, entry doors, entity lifecycles, concurrent interleavings, or ranking consequences), rather than single-axis unit assertions.
+description: Scan codebases for implicit state machines and author, audit, and verify explicit state-transition models and multi-axis domain specifications as Markdown decision matrices under tests/fixtures/matrices/, using @orkestrel/test's matrix parser, evaluator, scanners, StateScenario runner, and optional @orkestrel/reason parity bridge. Use when extracting scattered boolean flags, nullable phase fields, or guarded lifecycles into explicit state machines, or when designing, changing, or reviewing multi-axis domain rules (statuses, relations, permissions, entry doors, entity lifecycles, or ranking consequences), rather than single-axis unit assertions or multi-actor asynchronous interleavings, which orkestrel-tla owns.
 ---
 
 # Prove domain rules through Markdown matrices
@@ -16,7 +16,8 @@ Load the files `AGENTS.md` § Authority and loading names together with these ma
 
 ## When to use
 
-- **Use** for implicit state machines or multi-axis rules where flag combinations hide defects: lifecycles, relations, status flows, permissions, multi-entry doors, concurrency interleavings, and ranking.
+- **Use** for implicit state machines or multi-axis rules where flag combinations hide defects: lifecycles, relations, status flows, permissions, multi-entry doors, and ranking.
+- **Route** multi-actor async interleavings across `await`, leases, worker or `MessagePort` calls, locks, or `Atomics` to `.agents/skills/orkestrel-tla/SKILL.md`; keep single-step transition tables in this skill.
 - **Refuse** for trivial single-input helpers, low-level parsers, or isolated UI rendering; cover those in mirrored unit tests.
 - **Hot paths:** On tight loops (validators, tokenizers, parsers, hot dispatch), write a test-only matrix under `tests/fixtures/matrices/<scope>.md` without adding runtime state-machine tables or allocations to `src/`.
 - **Runtime tables:** When a ruling or § Runtime promotion gate admits a runtime dispatch table, evaluate it one time over its finite subject domain at construction, answer calls by lookup, and refuse unbounded domains.

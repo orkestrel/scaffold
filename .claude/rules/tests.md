@@ -66,6 +66,10 @@ Rank cases by cheapest signal: case register, joined report, kept history, mutat
 - Store implicit state machines and decision matrices in `tests/fixtures/matrices/<scope>.md` per `.agents/skills/orkestrel-matrix/SKILL.md`.
 - Prove `scanMatrix`, `scanMatrixTransitions`, `scanMatrixUnlisted`, `scanMatrixIdle`, `scanMatrixCases`, and `scanMatrixSilent` in `tests/tree.test.ts` (runtime parity in `integration.test.ts`).
 - Feed `scanMatrixUnlisted` and `scanMatrixTransitions` from owning `*/constants.ts` (or `tests/setup*.ts` for hot-path test-only matrices), pairing with `StateTransition`/`StateScenario` for sequential doors.
+- Store async interleaving models flat at `tests/fixtures/tla/<scope>.tla.ts` (camelCase stem) per `.agents/skills/orkestrel-tla/SKILL.md`.
+- Declare one `TLACase` per specification in `TLA_CASES` (`tests/setupServer.ts`) and prove `listTLASpecs`, `readTLASpec`, `scanTLACitations`, and `scanTLA` over every entry in `tests/tree.test.ts`.
+- Declare exact `"tla": "0.0.22"` in `devDependencies` when `tests/fixtures/tla/` exists; never declare `tla` in `dependencies` or `peerDependencies`, or for a package ruled `matrix-only`.
+- Write specification state as `const state`; add no `.oxlintrc.json` override, `policy/no-let` exemption, or lint-disable directive for `tests/fixtures/tla/`.
 - Run `guides` in Node without browser: verify documented names resolve and transcribe flagship fences to assert return values (render checks belong in `integration.test.ts`).
 - Reserve `integration.test.ts` at any depth (exempt from mirroring) for public-API end-to-end composition (root = cross-environment; nested = single environment; no pack/install/distribution).
 - Move mirror-flagged tests to their scoped path; widen mirror populations only for a missing mandated module kind, never for one file.
