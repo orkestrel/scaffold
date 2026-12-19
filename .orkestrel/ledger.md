@@ -8,3 +8,4 @@
 | 2026-12-19 | Checkpoint A review of the `@orkestrel/test` helper signatures       | `reviewer`, Claude Opus 5.5  | `plan.md` § State      |
 | 2026-12-19 | Review of the integrated `@orkestrel/test` helper change             | `reviewer`, Claude Opus 5.5  | `plan.md` § State      |
 | 2026-12-19 | Gate chain for `@orkestrel/test` (format through `test:src`)         | `verifier`, Claude Haiku 5.5 | `plan.md` § State      |
+| 2026-12-19 | Ruling: the Orchestrator adopts scaffold `0.0.172` in layers 5 to 7  | user                         | `plan.md` § State      |
