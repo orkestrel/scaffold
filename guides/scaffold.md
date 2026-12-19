@@ -2392,7 +2392,7 @@ extras pass through unchanged except for the selected showcase pair. Extras foll
 `ORKESTREL_RANGE_PATTERN`; foreign peers follow `FLOOR_RANGE_PATTERN`.
 
 A browser application with `showcase: true`, including its Vue face, selects exact
-`vite-plugin-singlefile: 2.3.3`, Vite `^8.4.2` from scaffold's manifest, and the npm override
+`vite-plugin-singlefile: 2.3.3`, Vite `^8.4.4` from scaffold's manifest, and the npm override
 `"vite-plugin-singlefile@2.3.3": { "micromatch": "npm:picomatch@2.3.2" }`. This policy applies
 after extras. Online resolution excludes this pair from ordinary foreign-major updates; other
 dependencies retain their usual resolution. Repair preserves each package's runtime or development
@@ -2457,7 +2457,7 @@ longer than `MAX_RANGE_LENGTH`, stays declared.
 rows from the blueprint's occupied browser framework faces. A `src/vue` or `app/vue` face selects
 TypeScript `^6.0.3`: no stable `vue-tsc` runs on TypeScript 7, `vue-tsc` resolves
 `typescript/lib/tsc`, which TypeScript 7.0.2 does not export, and the TypeScript 7.0 announcement
-directs Vue projects to stay on TypeScript 6.0. Every workspace without that extension receives TypeScript `^7.0.2`.
+directs Vue projects to stay on TypeScript 6.0. Every workspace without that extension receives TypeScript `^7.1.2`.
 For a selected hold, `audit` reports the hold and its reason in place of the newer-major question
 and reports a declaration past the hold. A non-Vue workspace on TypeScript 7 raises no hold
 question. Overwrite uses the held range as its lift target: TypeScript 6 stays at that major in a
@@ -2469,15 +2469,15 @@ The dependency tables select these floors:
 
 | Tool                         | Range      | Scope                                                                                                      |
 | ---------------------------- | ---------- | ---------------------------------------------------------------------------------------------------------- |
-| TypeScript                   | `^7.0.2`   | Baseline without a Vue extension                                                                           |
+| TypeScript                   | `^7.1.2`   | Baseline without a Vue extension                                                                           |
 | TypeScript                   | `^6.0.3`   | A selected `src/vue` or `app/vue` face                                                                     |
 | Vitest                       | `^5.1.2`   | Every workspace                                                                                            |
 | `@vitest/browser-playwright` | `^5.1.2`   | Browser tooling                                                                                            |
 | `oxlint`                     | `1.96.0`   | Every workspace (exact hold until upstream fixes `oxlint@1.97.0`'s `TSModuleDeclaration.attributes` crash) |
-| `oxfmt`                      | `^0.82.0`  | Every workspace                                                                                            |
-| `@microsoft/api-extractor`   | `^7.61.0`  | Declaration builds; uses its bundled TypeScript 6.0.3 engine                                               |
+| `oxfmt`                      | `^0.83.0`  | Every workspace                                                                                            |
+| `@microsoft/api-extractor`   | `^7.61.1`  | Declaration builds; uses its bundled TypeScript 6.0.3 engine                                               |
 | `playwright`                 | `^1.65.1`  | Browser tooling                                                                                            |
-| Vite                         | `^8.4.2`   | Every workspace                                                                                            |
+| Vite                         | `^8.4.4`   | Every workspace                                                                                            |
 | `@types/node`                | `^24.19.5` | Every workspace; generated workspaces support Node `>=22.18.0`                                             |
 
 Node 26 types admit APIs that the supported runtime lacks. Inside the declared major the verbs

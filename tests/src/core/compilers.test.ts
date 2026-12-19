@@ -214,7 +214,7 @@ describe('replaceManifestOverrides generated defect regressions', () => {
 				],
 			})
 			expect(JSON.parse(blueprintToManifest(blueprint))).toMatchObject({
-				devDependencies: { vite: '^8.4.2', 'vite-plugin-singlefile': '2.3.3' },
+				devDependencies: { vite: '^8.4.4', 'vite-plugin-singlefile': '2.3.3' },
 				overrides: { 'vite-plugin-singlefile@2.3.3': { micromatch: 'npm:picomatch@2.3.2' } },
 			})
 		}
@@ -2471,7 +2471,7 @@ describe('blueprintToDevDependencies compile tooling', () => {
 			createBlueprint('panel', { src: ['browser'], app: ['browser'] }),
 			createBlueprint('sheet', { styles: true }),
 		]) {
-			expect(blueprintToDevDependencies(blueprint).typescript).toBe('^7.0.2')
+			expect(blueprintToDevDependencies(blueprint).typescript).toBe('^7.1.2')
 			expect(blueprintToToolchainHolds(blueprint)).toStrictEqual({})
 		}
 	})
@@ -2479,7 +2479,7 @@ describe('blueprintToDevDependencies compile tooling', () => {
 	it('keeps library publishing tools in a source workspace', () => {
 		const planned = blueprintToDevDependencies(buildBlueprint({ src: ['core'], app: [] }))
 
-		expect(planned['@microsoft/api-extractor']).toBe('^7.61.0')
+		expect(planned['@microsoft/api-extractor']).toBe('^7.61.1')
 	})
 
 	it('omits library publishing tools from an app-only workspace', () => {
@@ -2507,7 +2507,7 @@ describe('blueprintToDevDependencies compile tooling', () => {
 	it('keeps library publishing tools in an executable workspace', () => {
 		const planned = blueprintToDevDependencies(buildBlueprint({ src: [], app: [], bin: ['main'] }))
 
-		expect(planned['@microsoft/api-extractor']).toBe('^7.61.0')
+		expect(planned['@microsoft/api-extractor']).toBe('^7.61.1')
 	})
 
 	it('keeps the Vue extension toolchain in an app-only workspace', async () => {
@@ -2540,7 +2540,7 @@ describe('blueprintToDevDependencies compile tooling', () => {
 			buildBlueprint({ peers: [{ name: 'typescript', range: '>=6.0.0' }] }),
 		)
 
-		expect(planned.typescript).toBe('^7.0.2')
+		expect(planned.typescript).toBe('^7.1.2')
 	})
 
 	it('emits a conditional toolchain pin beside a foreign peer floor', () => {
@@ -2569,7 +2569,7 @@ describe('blueprintToDevDependencies compile tooling', () => {
 			buildBlueprint({ peers: [{ name: 'typescript', range: '>=6.0.0' }] }),
 		)
 
-		expect(manifest).toContain('"typescript": "^7.0.2"')
+		expect(manifest).toContain('"typescript": "^7.1.2"')
 		expect(manifest).toContain('"peerDependencies": {\n\t\t"typescript": ">=6.0.0"\n\t}')
 	})
 

@@ -791,7 +791,7 @@ describe('releasesToQuestions release evidence', () => {
 			runtime: [],
 			development: [
 				{ name: 'oxlint', range: '^1.90.0' },
-				{ name: 'typescript', range: '^7.0.2' },
+				{ name: 'typescript', range: '^7.1.2' },
 				{ name: 'vitest', range: '^5.1.2' },
 			],
 		})

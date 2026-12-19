@@ -261,7 +261,7 @@ describe('BASE_DEV_DEPENDENCIES shared dependency tables', () => {
 		if (emitted === undefined)
 			throw new Error('The emitted development dependencies carry no TypeScript')
 		expect(extractRangeMajor(emitted)).toBe(7)
-		expect(matchesRange(emitted, '7.0.2')).toBe(true)
+		expect(matchesRange(emitted, '7.1.2')).toBe(true)
 		expect(matchesRange(emitted, '6.0.3')).toBe(false)
 	})
 })
