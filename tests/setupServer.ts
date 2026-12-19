@@ -33,7 +33,8 @@ import type {
 import type { MatrixCase, StateScenario } from '@orkestrel/test'
 import type { ScratchInterface, ScratchOptions } from '@orkestrel/test/server'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
+import { stripTypeScriptTypes } from 'node:module'
 import { resolveCompiler } from '../configs/helpers.js'
 import { once } from 'node:events'
 import {
@@ -73,7 +74,13 @@ import { text as consumeText } from 'node:stream/consumers'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { deserialize } from 'node:v8'
 import { gzipSync } from 'node:zlib'
-import { isArray, isRecord, isString, parseJSON } from '@orkestrel/contract'
+import {
+	attempt as captureResult,
+	isArray,
+	isRecord,
+	isString,
+	parseJSON,
+} from '@orkestrel/contract'
 import {
 	buildExecuteResult,
 	detach,
@@ -4457,13 +4464,17 @@ export function runSkillScript(
 	args: readonly string[],
 	options?: TestSkillRunOptions,
 ): TestSkillRun {
-	const result = spawnSync(process.execPath, [join(WORKSPACE_ROOT, script), ...args], {
-		cwd: options?.cwd ?? WORKSPACE_ROOT,
-		encoding: 'utf8',
-		env: buildEnvironment(options?.env),
-		windowsHide: true,
-		maxBuffer: 64 * 1024 * 1024,
-	})
+	const result = spawnSync(
+		process.execPath,
+		buildScriptArguments(join(WORKSPACE_ROOT, script), args),
+		{
+			cwd: options?.cwd ?? WORKSPACE_ROOT,
+			encoding: 'utf8',
+			env: buildEnvironment(options?.env),
+			windowsHide: true,
+			maxBuffer: 64 * 1024 * 1024,
+		},
+	)
 	return buildSkillRun(result.status, result.stdout, result.stderr)
 }
 
@@ -4489,6 +4500,172 @@ export function buildEnvironment(
 	return { ...inherited, ...overrides }
 }
 
+/** Holds the directory under the workspace root where stripped script text is cached. */
+export const STRIP_CACHE = join(WORKSPACE_ROOT, 'tmp', 'cache', 'strip')
+
+/**
+ * Computes the digest that ties every cache key to the source that decides the cached text.
+ *
+ * @remarks
+ * `stripText` produces the cached text and `writeStripCache` chooses what it writes, so an edit to
+ * either function moves every key. A cache file written by an edited or mutated copy then sits
+ * under a key no unedited copy computes, and a corrupt entry never serves a later run.
+ *
+ * @returns The hexadecimal SHA-256 digest of the `stripText` source, a null character, and the
+ * `writeStripCache` source.
+ */
+export function computeStripSalt(): string {
+	return createHash('sha256')
+		.update(stripText.toString())
+		.update('\0')
+		.update(writeStripCache.toString())
+		.digest('hex')
+}
+
+/**
+ * Computes the cache key of one script text.
+ *
+ * @param text - The script text as read from disk.
+ * @returns The hexadecimal SHA-256 digest of the Node version, a null character, the stripper
+ * digest, a null character, and the text.
+ */
+export function computeStripKey(text: string): string {
+	return createHash('sha256')
+		.update(process.version)
+		.update('\0')
+		.update(computeStripSalt())
+		.update('\0')
+		.update(text)
+		.digest('hex')
+}
+
+/** Discards a process warning. */
+export function discardWarning(): undefined {
+	return undefined
+}
+
+/**
+ * Strips the types from one TypeScript text in the mode Node applies to a script it runs.
+ *
+ * @remarks
+ * `stripTypeScriptTypes` prints an `ExperimentalWarning` on its first call in a process; the call
+ * runs with that warning discarded so no run prints it. Node warns once per process, so the first
+ * call also uses up the warning for any later `stripTypeScriptTypes` call in the same worker.
+ *
+ * @param text - The TypeScript text.
+ * @returns The JavaScript text, with every removed type replaced by blanks so positions stay equal.
+ * @throws Thrown when the text holds syntax that type stripping refuses.
+ */
+export function stripText(text: string): string {
+	const emit = process.emitWarning
+	process.emitWarning = discardWarning
+	const stripped = captureResult(() => stripTypeScriptTypes(text, { mode: 'strip' }))
+	process.emitWarning = emit
+	if (!stripped.success) throw stripped.error
+	return stripped.value
+}
+
+/**
+ * Writes the stripped text of one script into the cache a spawned child reads.
+ *
+ * @remarks
+ * The cache holds one `KEY.js` file per distinct script text under `STRIP_CACHE`. The extension
+ * and the `node_modules` containment are read on the resolved path, the path Node loads, so a link
+ * into a dependency keeps Node's own refusal. A reader never sees a partial file because each file
+ * is renamed into place, and a rename that loses a race to an equal writer leaves the equal file.
+ * A failed write removes its partial file within a bounded retry budget. Any refusal, such as an
+ * unreadable path, a text that opens with a byte order mark (Node drops the mark when it decodes a
+ * script, the cache does not), syntax that type stripping refuses, a partial file that stays, or a
+ * directory that cannot be written, answers `undefined` so the run keeps Node's own stripping.
+ *
+ * @param file - The absolute script path.
+ * @returns The cache directory, or `undefined` when the resolved script is not a TypeScript file
+ * outside `node_modules` or the cache cannot hold it.
+ */
+export function writeStripCache(file: string): string | undefined {
+	const prepared = captureResult(() => {
+		const real = realpathSync(file)
+		if (!real.endsWith('.ts') || real.split(sep).includes('node_modules')) return undefined
+		const text = readFileSync(real, 'utf8')
+		if (text.startsWith('\uFEFF')) return undefined
+		const target = join(STRIP_CACHE, `${computeStripKey(text)}.js`)
+		if (existsSync(target)) return STRIP_CACHE
+		const stripped = stripText(text)
+		mkdirSync(STRIP_CACHE, { recursive: true })
+		const partial = `${target}.${randomUUID()}`
+		const published = captureResult(() => {
+			writeFileSync(partial, stripped, { flag: 'wx' })
+			renameSync(partial, target)
+		})
+		if (!published.success) rmSync(partial, { force: true, maxRetries: 3, retryDelay: 50 })
+		return existsSync(target) ? STRIP_CACHE : undefined
+	})
+	return prepared.success ? prepared.value : undefined
+}
+
+/**
+ * Renders the preload that serves one entry script's stripped text from the cache.
+ *
+ * @remarks
+ * The preload acts only on the entry URL and only when Node resolved it as a TypeScript module. It
+ * reads the script again, takes the key of what it read, and serves the cache file of that key. A
+ * script edited after the cache was written is keyed by its edited text: it is served from the
+ * cache file of that text when one exists, and from Node's own loader when none does.
+ *
+ * @param url - The `file:` URL of the entry script, with links resolved.
+ * @param directory - The cache directory `writeStripCache` answered.
+ * @returns A `data:` URL for the `--import` flag.
+ */
+export function renderStripHook(url: string, directory: string): string {
+	const source = [
+		"import { createHash } from 'node:crypto'",
+		"import { readFileSync } from 'node:fs'",
+		"import { registerHooks } from 'node:module'",
+		"import { join } from 'node:path'",
+		"import { fileURLToPath } from 'node:url'",
+		`const MAIN = ${JSON.stringify(url)}`,
+		`const DIRECTORY = ${JSON.stringify(directory)}`,
+		`const SALT = ${JSON.stringify(computeStripSalt())}`,
+		'registerHooks({',
+		'	load(url, context, nextLoad) {',
+		"		if (url === MAIN && context.format === 'module-typescript') {",
+		'			try {',
+		"				const text = readFileSync(fileURLToPath(url), 'utf8')",
+		"				const key = createHash('sha256').update(process.version).update('\\0').update(SALT).update('\\0').update(text).digest('hex')",
+		"				const source = readFileSync(join(DIRECTORY, key + '.js'), 'utf8')",
+		"				return { format: 'module', source, shortCircuit: true }",
+		'			} catch {',
+		'				return nextLoad(url, context)',
+		'			}',
+		'		}',
+		'		return nextLoad(url, context)',
+		'	},',
+		'})',
+	].join('\n')
+	return `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`
+}
+
+/**
+ * Builds the argument list that runs one script with its stripped text served from the cache.
+ *
+ * @remarks
+ * The child's `process.execArgv` lists the preload flag, so a script that reads `execArgv` sees
+ * one more entry than a plain `node SCRIPT` run; no skill script reads it. The preload serves the
+ * strip-only text, so a run whose environment sets `NODE_OPTIONS` to a transform mode gets that
+ * text instead of Node's transformed text.
+ *
+ * @param file - The absolute script path.
+ * @param args - The arguments after the script path.
+ * @returns The preload flag and the script path and arguments, or the script path and arguments
+ * alone when the script has no cache entry.
+ */
+export function buildScriptArguments(file: string, args: readonly string[]): readonly string[] {
+	const directory = writeStripCache(file)
+	const real = captureResult(() => realpathSync(file))
+	if (directory === undefined || !real.success) return [file, ...args]
+	return ['--import', renderStripHook(pathToFileURL(real.value).href, directory), file, ...args]
+}
+
 /**
  * Runs a checkout skill script as a child without blocking the event loop, so a fixture server
  * in the same test answers the script's requests while it runs.
@@ -4503,7 +4680,7 @@ export async function spawnSkillScript(
 	args: readonly string[],
 	options?: TestSkillRunOptions,
 ): Promise<TestSkillRun> {
-	const child = spawn(process.execPath, [join(WORKSPACE_ROOT, script), ...args], {
+	const child = spawn(process.execPath, buildScriptArguments(join(WORKSPACE_ROOT, script), args), {
 		cwd: options?.cwd ?? WORKSPACE_ROOT,
 		env: buildEnvironment(options?.env),
 		windowsHide: true,
@@ -7276,7 +7453,7 @@ export function runScriptFile(
 	args: readonly string[],
 	options?: TestSkillRunOptions,
 ): TestSkillRun {
-	const result = spawnSync(process.execPath, [file, ...args], {
+	const result = spawnSync(process.execPath, buildScriptArguments(file, args), {
 		cwd: options?.cwd ?? WORKSPACE_ROOT,
 		encoding: 'utf8',
 		env: buildEnvironment(options?.env),

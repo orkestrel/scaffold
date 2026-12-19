@@ -1746,6 +1746,19 @@ describe('readFileHex and readFileText', () => {
 		}
 	})
 
+	it('reads every byte value as its two lowercase digits', () => {
+		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
+		try {
+			const values = Array.from({ length: 256 }, (_, value) => value)
+			writeFileSync(workspace.write('values.bin', ''), Buffer.from(values))
+			expect(readFileHex(workspace.path, 'values.bin')).toBe(
+				values.map((value) => value.toString(16).padStart(2, '0')).join(''),
+			)
+		} finally {
+			workspace.destroy()
+		}
+	})
+
 	it('reads an empty file as empty bytes rather than as absence', () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {

@@ -1,6 +1,6 @@
 import type { ScratchInterface } from '@orkestrel/test/server'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import {
 	chmodSync,
 	existsSync,
@@ -10,6 +10,7 @@ import {
 	readFileSync,
 	realpathSync,
 	renameSync,
+	rmSync,
 	statSync,
 	symlinkSync,
 	writeFileSync,
@@ -96,6 +97,7 @@ import {
 	buildPaxRecord,
 	buildReleaseScenarios,
 	buildServerGuardCases,
+	buildScriptArguments,
 	buildSkillRun,
 	buildSpawnResult,
 	buildStagedManifest,
@@ -138,6 +140,9 @@ import {
 	COMMAND_CASES,
 	commitFiles,
 	COMPARE_SCRIPT,
+	computeStripKey,
+	computeStripSalt,
+	discardWarning,
 	CORE_GENERATED,
 	CORE_GENERATED_COUNT,
 	countClaims,
@@ -259,6 +264,7 @@ import {
 	renderUncollectedReport,
 	requestOllama,
 	resolveNpmEntry,
+	renderStripHook,
 	resolveOllamaShell,
 	resolveTool,
 	RESULT_SCRIPT,
@@ -280,7 +286,9 @@ import {
 	stageResolver,
 	stageRootConfig,
 	startLaneBench,
+	stripText,
 	STORAGE_PATH_CASES,
+	STRIP_CACHE,
 	supportsDenial,
 	supportsMappedLoopback,
 	SWAP_RANGE,
@@ -307,6 +315,7 @@ import {
 	WAVE_STEPS,
 	WINDOW_SCRIPT,
 	WORKSPACE_ROOT,
+	writeStripCache,
 	WRITE_PATH_OPERATIONS,
 	WRITE_TRANSACTION_EVENTS,
 	buildWriteTransactionScenarios,
@@ -2275,6 +2284,382 @@ describe('runSkillScript the skill script runner', () => {
 			expect(brief.status).toBe(0)
 			expect(isObject(brief.json) && isString(brief.json.brief)).toBe(true)
 		} finally {
+			scratch.destroy()
+		}
+	})
+})
+
+describe('computeStripKey the script cache key', () => {
+	it('joins the Node version, the stripper digest, and the text with null characters', () => {
+		const text = 'const value: number = 1\n'
+		expect(computeStripKey(text)).toBe(
+			createHash('sha256')
+				.update(`${process.version}\u0000${computeStripSalt()}\u0000${text}`)
+				.digest('hex'),
+		)
+	})
+
+	it('digests the sources of the stripper and the cache writer so an edit to either moves every key', () => {
+		const salt = computeStripSalt()
+		expect(salt).toBe(
+			createHash('sha256')
+				.update(stripText.toString())
+				.update('\u0000')
+				.update(writeStripCache.toString())
+				.digest('hex'),
+		)
+		expect(salt).not.toBe(createHash('sha256').update(stripText.toString()).digest('hex'))
+		expect(salt).not.toBe(createHash('sha256').update(writeStripCache.toString()).digest('hex'))
+	})
+
+	it('moves the key when the text changes by one character', () => {
+		expect(computeStripKey('const value = 1\n')).not.toBe(computeStripKey('const value = 2\n'))
+	})
+})
+
+describe('stripText the type stripper', () => {
+	it('replaces each type with blanks and keeps the text length and line count', () => {
+		const text = 'const value: number = 1\nconst label: string = "a"\n'
+		const stripped = stripText(text)
+		expect(stripped).toHaveLength(text.length)
+		expect(stripped.split('\n')).toHaveLength(text.split('\n').length)
+		expect(stripped).not.toContain('number')
+		expect(stripped).toContain('const value')
+		expect(stripped).toContain('= "a"')
+	})
+
+	it('throws for syntax Node refuses to strip and leaves the process warning function in place', () => {
+		const before = process.emitWarning
+		expect(stripText('const value = 1\n')).toBe('const value = 1\n')
+		expect(process.emitWarning).not.toBe(discardWarning)
+		expect(process.emitWarning).toBe(before)
+		expect(() => stripText('enum Color { Red }\n')).toThrow(
+			'enum is not supported in strip-only mode',
+		)
+		expect(() => stripText('const = ;\n')).toThrow('Unexpected token')
+		expect(process.emitWarning).toBe(before)
+	})
+
+	it('answers undefined for any call to the warning discarder', () => {
+		expect(discardWarning()).toBeUndefined()
+	})
+})
+
+describe('writeStripCache the script cache writer', () => {
+	it('writes the stripped text under its key and answers the cache directory', () => {
+		const scratch = createScratch({ prefix: SCRATCH_PREFIX })
+		const text = `const value: number = 1\nconsole.log(${JSON.stringify(randomUUID())})\n`
+		const target = join(STRIP_CACHE, `${computeStripKey(text)}.js`)
+		try {
+			const file = scratch.write('probe.ts', text)
+			expect(existsSync(target)).toBe(false)
+			expect(writeStripCache(file)).toBe(STRIP_CACHE)
+			const cached = readFileSync(target, 'utf8')
+			expect(cached).toHaveLength(text.length)
+			expect(cached).not.toContain(': number')
+			expect(cached).toContain('console.log(')
+			expect(writeStripCache(file)).toBe(STRIP_CACHE)
+			expect(
+				readdirSync(STRIP_CACHE).filter((name) => name.startsWith(computeStripKey(text))),
+			).toEqual([`${computeStripKey(text)}.js`])
+		} finally {
+			rmSync(target, { force: true })
+			scratch.destroy()
+		}
+	})
+
+	it('answers undefined for a JavaScript file, a dependency path, an absent file, a byte order mark, and refused syntax', () => {
+		const scratch = createScratch({ prefix: SCRATCH_PREFIX })
+		const refused = `enum Color { Red }\nconsole.log(${JSON.stringify(randomUUID())})\n`
+		const marked = `\uFEFFconsole.log(${JSON.stringify(randomUUID())})\n`
+		try {
+			expect(writeStripCache(scratch.write('plain.js', 'export {}\n'))).toBeUndefined()
+			expect(
+				writeStripCache(scratch.write('node_modules/pkg/index.ts', 'export {}\n')),
+			).toBeUndefined()
+			expect(writeStripCache(join(scratch.path, 'absent.ts'))).toBeUndefined()
+			expect(writeStripCache(scratch.write('marked.ts', marked))).toBeUndefined()
+			expect(existsSync(join(STRIP_CACHE, `${computeStripKey(marked)}.js`))).toBe(false)
+			expect(writeStripCache(scratch.write('refused.ts', refused))).toBeUndefined()
+			expect(existsSync(join(STRIP_CACHE, `${computeStripKey(refused)}.js`))).toBe(false)
+		} finally {
+			scratch.destroy()
+		}
+	})
+})
+
+describe('renderStripHook the script preload', () => {
+	it('renders a data URL that names the entry and the directory and imports Node modules only', () => {
+		const url = pathToFileURL(join(WORKSPACE_ROOT, 'probe entry.ts')).href
+		const directory = STRIP_CACHE
+		const hook = renderStripHook(url, directory)
+		expect(hook.startsWith('data:text/javascript;base64,')).toBe(true)
+		const source = Buffer.from(
+			hook.slice('data:text/javascript;base64,'.length),
+			'base64',
+		).toString('utf8')
+		expect(source).toContain(`const MAIN = ${JSON.stringify(url)}`)
+		expect(source).toContain(`const DIRECTORY = ${JSON.stringify(directory)}`)
+		expect(source).toContain(`const SALT = ${JSON.stringify(computeStripSalt())}`)
+		const specifiers = [...source.matchAll(/^import .* from '([^']+)'$/gmu)].map(
+			(match) => match[1],
+		)
+		expect(specifiers.length).toBeGreaterThan(0)
+		expect(specifiers.filter((specifier) => !specifier?.startsWith('node:'))).toEqual([])
+	})
+})
+
+describe('buildScriptArguments the script argument builder', () => {
+	it('puts the preload before a cached script and keeps its arguments in order', () => {
+		const scratch = createScratch({ prefix: SCRATCH_PREFIX })
+		const text = `console.log(${JSON.stringify(randomUUID())})\n`
+		try {
+			const file = scratch.write('probe.ts', text)
+			const built = buildScriptArguments(file, ['--one', 'two'])
+			expect(built.slice(0, 1)).toEqual(['--import'])
+			const source = Buffer.from(
+				String(built[1]).slice('data:text/javascript;base64,'.length),
+				'base64',
+			).toString('utf8')
+			expect(source).toContain(
+				`const MAIN = ${JSON.stringify(pathToFileURL(realpathSync(file)).href)}`,
+			)
+			expect(source).toContain(`const DIRECTORY = ${JSON.stringify(STRIP_CACHE)}`)
+			expect(built.slice(2)).toEqual([file, '--one', 'two'])
+		} finally {
+			rmSync(join(STRIP_CACHE, `${computeStripKey(text)}.js`), { force: true })
+			scratch.destroy()
+		}
+	})
+
+	it('leaves a JavaScript file and an absent script as the path and arguments alone', () => {
+		const scratch = createScratch({ prefix: SCRATCH_PREFIX })
+		try {
+			const plain = scratch.write('plain.js', 'export {}\n')
+			expect(buildScriptArguments(plain, ['--one'])).toEqual([plain, '--one'])
+			const absent = join(scratch.path, 'absent.ts')
+			expect(buildScriptArguments(absent, [])).toEqual([absent])
+		} finally {
+			scratch.destroy()
+		}
+	})
+
+	it('serves the cache file named by the key of the script text', () => {
+		const scratch = createScratch({ prefix: SCRATCH_PREFIX })
+		const marker = randomUUID()
+		const text = `console.log('native ${marker}')\n`
+		const planted = join(STRIP_CACHE, `${computeStripKey(text)}.js`)
+		try {
+			scratch.write('package.json', '{"type":"module"}\n')
+			const file = scratch.write('probe.ts', text)
+			mkdirSync(STRIP_CACHE, { recursive: true })
+			writeFileSync(planted, `console.log('planted ${marker}')\n`)
+			const run = runScriptFile(file, [])
+			expect(run.status).toBe(0)
+			expect(run.stdout).toBe(`planted ${marker}\n`)
+		} finally {
+			rmSync(planted, { force: true })
+			scratch.destroy()
+		}
+	})
+
+	it('serves the cache file of the edited text after the script changes between runs', () => {
+		const scratch = createScratch({ prefix: SCRATCH_PREFIX })
+		const marker = randomUUID()
+		const first = `console.log('first ${marker}')\n`
+		const second = `console.log('second ${marker}')\n`
+		const plantedFirst = join(STRIP_CACHE, `${computeStripKey(first)}.js`)
+		const plantedSecond = join(STRIP_CACHE, `${computeStripKey(second)}.js`)
+		try {
+			scratch.write('package.json', '{"type":"module"}\n')
+			const file = scratch.write('probe.ts', first)
+			mkdirSync(STRIP_CACHE, { recursive: true })
+			writeFileSync(plantedFirst, `console.log('planted first ${marker}')\n`)
+			writeFileSync(plantedSecond, `console.log('planted second ${marker}')\n`)
+			const before = runScriptFile(file, [])
+			expect(before.status).toBe(0)
+			expect(before.stdout).toBe(`planted first ${marker}\n`)
+			writeFileSync(file, second)
+			const after = runScriptFile(file, [])
+			expect(after.status).toBe(0)
+			expect(after.stdout).toBe(`planted second ${marker}\n`)
+		} finally {
+			rmSync(plantedFirst, { force: true })
+			rmSync(plantedSecond, { force: true })
+			scratch.destroy()
+		}
+	})
+
+	it('runs the edited text when the script changes after its arguments were built', () => {
+		const scratch = createScratch({ prefix: SCRATCH_PREFIX })
+		const marker = randomUUID()
+		const first = `console.log('first ${marker}')\n`
+		const second = `console.log('second ${marker}')\n`
+		try {
+			scratch.write('package.json', '{"type":"module"}\n')
+			const file = scratch.write('probe.ts', first)
+			const built = buildScriptArguments(file, [])
+			expect(built.slice(0, 1)).toEqual(['--import'])
+			expect(existsSync(join(STRIP_CACHE, `${computeStripKey(first)}.js`))).toBe(true)
+			writeFileSync(file, second)
+			const run = spawnSync(process.execPath, built, {
+				cwd: WORKSPACE_ROOT,
+				encoding: 'utf8',
+				env: buildEnvironment(undefined),
+			})
+			expect(run.status).toBe(0)
+			expect(run.stdout).toBe(`second ${marker}\n`)
+		} finally {
+			rmSync(join(STRIP_CACHE, `${computeStripKey(first)}.js`), { force: true })
+			rmSync(join(STRIP_CACHE, `${computeStripKey(second)}.js`), { force: true })
+			scratch.destroy()
+		}
+	})
+
+	it.skipIf(!supportsFileLinks())(
+		'serves the cache file for a script reached through a symbolic link',
+		() => {
+			const scratch = createScratch({ prefix: SCRATCH_PREFIX })
+			const marker = randomUUID()
+			const text = `console.log('native ${marker}')\n`
+			const planted = join(STRIP_CACHE, `${computeStripKey(text)}.js`)
+			try {
+				scratch.write('package.json', '{"type":"module"}\n')
+				const real = scratch.write('real.ts', text)
+				const link = join(scratch.path, 'link.ts')
+				symlinkSync(real, link)
+				mkdirSync(STRIP_CACHE, { recursive: true })
+				writeFileSync(planted, `console.log('planted ${marker}')\n`)
+				const run = runScriptFile(link, [])
+				expect(run.status).toBe(0)
+				expect(run.stdout).toBe(`planted ${marker}\n`)
+			} finally {
+				rmSync(planted, { force: true })
+				scratch.destroy()
+			}
+		},
+	)
+
+	it('serves the cache file for a script in a directory whose name holds a space', () => {
+		const scratch = createScratch({ prefix: SCRATCH_PREFIX })
+		const marker = randomUUID()
+		const text = `console.log('native ${marker}')\n`
+		const planted = join(STRIP_CACHE, `${computeStripKey(text)}.js`)
+		try {
+			scratch.write('package.json', '{"type":"module"}\n')
+			const file = scratch.write('dir with space/probe.ts', text)
+			mkdirSync(STRIP_CACHE, { recursive: true })
+			writeFileSync(planted, `console.log('planted ${marker}')\n`)
+			const run = runScriptFile(file, [])
+			expect(run.status).toBe(0)
+			expect(run.stdout).toBe(`planted ${marker}\n`)
+		} finally {
+			rmSync(planted, { force: true })
+			scratch.destroy()
+		}
+	})
+
+	it.skipIf(!supportsFileLinks())(
+		'refuses a link whose target sits under node_modules exactly as Node does',
+		() => {
+			const scratch = createScratch({ prefix: SCRATCH_PREFIX })
+			const text = `console.log('dependency ${randomUUID()}')\n`
+			try {
+				scratch.write('node_modules/pkg/package.json', '{"type":"module"}\n')
+				const real = scratch.write('node_modules/pkg/index.ts', text)
+				const link = join(scratch.path, 'link.ts')
+				symlinkSync(real, link)
+				expect(writeStripCache(link)).toBeUndefined()
+				const native = spawnSync(process.execPath, [link], {
+					cwd: WORKSPACE_ROOT,
+					encoding: 'utf8',
+					env: buildEnvironment(undefined),
+				})
+				const run = runScriptFile(link, [])
+				expect(native.status).not.toBe(0)
+				expect(native.stderr).toContain('ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING')
+				expect(run.status).toBe(native.status)
+				expect(run.stdout).toBe(native.stdout)
+				expect(run.stderr).toBe(native.stderr)
+			} finally {
+				rmSync(join(STRIP_CACHE, `${computeStripKey(text)}.js`), { force: true })
+				scratch.destroy()
+			}
+		},
+	)
+
+	it('reports the preload flag in the child execArgv that a plain run lacks', () => {
+		const scratch = createScratch({ prefix: SCRATCH_PREFIX })
+		const text = `console.log(process.execArgv.length, ${JSON.stringify(randomUUID())})\n`
+		try {
+			scratch.write('package.json', '{"type":"module"}\n')
+			const file = scratch.write('probe.ts', text)
+			const native = spawnSync(process.execPath, [file], {
+				cwd: WORKSPACE_ROOT,
+				encoding: 'utf8',
+				env: buildEnvironment(undefined),
+			})
+			const run = runScriptFile(file, [])
+			expect(native.status).toBe(0)
+			expect(native.stdout.startsWith('0 ')).toBe(true)
+			expect(run.status).toBe(0)
+			expect(run.stdout.startsWith('2 ')).toBe(true)
+		} finally {
+			rmSync(join(STRIP_CACHE, `${computeStripKey(text)}.js`), { force: true })
+			scratch.destroy()
+		}
+	})
+
+	it('refuses unsupported syntax, malformed syntax, and an uncaught throw exactly as Node does', () => {
+		const scratch = createScratch({ prefix: SCRATCH_PREFIX })
+		const marker = randomUUID()
+		const texts = [
+			`enum Color { Red }\nconsole.log('${marker}', Color.Red)\n`,
+			`const = '${marker}'\n`,
+			`const value: number = 1\nthrow new Error('boom ${marker} ' + String(value))\n`,
+		]
+		try {
+			scratch.write('package.json', '{"type":"module"}\n')
+			for (const [index, text] of texts.entries()) {
+				const file = scratch.write(`refused-${String(index)}.ts`, text)
+				const native = spawnSync(process.execPath, [file], {
+					cwd: WORKSPACE_ROOT,
+					encoding: 'utf8',
+					env: buildEnvironment(undefined),
+				})
+				const run = runScriptFile(file, [])
+				expect(native.status).not.toBe(0)
+				expect(run.status).toBe(native.status)
+				expect(run.stdout).toBe(native.stdout)
+				expect(run.stderr).toBe(native.stderr)
+			}
+		} finally {
+			for (const text of texts) {
+				rmSync(join(STRIP_CACHE, `${computeStripKey(text)}.js`), { force: true })
+			}
+			scratch.destroy()
+		}
+	})
+
+	it('runs a CommonJS package script exactly as Node does', () => {
+		const scratch = createScratch({ prefix: SCRATCH_PREFIX })
+		const marker = randomUUID()
+		const text = `const value: string = '${marker}'\nconsole.log(typeof require, value)\n`
+		try {
+			scratch.write('package.json', '{"type":"commonjs"}\n')
+			const file = scratch.write('probe.ts', text)
+			const native = spawnSync(process.execPath, [file], {
+				cwd: WORKSPACE_ROOT,
+				encoding: 'utf8',
+				env: buildEnvironment(undefined),
+			})
+			const run = runScriptFile(file, [])
+			expect(native.stdout).toBe(`function ${marker}\n`)
+			expect(run.status).toBe(native.status)
+			expect(run.stdout).toBe(native.stdout)
+			expect(run.stderr).toBe(native.stderr)
+		} finally {
+			rmSync(join(STRIP_CACHE, `${computeStripKey(text)}.js`), { force: true })
 			scratch.destroy()
 		}
 	})

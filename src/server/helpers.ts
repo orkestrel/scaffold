@@ -55,7 +55,6 @@ import { createMarkdown, flattenText, isTableNode } from '@orkestrel/markdown'
 import {
 	AXES,
 	blueprintToConfigArtifacts,
-	bytesToHex,
 	CANON_PATHS,
 	CATALOG_AGENT_PATH,
 	computeTotal,
@@ -1208,7 +1207,7 @@ export function readFileHex(
 		) {
 			return undefined
 		}
-		return bytesToHex(bytes)
+		return bytes.toString('hex')
 	})
 	attempt(() => closeSync(handle))
 	return read.success ? read.value : undefined
