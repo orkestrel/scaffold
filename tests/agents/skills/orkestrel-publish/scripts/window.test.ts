@@ -577,7 +577,7 @@ describe('window.ts', () => {
 	})
 
 	describe('the tarball confirmation', () => {
-		it('reads a listed version as served only after its tarball answers 200, one HEAD request per poll', async () => {
+		it.concurrent('reads a listed version as served only after its tarball answers 200, one HEAD request per poll', async () => {
 			const scratch = createScratch({ prefix: 'orkestrel-window-late-' })
 			const registry = await createPublishRegistry('fixture', [], {
 				delays: new Map([['@fixture/pkg', 2]]),
@@ -629,7 +629,7 @@ describe('window.ts', () => {
 			}
 		})
 
-		it('reads a listed version whose tarball never answers 200 as not served, polling at the start and at the end of a wait shorter than one poll interval', async () => {
+		it.concurrent('reads a listed version whose tarball never answers 200 as not served, polling at the start and at the end of a wait shorter than one poll interval', async () => {
 			const scratch = createScratch({ prefix: 'orkestrel-window-never-' })
 			const registry = await createPublishRegistry('fixture')
 			try {
@@ -691,46 +691,7 @@ describe('window.ts', () => {
 			}
 		})
 
-		it('ends a never-served target whose wait is shorter than one poll interval before that interval elapses', async () => {
-			const scratch = createScratch({ prefix: 'orkestrel-window-short-' })
-			const registry = await createPublishRegistry('fixture')
-			try {
-				const env = {
-					...buildWhoamiEnvironment(scratch.path, registry),
-					npm_config_loglevel: 'silent',
-				}
-				scratch.write('pkg/package.json', '{"name":"@fixture/pkg","version":"1.0.0"}')
-				const published = await spawnSkillScript(
-					WINDOW_SCRIPT,
-					['--publish', 'pkg', '--otp', '123456', '--wait', '0'],
-					{ cwd: scratch.path, env },
-				)
-				expect(published.status).toBe(3)
-				const mark = registry.requests.length
-				const started = performance.now()
-				const run = await spawnSkillScript(
-					WINDOW_SCRIPT,
-					['--confirm', '@fixture/pkg@1.0.0', '--wait', '1'],
-					{ cwd: scratch.path, env },
-				)
-				const elapsed = performance.now() - started
-				expect(run.status).toBe(3)
-				expect(run.json).toMatchObject({
-					results: [{ target: '@fixture/pkg@1.0.0', listed: true, served: false }],
-				})
-				const reads = registry.requests.slice(mark).filter((line) => line.includes('/-/'))
-				expect(reads.length).toBeGreaterThanOrEqual(1)
-				expect(elapsed).toBeGreaterThanOrEqual(1000)
-				// The run ends at the wait, or after one npm read and one HEAD round trip when the read
-				// outlasts it; a full POLL_MS sleep after the first poll ends it past POLL_MS.
-				expect(elapsed).toBeLessThan(POLL_MS)
-			} finally {
-				await registry.destroy()
-				scratch.destroy()
-			}
-		})
-
-		it('ends a target whose registry never answers within the wait plus one read bound plus one poll interval', async () => {
+		it.concurrent('ends a target whose registry never answers within the wait plus one read bound plus one poll interval', async () => {
 			const scratch = createScratch({ prefix: 'orkestrel-window-silent-' })
 			const silent = await createLoopback(createServer(() => undefined))
 			try {
@@ -772,7 +733,7 @@ describe('window.ts', () => {
 			}
 		})
 
-		it('polls the listing until the packument lists the upload, then confirms its tarball', async () => {
+		it.concurrent('polls the listing until the packument lists the upload, then confirms its tarball', async () => {
 			const scratch = createScratch({ prefix: 'orkestrel-window-lag-' })
 			const registry = await createPublishRegistry('fixture', [], {
 				delays: new Map([['@fixture/pkg', 0]]),
@@ -825,7 +786,7 @@ describe('window.ts', () => {
 			}
 		})
 
-		it('reads a version the registry does not list as not served, requests no tarball, and exits 3 while any target is not served', async () => {
+		it.concurrent('reads a version the registry does not list as not served, requests no tarball, and exits 3 while any target is not served', async () => {
 			const scratch = createScratch({ prefix: 'orkestrel-window-absent-' })
 			const registry = await createPublishRegistry('fixture', [], {
 				delays: new Map([['@fixture/pkg', 0]]),
@@ -892,7 +853,7 @@ describe('window.ts', () => {
 			}
 		})
 
-		it('confirms an accepted upload only after its tarball answers 200', async () => {
+		it.concurrent('confirms an accepted upload only after its tarball answers 200', async () => {
 			const scratch = createScratch({ prefix: 'orkestrel-window-fresh-' })
 			const registry = await createPublishRegistry('fixture', [], {
 				delays: new Map([['@fixture/pkg', 1]]),
@@ -935,7 +896,7 @@ describe('window.ts', () => {
 			}
 		})
 
-		it('reads a tarball as served on a 200 alone, and a refused, stalled, or malformed request as not served', async () => {
+		it.concurrent('reads a tarball as served on a 200 alone, and a refused, stalled, or malformed request as not served', async () => {
 			const scratch = createScratch({ prefix: 'orkestrel-window-reader-' })
 			const registry = await createPublishRegistry('fixture', [], {
 				delays: new Map([['@fixture/pkg', 0]]),
@@ -978,7 +939,7 @@ describe('window.ts', () => {
 			}
 		})
 
-		it('parses the listing npm prints and counts the wait down', () => {
+		it.concurrent('parses the listing npm prints and counts the wait down', () => {
 			expect(
 				parseListing(
 					'{\n  "version": "1.0.0",\n  "dist.tarball": "http://registry/a.tgz"\n}\n',
@@ -999,6 +960,45 @@ describe('window.ts', () => {
 			expect(computeRemaining(2, now)).toBeGreaterThan(0)
 			expect(computeRemaining(2, now)).toBeLessThanOrEqual(2000)
 			expect(computeRemaining(0, now)).toBeLessThanOrEqual(0)
+		})
+
+		it('ends a never-served target whose wait is shorter than one poll interval before that interval elapses', async () => {
+			const scratch = createScratch({ prefix: 'orkestrel-window-short-' })
+			const registry = await createPublishRegistry('fixture')
+			try {
+				const env = {
+					...buildWhoamiEnvironment(scratch.path, registry),
+					npm_config_loglevel: 'silent',
+				}
+				scratch.write('pkg/package.json', '{"name":"@fixture/pkg","version":"1.0.0"}')
+				const published = await spawnSkillScript(
+					WINDOW_SCRIPT,
+					['--publish', 'pkg', '--otp', '123456', '--wait', '0'],
+					{ cwd: scratch.path, env },
+				)
+				expect(published.status).toBe(3)
+				const mark = registry.requests.length
+				const started = performance.now()
+				const run = await spawnSkillScript(
+					WINDOW_SCRIPT,
+					['--confirm', '@fixture/pkg@1.0.0', '--wait', '1'],
+					{ cwd: scratch.path, env },
+				)
+				const elapsed = performance.now() - started
+				expect(run.status).toBe(3)
+				expect(run.json).toMatchObject({
+					results: [{ target: '@fixture/pkg@1.0.0', listed: true, served: false }],
+				})
+				const reads = registry.requests.slice(mark).filter((line) => line.includes('/-/'))
+				expect(reads.length).toBeGreaterThanOrEqual(1)
+				expect(elapsed).toBeGreaterThanOrEqual(1000)
+				// The run ends at the wait, or after one npm read and one HEAD round trip when the read
+				// outlasts it; a full POLL_MS sleep after the first poll ends it past POLL_MS.
+				expect(elapsed).toBeLessThan(POLL_MS)
+			} finally {
+				await registry.destroy()
+				scratch.destroy()
+			}
 		})
 	})
 

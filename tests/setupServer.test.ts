@@ -190,6 +190,7 @@ import {
 	copyScratch,
 	copySwapSession,
 	copyWaveSession,
+	copyWaveWorkspace,
 	createSharedHost,
 	readSpawnLimit,
 	WAVE_IDENTITY,
@@ -266,6 +267,7 @@ import {
 	runFlagRefusals,
 	runScriptFile,
 	runSkillScript,
+	scanCopyNaming,
 	SCRATCH_PREFIX,
 	selectHostManifestEntry,
 	selectSeededNames,
@@ -3185,6 +3187,71 @@ describe('appendSwapLedgerRow the swap fixtures', () => {
 	}, 60_000)
 })
 
+describe('scanCopyNaming the copy scan', () => {
+	it('returns undefined when no file or link names the source root', () => {
+		const source = createScratch({ prefix: SCRATCH_PREFIX })
+		const copy = createScratch({ prefix: SCRATCH_PREFIX })
+		try {
+			copy.write('nested/note.txt', 'kept\n')
+			expect(scanCopyNaming(copy.path, source.path)).toBeUndefined()
+		} finally {
+			copy.destroy()
+			source.destroy()
+		}
+	})
+
+	it('returns the path of a nested file whose bytes name the source root', () => {
+		const source = createScratch({ prefix: SCRATCH_PREFIX })
+		const copy = createScratch({ prefix: SCRATCH_PREFIX })
+		try {
+			copy.write('nested/deeper/note.txt', `kept at ${source.path}\n`)
+			expect(scanCopyNaming(copy.path, source.path)).toBe(
+				join(copy.path, 'nested', 'deeper', 'note.txt'),
+			)
+		} finally {
+			copy.destroy()
+			source.destroy()
+		}
+	})
+
+	// A directory link needs the privilege `supportsFileLinks` probes.
+	it.skipIf(!supportsFileLinks())(
+		'returns the path of a link whose target lies inside the source root',
+		() => {
+			const source = createScratch({ prefix: SCRATCH_PREFIX })
+			const copy = createScratch({ prefix: SCRATCH_PREFIX })
+			try {
+				source.ensure('inner')
+				symlinkSync(join(source.path, 'inner'), join(copy.path, 'link'), 'junction')
+				expect(scanCopyNaming(copy.path, source.path)).toBe(join(copy.path, 'link'))
+			} finally {
+				copy.destroy()
+				source.destroy()
+			}
+		},
+	)
+
+	// A directory link needs the privilege `supportsFileLinks` probes.
+	it.skipIf(!supportsFileLinks())(
+		'reads no file through a link to another directory but reads that directory directly',
+		() => {
+			const source = createScratch({ prefix: SCRATCH_PREFIX })
+			const linked = createScratch({ prefix: SCRATCH_PREFIX })
+			const copy = createScratch({ prefix: SCRATCH_PREFIX })
+			try {
+				linked.write('note.txt', `kept at ${source.path}\n`)
+				symlinkSync(linked.path, join(copy.path, 'link'), 'junction')
+				expect(scanCopyNaming(copy.path, source.path)).toBeUndefined()
+				expect(scanCopyNaming(linked.path, source.path)).toBe(join(linked.path, 'note.txt'))
+			} finally {
+				copy.destroy()
+				linked.destroy()
+				source.destroy()
+			}
+		},
+	)
+})
+
 describe('copyScratch the relocatable fixture copies', () => {
 	it('copies a committed repository with its bytes, history, and modes and leaves the source alone', () => {
 		const source = createScratch({ prefix: SCRATCH_PREFIX })
@@ -3316,6 +3383,59 @@ describe('copyScratch the relocatable fixture copies', () => {
 			source.destroy()
 		}
 	})
+
+	// The wave workspace links the checkout, which needs the privilege `supportsFileLinks` probes.
+	it.skipIf(!supportsFileLinks())(
+		'copies a wave workspace with its link, identity, and own cache and leaves the template alone',
+		() => {
+			const template = createWaveWorkspace(SCRATCH_PREFIX)
+			try {
+				const shared = {
+					...template,
+					environment: {
+						...template.environment,
+						ORKESTREL_SCAFFOLD_REGISTRY: 'http://127.0.0.1:1',
+					},
+				}
+				template.scratch.write(join('tmp', 'npm-cache', 'entry'), `${template.scratch.path}\n`)
+				const before = readTreeDigest(template.scratch.path)
+				const copy = copyWaveWorkspace(shared, SCRATCH_PREFIX)
+				try {
+					expect(copy.target).toBe(copy.scratch.path)
+					expect(existsSync(join(copy.scratch.path, 'tmp', 'npm-cache'))).toBe(false)
+					expect(
+						lstatSync(join(copy.target, 'node_modules', '@orkestrel', 'scaffold')).isSymbolicLink(),
+					).toBe(true)
+					expect(copy.environment.npm_config_cache).toBe(
+						join(copy.scratch.path, 'tmp', 'npm-cache'),
+					)
+					expect(copy.environment.npm_config_cache).not.toContain(template.scratch.path)
+					expect(copy.environment.npm_config_userconfig).toBe(
+						join(copy.scratch.path, 'tmp', 'npmrc'),
+					)
+					expect(copy.environment.npm_config_globalconfig).toBe(
+						join(copy.scratch.path, 'tmp', 'globalrc'),
+					)
+					expect(copy.environment).toMatchObject({
+						...WAVE_IDENTITY,
+						ORKESTREL_SCAFFOLD_REGISTRY: 'http://127.0.0.1:1',
+					})
+					expect(
+						execFileSync('git', ['status', '--porcelain'], { cwd: copy.target, encoding: 'utf8' }),
+					).toBe('')
+					copy.scratch.write('copied.txt', 'changed\n')
+					expect(readTreeDigest(template.scratch.path)).toBe(before)
+				} finally {
+					copy.scratch.destroy()
+				}
+				expect(existsSync(copy.scratch.path)).toBe(false)
+				expect(existsSync(template.target)).toBe(true)
+			} finally {
+				template.scratch.destroy()
+			}
+		},
+		120_000,
+	)
 
 	it('copies a wave session onto the same registry and removes only the copy on destroy', async () => {
 		const scratch = createScratch({ prefix: SCRATCH_PREFIX })
@@ -3630,7 +3750,7 @@ describe('remaining server setup exports', () => {
 					? { npm_config_prefer_online: 'true', npm_config_prefer_offline: 'false' }
 					: { npm_config_prefer_offline: 'true' },
 			)
-			const archive = installPackedScaffold(distWorkspace, environment)
+			const archive = await installPackedScaffold(distWorkspace, environment)
 			expect(existsSync(archive)).toBe(true)
 		} finally {
 			distWorkspace.destroy()

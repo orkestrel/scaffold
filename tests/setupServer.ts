@@ -946,10 +946,10 @@ export function readManifestVersion(text: string): string {
  *
  * @param workspace - The scratch directory this run owns, which receives `packed` and `consumer`.
  * @param environment - The environment every npm call takes, carrying the cache and the peer pins.
- * @returns The path of the archive the pack wrote and the consumer installed.
- * @throws When the pack fails, when it writes other than one archive, or when the install fails.
- * A child's failure carries its exit status and its spawn error beside what npm wrote, because a
- * child that never ran reports a null status with an empty stream on each side.
+ * @returns A promise of the path of the archive the pack wrote and the consumer installed.
+ * @throws Thrown when the pack fails, when it writes other than one archive, or when the install fails.
+ * A child's failure carries its exit status and its signal beside what npm wrote, because a
+ * child that never ran reports a negative status with an empty stream on each side.
  *
  * @remarks
  * Packing is what a distribution proof measures, so the consumer reaches this package through its
@@ -957,26 +957,19 @@ export function readManifestVersion(text: string): string {
  * rather than linked, because a link skips the `files` list and the exports map, which is most of
  * what a distribution proof exists to read.
  */
-export function installPackedScaffold(
+export async function installPackedScaffold(
 	workspace: ScratchInterface,
 	environment: NodeJS.ProcessEnv,
-): string {
+): Promise<string> {
 	const packed = workspace.ensure('packed')
 	const consumer = workspace.ensure('consumer')
-	const pack = spawnSync(
-		NPM_LAUNCHER.command,
+	const pack = await spawnNpm(
 		['pack', '--json', '--ignore-scripts', '--pack-destination', packed],
-		{
-			cwd: WORKSPACE_ROOT,
-			encoding: 'utf8',
-			env: environment,
-			windowsHide: true,
-			shell: NPM_LAUNCHER.shell,
-		},
+		{ workspace: WORKSPACE_ROOT, environment, timeout: 0 },
 	)
-	if (pack.status !== 0) {
+	if (pack.failed) {
 		throw new Error(
-			`The pack into ${packed} failed with status ${String(pack.status)} and spawn error ${String(pack.error)}: ${pack.stdout}\n${pack.stderr}`,
+			`The pack into ${packed} failed with status ${String(pack.code)} and signal ${String(pack.signal)}: ${pack.stdout}\n${pack.stderr}`,
 		)
 	}
 	const archives = globSync('*.tgz', { cwd: packed })
@@ -988,20 +981,13 @@ export function installPackedScaffold(
 		'consumer/package.json',
 		'{"name":"scaffold-install-consumer","private":true,"type":"module"}\n',
 	)
-	const install = spawnSync(
-		NPM_LAUNCHER.command,
+	const install = await spawnNpm(
 		['install', '--ignore-scripts', '--no-audit', '--no-fund', join(packed, archive)],
-		{
-			cwd: consumer,
-			encoding: 'utf8',
-			env: environment,
-			windowsHide: true,
-			shell: NPM_LAUNCHER.shell,
-		},
+		{ workspace: consumer, environment, timeout: 0 },
 	)
-	if (install.status !== 0) {
+	if (install.failed) {
 		throw new Error(
-			`Installing ${archive} into ${consumer} failed with status ${String(install.status)} and spawn error ${String(install.error)}: ${install.stdout}\n${install.stderr}`,
+			`Installing ${archive} into ${consumer} failed with status ${String(install.code)} and signal ${String(install.signal)}: ${install.stdout}\n${install.stderr}`,
 		)
 	}
 	return join(packed, archive)
@@ -1037,12 +1023,12 @@ export function createDistributionScratch(prefix: string): ScratchInterface {
  * @param archive - The packed archive {@link installPackedScaffold} returned.
  * @param blueprint - The blueprint expression the generating child evaluates, written as source.
  * @param environment - The environment the generating install takes, carrying the cache and pins.
- * @returns Where the workspace was materialized, the manifest it carries, the environment every
- * spawn against it must take, and the readings behind its scaffold pin.
- * @throws When the generating child fails, when the manifest or the lockfile carries none of the
+ * @returns A promise of where the workspace was materialized, the manifest it carries, the environment
+ * every spawn against it must take, and the readings behind its scaffold pin.
+ * @throws Thrown when the generating child fails, when the manifest or the lockfile carries none of the
  * records this reads, or when the dependency install fails. A child's failure carries its exit
- * status and its spawn error beside what the run wrote, because a child that never ran reports a
- * null status with an empty stream on each side.
+ * status and its signal beside what the run wrote, because a child that never ran reports a
+ * negative status with an empty stream on each side.
  *
  * @remarks
  * The re-pin is what puts this checkout's own bytes under the workspace's gates: the emitted range
@@ -1053,12 +1039,12 @@ export function createDistributionScratch(prefix: string): ScratchInterface {
  * throws when it cannot reach one, so nothing stands between it and the install; the install's own
  * message carries npm's output, which is where a refusal names itself.
  */
-export function installGeneratedWorkspace(
+export async function installGeneratedWorkspace(
 	workspace: ScratchInterface,
 	archive: string,
 	blueprint: string,
 	environment: NodeJS.ProcessEnv,
-): TestGeneratedWorkspace {
+): Promise<TestGeneratedWorkspace> {
 	const consumer = workspace.ensure('consumer')
 	const path = join(workspace.path, 'generated')
 	const blocked = `The generated blueprint was blocked: ${blueprint}`
@@ -1077,14 +1063,13 @@ export function installGeneratedWorkspace(
 			'materializer.destroy()',
 		].join('\n'),
 	)
-	const generate = spawnSync(process.execPath, ['generate.mjs'], {
-		cwd: consumer,
-		encoding: 'utf8',
-		windowsHide: true,
-	})
-	if (generate.status !== 0) {
+	const generate = await execute(
+		{ file: process.execPath, arguments: ['generate.mjs'] },
+		{ workspace: consumer, strict: false, timeout: 0 },
+	)
+	if (generate.failed) {
 		throw new Error(
-			`Generating ${blueprint} into ${path} failed with status ${String(generate.status)} and spawn error ${String(generate.error)}: ${generate.stdout}\n${generate.stderr}`,
+			`Generating ${blueprint} into ${path} failed with status ${String(generate.code)} and signal ${String(generate.signal)}: ${generate.stdout}\n${generate.stderr}`,
 		)
 	}
 	const version = readManifestVersion(readFileSync(join(WORKSPACE_ROOT, 'package.json'), 'utf8'))
@@ -1114,20 +1099,14 @@ export function installGeneratedWorkspace(
 	workspace.write('generated/package.json', `${JSON.stringify(manifest, undefined, '\t')}\n`)
 	const floor = readNpmFloor(manifest)
 	const admitted = provisionNpm({ floor, prefix: workspace.ensure('npm'), environment })
-	const dependencies = spawnSync(
-		NPM_LAUNCHER.command,
-		['install', '--ignore-scripts', '--no-audit', '--no-fund'],
-		{
-			cwd: path,
-			encoding: 'utf8',
-			env: admitted.environment,
-			windowsHide: true,
-			shell: NPM_LAUNCHER.shell,
-		},
-	)
-	if (dependencies.status !== 0) {
+	const dependencies = await spawnNpm(['install', '--ignore-scripts', '--no-audit', '--no-fund'], {
+		workspace: path,
+		environment: admitted.environment,
+		timeout: 0,
+	})
+	if (dependencies.failed) {
 		throw new Error(
-			`Installing the generated workspace at ${path} failed with status ${String(dependencies.status)} and spawn error ${String(dependencies.error)}: ${dependencies.stdout}\n${dependencies.stderr}`,
+			`Installing the generated workspace at ${path} failed with status ${String(dependencies.code)} and signal ${String(dependencies.signal)}: ${dependencies.stdout}\n${dependencies.stderr}`,
 		)
 	}
 	const locked = workspace.read('generated/package-lock.json')
@@ -2817,6 +2796,43 @@ export function commitFiles(path: string): void {
 }
 
 /**
+ * Finds the first entry of a copied tree that names the root the tree was copied from.
+ *
+ * @param copy - The root of the copied tree.
+ * @param source - The directory the tree was copied from.
+ * @returns The path of the first file whose bytes contain `source`, or of the first link whose
+ * target contains `source` or resolves, against the link's own directory, inside it; `undefined`
+ * when no entry does.
+ * @remarks
+ * The walk lists each directory itself and enters real directories only. A link is judged by its
+ * target and never read through, so files that other processes create and remove in a linked
+ * checkout stay out of the scan.
+ */
+export function scanCopyNaming(copy: string, source: string): string | undefined {
+	const queue = [copy]
+	for (const directory of queue) {
+		for (const entry of readdirSync(directory, { withFileTypes: true })) {
+			const path = join(directory, entry.name)
+			if (entry.isDirectory()) {
+				queue.push(path)
+			} else if (entry.isSymbolicLink()) {
+				const target = readlinkSync(path)
+				const reach = relativePath(source, resolvePath(directory, target))
+				if (
+					target.includes(source) ||
+					(reach !== '..' && !reach.startsWith(`..${sep}`) && !isAbsolute(reach))
+				) {
+					return path
+				}
+			} else if (entry.isFile() && readFileSync(path).includes(source)) {
+				return path
+			}
+		}
+	}
+	return undefined
+}
+
+/**
  * Copies a directory into a new scratch directory and refuses a copy that names its source.
  *
  * @param source - The directory to copy.
@@ -2843,24 +2859,9 @@ export function copyScratch(
 				return !exclude.some((entry) => relation === entry || relation.startsWith(`${entry}/`))
 			},
 		})
-		const named = readdirSync(scratch.path, { recursive: true, withFileTypes: true }).find(
-			(entry) => {
-				const path = join(entry.parentPath, entry.name)
-				if (entry.isSymbolicLink()) {
-					const target = readlinkSync(path)
-					const reach = relativePath(source, resolvePath(entry.parentPath, target))
-					return (
-						target.includes(source) ||
-						(reach !== '..' && !reach.startsWith(`..${sep}`) && !isAbsolute(reach))
-					)
-				}
-				return entry.isFile() && readFileSync(path).includes(source)
-			},
-		)
+		const named = scanCopyNaming(scratch.path, source)
 		if (named !== undefined) {
-			throw new Error(
-				`The copy of ${source} names its source root in ${join(named.parentPath, named.name)}`,
-			)
+			throw new Error(`The copy of ${source} names its source root in ${named}`)
 		}
 		return scratch
 	} catch (error) {
@@ -8359,6 +8360,28 @@ export async function createWaveRecorder(prefix: string): Promise<TestWaveOverwr
 	} catch (error) {
 		fixture.scratch.destroy()
 		throw error
+	}
+}
+
+/**
+ * Copies a wave workspace's scratch tree and aims the copy's cache at itself.
+ *
+ * @param template - The workspace or recorder to copy; the copy never destroys it.
+ * @param prefix - The copy's scratch name prefix.
+ * @returns A fixture whose scratch and target sit under the copy, whose npm cache, user config, and global config paths point into the copy's `tmp` directory, whose npm offline switch is on, and whose other environment keys are the template's.
+ * @throws Thrown when the copied tree names the template's path.
+ * @remarks
+ * The copy skips `tmp/npm-cache`: the cache index names the template path, and each copy starts a fresh cache and its own npm config files under its own `tmp` directory. A recorder's copy shares the recorder's loopback server through the copied `ORKESTREL_*` keys, and the recorder's `destroy` still owns that server.
+ */
+export function copyWaveWorkspace(template: TestWaveFixture, prefix: string): TestWaveFixture {
+	const copy = copyScratch(template.scratch.path, { prefix }, ['tmp/npm-cache'])
+	return {
+		scratch: copy,
+		target: join(copy.path, relativePath(template.scratch.path, template.target)),
+		environment: {
+			...template.environment,
+			...buildSwapEnvironment(join(copy.path, 'tmp')),
+		},
 	}
 }
 

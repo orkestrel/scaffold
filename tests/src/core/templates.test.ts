@@ -473,23 +473,30 @@ describe('templates live browser factory names', () => {
 				'selected/root.config.ts',
 				`${imports}${prefix}export default { test: { projects: [${expression}] } }\n`,
 			)
-			for (const config of ['wrapper.config.ts', 'root.config.ts']) {
-				const listed = join(scratch.path, 'listed.json')
-				const listing = await execute(
-					{
-						file: process.execPath,
-						arguments: [
-							resolve('node_modules/vitest/vitest.mjs'),
-							'list',
-							'--config',
-							config,
-							`--json=${listed}`,
-						],
-					},
-					{ workspace: join(scratch.path, 'selected'), strict: false, timeout: 60_000 },
-				)
-				if (listing.failed) throw new Error(listing.stdout + listing.stderr)
-				const collected: unknown = JSON.parse(readFileSync(listed, 'utf8'))
+			const listings = await collectBatches(
+				['wrapper.config.ts', 'root.config.ts'],
+				readSpawnLimit(),
+				async (config) => {
+					const listed = join(scratch.path, `listed.${config}.json`)
+					const listing = await execute(
+						{
+							file: process.execPath,
+							arguments: [
+								resolve('node_modules/vitest/vitest.mjs'),
+								'list',
+								'--config',
+								config,
+								`--json=${listed}`,
+							],
+						},
+						{ workspace: join(scratch.path, 'selected'), strict: false, timeout: 60_000 },
+					)
+					if (listing.failed) throw new Error(listing.stdout + listing.stderr)
+					const collected: unknown = JSON.parse(readFileSync(listed, 'utf8'))
+					return { config, collected }
+				},
+			)
+			for (const { config, collected } of listings) {
 				const expected =
 					label === 'added' ? ['retained', `${label} (chromium)`] : [`${label} (chromium)`]
 				expect.soft(collected, config).toHaveLength(label === 'added' ? 2 : 1)

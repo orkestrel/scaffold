@@ -58,7 +58,7 @@ import {
 } from './setupServer.js'
 
 describe('installed package consumer', () => {
-	it('runs the complete selection through a packed CLI adopter and repairs its wrapper', async () => {
+	it.concurrent('runs the complete selection through a packed CLI adopter and repairs its wrapper', async () => {
 		const started = performance.now()
 		const teardown = createTeardown()
 		const workspace = createDistributionScratch('propagation-adopter-')
@@ -76,7 +76,7 @@ describe('installed package consumer', () => {
 		const signal = AbortSignal.timeout(590_000)
 		try {
 			expect(dirname(workspace.path)).toBe(tmpdir())
-			const archive = installPackedScaffold(workspace, environment)
+			const archive = await installPackedScaffold(workspace, environment)
 			console.info('adopter: pack and consumer install: exit 0')
 			const target = join(workspace.path, 'generated')
 			const entry = join(
@@ -311,6 +311,95 @@ describe('installed package consumer', () => {
 			)
 		}
 	}, 600_000)
+
+	it.skipIf(!NPM_REGISTRY.reachable && !RELEASE_MODE).concurrent(
+		'installs the packed scaffold and passes one generated core/server workspace through prepublish [requires a reachable npm registry]',
+		async () => {
+			if (!NPM_REGISTRY.reachable) {
+				throw new Error('The distribution release gate requires a reachable npm registry.')
+			}
+			const workspace = createDistributionScratch('scaffold-e4-install-')
+			const consumer = workspace.ensure('consumer')
+			const cache = workspace.ensure('cache')
+			// Pinned for the reason the refused-peer fixture above pins it: an npm
+			// environment variable outranks every `.npmrc`, so a host carrying a peer
+			// policy would otherwise answer for this install. This one asserts successes
+			// rather than a refusal, so `npm_config_strict_peer_deps=true` is the
+			// direction that would red it.
+			const environment = {
+				...process.env,
+				npm_config_cache: cache,
+				npm_config_legacy_peer_deps: 'false',
+				npm_config_strict_peer_deps: 'false',
+			}
+			try {
+				const archive = await installPackedScaffold(workspace, environment)
+
+				// The self-pin every generated workspace inherits is inlined into the
+				// built core at build time, and the manifest beside it is packed from the
+				// same file. Reading both out of the installed copy is what proves the
+				// pack carried a matching pair: an artifact built before a version bump
+				// ships the previous pin while the manifest beside it names the new one,
+				// and nothing inside the checkout can see that.
+				const installedManifest = 'consumer/node_modules/@orkestrel/scaffold/package.json'
+				const installedText = requireValue(workspace.read(installedManifest))
+				workspace.write(
+					'consumer/coherence.mjs',
+					[
+						"import { BASE_DEV_DEPENDENCIES } from '@orkestrel/scaffold'",
+						"process.stdout.write(BASE_DEV_DEPENDENCIES['@orkestrel/scaffold'])",
+					].join('\n'),
+				)
+				const coherence = await execute(
+					{ file: process.execPath, arguments: ['coherence.mjs'] },
+					{ workspace: consumer, strict: false },
+				)
+				expect(coherence.code).toBe(0)
+				expect(coherence.stdout).toBe(`^${readManifestVersion(installedText)}`)
+
+				// The control. Moving the installed manifest's version without rebuilding
+				// must leave the artifact's pin where it was, or the equality above read
+				// one mechanism twice and could never have failed. The mutation lands in
+				// the scratch install and is restored before the run continues.
+				const mutated = installedText.replace(
+					JSON.stringify(readManifestVersion(installedText)),
+					'"0.0.0"',
+				)
+				expect(mutated).not.toBe(installedText)
+				workspace.write(installedManifest, mutated)
+				const controlled = await execute(
+					{ file: process.execPath, arguments: ['coherence.mjs'] },
+					{ workspace: consumer, strict: false },
+				)
+				workspace.write(installedManifest, installedText)
+				expect(controlled.code).toBe(0)
+				expect(controlled.stdout).toBe(coherence.stdout)
+				expect(controlled.stdout).not.toBe(`^${readManifestVersion(mutated)}`)
+
+				const generated = await installGeneratedWorkspace(
+					workspace,
+					archive,
+					"createBlueprint('proof', { src: ['core', 'server'], bin: ['main'], integration: true })",
+					environment,
+				)
+				// The re-pin's claims. The compiler emitted the version this checkout declares,
+				// so the range that was replaced is the one the release would have served; and the
+				// install resolved the local archive, so the following gate chain runs against these
+				// bytes rather than against the previous release.
+				expect(generated.pin.range).toBe(`^${generated.pin.version}`)
+				expect(generated.pin.resolved).toBe(generated.pin.specifier)
+				const gates = await spawnNpm(['run', 'prepublishOnly'], {
+					workspace: generated.path,
+					environment: generated.environment,
+					timeout: 1_200_000,
+				})
+				expect(gates.code, `${gates.stdout}\n${gates.stderr}`).toBe(0)
+			} finally {
+				workspace.destroy()
+			}
+		},
+		1_200_000,
+	)
 
 	it('stages exactly the declared vendored host inventory', () => {
 		// Directory members are expanded into exact declared membership. A vendored inventory
@@ -1339,99 +1428,6 @@ describe('installed package consumer', () => {
 		}
 	})
 
-	it.skipIf(!NPM_REGISTRY.reachable && !RELEASE_MODE)(
-		'installs the packed scaffold and passes one generated core/server workspace through prepublish [requires a reachable npm registry]',
-		() => {
-			if (!NPM_REGISTRY.reachable) {
-				throw new Error('The distribution release gate requires a reachable npm registry.')
-			}
-			const workspace = createDistributionScratch('scaffold-e4-install-')
-			const consumer = workspace.ensure('consumer')
-			const cache = workspace.ensure('cache')
-			// Pinned for the reason the refused-peer fixture above pins it: an npm
-			// environment variable outranks every `.npmrc`, so a host carrying a peer
-			// policy would otherwise answer for this install. This one asserts successes
-			// rather than a refusal, so `npm_config_strict_peer_deps=true` is the
-			// direction that would red it.
-			const environment = {
-				...process.env,
-				npm_config_cache: cache,
-				npm_config_legacy_peer_deps: 'false',
-				npm_config_strict_peer_deps: 'false',
-			}
-			try {
-				const archive = installPackedScaffold(workspace, environment)
-
-				// The self-pin every generated workspace inherits is inlined into the
-				// built core at build time, and the manifest beside it is packed from the
-				// same file. Reading both out of the installed copy is what proves the
-				// pack carried a matching pair: an artifact built before a version bump
-				// ships the previous pin while the manifest beside it names the new one,
-				// and nothing inside the checkout can see that.
-				const installedManifest = 'consumer/node_modules/@orkestrel/scaffold/package.json'
-				const installedText = requireValue(workspace.read(installedManifest))
-				workspace.write(
-					'consumer/coherence.mjs',
-					[
-						"import { BASE_DEV_DEPENDENCIES } from '@orkestrel/scaffold'",
-						"process.stdout.write(BASE_DEV_DEPENDENCIES['@orkestrel/scaffold'])",
-					].join('\n'),
-				)
-				const coherence = spawnSync(process.execPath, ['coherence.mjs'], {
-					cwd: consumer,
-					encoding: 'utf8',
-					windowsHide: true,
-				})
-				expect(coherence.status).toBe(0)
-				expect(coherence.stdout).toBe(`^${readManifestVersion(installedText)}`)
-
-				// The control. Moving the installed manifest's version without rebuilding
-				// must leave the artifact's pin where it was, or the equality above read
-				// one mechanism twice and could never have failed. The mutation lands in
-				// the scratch install and is restored before the run continues.
-				const mutated = installedText.replace(
-					JSON.stringify(readManifestVersion(installedText)),
-					'"0.0.0"',
-				)
-				expect(mutated).not.toBe(installedText)
-				workspace.write(installedManifest, mutated)
-				const controlled = spawnSync(process.execPath, ['coherence.mjs'], {
-					cwd: consumer,
-					encoding: 'utf8',
-					windowsHide: true,
-				})
-				workspace.write(installedManifest, installedText)
-				expect(controlled.status).toBe(0)
-				expect(controlled.stdout).toBe(coherence.stdout)
-				expect(controlled.stdout).not.toBe(`^${readManifestVersion(mutated)}`)
-
-				const generated = installGeneratedWorkspace(
-					workspace,
-					archive,
-					"createBlueprint('proof', { src: ['core', 'server'], bin: ['main'], integration: true })",
-					environment,
-				)
-				// The re-pin's claims. The compiler emitted the version this checkout declares,
-				// so the range that was replaced is the one the release would have served; and the
-				// install resolved the local archive, so the following gate chain runs against these
-				// bytes rather than against the previous release.
-				expect(generated.pin.range).toBe(`^${generated.pin.version}`)
-				expect(generated.pin.resolved).toBe(generated.pin.specifier)
-				const gates = spawnSync(NPM_LAUNCHER.command, ['run', 'prepublishOnly'], {
-					cwd: generated.path,
-					encoding: 'utf8',
-					env: generated.environment,
-					windowsHide: true,
-					shell: NPM_LAUNCHER.shell,
-				})
-				expect(gates.status, `${gates.stdout}\n${gates.stderr}`).toBe(0)
-			} finally {
-				workspace.destroy()
-			}
-		},
-		1_200_000,
-	)
-
 	// The same machinery over the other axis. A workspace declaring app environments and no src
 	// publishes nothing, so it vendors no `configs/src/` wrapper and emits no `prepublishOnly`,
 	// and the vendored proofs it does run must pass without a published face to read. Every other
@@ -1441,7 +1437,7 @@ describe('installed package consumer', () => {
 	// this blueprint never materializes.
 	it.skipIf(!NPM_REGISTRY.reachable && !RELEASE_MODE)(
 		'installs the packed scaffold and passes one generated app-only workspace through its gates [requires a reachable npm registry]',
-		() => {
+		async () => {
 			if (!NPM_REGISTRY.reachable) {
 				throw new Error('The distribution release gate requires a reachable npm registry.')
 			}
@@ -1456,8 +1452,8 @@ describe('installed package consumer', () => {
 				npm_config_strict_peer_deps: 'false',
 			}
 			try {
-				const archive = installPackedScaffold(workspace, environment)
-				const generated = installGeneratedWorkspace(
+				const archive = await installPackedScaffold(workspace, environment)
+				const generated = await installGeneratedWorkspace(
 					workspace,
 					archive,
 					"createBlueprint('proof', { app: ['core', 'server'] })",
@@ -1500,7 +1496,7 @@ describe('installed package consumer', () => {
 
 	it.skipIf(!NPM_REGISTRY.reachable && !RELEASE_MODE)(
 		'renders a Vue SFC through the generated browser setup project [requires a reachable npm registry]',
-		() => {
+		async () => {
 			if (!NPM_REGISTRY.reachable) {
 				throw new Error('The distribution release gate requires a reachable npm registry.')
 			}
@@ -1512,8 +1508,8 @@ describe('installed package consumer', () => {
 				npm_config_strict_peer_deps: 'false',
 			}
 			try {
-				const archive = installPackedScaffold(workspace, environment)
-				const generated = installGeneratedWorkspace(
+				const archive = await installPackedScaffold(workspace, environment)
+				const generated = await installGeneratedWorkspace(
 					workspace,
 					archive,
 					"createBlueprint('proof', { app: ['browser'], setup: ['browser'], extensions: [{ surface: 'browser', name: 'vue', axes: ['app'] }] })",
@@ -1581,7 +1577,7 @@ describe('installed package consumer', () => {
 	// which only the installed copy can prove.
 	it.skipIf(!NPM_REGISTRY.reachable && !RELEASE_MODE)(
 		'runs the built twin of a skill script from the installed package [requires a reachable npm registry]',
-		() => {
+		async () => {
 			if (!NPM_REGISTRY.reachable) {
 				throw new Error('The distribution release gate requires a reachable npm registry.')
 			}
@@ -1596,7 +1592,7 @@ describe('installed package consumer', () => {
 				npm_config_strict_peer_deps: 'false',
 			}
 			try {
-				installPackedScaffold(workspace, environment)
+				await installPackedScaffold(workspace, environment)
 				const consumer = workspace.ensure('consumer')
 				workspace.ensure('consumer/.git')
 				const run = spawnSync(

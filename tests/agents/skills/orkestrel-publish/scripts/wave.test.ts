@@ -79,13 +79,18 @@ import type {
 	StepResult,
 	Visit,
 } from '../../../../../.agents/skills/orkestrel-publish/scripts/wave.ts'
-import type { TestWaveSession } from '../../../../setupServer.js'
+import type {
+	TestWaveFixture,
+	TestWaveOverwrite,
+	TestWaveSession,
+} from '../../../../setupServer.js'
 import { TestHolder } from '../../../../setup.js'
 import {
 	buildDirtyStatus,
 	buildSpawnResult,
 	commitFiles,
 	copyWaveSession,
+	copyWaveWorkspace,
 	buildCLIOptions,
 	buildPackument,
 	createFleet,
@@ -115,14 +120,20 @@ import {
 } from '../../../../setupServer.js'
 
 const WAVE_TEMPLATE = new TestHolder<TestWaveSession>()
+const RECORDER_TEMPLATE = new TestHolder<TestWaveOverwrite>()
+const WORKSPACE_TEMPLATE = new TestHolder<TestWaveFixture>()
 
 describe('wave.ts', () => {
 	beforeAll(async () => {
 		mkdirSync(join(WORKSPACE_ROOT, 'tmp', 'units'), { recursive: true })
 		WAVE_TEMPLATE.hold(await createWaveSession('orkestrel-wave-template-'))
-	}, 60_000)
+		RECORDER_TEMPLATE.hold(await createWaveRecorder('orkestrel-wave-recorder-template-'))
+		WORKSPACE_TEMPLATE.hold(createWaveWorkspace('orkestrel-wave-workspace-template-'))
+	}, 120_000)
 	afterAll(async () => {
 		await WAVE_TEMPLATE.clear()?.destroy()
+		await RECORDER_TEMPLATE.clear()?.destroy()
+		WORKSPACE_TEMPLATE.clear()?.scratch.destroy()
 	}, 60_000)
 	// Each row states the working-tree state it leaves after the record, the formatter's trailing
 	// statement, and what the visit returns; `{version}` stands for the installed formatter's version.
@@ -395,7 +406,7 @@ describe('wave.ts', () => {
 	})
 
 	it('refuses an unreported descendant of a reported file and preserves HEAD', () => {
-		const fixture = createWaveWorkspace('orkestrel-wave-descendant-')
+		const fixture = copyWaveWorkspace(WORKSPACE_TEMPLATE.value, 'orkestrel-wave-descendant-')
 		try {
 			fixture.scratch.write('.editorconfig', 'stale\n')
 			trackFiles(fixture.target)
@@ -884,7 +895,7 @@ describe('wave.ts', () => {
 	}, 30_000)
 
 	it('completes the overwrite commit manually after an unrelated commit and resumes at gates', async () => {
-		const fixture = await createWaveRecorder('orkestrel-wave-manual-recovery-')
+		const fixture = copyWaveWorkspace(RECORDER_TEMPLATE.value, 'orkestrel-wave-manual-recovery-')
 		try {
 			fixture.scratch.write('gate.js', "process.stdout.write('recovery gate reached\\n')\n")
 			trackFiles(fixture.target)
@@ -1007,7 +1018,7 @@ describe('wave.ts', () => {
 			expect(wave).toContain('complete the intended overwrite commit by hand')
 			expect(wave).toContain('resume with `--from gates`')
 		} finally {
-			await fixture.destroy()
+			fixture.scratch.destroy()
 		}
 	}, 60_000)
 
@@ -1328,7 +1339,7 @@ describe('wave.ts', () => {
 	}, 60_000)
 
 	it('records exactly the reported overwrite paths in a clean commit', async () => {
-		const fixture = await createWaveRecorder('orkestrel-wave-record-')
+		const fixture = copyWaveWorkspace(RECORDER_TEMPLATE.value, 'orkestrel-wave-record-')
 		try {
 			const overwrite = await spawnSkillScript(
 				WAVE_SCRIPT,
@@ -1378,12 +1389,12 @@ describe('wave.ts', () => {
 					.stdout,
 			).toBe('')
 		} finally {
-			await fixture.destroy()
+			fixture.scratch.destroy()
 		}
 	}, 30_000)
 
 	it('refuses an unreported dirty path and preserves HEAD', async () => {
-		const fixture = await createWaveRecorder('orkestrel-wave-stray-')
+		const fixture = copyWaveWorkspace(RECORDER_TEMPLATE.value, 'orkestrel-wave-stray-')
 		try {
 			const head = spawnSync('git', ['rev-parse', 'HEAD'], {
 				cwd: fixture.target,
@@ -1407,12 +1418,12 @@ describe('wave.ts', () => {
 				spawnSync('git', ['rev-parse', 'HEAD'], { cwd: fixture.target, encoding: 'utf8' }).stdout,
 			).toBe(head)
 		} finally {
-			await fixture.destroy()
+			fixture.scratch.destroy()
 		}
 	}, 30_000)
 
 	it('leaves an offline overwrite uncommitted', async () => {
-		const fixture = await createWaveRecorder('orkestrel-wave-offline-')
+		const fixture = copyWaveWorkspace(RECORDER_TEMPLATE.value, 'orkestrel-wave-offline-')
 		try {
 			const head = spawnSync('git', ['rev-parse', 'HEAD'], {
 				cwd: fixture.target,
@@ -1437,12 +1448,12 @@ describe('wave.ts', () => {
 				spawnSync('git', ['rev-parse', 'HEAD'], { cwd: fixture.target, encoding: 'utf8' }).stdout,
 			).toBe(head)
 		} finally {
-			await fixture.destroy()
+			fixture.scratch.destroy()
 		}
 	}, 30_000)
 
 	it('refuses a stale or absent receipt for dirty paths and accepts a clean tree', async () => {
-		const fixture = createWaveWorkspace('orkestrel-wave-stale-')
+		const fixture = copyWaveWorkspace(WORKSPACE_TEMPLATE.value, 'orkestrel-wave-stale-')
 		try {
 			fixture.scratch.write('configs/fixture.ts', 'dirty\n')
 			const options = { cwd: fixture.target, env: fixture.environment }
@@ -1489,7 +1500,7 @@ describe('wave.ts', () => {
 	}, 30_000)
 
 	it('journals full failed-gate output while keeping the stderr tail in the note', async () => {
-		const fixture = createWaveWorkspace('orkestrel-wave-journal-')
+		const fixture = copyWaveWorkspace(WORKSPACE_TEMPLATE.value, 'orkestrel-wave-journal-')
 		try {
 			fixture.scratch.write(
 				'gate.js',
@@ -1531,7 +1542,7 @@ describe('wave.ts', () => {
 	}, 30_000)
 
 	it.each(['commit', 'record'])('refuses local manifest specs at %s', (step) => {
-		const fixture = createWaveWorkspace('orkestrel-wave-spec-')
+		const fixture = copyWaveWorkspace(WORKSPACE_TEMPLATE.value, 'orkestrel-wave-spec-')
 		try {
 			fixture.scratch.write(
 				'package.json',
