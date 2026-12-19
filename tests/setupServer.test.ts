@@ -3668,28 +3668,24 @@ describe('copyScratch the relocatable fixture copies', () => {
 		}
 	}, 30_000)
 
-	// `cpSync` re-creates each link as a directory symbolic link, which needs the privilege `supportsFileLinks` probes.
-	it.skipIf(!supportsFileLinks())(
-		'keeps a link to an outside directory as a link to the same directory',
-		() => {
-			const source = createScratch({ prefix: SCRATCH_PREFIX })
-			const outside = createScratch({ prefix: SCRATCH_PREFIX })
+	it('keeps a link to an outside directory as a link to the same directory', () => {
+		const source = createScratch({ prefix: SCRATCH_PREFIX })
+		const outside = createScratch({ prefix: SCRATCH_PREFIX })
+		try {
+			symlinkSync(outside.path, join(source.path, 'outside'), 'junction')
+			const copy = copyScratch(source.path, { prefix: SCRATCH_PREFIX })
 			try {
-				symlinkSync(outside.path, join(source.path, 'outside'), 'junction')
-				const copy = copyScratch(source.path, { prefix: SCRATCH_PREFIX })
-				try {
-					const link = join(copy.path, 'outside')
-					expect(lstatSync(link).isSymbolicLink()).toBe(true)
-					expect(realpathSync(link)).toBe(realpathSync(outside.path))
-				} finally {
-					copy.destroy()
-				}
+				const link = join(copy.path, 'outside')
+				expect(lstatSync(link).isSymbolicLink()).toBe(true)
+				expect(realpathSync(link)).toBe(realpathSync(outside.path))
 			} finally {
-				outside.destroy()
-				source.destroy()
+				copy.destroy()
 			}
-		},
-	)
+		} finally {
+			outside.destroy()
+			source.destroy()
+		}
+	})
 
 	it('throws when a copied file names the source root', () => {
 		const source = createScratch({ prefix: SCRATCH_PREFIX })
@@ -3703,8 +3699,7 @@ describe('copyScratch the relocatable fixture copies', () => {
 		}
 	})
 
-	// `cpSync` re-creates each link as a directory symbolic link, which needs the privilege `supportsFileLinks` probes.
-	it.skipIf(!supportsFileLinks())('throws when a copied link points into the source root', () => {
+	it('throws when a copied link points into the source root', () => {
 		const source = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
 			source.ensure('inner')
@@ -3717,22 +3712,18 @@ describe('copyScratch the relocatable fixture copies', () => {
 		}
 	})
 
-	// `cpSync` re-creates each link as a directory symbolic link, which needs the privilege `supportsFileLinks` probes.
-	it.skipIf(!supportsFileLinks())(
-		'throws when a copied relative link re-enters the source through the shared parent',
-		() => {
-			const source = createScratch({ prefix: SCRATCH_PREFIX })
-			try {
-				source.ensure('inner')
-				symlinkSync(join('..', basename(source.path), 'inner'), join(source.path, 'up'), 'junction')
-				expect(() => copyScratch(source.path, { prefix: SCRATCH_PREFIX })).toThrow(
-					/names its source root/,
-				)
-			} finally {
-				source.destroy()
-			}
-		},
-	)
+	it('throws when a copied relative link re-enters the source through the shared parent', () => {
+		const source = createScratch({ prefix: SCRATCH_PREFIX })
+		try {
+			source.ensure('inner')
+			symlinkSync(join('..', basename(source.path), 'inner'), join(source.path, 'up'), 'junction')
+			expect(() => copyScratch(source.path, { prefix: SCRATCH_PREFIX })).toThrow(
+				/names its source root/,
+			)
+		} finally {
+			source.destroy()
+		}
+	})
 
 	it('leaves an excluded directory out of the copy and keeps the rest equal', () => {
 		const source = createScratch({ prefix: SCRATCH_PREFIX })

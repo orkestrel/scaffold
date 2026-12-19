@@ -2856,6 +2856,7 @@ export function copyScratch(
 	exclude: readonly string[] = [],
 ): ScratchInterface {
 	const scratch = createScratch(options)
+	const junctions: Array<{ readonly path: string; readonly target: string }> = []
 	try {
 		cpSync(source, scratch.path, {
 			recursive: true,
@@ -2863,9 +2864,26 @@ export function copyScratch(
 			preserveTimestamps: true,
 			filter: (path) => {
 				const relation = relativePath(source, path).split(sep).join('/')
-				return !exclude.some((entry) => relation === entry || relation.startsWith(`${entry}/`))
+				if (exclude.some((entry) => relation === entry || relation.startsWith(`${entry}/`))) {
+					return false
+				}
+				// On Windows, `cpSync` recreates directory junctions as directory symlinks (`EPERM` without
+				// privilege); defer directory and dangling links and recreate them as junctions after copying.
+				if (process.platform === 'win32' && relation !== '' && lstatSync(path).isSymbolicLink()) {
+					const stats = statSync(path, { throwIfNoEntry: false })
+					if (stats === undefined || stats.isDirectory()) {
+						junctions.push({ path, target: readlinkSync(path) })
+						return false
+					}
+				}
+				return true
 			},
 		})
+		for (const entry of junctions) {
+			const destination = join(scratch.path, relativePath(source, entry.path))
+			mkdirSync(dirname(destination), { recursive: true })
+			symlinkSync(entry.target, destination, 'junction')
+		}
 		const named = scanCopyNaming(scratch.path, source)
 		if (named !== undefined) {
 			throw new Error(`The copy of ${source} names its source root in ${named}`)
