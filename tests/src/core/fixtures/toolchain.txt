@@ -4,7 +4,7 @@
 	"@orkestrel/guide": "^0.0.41",
 	"@orkestrel/html": "^0.0.28",
 	"@orkestrel/probe": "^0.0.38",
-	"@orkestrel/scaffold": "^0.0.172",
+	"@orkestrel/scaffold": "^0.0.173",
 	"@orkestrel/test": "^0.0.62",
 	"@types/node": "^24.19.5",
 	"@vitejs/plugin-vue": "^6.0.8",
