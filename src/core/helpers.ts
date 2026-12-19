@@ -311,7 +311,8 @@ export function collectSurfaceAdvisories(
  * The encoding every byte claim in this package is stated in, so a plan, an
  * audit finding, and a snapshot all compare as text rather than as buffers.
  * `Uint8Array.prototype.toHex` is not available on the oldest Node this package
- * supports, so the digits are produced here.
+ * supports, so the digits are produced here. The bytes are read by index, so the
+ * iterator a view names plays no part.
  *
  * @example
  * ```ts
@@ -321,11 +322,14 @@ export function collectSurfaceAdvisories(
  * ```
  */
 export function bytesToHex(bytes: Uint8Array): string {
-	const digits = Array.from({ length: 256 }, (_, value) => value.toString(16).padStart(2, '0'))
-	return Iterator.from(bytes)
-		.map((byte) => digits[byte] ?? '')
-		.toArray()
-		.join('')
+	const digits = '0123456789abcdef'
+	const codes = new Uint8Array(bytes.length * 2)
+	for (let index = 0; index < bytes.length; index += 1) {
+		const byte = bytes[index] ?? 0
+		codes[index * 2] = digits.charCodeAt(byte >> 4)
+		codes[index * 2 + 1] = digits.charCodeAt(byte & 15)
+	}
+	return new TextDecoder().decode(codes)
 }
 
 /**

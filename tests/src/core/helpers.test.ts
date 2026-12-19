@@ -53,6 +53,7 @@ import {
 	matchesGuideRefusal,
 	matchesRange,
 	matchesSurfaceStructure,
+	MAX_ARTIFACT_BYTES,
 	MAX_MANIFEST_BYTES,
 	nameToGuide,
 	serviceToFactory,
@@ -292,6 +293,42 @@ describe('bytesToHex', () => {
 		expect(bytesToHex(new Uint8Array([0x68, 0x69, 0x0a]))).toBe('68690a')
 		expect(bytesToHex(new Uint8Array([0x00, 0xff]))).toBe('00ff')
 		expect(bytesToHex(new Uint8Array())).toBe('')
+	})
+
+	// Built by `toString(16)` and `padStart`, a mechanism apart from the digit table the encoder reads.
+	const cycle = Array.from({ length: 256 }, (_, value) => value.toString(16).padStart(2, '0')).join(
+		'',
+	)
+
+	it('writes the two digits of every byte value', () => {
+		expect(bytesToHex(Uint8Array.from({ length: 256 }, (_, value) => value))).toBe(cycle)
+	})
+
+	it('writes the digits of every byte at the artifact ceiling', () => {
+		const ceiling = Uint8Array.from({ length: MAX_ARTIFACT_BYTES }, (_, index) => index % 256)
+
+		expect(bytesToHex(ceiling)).toBe(cycle.repeat(MAX_ARTIFACT_BYTES / 256))
+	})
+
+	it('writes the digits of the bytes a view holds and not those of its buffer', () => {
+		expect(bytesToHex(new Uint8Array([0x00, 0x01, 0x02, 0x03]).subarray(1, 3))).toBe('0102')
+	})
+
+	it('reads the bytes a view holds whatever iterator it names', () => {
+		const missing = new Uint8Array([0x68, 0x69])
+		Object.defineProperty(missing, Symbol.iterator, { value: undefined })
+		const replaced = new Uint8Array([0x68, 0x69])
+		Object.defineProperty(replaced, Symbol.iterator, {
+			value: function* () {
+				yield 0xab
+			},
+		})
+
+		expect([
+			bytesToHex(missing),
+			bytesToHex(replaced),
+			bytesToHex(new Uint8Array([0x68, 0x69])),
+		]).toStrictEqual(['6869', '6869', '6869'])
 	})
 })
 
@@ -1561,20 +1598,5 @@ describe('helpers over a list without an iterator refuse it as the loop did', ()
 		),
 	])('refuses $label after the reads it names', ({ read, reads }) => {
 		expect(read()).toStrictEqual({ outcome: 'TypeError', reads })
-	})
-
-	it('refuses bytes without an iterator and follows bytes with another', () => {
-		const missing = new Uint8Array([0x68, 0x69])
-		Object.defineProperty(missing, Symbol.iterator, { value: undefined })
-		const replaced = new Uint8Array([0x68, 0x69])
-		Object.defineProperty(replaced, Symbol.iterator, {
-			value: function* () {
-				yield 0xab
-			},
-		})
-
-		expect(() => bytesToHex(missing)).toThrow(TypeError)
-		expect(bytesToHex(replaced)).toBe('ab')
-		expect(bytesToHex(new Uint8Array([0x68, 0x69]))).toBe('6869')
 	})
 })
