@@ -10,3 +10,6 @@
 | 2026-12-19 | Gate chain for `@orkestrel/test` (format through `test:src`)         | `verifier`, Claude Haiku 5.5 | `plan.md` § State      |
 | 2026-12-19 | Ruling: the Orchestrator adopts scaffold `0.0.172` in layers 5 to 7  | user                         | `plan.md` § State      |
 | 2026-12-19 | Design ruling: layer 5 to 8 helper clusters and the extraction stop line | `planner`, Claude Opus 5.5 | `plan.md` § Extraction |
+| 2026-12-19 | Checkpoint A review of the fetch doubles for `@orkestrel/test` | `reviewer`, Claude Opus 5.5 | `plan.md` § Extraction |
+| 2026-12-19 | Integrated review of the fetch doubles | `reviewer`, Claude Opus 5.5 | `plan.md` § State |
+| 2026-12-19 | Gate chain for `@orkestrel/test` with the fetch doubles (format through `test:distribution`) | `verifier`, Claude Haiku 5.5 | `plan.md` § State |
