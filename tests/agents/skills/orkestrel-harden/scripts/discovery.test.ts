@@ -1708,8 +1708,9 @@ export default ({ mode }) => {
 				{ cwd: WORKSPACE_ROOT },
 			)
 			expect(run.status).toBe(0)
+			expect(run.stdout).toMatch(/^discovery: policy\s+\d+ file\(s\)\s+\d+ test\(s\) gate=test$/mu)
 			expect(run.stdout).toMatch(
-				/^discovery: policy\s+\d+ file\(s\)\s+\d+ test\(s\) gate=test > test:policy$/mu,
+				/^discovery: config\s+\d+ file\(s\)\s+\d+ test\(s\) gate=test > test:config$/mu,
 			)
 			expect(run.stdout).not.toMatch(/^discovery: probe\s/mu)
 			const report: unknown = JSON.parse(scratch.read('census.json') ?? 'null')
@@ -1721,8 +1722,9 @@ export default ({ mode }) => {
 					isRecord(project) ? [project.name, project.gate] : ['', undefined],
 				),
 			)
-			expect(gates.get('policy')).toBe('test > test:policy')
-			expect(gates.get('skills')).toBe('test > test:skills')
+			expect(gates.get('policy')).toBe('test')
+			expect(gates.get('skills')).toBe('test')
+			expect(gates.get('config')).toBe('test > test:config')
 			expect(gates.get('distribution')).toBe('prepublishOnly > test:distribution')
 			expect(gates.has('probe')).toBe(false)
 			expect(report.ungated).toEqual([])
