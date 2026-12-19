@@ -1,6 +1,6 @@
 {
 	"name": "@orkestrel/scaffold",
-	"version": "0.0.171",
+	"version": "0.0.172",
 	"description": "Scaffold workspaces with commands: new, audit, surface, repair, catalog, and overwrite.",
 	"keywords": [
 		"audit",
@@ -113,7 +113,7 @@
 		"@orkestrel/guide": "^0.0.41",
 		"@orkestrel/html": "^0.0.28",
 		"@orkestrel/probe": "^0.0.38",
-		"@orkestrel/test": "^0.0.61",
+		"@orkestrel/test": "^0.0.62",
 		"@types/node": "^24.19.5",
 		"@vitest/browser-playwright": "^5.1.2",
 		"oxfmt": "^0.83.0",

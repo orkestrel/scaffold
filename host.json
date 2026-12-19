@@ -22,7 +22,7 @@
 			"storage": "agents/orchestration/engines.md",
 			"destination": ".agents/orchestration/engines.md",
 			"executable": false,
-			"digest": "038003df75876f98178dcbf599271640bf578057d8d885e4930a1d8c0532bc24"
+			"digest": "bd87f2f6b9580239654a696ee4f542fe4cc59f984fd16e7889e9a3ea241cbdcb"
 		},
 		{
 			"storage": "agents/orchestration/plan.md",
@@ -40,7 +40,7 @@
 			"storage": "agents/orchestration/sessions.md",
 			"destination": ".agents/orchestration/sessions.md",
 			"executable": false,
-			"digest": "cb4618a51ccc1ccc4e28da00677edcd7e39d4ddc581e7b5d898d6764c5f7d4f9"
+			"digest": "3303700bebec73f7d7aa6446e6010b23743fb029c0336076fa8877550e9da6a7"
 		},
 		{
 			"storage": "agents/orchestration/workspace.md",
@@ -550,7 +550,7 @@
 			"storage": "agents/skills/orkestrel-parallel/scripts/board.ts",
 			"destination": ".agents/skills/orkestrel-parallel/scripts/board.ts",
 			"executable": false,
-			"digest": "f58c427ed5eb9e41dc35799f4e984a9e3922d4cd72a44bf132793b254366c8c3"
+			"digest": "62ab9e30f3b00c4e3d16c809133739be8d26329d56d370da3fc168ba5f3491a1"
 		},
 		{
 			"storage": "agents/skills/orkestrel-parallel/scripts/cases.ts",
@@ -694,7 +694,7 @@
 			"storage": "agents/transports/antigravity.md",
 			"destination": ".agents/transports/antigravity.md",
 			"executable": false,
-			"digest": "86035378bf676f5b31656bf1e2cf53a51d8a4e3067b11f3731c7dcd12e970535"
+			"digest": "2ea562b82eac7b4bd5420fef470b430e32f7d691f80768389882aa1b5bbb8c68"
 		},
 		{
 			"storage": "agents/transports/claude-cli.md",
@@ -772,7 +772,7 @@
 			"storage": "claude/agents/orkestrel.md",
 			"destination": ".claude/agents/orkestrel.md",
 			"executable": false,
-			"digest": "91955d013af1aa397c42addef96e69264340afd07eb7712034cf3903b540d2c7"
+			"digest": "81d8e45275f3721970c8c01560fd42c5e12f16047db8da3945c031cf641b76b6"
 		},
 		{
 			"storage": "claude/agents/planner.md",
@@ -1156,7 +1156,7 @@
 			"storage": "gemini/GEMINI.md",
 			"destination": ".gemini/GEMINI.md",
 			"executable": false,
-			"digest": "19a00a6d97e4852f0c8d237bb21566f2f65a4d40a3f032a8db15dc14b877b7ce"
+			"digest": "816d2a414ee4e8fad31b5740b69ec74be7852f8a76dcfca173848b9be8463fa7"
 		},
 		{
 			"storage": "gemini/agents/analyst.md",
@@ -1174,7 +1174,7 @@
 			"storage": "gemini/agents/builder.md",
 			"destination": ".gemini/agents/builder.md",
 			"executable": false,
-			"digest": "cb2d912806e044f634939e42b0e192b005d7ade81a2f2e47dc8cba6a6c875b8a"
+			"digest": "cc48ae1d5c632b9ee4ec1225d16493d72027da84775dd50ca32fa44b42517905"
 		},
 		{
 			"storage": "gemini/agents/checker.md",
@@ -1210,7 +1210,7 @@
 			"storage": "gemini/agents/orkestrel.md",
 			"destination": ".gemini/agents/orkestrel.md",
 			"executable": false,
-			"digest": "dea66f912ad303bef4e0cf91d2453ccf35b38a48823238756dae34313c69c591"
+			"digest": "f0951b8f23e879f59301ae1d37a3798c5379a98b8150f3c305fc81d06ab18d4d"
 		},
 		{
 			"storage": "gemini/agents/planner.md",
@@ -1504,7 +1504,7 @@
 			"storage": "guides/scaffold.md",
 			"destination": "guides/scaffold.md",
 			"executable": false,
-			"digest": "42b51b1d8f6d10f7dbdf277c5486eea5c6ec739cf3ac4ea296550b341849526a"
+			"digest": "35b923507e77fe56e319363f3bb92e77e0695a7c4f50b95e39dc345570f9755a"
 		},
 		{
 			"storage": "guides/sea.md",
@@ -1558,7 +1558,7 @@
 			"storage": "guides/test.md",
 			"destination": "guides/test.md",
 			"executable": false,
-			"digest": "8022549d69247b04c04dc3a4f1e6593034086427ebde1cd89f3a6c92e2968e7a"
+			"digest": "abf560ea8e0d9bbf84220c9a4cdd84acadf206fa541c1891e1dd9f99cab4c1c4"
 		},
 		{
 			"storage": "guides/timeout.md",
@@ -1728,5 +1728,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "3ef5c76b7a89ccc93cfe0a37f4da3dd2716ac56b906159ee462e6f9c242ae98c"
+	"digest": "4fabf0058a6503398e21f92d844c25ed00f7111d3632ec1990086222a7fee064"
 }
