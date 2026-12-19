@@ -5,3 +5,6 @@
 | 2026-12-19 | Ruling: adopt scaffold in layers 1 to 4, harden tests, extract helpers | user                         | `plan.md` § Rulings  |
 | 2026-12-19 | Census of exported setup helpers across 47 checkouts                 | Orchestrator                 | `plan.md` § Extraction |
 | 2026-12-19 | Design ruling: which census clusters extract, delete, or stay local  | `planner`, Claude Opus 5.5   | `plan.md` § Extraction |
+| 2026-12-19 | Checkpoint A review of the `@orkestrel/test` helper signatures       | `reviewer`, Claude Opus 5.5  | `plan.md` § State      |
+| 2026-12-19 | Review of the integrated `@orkestrel/test` helper change             | `reviewer`, Claude Opus 5.5  | `plan.md` § State      |
+| 2026-12-19 | Gate chain for `@orkestrel/test` (format through `test:src`)         | `verifier`, Claude Haiku 5.5 | `plan.md` § State      |
