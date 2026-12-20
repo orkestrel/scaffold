@@ -2512,12 +2512,12 @@ describe('blueprintToDevDependencies capture runner', () => {
 	it('adds the capture seed to private and published browser application journeys', () => {
 		expect(
 			blueprintToDevDependencies(buildBlueprint({ src: [], app: ['browser'], journey: true })),
-		).toHaveProperty('@orkestrel/capture', '^0.0.29')
+		).toHaveProperty('@orkestrel/capture', '^0.0.30')
 		expect(
 			blueprintToDevDependencies(
 				buildBlueprint({ src: ['core'], app: ['browser'], journey: true }),
 			),
-		).toHaveProperty('@orkestrel/capture', '^0.0.29')
+		).toHaveProperty('@orkestrel/capture', '^0.0.30')
 	})
 
 	it('requires both the journey axis and a browser application', () => {
@@ -2549,7 +2549,7 @@ describe('blueprintToDevDependencies capture runner', () => {
 			blueprintToDevDependencies(
 				buildBlueprint({ name: 'inbox', src: ['core'], app: ['browser'], journey: true }),
 			),
-		).toHaveProperty('@orkestrel/capture', '^0.0.29')
+		).toHaveProperty('@orkestrel/capture', '^0.0.30')
 	})
 
 	it('keeps an unscoped application distinct from a fleet runtime dependency', () => {
@@ -2557,7 +2557,7 @@ describe('blueprintToDevDependencies capture runner', () => {
 			blueprintToDevDependencies(
 				buildBlueprint({ name: 'contract', src: [], app: ['browser'], journey: true }),
 			),
-		).toHaveProperty('@orkestrel/capture', '^0.0.29')
+		).toHaveProperty('@orkestrel/capture', '^0.0.30')
 	})
 
 	it('declares a capture runtime once', () => {
