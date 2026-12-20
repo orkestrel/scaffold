@@ -34,3 +34,8 @@
 | 2026-12-20 | Unit: B5 `createStreamingFetch` and `createRefusingFetch` in `agent`, `ollama` | `builder`, Claude Sonnet 5.5 | `plan.md` § State |
 | 2026-12-20 | Unit: B5 `resolveRoot` in `database`, `indexeddb`, `wgsl`, `study`, `infer` and `createResourceFactory` in `budget` | `builder`, Claude Sonnet 5.5 | `plan.md` § State |
 | 2026-12-20 | Unit: B5 `ollama` `createResourceFactory` and vendored export-map helpers | `builder`, Claude Sonnet 5.5 | `plan.md` § State |
+| 2026-12-20 | Ruling: harden the two load-sensitive cases, then finish the performance audit | user | `plan.md` § State |
+| 2026-12-20 | Unit: H1 `websocket` `measureLeakedTimeouts` scope | `builder`, Claude Sonnet 5.5 | `plan.md` § State |
+| 2026-12-20 | Unit: H1 `middleware` `measureStoreGrowth` adaptive batches | `builder`, Claude Sonnet 5.5 | `plan.md` § State |
+| 2026-12-20 | Ruling: push the `websocket` and `middleware` hardening commits | user | `plan.md` § State |
+| 2026-12-20 | Ruling: release and re-adopt a consolidated `test` script across the fleet when the evidence holds | user | `plan.md` § Rulings |
