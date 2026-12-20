@@ -39,3 +39,4 @@
 | 2026-12-20 | Unit: H1 `middleware` `measureStoreGrowth` adaptive batches | `builder`, Claude Sonnet 5.5 | `plan.md` § State |
 | 2026-12-20 | Ruling: push the `websocket` and `middleware` hardening commits | user | `plan.md` § State |
 | 2026-12-20 | Ruling: release and re-adopt a consolidated `test` script across the fleet when the evidence holds | user | `plan.md` § Rulings |
+| 2026-12-20 | Unit: consolidated `test` template in `blueprintToScripts`, `blueprintToGate`, and the `repair` predecessor rule | `builder`, Claude Sonnet 5.5 | `plan.md` § State |
