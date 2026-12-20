@@ -784,7 +784,7 @@
 			"storage": "claude/agents/orkestrel.md",
 			"destination": ".claude/agents/orkestrel.md",
 			"executable": false,
-			"digest": "8844d146da0952719c6daacd31d4dd54700ff58346996a21210abb02b2fa2fc9"
+			"digest": "cfd26d16dca561ddf607e8664f662eb35aa390c196f350c56467cf1c3afb2a2f"
 		},
 		{
 			"storage": "claude/agents/planner.md",
@@ -1306,7 +1306,7 @@
 			"storage": "guides/capture.md",
 			"destination": "guides/capture.md",
 			"executable": false,
-			"digest": "d3198236dae194d8f133a501825bebeef755226b11dd7e8306844a240e80c009"
+			"digest": "31f84bd6db2a714c31089378e9336cfe398179fd2de24a989a36c93f54c587d1"
 		},
 		{
 			"storage": "guides/codec.md",
@@ -1324,7 +1324,7 @@
 			"storage": "guides/contract.md",
 			"destination": "guides/contract.md",
 			"executable": false,
-			"digest": "887ed79831447a43b2796008314b70ee89f56d944f3795f2af905d53ac4739f8"
+			"digest": "73cda6c0e734266f52c4cd68fcd058d19e248c10038aa4fd50c1dc4207d7b599"
 		},
 		{
 			"storage": "guides/csv.md",
@@ -1420,7 +1420,7 @@
 			"storage": "guides/mcp.md",
 			"destination": "guides/mcp.md",
 			"executable": false,
-			"digest": "46bb7707fae4143cbed9810b48c34f4e448e68375e724235d65ad30f9165972a"
+			"digest": "3594577923c1442ddd1ecea23021a6644021adccf9d5441d635516768d7289d8"
 		},
 		{
 			"storage": "guides/memory.md",
@@ -1450,7 +1450,7 @@
 			"storage": "guides/ollama.md",
 			"destination": "guides/ollama.md",
 			"executable": false,
-			"digest": "b417266394d5cd5dc308a01feae70738683992862ceb284f1ac6b5e2fe40c7e0"
+			"digest": "d7115c6703795281f79f97d0e423a5fecc979bfe5c668bfe62c055d232770259"
 		},
 		{
 			"storage": "guides/pdf.md",
@@ -1576,7 +1576,7 @@
 			"storage": "guides/test.md",
 			"destination": "guides/test.md",
 			"executable": false,
-			"digest": "abf560ea8e0d9bbf84220c9a4cdd84acadf206fa541c1891e1dd9f99cab4c1c4"
+			"digest": "62d670d1b55e8bad753fceda278fc1114c6f03aa3dca8f12bcec6a1bd907ec32"
 		},
 		{
 			"storage": "guides/timeout.md",
@@ -1594,7 +1594,7 @@
 			"storage": "guides/toolbox.md",
 			"destination": "guides/toolbox.md",
 			"executable": false,
-			"digest": "8f398cda797343149994f91b496e4875df0861ef93a89f0470c4cdddefb80e89"
+			"digest": "c3ebb9f33851c42c77dcaaa9385f0f38f2c764abe281552b78b2109e6684588b"
 		},
 		{
 			"storage": "guides/train.md",
@@ -1749,5 +1749,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "15d056d49d3aeddbec3825293adeb97394bf5e07bc9186992c368a9519f36d1d"
+	"digest": "a69e4cd530b01afe70e7d0b1c4726fa7dc79e2d9f54bc1880348795a716baeda"
 }
