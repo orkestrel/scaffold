@@ -502,7 +502,7 @@
 			"storage": "agents/skills/orkestrel-parallel/SKILL.md",
 			"destination": ".agents/skills/orkestrel-parallel/SKILL.md",
 			"executable": false,
-			"digest": "08605b42ef13a1d9df3e4da702e98b81ccf573ef3d834924cc330bbe0a727f18"
+			"digest": "d492b850b8b2a3f1fc91707707e12faa21240063baa1c0c4c9174e6170cf288c"
 		},
 		{
 			"storage": "agents/skills/orkestrel-parallel/agents/openai.yaml",
@@ -1749,5 +1749,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "41b003e6a6b6f75146b7e4e1a02b551dad840c963ac19217f7cfe0e4fe4c629f"
+	"digest": "15d056d49d3aeddbec3825293adeb97394bf5e07bc9186992c368a9519f36d1d"
 }
