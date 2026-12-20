@@ -110,6 +110,7 @@ describe('Compiler artifacts', () => {
 					'orkestrel-polish',
 					'orkestrel-publish',
 					'orkestrel-scout',
+					'orkestrel-tla',
 				].flatMap((name) => [
 					`.claude/skills/${name}/SKILL.md`,
 					`.agents/skills/${name}/agents/openai.yaml`,
@@ -176,6 +177,7 @@ describe('Compiler artifacts', () => {
 				'orkestrel-polish',
 				'orkestrel-publish',
 				'orkestrel-scout',
+				'orkestrel-tla',
 			].flatMap((name) => [
 				`.claude/skills/${name}/SKILL.md`,
 				`.agents/skills/${name}/agents/openai.yaml`,

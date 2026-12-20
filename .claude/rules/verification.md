@@ -14,6 +14,7 @@ A probe is a throwaway instrument settling one question; it is not a test and ne
 - Route every question before writing a probe: TypeScript claims with a project, case, and breaking control go to the `probe` MCP `prove` tool per `.claude/rules/quality.md` § Instruments.
 - Write a probe when no falsifiable TypeScript claim exists yet, the subject sits outside workspace TypeScript projects, or the proof requires process trees, sockets, installed tarballs, built CLIs, or live services.
 - Promote any multi-axis decision space or implicit state machine uncovered by a probe into `tests/fixtures/matrices/<scope>.md` per `.agents/skills/orkestrel-matrix/SKILL.md`.
+- Promote any suspension-point race or multi-actor interleaving uncovered by a probe into `tests/fixtures/tla/<scope>.tla.ts` per `.agents/skills/orkestrel-tla/SKILL.md`.
 - Put a **type probe** beside its target in source so scoped `tsc` reads it; delete it before returning (leaked probes fail `policy` placement rules).
 - Put a **runtime probe** under git-ignored `tmp/probes/` and run it through the `probe` Vitest project.
 - Compose the `probe` Vitest project (`tmp/probes/**/*.test.ts`) inline in root `vite.config.ts` (never as a path string, which breaks `probe` MCP arming).

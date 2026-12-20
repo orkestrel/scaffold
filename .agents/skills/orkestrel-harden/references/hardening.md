@@ -114,6 +114,7 @@ Exercise:
 - repeated start/stop/pause/resume/abort/destroy calls;
 - operations during transitions and after teardown;
 - concurrent managers/entities and interleaved completion;
+- suspension-point interleavings (`await`, leases, worker calls, locks, `Atomics`), modeled per `.agents/skills/orkestrel-tla/SKILL.md` before a pressure proof is sized;
 - late events, listener errors, rejection paths, and cleanup after partial setup;
 - append/change/remove behavior while work is active versus already advanced;
 - queues, pools, workers, terminals, sockets, or browsers at representative concurrency;

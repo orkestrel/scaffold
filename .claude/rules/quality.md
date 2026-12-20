@@ -36,6 +36,7 @@ Govern how claims are established: pre-change evidence, probes and instruments, 
 - When a question lacks a `prove` project, case, or control, write a probe per `.claude/rules/verification.md` § Probes and report its control and coverage.
 - For multi-axis decision spaces or state lifecycles, extract `tests/fixtures/matrices/<scope>.md` and verify transitions, reachability, deadlocks, conflicts, and parity per `.agents/skills/orkestrel-matrix/SKILL.md`.
 - Pair matrix proofs with planted negative controls and reserve `prove` for TypeScript contracts or isolated transition claims.
+- For multi-actor async interleavings (suspension points, leases, teardown or abort races, locks, `Atomics`), model-check `tests/fixtures/tla/<scope>.tla.ts` with `scanTLA` per `.agents/skills/orkestrel-tla/SKILL.md`.
 - Register missing `probe` MCP servers in user or local harness scope pointing to `node_modules/@orkestrel/probe/dist/bin/main.js` (never commit `.mcp.json`).
 - For rendered-page questions, drive pages through the `browse` MCP server before arguing from source; accept surfaces through journey tests (`.agents/skills/orkestrel-journey/references/recorded.md` rules recorded journeys).
 - Register missing `browse` MCP servers (when `@orkestrel/browser` is declared) in user or local scope running `node node_modules/@orkestrel/browser/dist/bin/main.js` from repo root.

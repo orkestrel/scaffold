@@ -14,7 +14,9 @@ Govern test assertions, mirroring, titles, value tiers, absence proofs, shared `
 - Resolve mirrored modules across `.ts`, `.tsx`, `.mts`, `.cts`, `.vue`, `.scss`, and `.css` (leading `_` for partials).
 - Mirror root `tests/setup<Name>.ts` and `tests/setup<Name>.test.ts` bidirectionally (excluding vendored modules and `tests/setupDistribution.ts`); exporting setup modules need a sibling proof or import in `tests/setup.test.ts`.
 - Match entrypoint names (`index.test.ts`, `main.test.ts`); update barrel export lists in `index.test.ts` in the same change and brief.
-- Keep default suites deterministic, offline, and fast, with shortest real timers separating asserted orderings on a loaded host; assert every command's exit code.
+- Keep default suites deterministic, offline, and fast, using shortest real timers to separate asserted orderings on a loaded host.
+- Assert every command's exit code (`result.status !== null && result.status > 0` for negative `tsc --noEmit` checks; TypeScript 7.1 exits `2` on diagnostics).
+- Use deterministic synchronization gates (TCP, handle, or barrier) rather than file-count wall-clock slowdowns for deadline tests.
 - Use real code, recorders, temp scratch, fixture servers, and inert stubs; never mock, fake, replace modules, or spy on project code.
 - Allow scripted boundary stubs only to minimally implement a real interface or protocol; update them on dependency wire changes while preserving caller assertions.
 - Bind fixture servers to `127.0.0.1` on `listen(0)`, never `::1` or fixed ports.
@@ -48,7 +50,7 @@ Rank cases by cheapest signal: case register, joined report, kept history, mutat
 - Run `discovery.ts --cases` first (no test run); fix `title` rows per § Titles and settle `drift` rows before trusting counts.
 - `orphan`: rename top-level `describe` for the tested export, or delete if testing no mirrored export; `unasserted`: add defect-failing assertions.
 - `duplicate` (same module): run `mutate.ts --sweep` per file and delete any twin whose partner kills every mutant it kills; rule cross-module pairs by hand.
-- `delay`: replace external waits with § Condition waits, or keep admitted absence windows and scheduled-time cases with a one-line comment.
+- `delay`: replace external waits with § Recorder, Delay, Condition, Scratch, Style primitives (**Condition**), or keep admitted absence windows and scheduled-time cases with a one-line comment.
 - Join `vitest run --config vite.config.ts --project NAME --reporter=json --outputFile=FILE.json --includeTaskLocation` with `discovery.ts --projects NAME --cases --report FILE.json --bound MS` to flag `long` files.
 - Track history with `keep.ts` and `discovery.ts --cases --history`; triage `mixed` rows against reverted edits and submodules, rerun alone, and fix unexplained defects.
 - Demote `long` files only if never-failed across commits changing covered code, isolating per `.claude/rules/verification.md` § Expensive proofs under a gate.
@@ -56,7 +58,7 @@ Rank cases by cheapest signal: case register, joined report, kept history, mutat
 
 ## Absence proofs
 
-- Wait on the writer-ending event (`exit`, spawn return) before asserting absence of a killed process or unwritten file.
+- Wait on the writer-ending event (`exit`, spawn return) before asserting absence. On Windows Node 24, `fork` + `disconnect()` + `taskkill /T /F` omits `'close'`, so await `'exit'`/`exitCode` (`.unref()` gated poll timers).
 - When no ending event exists, wait the shortest bounded window separating absence from late writes and state why in a one-line comment.
 
 ## Cross-cutting proofs
@@ -66,6 +68,11 @@ Rank cases by cheapest signal: case register, joined report, kept history, mutat
 - Store implicit state machines and decision matrices in `tests/fixtures/matrices/<scope>.md` per `.agents/skills/orkestrel-matrix/SKILL.md`.
 - Prove `scanMatrix`, `scanMatrixTransitions`, `scanMatrixUnlisted`, `scanMatrixIdle`, `scanMatrixCases`, and `scanMatrixSilent` in `tests/tree.test.ts` (runtime parity in `integration.test.ts`).
 - Feed `scanMatrixUnlisted` and `scanMatrixTransitions` from owning `*/constants.ts` (or `tests/setup*.ts` for hot-path test-only matrices), pairing with `StateTransition`/`StateScenario` for sequential doors.
+- Store async interleaving models flat at `tests/fixtures/tla/<scope>.tla.ts` (camelCase stem) per `.agents/skills/orkestrel-tla/SKILL.md`.
+- Declare `TLA_CASES` and `TLA_DIRECTORY` (reusing `WORKSPACE_ROOT`) in `tests/setupServer.ts`.
+- Prove `listTLASpecs`, `readTLASpec`, `scanTLACitations`, and `scanTLA` in `tests/tree.test.ts` (activate `blueprint.tree` if missing).
+- Declare exact `"tla": "0.0.22"` in `devDependencies` when `tests/fixtures/tla/` exists; never declare `tla` in `dependencies` or `peerDependencies`, or for a package ruled `matrix-only`.
+- Write specification state as `const state`; add no `.oxlintrc.json` override, `policy/no-let` exemption, or lint-disable directive for `tests/fixtures/tla/`.
 - Run `guides` in Node without browser: verify documented names resolve and transcribe flagship fences to assert return values (render checks belong in `integration.test.ts`).
 - Reserve `integration.test.ts` at any depth (exempt from mirroring) for public-API end-to-end composition (root = cross-environment; nested = single environment; no pack/install/distribution).
 - Move mirror-flagged tests to their scoped path; widen mirror populations only for a missing mandated module kind, never for one file.
@@ -78,6 +85,8 @@ Import `createRecorder`, `waitForDelay`, `waitForCondition`, `waitForEvent`, `wa
 - In `tests/setupDistribution.ts`, import only `node:`, `@orkestrel/contract`, `vitest`, and `vite` (plus `playwright`, `@vitest/browser-playwright`, `../configs/browsers.js` in its browser variant).
 - Extract and export reusable fixtures, recorders, waits, renderers, builders, and data tables in root setup files.
 - Lint bans `describe`/`it`/`test`/`expect` in `setup*.ts`, and `policy/no-test-helper` bans local helper definitions in mirrored tests and setup proofs.
+- `policy/no-nested-functions` also covers inline object-literal methods (including `[Symbol.asyncDispose]`); extract boundary collaborators to `tests/setup*.ts`.
+- Use `async_hooks` with a backpressured `Duplex` for `.unref()` timer-leak proofs, and compare class instances with `#private` fields explicitly rather than trusting Vitest `toMatchObject` diffs.
 - Name setup helpers `{verb}{Noun}`, never reimplement framework helpers, read live host objects inside functions (not at import), re-prove setup import edits without `dist/`, and copy owning proofs for platform fixtures.
 - Allowed root setup modules (plus vendored `tests/setupPolicy.ts`; add no other setup or helper files under `tests/`):
   - `setup.ts` (host-independent; no `node:*`, DOM, `window`, Vue) and `setupServer.ts` (Node, `WORKSPACE_ROOT` loaders, cross-cutting Node helpers).
