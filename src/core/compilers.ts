@@ -56,6 +56,7 @@ import {
 	FOREIGN_NAME_PATTERN,
 	FRAMEWORK_MATRIX,
 	FRAMEWORKS,
+	GATE_PROJECTS,
 	GLOBAL_SETUP_PATH,
 	GUIDES_TEST_PATH,
 	HOST_PATHS,
@@ -595,6 +596,55 @@ export function replaceManifestOverride(
 }
 
 /**
+ * Lists the direct scripts the `test` gate runs, in the order each runs.
+ *
+ * @param blueprint - The workspace specification.
+ * @returns The script names, `test:src` first when the workspace compiles.
+ *
+ * @remarks
+ * The list names every proof the gate reaches: the source aggregate, the private workspace's
+ * application and journey suites, the policy and configuration proofs, each declared setup,
+ * skills, guides, conformance, tree, and integration proof, and the private workspace's
+ * live-service proofs. `blueprintToScripts` runs the steps that select a Vitest project in one
+ * invocation and the rest as their own commands; a chain that names each script through
+ * `npm run`, in this order, is the gate a manifest declared before that consolidation.
+ *
+ * @example
+ * ```ts
+ * import { blueprintToGate, createBlueprint } from '@orkestrel/scaffold'
+ *
+ * blueprintToGate(createBlueprint('router', { src: ['core'] })).includes('test:policy') // true
+ * ```
+ */
+export function blueprintToGate(blueprint: Blueprint): readonly string[] {
+	const sheets = blueprintToSheets(blueprint)
+	const targets = [...sheets, ...(blueprint.themes && !blueprint.styles ? ['themes'] : [])]
+	const application = blueprintToFaces(blueprint).flatMap((extension) =>
+		extension.surface === 'browser' && extension.axes.includes('app') ? [extension.name] : [],
+	)
+	const base = blueprint.base && blueprint.app.includes('browser')
+	const publishes = blueprint.src.length > 0 || targets.length > 0
+	const compiles = publishes || blueprint.bin.length > 0
+	return [
+		...(compiles ? ['test:src'] : []),
+		...(!publishes && blueprint.app.length > 0 ? ['test:app'] : []),
+		...(!publishes && blueprint.journey && (base || application.length > 0)
+			? [...(base ? ['test:journey'] : []), ...application.map((name) => `test:journey:${name}`)]
+			: []),
+		'test:policy',
+		'test:config',
+		...(blueprint.setup.includes('node') || blueprint.global ? ['test:setup'] : []),
+		...(blueprint.setup.includes('browser') ? ['test:setup:browser'] : []),
+		...(blueprint.skills ? ['test:skills'] : []),
+		...(blueprint.guides ? ['test:guides'] : []),
+		...(blueprint.conformance ? ['test:conformance'] : []),
+		...(blueprint.tree ? ['test:tree'] : []),
+		...(blueprint.integration ? ['test:integration'] : []),
+		...(!publishes ? blueprint.services.map((name) => `test:service:${name}`) : []),
+	]
+}
+
+/**
  * Projects a blueprint into the scripts its manifest declares.
  *
  * @param blueprint - The workspace specification.
@@ -620,6 +670,13 @@ export function replaceManifestOverride(
  * install the workspace and drive no external service. A conformance run may
  * start a server, but it starts its own and reaches it over loopback, so the run
  * stays hermetic.
+ *
+ * The `test` script runs every project that `blueprintToGate` lists and one Vitest invocation
+ * can select (source, application, policy, configuration, setup, skills, conformance, tree,
+ * and integration) as one `vitest run` with a `--project` flag per project, so the runner
+ * starts once. The sheet-face builds, journey suites, guides proof, and live-service proofs
+ * follow as their own commands, in gate order. Each `test:<project>` script still selects its
+ * own project.
  *
  * The configuration paths interpolated here are the same ones `SRC_MATRIX` and
  * `APP_MATRIX` list as each environment's configuration files, so a rename in
@@ -668,6 +725,31 @@ export function blueprintToScripts(blueprint: Blueprint): Readonly<Record<string
 	const journey = `vitest run --config ${JOURNEY_CONFIG_PATH} --no-cache`
 	const showcase = `vite --config ${SHOWCASE_CONFIG_PATH}`
 	const buildShowcase = `vite build --config ${SHOWCASE_CONFIG_PATH}`
+	const sourceProjects =
+		blueprint.src.length > 0 || blueprint.bin.length > 0
+			? [
+					...blueprint.src.map((environment) => SRC_MATRIX[environment].project),
+					...source.map((name) => `src:${name}`),
+					...(blueprint.bin.length > 0 ? ['src:bin'] : []),
+				]
+			: []
+	const applicationProjects = [
+		...blueprint.app.map((environment) => APP_MATRIX[environment].project),
+		...application.map((name) => `app:${name}`),
+	]
+	const gate = blueprintToGate(blueprint)
+	// Steps that select one Vitest project share one invocation; a step that builds first, reads another
+	// configuration, or is not Vitest follows as its own command, in gate order.
+	const gateProjects = gate.flatMap((name) => {
+		if (name === 'test:src') return sourceProjects
+		if (name === 'test:app') return applicationProjects
+		const project = GATE_PROJECTS[name]
+		return project === undefined ? [] : [project]
+	})
+	const gateSteps = gate.flatMap((name) => {
+		if (name === 'test:src') return targets.map((target) => `npm run test:src:${target}`)
+		return name === 'test:app' || Object.hasOwn(GATE_PROJECTS, name) ? [] : [`npm run ${name}`]
+	})
 	return {
 		clean: "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
 		copy: "node -e \"const fs=require('node:fs'),p=require('node:path'),a=process.argv[1],b=process.argv[2];fs.mkdirSync(p.dirname(b),{recursive:true});fs.cpSync(a,b,{force:true});console.log('Copied: '+a+' to '+b)\"",
@@ -726,24 +808,10 @@ export function blueprintToScripts(blueprint: Blueprint): Readonly<Record<string
 			: {}),
 		...(blueprint.skills ? { 'check:skills': `tsc --noEmit -p ${SKILLS_CONFIG_PATH}` } : {}),
 		test: [
-			...(compiles ? ['npm run test:src'] : []),
-			...(!publishes && blueprint.app.length > 0 ? ['npm run test:app'] : []),
-			...(!publishes && blueprint.journey && (base || application.length > 0)
-				? [
-						...(base ? ['npm run test:journey'] : []),
-						...application.map((name) => `npm run test:journey:${name}`),
-					]
+			...(gateProjects.length > 0
+				? [[vitest, ...gateProjects.map((project) => `--project ${project}`)].join(' ')]
 				: []),
-			'npm run test:policy',
-			'npm run test:config',
-			...(blueprint.setup.includes('node') || blueprint.global ? ['npm run test:setup'] : []),
-			...(blueprint.setup.includes('browser') ? ['npm run test:setup:browser'] : []),
-			...(blueprint.skills ? ['npm run test:skills'] : []),
-			...(blueprint.guides ? ['npm run test:guides'] : []),
-			...(blueprint.conformance ? ['npm run test:conformance'] : []),
-			...(blueprint.tree ? ['npm run test:tree'] : []),
-			...(integrates ? ['npm run test:integration'] : []),
-			...(!publishes ? blueprint.services.map((name) => `npm run test:service:${name}`) : []),
+			...gateSteps,
 		].join(' && '),
 		...(compiles
 			? {
@@ -751,17 +819,8 @@ export function blueprintToScripts(blueprint: Blueprint): Readonly<Record<string
 					// targets extend, so it is computed once rather than written and then rewritten. It is
 					// computed here, after the checks, so the environments are read where the baseline read them.
 					'test:src': [
-						...(blueprint.src.length > 0 || blueprint.bin.length > 0
-							? [
-									[
-										vitest,
-										...blueprint.src.map(
-											(environment) => `--project ${SRC_MATRIX[environment].project}`,
-										),
-										...source.map((name) => `--project src:${name}`),
-										...(blueprint.bin.length > 0 ? ['--project src:bin'] : []),
-									].join(' '),
-								]
+						...(sourceProjects.length > 0
+							? [[vitest, ...sourceProjects.map((project) => `--project ${project}`)].join(' ')]
 							: []),
 						...targets.map((name) => `npm run test:src:${name}`),
 					].join(' && '),
@@ -789,8 +848,7 @@ export function blueprintToScripts(blueprint: Blueprint): Readonly<Record<string
 			? {
 					'test:app': [
 						vitest,
-						...blueprint.app.map((environment) => `--project ${APP_MATRIX[environment].project}`),
-						...application.map((name) => `--project app:${name}`),
+						...applicationProjects.map((project) => `--project ${project}`),
 					].join(' '),
 					...Object.fromEntries(
 						Iterator.from(blueprint.app)

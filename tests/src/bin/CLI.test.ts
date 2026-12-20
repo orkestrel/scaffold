@@ -1981,9 +1981,9 @@ describe('CLI new', () => {
 					app === 'browser',
 				)
 				expect(manifest.includes('"test:journey":')).toBe(app === 'browser')
-				expect(manifest.includes('npm run test:app && npm run test:journey')).toBe(
-					app === 'browser',
-				)
+				expect(
+					/"test": "vitest run [^"]*--project app:[^"]* && npm run test:journey"/u.test(manifest),
+				).toBe(app === 'browser')
 			}
 		} finally {
 			workspace.destroy()
@@ -3797,7 +3797,9 @@ describe('CLI audit', () => {
 			expect(repaired).toContain('"journey": "capture journey pages:mail"')
 			expect(repaired).toContain('"capture": "capture frames"')
 			expect(repaired).toContain('"@orkestrel/capture": "^0.0.29"')
-			expect(repaired).toContain('npm run test:app && npm run test:journey')
+			expect(repaired).toMatch(
+				/"test": "vitest run [^"]*--project app:[^"]* && npm run test:journey"/u,
+			)
 		} finally {
 			workspace.destroy()
 		}
@@ -4016,9 +4018,12 @@ describe('CLI audit', () => {
 				target,
 			])
 			const generated = requireValue(workspace.read('fresh/package.json'))
-			const former = generated.replace(
-				'"test": "npm run test:src && ',
-				'"test": "npm run test:src && npm run test:app && npm run test:journey && ',
+			const planned = /"test": "([^"]*)"/u.exec(generated)?.[1]
+			const chain =
+				'npm run test:src && npm run test:app && npm run test:journey && npm run test:policy && npm run test:config'
+			const former = generated.replace(`"test": "${planned}"`, `"test": "${chain}"`)
+			expect(planned).toMatch(
+				/^vitest run --config vite\.config\.ts --no-cache --project src:core /u,
 			)
 			expect(former).not.toBe(generated)
 			createRepository(target)
@@ -4041,10 +4046,7 @@ describe('CLI audit', () => {
 				expect(result).not.toHaveProperty('error')
 				expect(result.audit.questions.filter(({ field }) => field === 'projects')).toStrictEqual([])
 				const manifest: unknown = JSON.parse(requireValue(workspace.read('fresh/package.json')))
-				expect(manifest).toHaveProperty(
-					'scripts.test',
-					'npm run test:src && npm run test:policy && npm run test:config',
-				)
+				expect(manifest).toHaveProperty('scripts.test', planned)
 				const authored = former.replace('"test": "', '"test": "npm run check && ')
 				workspace.write('fresh/package.json', authored)
 				const retained = createSink()
@@ -4069,10 +4071,7 @@ describe('CLI audit', () => {
 					}),
 				)
 				const preserved: unknown = JSON.parse(requireValue(workspace.read('fresh/package.json')))
-				expect(preserved).toHaveProperty(
-					'scripts.test',
-					'npm run check && npm run test:src && npm run test:app && npm run test:journey && npm run test:policy && npm run test:config',
-				)
+				expect(preserved).toHaveProperty('scripts.test', `npm run check && ${chain}`)
 			}
 		} finally {
 			workspace.destroy()
@@ -4208,7 +4207,7 @@ describe('CLI audit', () => {
 				expect(audit.questions).toContainEqual({
 					field: 'projects',
 					blocking: false,
-					message: `The manifest at ${target} does not invoke npm run test:journey from its test chain. Add npm run test:journey after npm run test:app.`,
+					message: `The manifest at ${target} does not invoke npm run test:journey from its test chain. Add npm run test:journey after the vitest run step that selects the application projects.`,
 				})
 				expect(workspace.read('fresh/package.json')).toBe(manifest)
 			}
@@ -4676,7 +4675,7 @@ describe('CLI audit', () => {
 				'vitest run --config vite.config.ts --no-cache --project studies',
 			)
 			expect(manifest.scripts.test).toBe(
-				'npm run test:app && npm run test:policy && npm run test:config',
+				'vitest run --config vite.config.ts --no-cache --project app:core --project policy --project config',
 			)
 			expect(manifest.scripts).not.toHaveProperty('prepublishOnly')
 			expect(requireValue(workspace.read('target/vite.config.ts'))).toContain(
@@ -5766,7 +5765,7 @@ describe('CLI audit', () => {
 					blocking: false,
 				},
 			])
-			expect(scripts.test).toContain('npm run test:integration')
+			expect(scripts.test).toContain('--project integration')
 			expect(scripts.prepublishOnly).not.toContain('npm run test:integration')
 		} finally {
 			workspace.destroy()
@@ -8578,7 +8577,7 @@ describe('CLI overwrite', () => {
 			const scripts = isRecord(manifest) && isRecord(manifest.scripts) ? manifest.scripts : {}
 			expect(scripts['test:setup:browser']).toBe(planned['test:setup:browser'])
 			expect(scripts.test).toBe(planned.test)
-			expect(scripts.test).toContain('npm run test:setup:browser')
+			expect(scripts.test).toContain('--project setup:browser')
 
 			const after = createSink()
 			expect(

@@ -187,6 +187,25 @@ export const APP_MATRIX: Readonly<Record<Environment, AppDefinition>> = Object.f
 	}),
 })
 
+/**
+ * Maps each direct test script the `test` gate runs to the one Vitest project it selects, frozen.
+ *
+ * @remarks
+ * The `test` script runs these projects, with the source and application projects, in one Vitest
+ * invocation. Every other gate step runs as its own command because it builds first, reads
+ * another configuration, starts a live service, or is not Vitest.
+ */
+export const GATE_PROJECTS: Readonly<Record<string, string>> = Object.freeze({
+	'test:policy': 'policy',
+	'test:config': 'config',
+	'test:setup': 'setup',
+	'test:setup:browser': 'setup:browser',
+	'test:skills': 'skills',
+	'test:conformance': 'conformance',
+	'test:tree': 'tree',
+	'test:integration': 'integration',
+})
+
 /** Lists the configuration files a workspace that ships its own executable adds, frozen. */
 export const BIN_CONFIGS: readonly string[] = Object.freeze([
 	'configs/src/vite.bin.config.ts',

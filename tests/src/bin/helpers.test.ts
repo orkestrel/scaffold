@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path'
 import { isString } from '@orkestrel/contract'
 import {
 	blueprintToDevDependencies,
+	blueprintToGate,
 	blueprintToToolchainHolds,
 	blueprintToScripts,
 	blueprintToTestArtifacts,
@@ -1156,6 +1157,44 @@ describe('manifestToWritableScripts', () => {
 	const writable = blueprintToWritableScripts(blueprint)
 	const chain = requireValue(planned.test)
 
+	it('writes the planned chain over the exact former chain of every script the gate lists', () => {
+		for (const target of [
+			blueprint,
+			createBlueprint('sample', {
+				src: ['core', 'server'],
+				bin: ['main'],
+				guides: true,
+				tree: true,
+			}),
+			createBlueprint('sample', { src: [], app: ['core', 'browser'], services: ['ollama'] }),
+			createBlueprint('sample', { styles: true }),
+		]) {
+			const scripts = blueprintToScripts(target)
+			const command = requireValue(scripts.test)
+			const gate = blueprintToGate(target).map((name) => `npm run ${name}`)
+			const former = gate.join(' && ')
+			expect(former).not.toBe(command)
+			expect(
+				manifestToWritableScripts(
+					JSON.stringify({ scripts: { ...scripts, test: former } }),
+					target,
+				),
+			).toStrictEqual([
+				...blueprintToWritableScripts(target),
+				{ name: 'test', command, accepted: [former] },
+			])
+			for (const test of [
+				`${former} && npm run check`,
+				former.replaceAll(' && ', '&&'),
+				[gate[1], gate[0], ...gate.slice(2)].join(' && '),
+			]) {
+				expect(
+					manifestToWritableScripts(JSON.stringify({ scripts: { ...scripts, test } }), target),
+				).toStrictEqual(blueprintToWritableScripts(target))
+			}
+		}
+	})
+
 	it('writes an exact former publishing chain including framework journeys and trailing gates', () => {
 		for (const target of [
 			createBlueprint('sample', {
@@ -1174,10 +1213,10 @@ describe('manifestToWritableScripts', () => {
 			const helpers = target.journey
 				? ` && npm run test:journey${target.extensions.length > 0 ? ' && npm run test:journey:vue' : ''}`
 				: ''
-			const former = command.replace(
-				'npm run test:src',
-				`npm run test:src && npm run test:app${helpers}`,
-			)
+			const former = blueprintToGate(target)
+				.map((name) => `npm run ${name}`)
+				.join(' && ')
+				.replace('npm run test:src', `npm run test:src && npm run test:app${helpers}`)
 			expect(
 				manifestToWritableScripts(
 					JSON.stringify({ scripts: { ...scripts, test: former } }),
@@ -1209,27 +1248,32 @@ describe('manifestToWritableScripts', () => {
 	})
 
 	it('writes the planned test chain over a generated predecessor that predates a planned step', () => {
-		const predecessor = chain.replace(' && npm run test:setup:browser', '')
+		const predecessor = chain.replace(' --project setup:browser', '')
 		expect(predecessor).not.toBe(chain)
 		const manifest = JSON.stringify({ scripts: { ...planned, test: predecessor } })
 		expect(manifestToWritableScripts(manifest, blueprint)).toStrictEqual([
 			...writable,
 			{ name: 'test', command: chain, accepted: [predecessor] },
 		])
-		// A chain missing several planned steps is still a predecessor, and the
+		// A chain of former steps missing a planned step is a predecessor too, and the
 		// spacing around each separator decides nothing.
-		const sparse = 'npm run test:src&&npm run test:config'
-		expect(
-			manifestToWritableScripts(JSON.stringify({ scripts: { test: sparse } }), blueprint).at(-1),
-		).toStrictEqual({ name: 'test', command: chain, accepted: [sparse] })
+		const former = blueprintToGate(blueprint).map((name) => `npm run ${name}`)
+		for (const sparse of [
+			former.filter((step) => step !== 'npm run test:setup:browser').join(' && '),
+			'npm run test:src&&npm run test:config',
+		]) {
+			expect(
+				manifestToWritableScripts(JSON.stringify({ scripts: { test: sparse } }), blueprint).at(-1),
+			).toStrictEqual({ name: 'test', command: chain, accepted: [sparse] })
+		}
 	})
 
 	it('leaves a test chain the package owns out of the writable set', () => {
 		const owned = [
 			// A step the plan does not generate.
 			`${chain} && npm run check`,
-			chain.replace(' && npm run test:setup:browser', ' && npm run check'),
-			// The planned steps out of order, in a chain shorter than the planned one
+			`${chain.replace(' --project setup:browser', '')} && npm run check`,
+			// The former steps out of order, in a chain shorter than the former one
 			// so the order walk decides it rather than the length.
 			'npm run test:config && npm run test:policy',
 			// The planned chain itself needs no write.
@@ -1243,22 +1287,23 @@ describe('manifestToWritableScripts', () => {
 		}
 	})
 
-	it('leaves the chain with the package where the planned chain adds an aggregate the manifest lacks', () => {
+	it('leaves the chain with the package where a former step names an aggregate the manifest lacks', () => {
 		const grown = createBlueprint('sample', { app: ['core'] })
 		const born = blueprintToScripts(createBlueprint('sample'))
 		const target = requireValue(blueprintToScripts(grown).test)
-		expect(target).toContain('npm run test:app')
+		const declared = 'npm run test:policy && npm run test:config'
+		expect(blueprintToGate(grown)).toContain('test:app')
 		expect(born).not.toHaveProperty('test:app')
 		expect(blueprintToWritableScripts(grown).map(({ name }) => name)).not.toContain('test:app')
-		expect(manifestToWritableScripts(JSON.stringify({ scripts: born }), grown)).toStrictEqual(
-			blueprintToWritableScripts(grown),
-		)
+		expect(
+			manifestToWritableScripts(JSON.stringify({ scripts: { ...born, test: declared } }), grown),
+		).toStrictEqual(blueprintToWritableScripts(grown))
 		// The control: the same chain over a manifest that declares the aggregate,
 		// whatever its value, takes the planned chain.
-		const declared = { ...born, 'test:app': 'vitest run --project app:core' }
+		const aggregate = { ...born, test: declared, 'test:app': 'vitest run --project app:core' }
 		expect(
-			manifestToWritableScripts(JSON.stringify({ scripts: declared }), grown).at(-1),
-		).toStrictEqual({ name: 'test', command: target, accepted: [born.test] })
+			manifestToWritableScripts(JSON.stringify({ scripts: aggregate }), grown).at(-1),
+		).toStrictEqual({ name: 'test', command: target, accepted: [declared] })
 	})
 
 	it('writes the planned build:app chain over a generated predecessor', () => {

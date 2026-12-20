@@ -45,6 +45,7 @@ import {
 	AXES,
 	BASE_DEV_DEPENDENCIES,
 	blueprintToDevDependencies,
+	blueprintToGate,
 	blueprintToScripts,
 	blueprintToWritableScripts,
 	CATALOG_AGENT_PATH,
@@ -605,10 +606,13 @@ export function sheetTestToQuestion(
  * whose declared chain is a generated predecessor of it.
  *
  * @remarks
- * A publishing manifest's byte-exact former generated `test` chain also joins the writable
- * region: the planned chain with its generated application and journey invocations after
- * `test:src`. A chain that differs in spacing, order, or another step does not match that
- * predecessor.
+ * A manifest's byte-exact former generated `test` chain also joins the writable region: the
+ * `npm run` call of each script `blueprintToGate` lists, joined by `&&`, which ran one Vitest
+ * invocation per script before the planned chain consolidated them. A publishing manifest's
+ * former chain with its generated application and journey invocations after `test:src` joins
+ * too. A chain that differs in spacing, order, or another step does not match those
+ * predecessors by byte, and a chain that runs fewer of the former steps than the former chain
+ * matches them step by step as the following paragraph reads.
  *
  * A declared `test`, `test:src`, `check:src`, `build:src`, or `build:app` chain is a generated
  * predecessor when it runs fewer `&&` steps or fewer `--project` values than the planned chain,
@@ -634,46 +638,55 @@ export function manifestToWritableScripts(
 	const parsed = parseJSON(manifest)
 	const scripts = isRecord(parsed) && isRecord(parsed.scripts) ? parsed.scripts : {}
 	const supplied = new Set(writable.map(({ name }) => name))
+	// The gate a manifest declared before its scripts consolidated into one Vitest invocation.
+	const gate = blueprintToGate(blueprint).map((name) => `npm run ${name}`)
+	const former = gate.join(' && ')
+	const helpers =
+		generated.prepublishOnly !== undefined && isRecord(parsed) && parsed.private !== true
+			? Object.keys(generated)
+					.filter((name) => name === 'test:app' || /^test:journey(:|$)/u.test(name))
+					.map((name) => `npm run ${name}`)
+			: []
+	const formers = [
+		former,
+		...(helpers.length > 0
+			? [
+					gate
+						.flatMap((step) => (step === 'npm run test:src' ? [step, ...helpers] : [step]))
+						.join(' && '),
+				]
+			: []),
+	]
 	const chains = CHAIN_SCRIPTS.flatMap((chain): readonly ManifestScript[] => {
 		const planned = generated[chain]
 		const declared = scripts[chain]
 		if (planned === undefined || !isString(declared)) return []
 		const landed = [{ name: chain, command: planned, accepted: [declared] }]
-		if (
-			chain === 'test' &&
-			generated.prepublishOnly !== undefined &&
-			isRecord(parsed) &&
-			parsed.private !== true
-		) {
-			const helpers = Object.keys(generated).filter(
-				(name) => name === 'test:app' || /^test:journey(:|$)/u.test(name),
-			)
-			const former = planned.replace(
-				'npm run test:src',
-				['npm run test:src', ...helpers.map((name) => `npm run ${name}`)].join(' && '),
-			)
-			if (helpers.length > 0 && declared === former) return landed
-		}
+		if (chain === 'test' && formers.includes(declared)) return landed
 		const steps = declared.split('&&').map((step) => step.trim())
-		const expected = planned.split('&&').map((step) => step.trim())
-		if (steps.length > expected.length) return []
-		// Each declared step must match a planned step in the planned order, so every search resumes
-		// where the previous match stopped.
-		const resumed = expected.entries()
-		const matched = steps.map((step) => resumed.find(([, entry]) => matchesStep(step, entry))?.[0])
-		if (matched.some((index) => index === undefined)) return []
-		// A chain matching every planned step whole is the planned chain, respaced at most.
-		const partial =
-			steps.length < expected.length ||
-			steps.some((step, position) => step !== expected[matched[position] ?? -1])
-		if (!partial) return []
-		const reachable = expected.every((step, index) => {
-			if (matched.includes(index)) return true
-			if (step.startsWith('vitest ')) return true
-			const name = /^npm run (\S+)$/.exec(step)?.[1]
-			return name !== undefined && (supplied.has(name) || isString(scripts[name]))
+		const predecessor = (chain === 'test' ? [planned, former] : [planned]).some((candidate) => {
+			const expected = candidate.split('&&').map((step) => step.trim())
+			if (steps.length > expected.length) return false
+			// Each declared step must match a planned step in the planned order, so every search resumes
+			// where the previous match stopped.
+			const resumed = expected.entries()
+			const matched = steps.map(
+				(step) => resumed.find(([, entry]) => matchesStep(step, entry))?.[0],
+			)
+			if (matched.some((index) => index === undefined)) return false
+			// A chain matching every planned step whole is the planned chain, respaced at most.
+			const partial =
+				steps.length < expected.length ||
+				steps.some((step, position) => step !== expected[matched[position] ?? -1])
+			if (!partial) return false
+			return expected.every((step, index) => {
+				if (matched.includes(index)) return true
+				if (step.startsWith('vitest ')) return true
+				const name = /^npm run (\S+)$/.exec(step)?.[1]
+				return name !== undefined && (supplied.has(name) || isString(scripts[name]))
+			})
 		})
-		return reachable ? landed : []
+		return predecessor ? landed : []
 	})
 	return [...writable, ...chains]
 }

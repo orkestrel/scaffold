@@ -45,7 +45,7 @@
 		"check": "tsc --noEmit --project tsconfig.json && npm run check:src",
 		"check:src": "npm run check:src:core",
 		"check:src:core": "tsc --noEmit -p configs/src/tsconfig.core.json",
-		"test": "npm run test:src && npm run test:policy && npm run test:config",
+		"test": "vitest run --config vite.config.ts --no-cache --project src:core --project policy --project config",
 		"test:src": "vitest run --config vite.config.ts --no-cache --project src:core",
 		"test:src:core": "vitest run --config vite.config.ts --no-cache --project src:core",
 		"test:policy": "vitest run --config vite.config.ts --no-cache --project policy",

@@ -627,7 +627,7 @@ await new GuideCommand({
 			expect(scripts['check:src:print']).toBe('tsc --noEmit -p configs/src/tsconfig.print.json')
 			expect(scripts['test:src:print']).toBe(`npm run build:src:print && ${project}`)
 			expect(scripts).not.toHaveProperty('test:setup:browser')
-			expect(scripts.test).not.toContain('npm run test:setup:browser')
+			expect(scripts.test).not.toContain('--project setup:browser')
 			const authored = { ...blueprint, setup: ['browser'] as const }
 			const selected = blueprintToScripts(authored)
 			expect(selected['test:setup:browser']).toBe(`${vitest} --project setup:browser`)
@@ -1182,9 +1182,10 @@ await new GuideCommand({
 			const scripts = blueprintToScripts(blueprint)
 			expect(scripts['test:journey']).toBe(command)
 			expect(scripts['test:journey:vue']).toBe(`${command} --mode vue`)
-			const chain = 'npm run test:app && npm run test:journey && npm run test:journey:vue'
-			expect(scripts.test).not.toMatch(/test:(app|journey)(:|\b)/u)
+			const chain = 'npm run test:journey && npm run test:journey:vue'
+			expect(scripts.test).not.toMatch(/test:(app|journey)(:|\b)|--project app:/u)
 			expect(blueprintToScripts({ ...blueprint, src: [] }).test).toContain(chain)
+			expect(blueprintToScripts({ ...blueprint, src: [] }).test).toContain('--project app:')
 			const vite = blueprintToRootVite(blueprint)
 			expect(vite).toContain('\tmode?: string,\n\toverride?: UserConfig,\n): UserConfig {')
 			expect(vite).toContain('const application = resolveApplication(mode, applications)')
@@ -1306,7 +1307,7 @@ await new GuideCommand({
 			const scripts = blueprintToScripts(blueprint)
 			const vitest = 'vitest run --config vite.config.ts --no-cache'
 			expect(scripts['test:setup']).toBe(`${vitest} --project setup`)
-			expect(scripts.test).toContain('npm run test:setup')
+			expect(scripts.test).toMatch(/--project setup(?: |$)/u)
 		})
 
 		it('reports the migration guard to an unscoped audit as a non-blocking question', async () => {

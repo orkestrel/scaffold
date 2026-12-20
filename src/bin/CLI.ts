@@ -1724,7 +1724,7 @@ export class CLI implements CLIInterface {
 			) {
 				return {
 					field: 'projects',
-					message: `The manifest at ${target} does not invoke npm run test:journey from its test chain. Add npm run test:journey after npm run test:app.`,
+					message: `The manifest at ${target} does not invoke npm run test:journey from its test chain. Add npm run test:journey after the vitest run step that selects the application projects.`,
 					blocking: false,
 					groups: ['configs'],
 				}
