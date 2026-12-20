@@ -16,6 +16,7 @@
 | 2026-12-20 | Ruling: work the remaining library repos on origin `main`; skip `kiln`, `veneer`, and every app | user | `plan.md` § Rulings |
 | 2026-12-20 | Ruling: fix the Linux test failures in the library repos | user | `plan.md` § State |
 | 2026-12-20 | Ruling: adopt scaffold `0.0.173` in every repo; work `kiln` on Linux to production grade | user | `plan.md` § Rulings |
+| 2026-12-20 | Ruling: allow Python for `kiln`'s tests | user | `plan.md` § Rulings |
 | 2026-12-20 | Unit: `server` queued pipelined body failure case, portable across Node parsers | `builder`, Claude Sonnet 5.5 | `plan.md` § State |
 | 2026-12-20 | Unit: `probe` five Linux-failing cases | `builder`, Claude Sonnet 5.5 | `plan.md` § State |
 | 2026-12-20 | Unit: `browser` failed-download removal hold on POSIX hosts | `builder`, Claude Sonnet 5.5 | `plan.md` § State |
