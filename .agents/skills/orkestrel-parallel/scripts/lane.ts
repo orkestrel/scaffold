@@ -85,6 +85,9 @@
 // nor the file. A variable the caller set passes through unchanged. The record names the file when it
 // exists, and after an injected run the lane removes the `tmp/runs/lane-*.jsonl` files older than
 // `HISTORY_AGE_MS` or past the newest `PROGRESS_FILES` (128), and no other file.
+// Cache: a test command reads `ORKESTREL_TEST_CACHE` set to `1` unless the caller set it to a value
+// that is not empty, which passes through unchanged; a release command reads no such variable,
+// whatever the caller set; any other command reads the variable as the caller set it.
 // `--history` prints each history key whose fresh records name the working directory, or `--cwd DIR`,
 // or every key with `--all`: its lane and basis read against the live limits, its run count, its
 // latest and median duration, its latest wait, its peaks, its exit code, its age, its commit, and its
@@ -619,6 +622,26 @@ export const PROGRESS_PLUGIN_FILES = Object.freeze([
 	'vite.config.js',
 	'vite.config.mjs',
 ] as const)
+
+/** Holds the variable that turns on the on-disk result cache of `@orkestrel/test`, which reads only the value `1`. */
+export const CACHE_VARIABLE = 'ORKESTREL_TEST_CACHE'
+
+/** Lists the words that name a release step: a publish and the `prepublishOnly`, `prepack`, and `prepare` hooks. */
+export const RELEASE_WORDS: readonly string[] = ['publish', 'prepublishonly', 'prepack', 'prepare']
+
+/** Lists the script names that run the release chain: its step runner `steps` and its driver `chain`. */
+export const RELEASE_TOOLS: readonly string[] = ['steps', 'chain']
+
+/**
+ * Lists the `test:` package scripts that run no test suite: the pack-and-install suite, each live
+ * service's suite under the `test:service:` prefix, and the benchmark run. {@link matchesHeavyName}
+ * reads an entry ending in `:` as a prefix.
+ */
+export const UNCACHED_SCRIPTS: readonly string[] = [
+	'test:distribution',
+	'test:service:',
+	'test:bench',
+]
 
 /** Matches a commit a checkout's `HEAD` or ref names: 40 lowercase hex digits. */
 export const COMMIT_PATTERN = /^[0-9a-f]{40}$/u
@@ -4182,6 +4205,91 @@ export function readSeed(command: readonly string[]): Seed | undefined {
 }
 
 /**
+ * Checks whether a command runs tests: a scoped test run, a full suite, or a run of several projects.
+ *
+ * @remarks
+ * The command reads as {@link readSeed} reads it. A word {@link HEAVY_WORDS} lists, a script
+ * {@link UNCACHED_SCRIPTS} names, a project {@link HEAVY_PROJECTS} names, and a Vitest mode other
+ * than `run` read as no test run.
+ *
+ * @param command - The command and its arguments.
+ * @returns True for a package manager's `test` or `t` verb, its `test` script or a `test:` script,
+ * and a Vitest `run`; false otherwise.
+ */
+export function matchesTestCommand(command: readonly string[]): boolean {
+	const normalized = normalizeCommand(command)
+	if (readWords(normalized.slice(1)).some((word) => HEAVY_WORDS.includes(word))) return false
+	const [tool, ...args] = readTool(normalized)
+	if (tool === undefined) return false
+	if (MANAGERS.includes(tool)) {
+		const [verb, script] = readOperands(args, MANAGER_VALUE_FLAGS[tool] ?? [])
+		if (verb === 'test' || verb === 't') return true
+		return (
+			(verb === 'run' || verb === 'run-script') &&
+			script !== undefined &&
+			(script === 'test' || SCOPED_SCRIPT.test(script)) &&
+			!matchesHeavyName(script, UNCACHED_SCRIPTS)
+		)
+	}
+	if (tool !== 'vitest') return false
+	const [mode] = readOperands(args, VITEST_VALUE_FLAGS)
+	return (
+		mode === 'run' &&
+		!readProjects(args).some((project) => matchesHeavyName(project, HEAVY_PROJECTS))
+	)
+}
+
+/**
+ * Checks whether a command runs a release step.
+ *
+ * @remarks
+ * The command reads as the words {@link readWords} splits from every argument, the executable
+ * included, so a path contributes its base name alone.
+ *
+ * @param command - The command and its arguments.
+ * @returns True when the command runs a script {@link RELEASE_TOOLS} lists, a word
+ * {@link RELEASE_WORDS} lists appears, or `mode` precedes `release`, as in `--mode release` and
+ * `--mode=release`; false otherwise.
+ */
+export function matchesReleaseCommand(command: readonly string[]): boolean {
+	const [tool] = readTool(normalizeCommand(command))
+	if (tool !== undefined && RELEASE_TOOLS.includes(tool)) return true
+	const words = readWords(command)
+	return words.some(
+		(word, index) =>
+			RELEASE_WORDS.includes(word) || (word === 'mode' && words[index + 1] === 'release'),
+	)
+}
+
+/**
+ * Resolves the environment a command reads {@link CACHE_VARIABLE} from.
+ *
+ * @remarks
+ * A release command, as {@link matchesReleaseCommand} reads it, drops the variable under any case,
+ * whatever the caller set. A test command, as {@link matchesTestCommand} reads it, sets the variable
+ * to `1` unless the caller set a value that is not empty, read by its name folded to lower case,
+ * which passes through unchanged. Any other command leaves the environment unchanged.
+ *
+ * @param base - The environment the launcher would inherit.
+ * @param command - The command and its arguments.
+ * @returns The resolved environment.
+ */
+export function resolveCacheEnvironment(
+	base: Readonly<Record<string, string | undefined>>,
+	command: readonly string[],
+): Readonly<Record<string, string | undefined>> {
+	const name = CACHE_VARIABLE.toLowerCase()
+	if (matchesReleaseCommand(command)) {
+		return Object.fromEntries(Object.entries(base).filter(([key]) => key.toLowerCase() !== name))
+	}
+	if (!matchesTestCommand(command)) return base
+	const provided = Object.entries(base).some(
+		([key, value]) => key.toLowerCase() === name && value !== undefined && value !== '',
+	)
+	return provided ? base : buildEnvironment(base, { [CACHE_VARIABLE]: '1' })
+}
+
+/**
  * Reads the Vitest projects a command names outside value-taking flags, in both the separate and
  * the equals form.
  *
@@ -6462,7 +6570,7 @@ export function buildEnvironment(
  * A host other than Windows starts it as a group leader, so the launcher's id is the group a
  * handover reads. The launcher and the command inherit the marker, which the launcher's `--detach`
  * refuses. A progress path, given when the lane injects one, reaches both in
- * {@link PROGRESS_VARIABLE}.
+ * {@link PROGRESS_VARIABLE}, and {@link resolveCacheEnvironment} decides {@link CACHE_VARIABLE}.
  *
  * @param launcher - The launcher's path.
  * @param options - The run.
@@ -6492,7 +6600,7 @@ export function startLauncher(
 			stdio: ['ignore', 'pipe', 'inherit'],
 			windowsHide: true,
 			detached: process.platform !== 'win32',
-			env: buildEnvironment(process.env, {
+			env: buildEnvironment(resolveCacheEnvironment(process.env, options.command), {
 				[LANE_VARIABLE]: options.label,
 				...(progress === undefined ? {} : { [PROGRESS_VARIABLE]: progress }),
 			}),

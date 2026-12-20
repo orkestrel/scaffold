@@ -125,6 +125,8 @@ Apply this section when peer sessions on one machine share host execution capaci
 - Keep at most one heavy ticket queued per session (counting subagents and child tasks), hold exit-69 reruns until it starts, and queue no heavy ticket inside an announced priority `window`.
 - Withdraw an unstarted ticket when a peer requests it, never stop a running ticket for a peer, and pass commands directly after `--` (never through `bash -c`).
 - Start no `--detach` run inside a ticket (`ORKESTREL_LANE` causes `launch.ts --detach` to exit `64`); detach only runs named in the `orkestrel-dispatch` skill's reference Long-running commands § Launch ownership.
+- Leave `ORKESTREL_TEST_CACHE` unset for lane runs: `scripts/lane.ts` sets it to `1` on a test command and removes it from a release command; export `0` to run a test command uncached.
+- Treat a command naming `publish`, `prepublishOnly`, `prepack`, `prepare`, or `--mode release`, or running the release chain's `steps` or `chain` script, as a release command.
 - Classify cross-session contention per `.agents/skills/orkestrel-dispatch/SKILL.md` § Write the brief and rerun interrupted units alone after the window clears.
 - When neither the board nor a direct message reaches a peer session, coordinate through one tracked file holding owned paths and a log, and delete it when closed.
 

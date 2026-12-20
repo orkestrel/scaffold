@@ -91,6 +91,10 @@ import {
 	matchLaneParts,
 	PROGRESS_FILES,
 	PROGRESS_VARIABLE,
+	CACHE_VARIABLE,
+	matchesReleaseCommand,
+	matchesTestCommand,
+	resolveCacheEnvironment,
 	pruneProgress,
 	ADMISSION_FILE,
 	acquireClaim,
@@ -5212,6 +5216,225 @@ describe('lane.ts', () => {
 			expect(
 				buildEnvironment({ orkestrel_lane: 'stale', Path: 'lead' }, { [LANE_VARIABLE]: 'marked' }),
 			).toEqual({ Path: 'lead', ORKESTREL_LANE: 'marked' })
+		})
+	})
+
+	describe('the test result cache', () => {
+		it.for([
+			{ name: 'npm publish', command: ['npm', 'publish'], test: false, release: true },
+			{
+				name: 'npm run prepublishOnly',
+				command: ['npm', 'run', 'prepublishOnly'],
+				test: false,
+				release: true,
+			},
+			{ name: 'npm run prepack', command: ['npm', 'run', 'prepack'], test: false, release: true },
+			{ name: 'npm run prepare', command: ['npm', 'run', 'prepare'], test: false, release: true },
+			{
+				name: 'the release chain step runner',
+				command: [
+					'node',
+					'.agents/skills/orkestrel-publish/scripts/steps.ts',
+					'--journal',
+					'tmp/chain',
+				],
+				test: false,
+				release: true,
+			},
+			{
+				name: 'the release chain driver',
+				command: [
+					'node',
+					'.agents/skills/orkestrel-publish/scripts/chain.ts',
+					'--journal',
+					'tmp/chain',
+				],
+				test: false,
+				release: true,
+			},
+			{
+				name: 'a test run whose path names a chain directory',
+				command: ['npx', 'vitest', 'run', 'tests/chain/a.test.ts'],
+				test: true,
+				release: false,
+			},
+			{
+				name: 'vitest run --mode release',
+				command: ['vitest', 'run', '--mode', 'release'],
+				test: true,
+				release: true,
+			},
+			{
+				name: 'vitest run --mode=release',
+				command: ['vitest', 'run', '--mode=release'],
+				test: true,
+				release: true,
+			},
+			{
+				name: 'npx vitest run --project tree',
+				command: ['npx', 'vitest', 'run', '--project', 'tree'],
+				test: true,
+				release: false,
+			},
+			{ name: 'npm test', command: ['npm', 'test'], test: true, release: false },
+			{ name: 'npm test through npm-cli', command: [...NPM, 'test'], test: true, release: false },
+			{
+				name: 'npm run test:src:core',
+				command: ['npm', 'run', 'test:src:core'],
+				test: true,
+				release: false,
+			},
+			{ name: 'npm run test:src', command: ['npm', 'run', 'test:src'], test: true, release: false },
+			{
+				name: 'a scoped Vitest file run',
+				command: [...VITEST, 'tests/a.test.ts'],
+				test: true,
+				release: false,
+			},
+			{
+				name: 'vitest run over several projects',
+				command: ['vitest', 'run', '--project', 'setup', '--project', 'skills'],
+				test: true,
+				release: false,
+			},
+			{
+				name: 'npm run test:distribution',
+				command: ['npm', 'run', 'test:distribution'],
+				test: false,
+				release: false,
+			},
+			{
+				name: 'npm run test:service:ollama',
+				command: ['npm', 'run', 'test:service:ollama'],
+				test: false,
+				release: false,
+			},
+			{
+				name: 'npm run test:bench',
+				command: ['npm', 'run', 'test:bench'],
+				test: false,
+				release: false,
+			},
+			{
+				name: 'npm run test:journey',
+				command: ['npm', 'run', 'test:journey'],
+				test: false,
+				release: false,
+			},
+			{
+				name: 'vitest run --project distribution',
+				command: ['vitest', 'run', '--project', 'distribution'],
+				test: false,
+				release: false,
+			},
+			{ name: 'vitest bench', command: ['vitest', 'bench'], test: false, release: false },
+			{
+				name: 'npx oxfmt --check .',
+				command: ['npx', 'oxfmt', '--check', '.'],
+				test: false,
+				release: false,
+			},
+			{
+				name: 'npm run format:check',
+				command: ['npm', 'run', 'format:check'],
+				test: false,
+				release: false,
+			},
+			{
+				name: 'npx tsc --noEmit',
+				command: ['npx', 'tsc', '--noEmit'],
+				test: false,
+				release: false,
+			},
+			{ name: 'npm ci', command: ['npm', 'ci'], test: false, release: false },
+			{ name: 'npm pack', command: ['npm', 'pack'], test: false, release: false },
+		])('classifies $name as test $test and release $release', ({ command, test, release }) => {
+			expect(matchesTestCommand(command)).toBe(test)
+			expect(matchesReleaseCommand(command)).toBe(release)
+		})
+
+		it('drops the variable from a release command under any case and sets it on a test command the caller left unset or empty', () => {
+			expect(CACHE_VARIABLE).toBe('ORKESTREL_TEST_CACHE')
+			expect(
+				resolveCacheEnvironment({ orkestrel_test_cache: '1', Path: 'lead' }, ['npm', 'publish']),
+			).toEqual({ Path: 'lead' })
+			expect(resolveCacheEnvironment({ Path: 'lead' }, ['npm', 'test'])).toEqual({
+				Path: 'lead',
+				ORKESTREL_TEST_CACHE: '1',
+			})
+			expect(resolveCacheEnvironment({ ORKESTREL_TEST_CACHE: '' }, ['npm', 'test'])).toEqual({
+				ORKESTREL_TEST_CACHE: '1',
+			})
+			expect(resolveCacheEnvironment({ orkestrel_test_cache: '0' }, ['npm', 'test'])).toEqual({
+				orkestrel_test_cache: '0',
+			})
+			expect(resolveCacheEnvironment({ Path: 'lead' }, ['npx', 'oxfmt', '--check'])).toEqual({
+				Path: 'lead',
+			})
+		})
+
+		it.for([
+			{
+				name: 'a scoped test run the caller left unset',
+				script: 'vitest.mjs',
+				args: ['run', '--project', 'skills'],
+				caller: {},
+				reading: '1',
+			},
+			{
+				name: 'a release run the caller set to 1',
+				script: 'vitest.mjs',
+				args: ['run', '--project', 'skills', '--mode', 'release'],
+				caller: { ORKESTREL_TEST_CACHE: '1' },
+				reading: 'undefined',
+			},
+			{
+				name: 'a scoped test run the caller set to 0',
+				script: 'vitest.mjs',
+				args: ['run', '--project', 'skills'],
+				caller: { ORKESTREL_TEST_CACHE: '0' },
+				reading: '0',
+			},
+			{
+				name: 'a format check the caller left unset',
+				script: 'oxfmt.mjs',
+				args: ['--check', '.'],
+				caller: {},
+				reading: 'undefined',
+			},
+		])('leaves $reading in ORKESTREL_TEST_CACHE for $name', ({ script, args, caller, reading }) => {
+			const scratch = createScratch({ prefix: 'lane-cache-' })
+			onTestFinished(() => scratch.destroy())
+			scratch.ensure('root')
+			scratch.ensure('journals')
+			scratch.write(script, 'process.stdout.write(String(process.env.ORKESTREL_TEST_CACHE))\n')
+			const run = spawnSync(
+				process.execPath,
+				[
+					join(WORKSPACE_ROOT, LANE_SCRIPT),
+					...renderLaneFlags(join(scratch.path, 'root'), join(scratch.path, 'journals'), 'cache'),
+					'--',
+					process.execPath,
+					join(scratch.path, script),
+					...args,
+				],
+				{
+					cwd: WORKSPACE_ROOT,
+					encoding: 'utf8',
+					windowsHide: true,
+					// The caller's own export, absent or set, is the input under test, so the suite's is dropped.
+					env: {
+						...Object.fromEntries(
+							Object.entries(process.env).filter(
+								([name]) => name.toLowerCase() !== 'orkestrel_test_cache',
+							),
+						),
+						...caller,
+					},
+				},
+			)
+			expect(run.status).toBe(0)
+			expect(readFileSync(join(scratch.path, 'journals', 'cache.jsonl'), 'utf8')).toBe(reading)
 		})
 	})
 

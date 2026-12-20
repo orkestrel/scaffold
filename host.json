@@ -502,7 +502,7 @@
 			"storage": "agents/skills/orkestrel-parallel/SKILL.md",
 			"destination": ".agents/skills/orkestrel-parallel/SKILL.md",
 			"executable": false,
-			"digest": "56a8f1464a26a1118ac6a6d095f00f3eeffcfc61ff3fb5b7b60d17f32bb08523"
+			"digest": "08605b42ef13a1d9df3e4da702e98b81ccf573ef3d834924cc330bbe0a727f18"
 		},
 		{
 			"storage": "agents/skills/orkestrel-parallel/agents/openai.yaml",
@@ -562,7 +562,7 @@
 			"storage": "agents/skills/orkestrel-parallel/scripts/lane.ts",
 			"destination": ".agents/skills/orkestrel-parallel/scripts/lane.ts",
 			"executable": false,
-			"digest": "a6d9d5ffe6237e84582957125f2289b51dba3c7a160c995b46cc8c4317325c61"
+			"digest": "b09c393378695b89beca02ecbd46813f6eb249e7fef065cb78e944a30d25d5f0"
 		},
 		{
 			"storage": "agents/skills/orkestrel-polish/SKILL.md",
@@ -1522,7 +1522,7 @@
 			"storage": "guides/scaffold.md",
 			"destination": "guides/scaffold.md",
 			"executable": false,
-			"digest": "c55dc27fd7ff30c0b84f7b16e6ba5c38540b1fad3f59c1c59cb2e13f516ce791"
+			"digest": "0b00385854cd11433be8b22ddb5c98d59de84611f0160071b84bf4ab52584062"
 		},
 		{
 			"storage": "guides/sea.md",
@@ -1660,7 +1660,7 @@
 			"storage": "tests/config.test.ts",
 			"destination": "tests/config.test.ts",
 			"executable": false,
-			"digest": "d45febf362dd4938c8ac172882912ad977bd25e4ce98b3c24ce0f0c2efd9c1b3"
+			"digest": "02df048c66e9adaabc1112893b239e1fcd546777759fcadce5d9ea2808a8964e"
 		},
 		{
 			"storage": "tests/policy.test.ts",
@@ -1749,5 +1749,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "ee0b5fd19198d0cfbe45b82a540617e610f3c7e4eb62599f5448c35a5fc96e44"
+	"digest": "41b003e6a6b6f75146b7e4e1a02b551dad840c963ac19217f7cfe0e4fe4c629f"
 }

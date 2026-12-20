@@ -991,8 +991,8 @@ customized command. The rest of the manifest remains birth-owned.
 
 The `skills` fact follows the same rule. The exact-case `configs/agents/tsconfig.skills.json`
 wrapper selects it; the root configuration then defines and registers the `skills` project over
-`tests/agents/**/*.test.ts`, and the manifest gains `test:skills` in the `test` chain and
-`check:skills` in the `check` chain. The scaffold checkout carries that wrapper because it ships the
+`tests/agents/**/*.test.ts`, and the manifest gains `test:skills`, a `--project skills` flag in
+the `test` Vitest invocation, and `check:skills` in the `check` chain. The scaffold checkout carries that wrapper because it ships the
 skill scripts under `.agents/skills/*/scripts/` with their mirrored proofs.
 
 The plan-reading verbs compare the Vitest project set named by the target manifest with the
@@ -1460,7 +1460,7 @@ predecessor `test` chain it writes the planned chain too, so it registers the pr
 still refuses to register a project that a maintainer-owned gate chain does not reach.
 
 When you add a structural proof to a workspace whose `test` chain the package owns, write the file
-and invoke its planned `test:<project>` script from a gate chain. Then run `repair`; it appends the
+and add `--project <project>` to the gate's single `vitest run` step. Then run `repair`; it appends the
 direct script, regenerates the root configuration, and registers the project. Over a generated
 predecessor `test` chain, write the file and run `repair`. `audit` reports whichever piece is still
 outstanding at each step.

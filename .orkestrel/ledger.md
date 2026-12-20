@@ -73,3 +73,4 @@
 | 2026-12-20 | Unit: SC5 gate case refuses a required label under any spelling | `builder`, Claude Sonnet 5.5 | `plan.md` § State |
 | 2026-12-20 | Unit: review fixes in `ollama`, `process`, and `timeout` (digest memo removal, start in hooks, browser cleanup) | `builder`, Claude Sonnet 5.5 | `plan.md` § State |
 | 2026-12-20 | Unit: SC3 release step runner match and Bar-D rig for SC1 | `Orchestrator`, Claude Sonnet 5.5 | `plan.md` § State |
+| 2026-12-20 | Unit: verify the `skills`, `config`, and `policy` projects after the `host.json` refresh | `verifier`, Claude Haiku 5.5 | `plan.md` § State |
