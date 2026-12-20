@@ -68,3 +68,5 @@
 | 2026-12-20 | Unit: SC3 lane runner sets and removes `ORKESTREL_TEST_CACHE` per child command | `opus`, Claude Opus 5.5 | `plan.md` § State |
 | 2026-12-20 | Unit: Bar-F wall readings of the file units, reverts, and `KILL` rows | `Orchestrator`, Claude Sonnet 5.5 | `.orkestrel/kills.md` |
 | 2026-12-20 | Unit: fourth independent falsify review of the result cache after fix round 3 | `reviewer`, Claude Opus 5.5 | `plan.md` § State |
+| 2026-12-20 | Unit: TP1 fix round 4 (layout-complete integrity, descriptor read gate, stored-control rule, exact stale pattern, prose, missing proofs) | `opus`, Claude Opus 5.5 | `plan.md` § State |
+| 2026-12-20 | Unit: independent review of the kept file units, SC3, and SC5 | `reviewer`, Claude Opus 5.5 | `plan.md` § State |
