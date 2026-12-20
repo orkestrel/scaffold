@@ -44,3 +44,21 @@
 | 2026-12-20 | Units: cache audit lanes A1, A2, B1, B2, B3, C1, C2, D1, D2, E1, E2 over 60 package checkouts | `distiller`, Claude Haiku 5.5 | `plan.md` § State |
 | 2026-12-20 | Units: cache audit lanes T (`@orkestrel/test`) and S (scaffold tests) | `distiller`, Claude Sonnet 5.5 | `plan.md` § State |
 | 2026-12-20 | Unit: cache audit lane V (Vitest 5.1.0 cache and worker semantics from installed sources) | `researcher`, Claude Sonnet 5.5 | `plan.md` § State |
+| 2026-12-20 | Units: cache audit residual lanes R1 to R10 over the packages the first round left partial | `distiller`, Claude Sonnet 5.5 | `plan.md` § State |
+| 2026-12-20 | Unit: cache audit plan, design, and decisions over all lane reports | `planner`, Claude Opus 5.5 | `plan.md` § State |
+| 2026-12-20 | Unit: P1 probe of root `globalSetup` and `provide` across two browser projects in `mcp` | `builder`, Claude Sonnet 5.5 | `plan.md` § State |
+| 2026-12-20 | Unit: TP1 verdict cache types in `@orkestrel/test` (stops at Checkpoint A) | `opus`, Claude Opus 5.5 | `plan.md` § State |
+| 2026-12-20 | Unit: TP2 per-file server fixture build and one matrix case list in `@orkestrel/test` | `builder`, Claude Sonnet 5.5 | `plan.md` § State |
+| 2026-12-20 | Unit: SC4 shared staged host, audit server, born template, and fleet manifest in scaffold CLI tests | `builder`, Claude Sonnet 5.5 | `plan.md` § State |
+| 2026-12-20 | Unit: SC1 non-release npm cache and batched `tsc` in the scaffold distribution module | `opus`, Claude Opus 5.5 | `plan.md` § State |
+| 2026-12-20 | Units: PK-A to PK-E matrix-case hoists in 19 packages | `builder`, Claude Sonnet 5.5 | `plan.md` § State |
+| 2026-12-20 | Units: PK-F, PK-G, PK-H, PK-I, PK-J, PK-L, PK-M hoists and import-time reads in `router`, `browser`, `mcp`, `lsp`, `codec`, `ollama`, `indexeddb`, `timeout`, `sqlite`, `jsonrpc` | `builder`, Claude Sonnet 5.5 | `plan.md` § State |
+| 2026-12-20 | Unit: PK-K per-file build template in `study` | `opus`, Claude Opus 5.5 | `plan.md` § State |
+| 2026-12-20 | Unit: SC2 root `test.globalSetup` emission and rule line in scaffold | `opus`, Claude Opus 5.5 | `plan.md` § State |
+| 2026-12-20 | Unit: TP3 shared chooser browser per `describe` in `@orkestrel/test` | `builder`, Claude Sonnet 5.5 | `plan.md` § State |
+| 2026-12-20 | Unit: SC5 vendored gate assertions and scaffold own `test` script for the consolidated gate | `opus`, Claude Opus 5.5 | `plan.md` § State |
+| 2026-12-20 | Unit: P2 probe of root `globalSetup` under `--project` selection in `mcp` | `builder`, Claude Sonnet 5.5 | `plan.md` § State |
+| 2026-12-20 | Unit: independent falsify review of the verdict cache in `@orkestrel/test` | `reviewer`, Claude Opus 5.5 | `plan.md` § State |
+| 2026-12-20 | Unit: TP1 fix round for the review's defects (release guard, tool key, source key, advisory writes, eviction ownership, entry key) | `opus`, Claude Opus 5.5 | `plan.md` § State |
+| 2026-12-20 | Unit: second independent falsify review of the verdict cache after the fix round | `reviewer`, Claude Opus 5.5 | `plan.md` § State |
+| 2026-12-20 | Unit: TP1 fix round 2 (tool tree refusal, advisory identity, tool identity completeness, one identity per call, `cache` rename, tautology proofs, prose) | `opus`, Claude Opus 5.5 | `plan.md` § State |
