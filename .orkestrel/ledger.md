@@ -66,3 +66,5 @@
 | 2026-12-20 | Unit: TP1 fix round 3 (transitive dependency key, real-path roots, file limit, regular-file read gate, temporary-file cleanup, prose, planted-fault tests) | `opus`, Claude Opus 5.5 | `plan.md` § State |
 | 2026-12-20 | Unit: Bar-V readings of the result cache in `queue` and `router` | `Orchestrator`, Claude Sonnet 5.5 | `plan.md` § State |
 | 2026-12-20 | Unit: SC3 lane runner sets and removes `ORKESTREL_TEST_CACHE` per child command | `opus`, Claude Opus 5.5 | `plan.md` § State |
+| 2026-12-20 | Unit: Bar-F wall readings of the file units, reverts, and `KILL` rows | `Orchestrator`, Claude Sonnet 5.5 | `.orkestrel/kills.md` |
+| 2026-12-20 | Unit: fourth independent falsify review of the result cache after fix round 3 | `reviewer`, Claude Opus 5.5 | `plan.md` § State |
