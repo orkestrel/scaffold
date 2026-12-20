@@ -2458,6 +2458,9 @@ export const SKILL_CANON_FILES: Readonly<Record<string, string>> = Object.freeze
 	),
 )
 
+/** Holds the fleet manifest after its first build, which reads the checkout once per run. */
+const FLEET_MANIFEST = new Map<string, HostManifest>()
+
 /**
  * Builds the manifest a vendored root storing every planned path declares.
  *
@@ -2476,6 +2479,8 @@ export const SKILL_CANON_FILES: Readonly<Record<string, string>> = Object.freeze
  * select the claimed files while leaving unclaimed reference guides in the host.
  */
 export function buildFleetManifest(): HostManifest {
+	const held = FLEET_MANIFEST.get('fleet')
+	if (held !== undefined) return held
 	const planned = [...HOST_PATHS, CATALOG_AGENT_PATH, ...REFERENCE_PATHS]
 	const entries = [
 		...planned.flatMap((path) => {
@@ -2502,10 +2507,14 @@ export function buildFleetManifest(): HostManifest {
 	]
 	const roots = planned.filter((path) => HOST_DIRECTORY_PATHS.includes(path))
 	const membership = { entries, roots, surface: [] }
-	return {
-		...membership,
+	const manifest: HostManifest = Object.freeze({
+		entries: Object.freeze(entries.map((entry) => Object.freeze(entry))),
+		roots: Object.freeze(roots),
+		surface: Object.freeze([]),
 		digest: computeManifestDigest(membership.entries, membership.roots, membership.surface),
-	}
+	})
+	FLEET_MANIFEST.set('fleet', manifest)
+	return manifest
 }
 
 /**
@@ -2951,12 +2960,73 @@ export interface TestBornTarget {
 }
 
 /**
+ * Holds one born target per distinct host and selection, for cases that copy it and never change it.
+ *
+ * @remarks
+ * `createBornTarget` copies a held target into its own workspace, so a case that mutates its
+ * target changes only its copy. `destroy` verifies that no held target changed.
+ */
+export class TestBornTemplates {
+	readonly #entries = new Map<
+		string,
+		{ readonly scratch: ScratchInterface; readonly target: string; readonly digest: string }
+	>()
+
+	/**
+	 * Returns the held target for a host and selection, born on first request.
+	 *
+	 * @param cli - The executable that runs `new`.
+	 * @param selection - The environment and extension flags the target is born with.
+	 * @param host - The staged host root the target is born from.
+	 * @returns The held target's absolute path, which the caller never changes.
+	 */
+	async target(
+		cli: { execute(argv: readonly string[]): Promise<number> },
+		selection: readonly string[],
+		host: string,
+	): Promise<string> {
+		const key = JSON.stringify([host, selection])
+		const held = this.#entries.get(key)
+		if (held !== undefined) return held.target
+		const scratch = createScratch({ prefix: SCRATCH_PREFIX })
+		try {
+			const born = await createBornTarget(scratch, cli, selection, host)
+			this.#entries.set(key, {
+				scratch,
+				target: born.target,
+				digest: readTreeDigest(born.target, true),
+			})
+			return born.target
+		} catch (error) {
+			scratch.destroy()
+			throw error
+		}
+	}
+
+	/**
+	 * Destroys every held target.
+	 *
+	 * @throws Thrown when a held target's digest, dot entries included, differs from the digest taken at birth.
+	 */
+	destroy(): void {
+		const changed = [...this.#entries.values()].filter(
+			({ target, digest }) => readTreeDigest(target, true) !== digest,
+		)
+		for (const { scratch } of this.#entries.values()) scratch.destroy()
+		this.#entries.clear()
+		if (changed.length > 0)
+			throw new Error(`A born template changed under its cases: ${changed[0]?.target ?? ''}`)
+	}
+}
+
+/**
  * Creates a target through the real `new` verb from this checkout's staged host, and commits it.
  *
  * @param workspace - The temporary workspace that receives the `fixture` target, and the host when `host` is omitted.
  * @param cli - The executable that runs `new`.
  * @param selection - The environment and extension flags the target is born with.
  * @param host - A staged host root to read. Default: a host staged into `workspace`.
+ * @param templates - Held targets that supply a copy when `host` is given. Default: birth the target in `workspace`.
  * @returns The target's absolute path and the arguments that aim a later offline JSON run at it.
  * @throws Thrown when `new` does not exit 0.
  */
@@ -2965,9 +3035,14 @@ export async function createBornTarget(
 	cli: { execute(argv: readonly string[]): Promise<number> },
 	selection: readonly string[],
 	host?: string,
+	templates?: TestBornTemplates,
 ): Promise<TestBornTarget> {
 	const root = host ?? createStagedHost(workspace)
 	const target = workspace.ensure('fixture')
+	if (templates !== undefined && host !== undefined) {
+		cpSync(await templates.target(cli, selection, host), target, { recursive: true })
+		return { target, args: ['--offline', '--from', root, '--target', target, '--json'] }
+	}
 	const args = ['--offline', '--from', root, '--target', target, '--json']
 	const exit = await cli.execute(['new', 'fixture', ...selection, ...args])
 	if (exit !== 0) throw new Error(`The fixture was not born: new exited ${String(exit)}.`)

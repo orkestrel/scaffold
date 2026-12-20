@@ -93,6 +93,7 @@ import {
 	createRepository,
 	createSink,
 	createSharedHost,
+	TestBornTemplates,
 	createUpstreamServer,
 	FLEET_ARTIFACT_COUNT,
 	FLEET_BIRTH_COUNT,
@@ -116,7 +117,11 @@ import {
 } from '../../setupServer.js'
 import { createScratch } from '@orkestrel/test/server'
 
+// One staged host, one audit server, and one born template per selection serve the describes from
+// 'CLI surface creation and migration' through 'CLI catalog': the first describe's `beforeAll` holds
+// them and the last describe's `afterAll` destroys them, verifying each digest.
 const STAGED_HOST = new TestHolder<TestSharedHost>()
+const BORN_TEMPLATES = new TestBornTemplates()
 
 describe('CLI surface command', () => {
 	it('reports recorded and closed collisions from checkout and built inventories without drift', async () => {
@@ -1179,10 +1184,10 @@ describe('CLI surface command', () => {
 })
 
 describe('CLI surface creation and migration', () => {
-	beforeAll(() => {
+	beforeAll(async () => {
 		STAGED_HOST.hold(createSharedHost())
+		AUDIT_REGISTRY.hold(await createUpstreamServer(AUDIT_REPLIES))
 	}, 30_000)
-	afterAll(() => STAGED_HOST.clear()?.destroy(), 30_000)
 
 	it('repairs every selected showcase declaration in both sections and audits secondary drift', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
@@ -1765,10 +1770,6 @@ const REGISTRY_OPTIONS: CLIOptions = {
 }
 
 describe('CLI usage', () => {
-	beforeAll(async () => {
-		AUDIT_REGISTRY.hold(await createUpstreamServer(AUDIT_REPLIES))
-	})
-	afterAll(async () => AUDIT_REGISTRY.clear()?.destroy())
 	it('refuses --bin by name on every reading verb', async () => {
 		for (const verb of ['audit', 'repair', 'catalog', 'overwrite']) {
 			const sink = createSink()
@@ -1892,10 +1893,6 @@ describe('CLI usage', () => {
 })
 
 describe('CLI sanitization', () => {
-	beforeAll(async () => {
-		AUDIT_REGISTRY.hold(await createUpstreamServer(AUDIT_REPLIES))
-	})
-	afterAll(async () => AUDIT_REGISTRY.clear()?.destroy())
 	it('carries every hostile byte before it is written, which is what makes the check below able to fail', () => {
 		for (const byte of HOSTILE_BYTES) expect(HOSTILE_ARGUMENT).toContain(byte)
 	})
@@ -1948,10 +1945,6 @@ describe('CLI sanitization', () => {
 })
 
 describe('CLI new', () => {
-	beforeAll(async () => {
-		AUDIT_REGISTRY.hold(await createUpstreamServer(AUDIT_REPLIES))
-	})
-	afterAll(async () => AUDIT_REGISTRY.clear()?.destroy())
 	it('creates the journey axis for a browser application and omits it for core', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
@@ -2227,15 +2220,6 @@ describe('CLI new', () => {
 })
 
 describe('CLI upstream baselines', () => {
-	beforeAll(() => {
-		STAGED_HOST.hold(createSharedHost())
-	}, 30_000)
-	afterAll(() => STAGED_HOST.clear()?.destroy(), 30_000)
-
-	beforeAll(async () => {
-		AUDIT_REGISTRY.hold(await createUpstreamServer(AUDIT_REPLIES))
-	})
-	afterAll(async () => AUDIT_REGISTRY.clear()?.destroy())
 	it('reports catalog offline as a usage error', async () => {
 		const sink = createSink()
 		expect(await new CLI(sink.options).execute(['catalog', '--offline'])).toBe(EXIT_USAGE)
@@ -2568,15 +2552,6 @@ describe('CLI upstream baselines', () => {
 })
 
 describe('CLI audit', () => {
-	beforeAll(() => {
-		STAGED_HOST.hold(createSharedHost())
-	}, 30_000)
-	afterAll(() => STAGED_HOST.clear()?.destroy(), 30_000)
-
-	beforeAll(async () => {
-		AUDIT_REGISTRY.hold(await createUpstreamServer(AUDIT_REPLIES))
-	})
-	afterAll(async () => AUDIT_REGISTRY.clear()?.destroy())
 	// A sheet test is birth-owned, so a target born before the relative import keeps
 	// its root-relative one while the content-owned lint configuration refuses it.
 	it('asks for the relative specifier a birth-owned sheet test imports by a root-relative one, and raises nothing over the relative import', async () => {
@@ -7162,10 +7137,6 @@ describe('CLI audit', () => {
 })
 
 describe('CLI repair', () => {
-	beforeAll(async () => {
-		AUDIT_REGISTRY.hold(await createUpstreamServer(AUDIT_REPLIES))
-	})
-	afterAll(async () => AUDIT_REGISTRY.clear()?.destroy())
 	it('raises a major-zero floor to the newest stable release in its declared major', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		const server = await createUpstreamServer({
@@ -7946,15 +7917,6 @@ describe('CLI repair', () => {
 })
 
 describe('CLI overwrite', () => {
-	beforeAll(() => {
-		STAGED_HOST.hold(createSharedHost())
-	}, 30_000)
-	afterAll(() => STAGED_HOST.clear()?.destroy(), 30_000)
-
-	beforeAll(async () => {
-		AUDIT_REGISTRY.hold(await createUpstreamServer(AUDIT_REPLIES))
-	})
-	afterAll(async () => AUDIT_REGISTRY.clear()?.destroy())
 	it('lifts declared toolchain majors and reports the written ranges without changing peers', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		const server = await createUpstreamServer({
@@ -9328,11 +9290,6 @@ describe('CLI overwrite', () => {
 })
 
 describe('CLI wrappers an environment leaves behind', { timeout: 60_000 }, () => {
-	beforeAll(() => {
-		STAGED_HOST.hold(createSharedHost())
-	}, 30_000)
-	afterAll(() => STAGED_HOST.clear()?.destroy(), 30_000)
-
 	it('removes the wrappers of a removed environment and prunes their directory', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
@@ -9341,6 +9298,7 @@ describe('CLI wrappers an environment leaves behind', { timeout: 60_000 }, () =>
 				new CLI(createSink().options),
 				['--src', 'core,server', '--app', 'core,server'],
 				STAGED_HOST.value.root,
+				BORN_TEMPLATES,
 			)
 			removeEnvironment(workspace, 'app', /(^|:)app(:|$)/u)
 			const sink = createSink()
@@ -9388,6 +9346,7 @@ describe('CLI wrappers an environment leaves behind', { timeout: 60_000 }, () =>
 				new CLI(createSink().options),
 				['--src', 'core,server', '--app', 'core,server'],
 				STAGED_HOST.value.root,
+				BORN_TEMPLATES,
 			)
 			removeEnvironment(workspace, 'app', /(^|:)app(:|$)/u)
 			const sink = createSink()
@@ -9427,6 +9386,7 @@ describe('CLI wrappers an environment leaves behind', { timeout: 60_000 }, () =>
 				new CLI(createSink().options),
 				['--src', 'core,server', '--app', 'core,server'],
 				STAGED_HOST.value.root,
+				BORN_TEMPLATES,
 			)
 			const authored = 'export default { mode: "demo" }\n'
 			workspace.write('fixture/configs/app/vite.demo.config.ts', authored)
@@ -9460,6 +9420,7 @@ describe('CLI wrappers an environment leaves behind', { timeout: 60_000 }, () =>
 				new CLI(createSink().options),
 				['--src', 'core,server', '--app', 'core,server'],
 				STAGED_HOST.value.root,
+				BORN_TEMPLATES,
 			)
 			const sink = createSink()
 			expect(
@@ -9496,6 +9457,7 @@ describe('CLI wrappers an environment leaves behind', { timeout: 60_000 }, () =>
 				new CLI(createSink().options),
 				['--src', 'core,server', '--app', 'core,server'],
 				STAGED_HOST.value.root,
+				BORN_TEMPLATES,
 			)
 			removeEnvironment(workspace, 'app', /(^|:)app(:|$)/u)
 			const scoped = createSink()
@@ -9520,6 +9482,7 @@ describe('CLI wrappers an environment leaves behind', { timeout: 60_000 }, () =>
 				new CLI(createSink().options),
 				['--src', 'core,server', '--app', 'core,server'],
 				STAGED_HOST.value.root,
+				BORN_TEMPLATES,
 			)
 			const untracked = 'configs/app/vite.server.config.ts'
 			const bytes = requireValue(workspace.read(`fixture/${untracked}`))
@@ -9555,6 +9518,7 @@ describe('CLI wrappers an environment leaves behind', { timeout: 60_000 }, () =>
 				new CLI(createSink().options),
 				['--src', 'core,browser', '--app', 'core,browser', '--extend', 'browser:vue'],
 				STAGED_HOST.value.root,
+				BORN_TEMPLATES,
 			)
 			removeEnvironment(
 				workspace,
@@ -9593,6 +9557,7 @@ describe('CLI wrappers an environment leaves behind', { timeout: 60_000 }, () =>
 				new CLI(createSink().options),
 				['--src', 'core', '--styles', '--extend', 'styles:print'],
 				STAGED_HOST.value.root,
+				BORN_TEMPLATES,
 			)
 			const wrappers = ['configs/src/tsconfig.print.json', 'configs/src/vite.print.config.ts']
 			// The control: the same paths are planned findings while the face is present.
@@ -9632,6 +9597,7 @@ describe('CLI wrappers an environment leaves behind', { timeout: 60_000 }, () =>
 				new CLI(createSink().options),
 				['--src', 'core', '--app', 'browser'],
 				STAGED_HOST.value.root,
+				BORN_TEMPLATES,
 			)
 			const wrapper = 'configs/app/vite.journey.config.ts'
 			workspace.write(`fixture/${wrapper}`, '// adopter variants\n')
@@ -9661,6 +9627,7 @@ describe('CLI wrappers an environment leaves behind', { timeout: 60_000 }, () =>
 				new CLI(createSink().options),
 				['--src', 'core,server', '--app', 'core,server'],
 				STAGED_HOST.value.root,
+				BORN_TEMPLATES,
 			)
 			removeEnvironment(workspace, 'app', /(^|:)app(:|$)/u)
 			const edited = 'configs/app/tsconfig.core.json'
@@ -9698,6 +9665,7 @@ describe('CLI wrappers an environment leaves behind', { timeout: 60_000 }, () =>
 				new CLI(createSink().options),
 				['--app', 'browser'],
 				STAGED_HOST.value.root,
+				BORN_TEMPLATES,
 			)
 			const wrapper = 'configs/app/vite.journey.config.ts'
 			workspace.write(`fixture/${wrapper}`, '// adopter variants\n')
@@ -9729,6 +9697,7 @@ describe('CLI wrappers an environment leaves behind', { timeout: 60_000 }, () =>
 				new CLI(createSink().options),
 				['--src', 'core,server', '--app', 'core,server'],
 				STAGED_HOST.value.root,
+				BORN_TEMPLATES,
 			)
 			removeEnvironment(workspace, 'app', /^(?!test:app:server$)(.*:)?app(:.*)?$/u)
 			const configuration = workspace.read('fixture/tsconfig.json')
@@ -9757,11 +9726,6 @@ describe('CLI wrappers an environment leaves behind', { timeout: 60_000 }, () =>
 })
 
 describe('CLI entries an existing workspace adds', { timeout: 60_000 }, () => {
-	beforeAll(() => {
-		STAGED_HOST.hold(createSharedHost())
-	}, 30_000)
-	afterAll(() => STAGED_HOST.clear()?.destroy(), 30_000)
-
 	it('writes every manifest row a src/bin module plans and reports each one before the write', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
@@ -9770,6 +9734,7 @@ describe('CLI entries an existing workspace adds', { timeout: 60_000 }, () => {
 				new CLI(createSink().options),
 				['--src', 'core,server'],
 				STAGED_HOST.value.root,
+				BORN_TEMPLATES,
 			)
 			workspace.write('fixture/src/bin/reporter.ts', BIN_MODULE_TEXT)
 			const planned = createBlueprint('fixture', { src: ['core', 'server'], bin: ['reporter'] })
@@ -9844,6 +9809,7 @@ describe('CLI entries an existing workspace adds', { timeout: 60_000 }, () => {
 				new CLI(createSink().options),
 				['--src', 'core,server'],
 				STAGED_HOST.value.root,
+				BORN_TEMPLATES,
 			)
 			workspace.write('fixture/src/bin/main.ts', 'export {}\n')
 			const planned = createBlueprint('fixture', { src: ['core', 'server'], bin: ['main'] })
@@ -9902,6 +9868,7 @@ describe('CLI entries an existing workspace adds', { timeout: 60_000 }, () => {
 				new CLI(createSink().options),
 				['--src', 'core,server'],
 				STAGED_HOST.value.root,
+				BORN_TEMPLATES,
 			)
 			workspace.write('fixture/src/browser/index.ts', 'export {}\n')
 			const planned = createBlueprint('fixture', { src: ['core', 'browser', 'server'] })
@@ -9937,6 +9904,7 @@ describe('CLI entries an existing workspace adds', { timeout: 60_000 }, () => {
 				new CLI(createSink().options),
 				['--app', 'core'],
 				STAGED_HOST.value.root,
+				BORN_TEMPLATES,
 			)
 			workspace.write('fixture/src/bin/main.ts', 'export {}\n')
 			const sink = createSink()
@@ -9966,6 +9934,7 @@ describe('CLI entries an existing workspace adds', { timeout: 60_000 }, () => {
 				new CLI(createSink().options),
 				['--src', 'core,server'],
 				STAGED_HOST.value.root,
+				BORN_TEMPLATES,
 			)
 			workspace.write('fixture/src/bin/reporter.ts', BIN_MODULE_TEXT)
 			const born = requireValue(workspace.read('fixture/package.json'))
@@ -10016,6 +9985,7 @@ describe('CLI entries an existing workspace adds', { timeout: 60_000 }, () => {
 				new CLI(createSink().options),
 				['--src', 'core,browser,server'],
 				STAGED_HOST.value.root,
+				BORN_TEMPLATES,
 			)
 			const born = requireValue(workspace.read('fixture/package.json'))
 			const customized =
@@ -10048,6 +10018,7 @@ describe('CLI entries an existing workspace adds', { timeout: 60_000 }, () => {
 				new CLI(createSink().options),
 				['--src', 'core,server'],
 				STAGED_HOST.value.root,
+				BORN_TEMPLATES,
 			)
 			workspace.write('fixture/src/bin/reporter.ts', BIN_MODULE_TEXT)
 			const born = requireValue(workspace.read('fixture/package.json'))
@@ -10091,10 +10062,14 @@ describe('CLI entries an existing workspace adds', { timeout: 60_000 }, () => {
 })
 
 describe('CLI catalog', () => {
-	beforeAll(() => {
-		STAGED_HOST.hold(createSharedHost())
+	afterAll(async () => {
+		await AUDIT_REGISTRY.clear()?.destroy()
+		try {
+			BORN_TEMPLATES.destroy()
+		} finally {
+			STAGED_HOST.clear()?.destroy()
+		}
 	}, 30_000)
-	afterAll(() => STAGED_HOST.clear()?.destroy(), 30_000)
 
 	it('writes a missing guide from the hosted floor after a guide 404 and reports drift', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })

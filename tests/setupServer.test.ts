@@ -197,6 +197,7 @@ import {
 	copyWaveSession,
 	copyWaveWorkspace,
 	createSharedHost,
+	TestBornTemplates,
 	readSpawnLimit,
 	WAVE_IDENTITY,
 	installSwapFixture,
@@ -634,6 +635,37 @@ describe('createHostRoot the real host and checkout fixtures', () => {
 		expect(() => shared.destroy()).toThrow(/changed under its cases/)
 		expect(existsSync(shared.scratch.path)).toBe(false)
 	}, 10_000)
+
+	it('copies a held born target per case and refuses a held target that a case changed', async (context) => {
+		context.skip(
+			!existsSync(join(WORKSPACE_ROOT, 'dist', 'host', 'manifest.json')) ||
+				!existsSync(join(WORKSPACE_ROOT, 'dist', 'bin', 'main.js')),
+			'Requires built dist/host and dist/bin artifacts',
+		)
+		const shared = createSharedHost()
+		const templates = new TestBornTemplates()
+		const first = createScratch({ prefix: SCRATCH_PREFIX })
+		const second = createScratch({ prefix: SCRATCH_PREFIX })
+		try {
+			const cli = new CLI(createSink().options)
+			const one = await createBornTarget(first, cli, ['--src', 'core'], shared.root, templates)
+			const two = await createBornTarget(second, cli, ['--src', 'core'], shared.root, templates)
+			expect(one.target).not.toBe(two.target)
+			expect(one.args).toContain(one.target)
+			expect(existsSync(join(one.target, '.git'))).toBe(true)
+			const manifest = readFileSync(join(two.target, 'package.json'), 'utf8')
+			writeFileSync(join(one.target, 'package.json'), 'changed')
+			expect(readFileSync(join(two.target, 'package.json'), 'utf8')).toBe(manifest)
+			expect(() => templates.destroy()).not.toThrow()
+			const held = new TestBornTemplates()
+			writeFileSync(join(await held.target(cli, ['--src', 'core'], shared.root), 'stray.txt'), 'x')
+			expect(() => held.destroy()).toThrow(/born template changed/)
+		} finally {
+			first.destroy()
+			second.destroy()
+			shared.destroy()
+		}
+	}, 30_000)
 
 	it('lists dot entries in a tree digest only when asked to', () => {
 		const scratch = createScratch({ prefix: SCRATCH_PREFIX })
