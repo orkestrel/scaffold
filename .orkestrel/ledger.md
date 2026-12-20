@@ -25,3 +25,10 @@
 | 2026-12-20 | Unit: `server` queued pipelined body failure case, portable across Node parsers | `builder`, Claude Sonnet 5.5 | `plan.md` § State |
 | 2026-12-20 | Unit: `probe` five Linux-failing cases | `builder`, Claude Sonnet 5.5 | `plan.md` § State |
 | 2026-12-20 | Unit: `browser` failed-download removal hold on POSIX hosts | `builder`, Claude Sonnet 5.5 | `plan.md` § State |
+| 2026-12-20 | Ruling: start migrating the consumers to the `@orkestrel/test` `0.0.64` helpers | user | `plan.md` § State |
+| 2026-12-20 | Ruling: push the migrated packages | user | `plan.md` § State |
+| 2026-12-20 | Unit: B5 `buildMatrixTransitions` in `terminal`, `workspace`, `pool`, `sse` | `builder`, Claude Sonnet 5.5 | `plan.md` § State |
+| 2026-12-20 | Unit: B5 `buildMatrixTransitions` and `resolveRoot` in `queue`, `sea`, `mcp` | `builder`, Claude Sonnet 5.5 | `plan.md` § State |
+| 2026-12-20 | Unit: B5 `collectTexts` in `program`, `qualifier`, `reason`, `rater` | `builder`, Claude Sonnet 5.5 | `plan.md` § State |
+| 2026-12-20 | Unit: B5 `readCollector`, `settleHeap`, and `replaceMatrixObserved` in `middleware`, `router`, `guide`, `lsp`, `template` | `builder`, Claude Sonnet 5.5 | `plan.md` § State |
+| 2026-12-20 | Unit: B5 `createStreamingFetch` and `createRefusingFetch` in `agent`, `ollama` | `builder`, Claude Sonnet 5.5 | `plan.md` § State |
