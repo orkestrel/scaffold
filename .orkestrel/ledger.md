@@ -74,3 +74,6 @@
 | 2026-12-20 | Unit: review fixes in `ollama`, `process`, and `timeout` (digest memo removal, start in hooks, browser cleanup) | `builder`, Claude Sonnet 5.5 | `plan.md` § State |
 | 2026-12-20 | Unit: SC3 release step runner match and Bar-D rig for SC1 | `Orchestrator`, Claude Sonnet 5.5 | `plan.md` § State |
 | 2026-12-20 | Unit: verify the `skills`, `config`, and `policy` projects after the `host.json` refresh | `verifier`, Claude Haiku 5.5 | `plan.md` § State |
+| 2026-12-20 | Unit: result cache fix round 4 (lockfile integrity, entry gate, no-control store rule, stale pattern, prose) | `opus`, Claude Opus 5.5 | `plan.md` § State |
+| 2026-12-20 | Unit: independent falsification of result cache fix round 4 | `reviewer`, Claude Opus 5.5 | `plan.md` § State |
+| 2026-12-20 | Unit: result cache fix round 5 (prose and test rulings of the review) | `opus`, Claude Opus 5.5 | `plan.md` § State |
