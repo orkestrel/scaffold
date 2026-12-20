@@ -32,3 +32,5 @@
 | 2026-12-20 | Unit: B5 `collectTexts` in `program`, `qualifier`, `reason`, `rater` | `builder`, Claude Sonnet 5.5 | `plan.md` § State |
 | 2026-12-20 | Unit: B5 `readCollector`, `settleHeap`, and `replaceMatrixObserved` in `middleware`, `router`, `guide`, `lsp`, `template` | `builder`, Claude Sonnet 5.5 | `plan.md` § State |
 | 2026-12-20 | Unit: B5 `createStreamingFetch` and `createRefusingFetch` in `agent`, `ollama` | `builder`, Claude Sonnet 5.5 | `plan.md` § State |
+| 2026-12-20 | Unit: B5 `resolveRoot` in `database`, `indexeddb`, `wgsl`, `study`, `infer` and `createResourceFactory` in `budget` | `builder`, Claude Sonnet 5.5 | `plan.md` § State |
+| 2026-12-20 | Unit: B5 `ollama` `createResourceFactory` and vendored export-map helpers | `builder`, Claude Sonnet 5.5 | `plan.md` § State |
