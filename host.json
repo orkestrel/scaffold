@@ -490,7 +490,7 @@
 			"storage": "agents/skills/orkestrel-matrix/SKILL.md",
 			"destination": ".agents/skills/orkestrel-matrix/SKILL.md",
 			"executable": false,
-			"digest": "3d82cc21392b6561c7617877d1179a089da2077e0ac961c1c240d18229397b56"
+			"digest": "f5fffc711bfbe54f49406ed3d4efefa8881e7c35506464eebb9fde704be0c829"
 		},
 		{
 			"storage": "agents/skills/orkestrel-matrix/agents/openai.yaml",
@@ -688,7 +688,7 @@
 			"storage": "agents/skills/orkestrel-tla/SKILL.md",
 			"destination": ".agents/skills/orkestrel-tla/SKILL.md",
 			"executable": false,
-			"digest": "3c12efda71bfe7a89e125ea51c317375f828868173087eb6596a357bf09190ce"
+			"digest": "082bcbf497da08e9195e0c3d5a6d3548316f35e7fae3dbe6f3bfd28540829abb"
 		},
 		{
 			"storage": "agents/skills/orkestrel-tla/agents/openai.yaml",
@@ -784,7 +784,7 @@
 			"storage": "claude/agents/orkestrel.md",
 			"destination": ".claude/agents/orkestrel.md",
 			"executable": false,
-			"digest": "5020bc6cf77ef2fa9f49b2941135bbb79a80317e419756b017df921a699b29b4"
+			"digest": "8844d146da0952719c6daacd31d4dd54700ff58346996a21210abb02b2fa2fc9"
 		},
 		{
 			"storage": "claude/agents/planner.md",
@@ -892,7 +892,7 @@
 			"storage": "claude/rules/tests.md",
 			"destination": ".claude/rules/tests.md",
 			"executable": false,
-			"digest": "e55b4a8cdcfa79772957da42dfc2748aee14cf46465817d5d44902f00e237d88"
+			"digest": "8596535157cdc935e6c39d69d3a0ce9ac89c1389b9f671c041d6f7f22591ba90"
 		},
 		{
 			"storage": "claude/rules/typescript.md",
@@ -1294,7 +1294,7 @@
 			"storage": "guides/browser.md",
 			"destination": "guides/browser.md",
 			"executable": false,
-			"digest": "f38f75618cf8912e2f1adefd98043831e83f88cf5dec57592399cba47f510dc4"
+			"digest": "365a409bf1f1fb60265d52f18b8cddaf6d2aa1d974c02f355a254a0b58c62d4f"
 		},
 		{
 			"storage": "guides/budget.md",
@@ -1522,7 +1522,7 @@
 			"storage": "guides/scaffold.md",
 			"destination": "guides/scaffold.md",
 			"executable": false,
-			"digest": "35b923507e77fe56e319363f3bb92e77e0695a7c4f50b95e39dc345570f9755a"
+			"digest": "4a8a5ab479ff6eaac459add207f98577cd409097996b58928379cd3910673a96"
 		},
 		{
 			"storage": "guides/sea.md",
@@ -1749,5 +1749,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "914209357ce5915aedefac3631d8d74bc17ee1eaed34228dec365bcb6fb41c17"
+	"digest": "a36fe0bf5215ef21dfc7b75ad83b05120a762c15bc9d1e76c1ba9797e7dc45e9"
 }

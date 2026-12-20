@@ -17,7 +17,9 @@ Load the files `AGENTS.md` § Authority and loading names together with these ma
 ## When to use
 
 - **Use** for implicit state machines or multi-axis rules where flag combinations hide defects: lifecycles, relations, status flows, permissions, multi-entry doors, and ranking.
-- **Route** multi-actor async interleavings across `await`, leases, worker or `MessagePort` calls, locks, or `Atomics` to `.agents/skills/orkestrel-tla/SKILL.md`; keep single-step transition tables in this skill.
+- **Route** multi-actor async interleavings (`await`, timers, leases, worker/`MessagePort`, disconnect, locks, `Atomics`) to `.agents/skills/orkestrel-tla/SKILL.md`.
+- **Keep `matrix-only`:** Sequential `(from, event)` tables, sync callback re-entry, stateless one-shot `async` with local cleanup, and `0`-`await` `async` methods stay here.
+- **Boundary note:** Static tables miss async timer, re-entry, abort, disconnect, and partial-write races (for example `close()` vs `create()`/`seal()` or `open()`/`disconnect()`); treat matrix and TLA-ts coverage as disjoint proofs.
 - **Refuse** for trivial single-input helpers, low-level parsers, or isolated UI rendering; cover those in mirrored unit tests.
 - **Hot paths:** On tight loops (validators, tokenizers, parsers, hot dispatch), write a test-only matrix under `tests/fixtures/matrices/<scope>.md` without adding runtime state-machine tables or allocations to `src/`.
 - **Runtime tables:** When a ruling or § Runtime promotion gate admits a runtime dispatch table, evaluate it one time over its finite subject domain at construction, answer calls by lookup, and refuse unbounded domains.
@@ -35,7 +37,7 @@ Scan every file touching a workflow before editing behavior, convert scattered c
 | Guard-heavy conditionals    | Repeated multi-variable `if`/`else` guards gating one operation        | Silent no-ops, unreachable branches, contradictory guard precedence |
 
 1. **Two-pass scan:** Audit `*/types.ts` and `*/constants.ts` for status unions and multi-boolean contracts, then scan `[Entity].ts`, handlers, helpers, loops, and composables (route wide sweeps to `orkestrel-scout` or `grok`).
-2. **Promote unions and catalogs:** Off hot paths, declare discriminated state unions in `*/types.ts` and frozen state/event catalogs in `*/constants.ts`, exporting only when public per `AGENTS.md` § Minimal public API.
+2. **Promote unions and catalogs:** Off hot paths, declare discriminated state unions in `*/types.ts` and frozen state/event catalogs in `*/constants.ts`, exporting only when public per `AGENTS.md` § Design laws (**Minimal public API**).
 3. **Hot-path catalogs:** On hot paths, keep `src/` runtime structures direct and freeze verification state/event catalogs in `tests/setup*.ts` to feed `scanMatrixUnlisted` and `scanMatrixTransitions`.
 4. **Model transitions:** Author `tests/fixtures/matrices/<scope>.md` with `from`, `event`, guard `condition`, and `to`/refusal `outcome` columns; mark every cell as transition, unchanged stay, refusal, or `owed <unit>`.
 5. **Verify programmatically:** Run `scanMatrix`, `scanMatrixTransitions`, `scanMatrixUnlisted`, `scanMatrixCases`/`scanMatrixSilent`, `scanMatrixIdle`, `scanMatrixSpoken`, and negative controls; diagnose with `traceMatrix`.
@@ -62,7 +64,7 @@ Store one scope per file at `tests/fixtures/matrices/<scope>.md`:
 
 ## Proofs
 
-Verify every applicable proof in `tests/tree.test.ts` (and runtime `integration.test.ts` where live execution is needed):
+Verify every applicable proof in `tests/tree.test.ts` (activating canonical `blueprint.tree` from `src/core/templates.ts` when missing) or runtime `integration.test.ts` where live execution is required (for example `lsp`, `server`, or `pdf` suites). Matrices and TLA-ts specs coexist cleanly in `tests/tree.test.ts`. Centralize `WORKSPACE_ROOT` and matrix directory constants in `tests/setupServer.ts` with consistent exports:
 
 1. **Structure and conflicts (`scanMatrix`):** Valid headings, unique axes and ids, valid cell syntax and states, and zero pairwise conflicts across `'ruled'` and `'today'`.
 2. **State-machine checks (`scanMatrixTransitions`):** Complete `(state × event × guard)` cells, deterministic `to` targets, terminal immutability, forward reachability from `initial`, and zero unintended deadlocks.
@@ -76,6 +78,7 @@ Verify every applicable proof in `tests/tree.test.ts` (and runtime `integration.
 
 - Update or add matrix rows in the same commit as any covered domain change, flip closed `owed <unit>` rows to `holds` (clearing `today`), and list touched row ids in the unit report.
 - Confirm the owed summary shrinks cleanly on integration and audit matrices during reviews or `orkestrel-falsify` rounds for missing axes, stale `owed` entries, and unproved `today` values.
+- Across published layers, when an upper package peer-pins an older lower range (for example `study` pinning `agent`), hold bumping that lower range in sibling packages until the upper package publishes.
 
 ## Runtime promotion gate
 
