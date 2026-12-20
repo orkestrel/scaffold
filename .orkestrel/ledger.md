@@ -62,3 +62,6 @@
 | 2026-12-20 | Unit: TP1 fix round for the review's defects (release guard, tool key, source key, advisory writes, eviction ownership, entry key) | `opus`, Claude Opus 5.5 | `plan.md` § State |
 | 2026-12-20 | Unit: second independent falsify review of the verdict cache after the fix round | `reviewer`, Claude Opus 5.5 | `plan.md` § State |
 | 2026-12-20 | Unit: TP1 fix round 2 (tool tree refusal, advisory identity, tool identity completeness, one identity per call, `cache` rename, tautology proofs, prose) | `opus`, Claude Opus 5.5 | `plan.md` § State |
+| 2026-12-20 | Unit: third independent falsify review of the result cache after fix round 2 | `reviewer`, Claude Opus 5.5 | `plan.md` § State |
+| 2026-12-20 | Unit: TP1 fix round 3 (transitive dependency key, real-path roots, file limit, regular-file read gate, temporary-file cleanup, prose, planted-fault tests) | `opus`, Claude Opus 5.5 | `plan.md` § State |
+| 2026-12-20 | Unit: Bar-V readings of the result cache in `queue` and `router` | `Orchestrator`, Claude Sonnet 5.5 | `plan.md` § State |
