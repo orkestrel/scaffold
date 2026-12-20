@@ -40,3 +40,7 @@
 | 2026-12-20 | Ruling: push the `websocket` and `middleware` hardening commits | user | `plan.md` § State |
 | 2026-12-20 | Ruling: release and re-adopt a consolidated `test` script across the fleet when the evidence holds | user | `plan.md` § Rulings |
 | 2026-12-20 | Unit: consolidated `test` template in `blueprintToScripts`, `blueprintToGate`, and the `repair` predecessor rule | `builder`, Claude Sonnet 5.5 | `plan.md` § State |
+| 2026-12-20 | Ruling: audit setup files, test helpers, and `@orkestrel/test` for cache and keep-warm strategies, then plan with Opus, then implement in parallel | user | `plan.md` § Rulings |
+| 2026-12-20 | Units: cache audit lanes A1, A2, B1, B2, B3, C1, C2, D1, D2, E1, E2 over 60 package checkouts | `distiller`, Claude Haiku 5.5 | `plan.md` § State |
+| 2026-12-20 | Units: cache audit lanes T (`@orkestrel/test`) and S (scaffold tests) | `distiller`, Claude Sonnet 5.5 | `plan.md` § State |
+| 2026-12-20 | Unit: cache audit lane V (Vitest 5.1.0 cache and worker semantics from installed sources) | `researcher`, Claude Sonnet 5.5 | `plan.md` § State |

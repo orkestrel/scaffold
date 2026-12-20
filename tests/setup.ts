@@ -371,12 +371,12 @@ export const TREE_EMISSION_CASES: ReadonlyArray<{
 	{
 		fields: { src: ['core'] },
 		vite: 'eaef8b254d6225feac1099113ae1cd747318cf510c20b494f2625223fa24a216',
-		scripts: 'f655921d5d9abee25b328576643b028887f1c45d0e0816d8ffe469039e4207f0',
+		scripts: '5b2ef66e0e05f8973a273f0daf3130c14a04323065d0702dd32cf63c402dd34a',
 	},
 	{
 		fields: { src: [], app: ['server'] },
 		vite: '62f1d6074fdfc8a31d829f4fba6b20952762efaab9e6519c2ed0ca5272d2d438',
-		scripts: 'f554894bf2616e88b594b1463656fe8f760760bf16127e0357e207abf7e19e3b',
+		scripts: '1c83ec5a0bd52d6fdf016c2bef89f6b93eb494d2ba944c891241370dadc007a9',
 	},
 	{
 		fields: {
@@ -395,7 +395,7 @@ export const TREE_EMISSION_CASES: ReadonlyArray<{
 			skills: true,
 		},
 		vite: '4f120f03ed9dcbc3d67286d3e7a5fef526fc17464cd6b5143f5c1c2e648d5ce5',
-		scripts: '221a79cbdd42bfac4ab3c69deae3ba979c5a221c7ecb730a42294083bfa9932b',
+		scripts: 'd80c453db87b35d1325b52da727f32d8b14df5ce8376309346070c24e3582193',
 	},
 ])
 

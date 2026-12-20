@@ -725,32 +725,9 @@ export function blueprintToScripts(blueprint: Blueprint): Readonly<Record<string
 	const journey = `vitest run --config ${JOURNEY_CONFIG_PATH} --no-cache`
 	const showcase = `vite --config ${SHOWCASE_CONFIG_PATH}`
 	const buildShowcase = `vite build --config ${SHOWCASE_CONFIG_PATH}`
-	const sourceProjects =
-		blueprint.src.length > 0 || blueprint.bin.length > 0
-			? [
-					...blueprint.src.map((environment) => SRC_MATRIX[environment].project),
-					...source.map((name) => `src:${name}`),
-					...(blueprint.bin.length > 0 ? ['src:bin'] : []),
-				]
-			: []
-	const applicationProjects = [
-		...blueprint.app.map((environment) => APP_MATRIX[environment].project),
-		...application.map((name) => `app:${name}`),
-	]
-	const gate = blueprintToGate(blueprint)
-	// Steps that select one Vitest project share one invocation; a step that builds first, reads another
-	// configuration, or is not Vitest follows as its own command, in gate order.
-	const gateProjects = gate.flatMap((name) => {
-		if (name === 'test:src') return sourceProjects
-		if (name === 'test:app') return applicationProjects
-		const project = GATE_PROJECTS[name]
-		return project === undefined ? [] : [project]
-	})
-	const gateSteps = gate.flatMap((name) => {
-		if (name === 'test:src') return targets.map((target) => `npm run test:src:${target}`)
-		return name === 'test:app' || Object.hasOwn(GATE_PROJECTS, name) ? [] : [`npm run ${name}`]
-	})
-	return {
+	// The checks come first so the environments are read where the baseline read them: the project
+	// lists the test scripts share follow in `projects`, after the check entries.
+	const head = {
 		clean: "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
 		copy: "node -e \"const fs=require('node:fs'),p=require('node:path'),a=process.argv[1],b=process.argv[2];fs.mkdirSync(p.dirname(b),{recursive:true});fs.cpSync(a,b,{force:true});console.log('Copied: '+a+' to '+b)\"",
 		format: 'oxfmt --config .oxfmtrc.json --write .',
@@ -807,6 +784,34 @@ export function blueprintToScripts(blueprint: Blueprint): Readonly<Record<string
 				}
 			: {}),
 		...(blueprint.skills ? { 'check:skills': `tsc --noEmit -p ${SKILLS_CONFIG_PATH}` } : {}),
+	}
+	const sourceProjects =
+		blueprint.src.length > 0 || blueprint.bin.length > 0
+			? [
+					...blueprint.src.map((environment) => SRC_MATRIX[environment].project),
+					...source.map((name) => `src:${name}`),
+					...(blueprint.bin.length > 0 ? ['src:bin'] : []),
+				]
+			: []
+	const applicationProjects = [
+		...blueprint.app.map((environment) => APP_MATRIX[environment].project),
+		...application.map((name) => `app:${name}`),
+	]
+	const gate = blueprintToGate(blueprint)
+	// Steps that select one Vitest project share one invocation; a step that builds first, reads another
+	// configuration, or is not Vitest follows as its own command, in gate order.
+	const gateProjects = gate.flatMap((name) => {
+		if (name === 'test:src') return sourceProjects
+		if (name === 'test:app') return applicationProjects
+		const project = GATE_PROJECTS[name]
+		return project === undefined ? [] : [project]
+	})
+	const gateSteps = gate.flatMap((name) => {
+		if (name === 'test:src') return targets.map((target) => `npm run test:src:${target}`)
+		return name === 'test:app' || Object.hasOwn(GATE_PROJECTS, name) ? [] : [`npm run ${name}`]
+	})
+	return {
+		...head,
 		test: [
 			...(gateProjects.length > 0
 				? [[vitest, ...gateProjects.map((project) => `--project ${project}`)].join(' ')]

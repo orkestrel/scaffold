@@ -5682,14 +5682,15 @@ describe('CLI audit', () => {
 		}
 	})
 
-	it('states an undeclared script as missing when the write is blocked', async () => {
+	it('names the project flag a package-owned test chain omits when the write is blocked', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
 			const fleet = createFleet(workspace)
 			// The proof selects the planned `setup` project. The manifest declares
 			// neither `test:setup` nor a chain that reaches the project, and its chain
 			// runs a step the plan does not generate, so the package owns that chain
-			// and the write leaves the gate to the maintainer.
+			// and the write leaves the gate to the maintainer. The planned `test`
+			// invocation selects `setup`, so the refusal names the flag it omits.
 			workspace.write('target/tests/setup.test.ts', 'export {}\n')
 			const predecessor = blueprintToScripts(createBlueprint('sample', { src: ['core'] }))
 			workspace.write(
@@ -5715,7 +5716,7 @@ describe('CLI audit', () => {
 			expect(refusal.error.code).toBe('TARGET')
 			expect(refusal.error.message).toContain('The configs group is blocked because')
 			expect(refusal.error.message).toContain(
-				'test:setup is not declared, so the script is missing as well as the gate: declare it and invoke it by name from the test or prepublishOnly chain.',
+				'The test or prepublishOnly chain runs test, which does not pass --project setup: add --project setup to test, or invoke npm run test:setup by name from the test or prepublishOnly chain.',
 			)
 			expect(refusal.error.message).not.toContain('already declared')
 			expect(workspace.read('target/package.json')).not.toContain('"test:setup"')
@@ -9785,7 +9786,7 @@ describe('CLI entries an existing workspace adds', { timeout: 60_000 }, () => {
 				'does not declare planned scripts: check:src:bin, test:src:bin, build:src:bin.',
 			)
 			expect(audit.questions.find(({ field }) => field === 'projects')?.message).toContain(
-				'The test:src chain runs generated steps only, so repair and overwrite write the planned chain and every missing direct script.',
+				'The test and test:src chains run generated steps only, so repair and overwrite write the planned chains and every missing direct script.',
 			)
 			const repair = createSink()
 			await new CLI(repair.options).execute(['repair', ...args])
@@ -9813,6 +9814,7 @@ describe('CLI entries an existing workspace adds', { timeout: 60_000 }, () => {
 				files: ['dist/src', 'dist/bin', 'README.md'],
 				exports: blueprintToEntries(planned).exports,
 				scripts: {
+					test: scripts.test,
 					'test:src': scripts['test:src'],
 					'check:src': scripts['check:src'],
 					'build:src': scripts['build:src'],
@@ -10051,7 +10053,7 @@ describe('CLI entries an existing workspace adds', { timeout: 60_000 }, () => {
 			const born = requireValue(workspace.read('fixture/package.json'))
 			// Each aggregate runs a step or a flag the plan does not generate, so the package owns it.
 			const owned = born
-				.replace('--project src:server"', '--project src:server --bail=1"')
+				.replace(/("test": "vitest run [^"]*)"/u, '$1 --bail=1"')
 				.replace('npm run check:src:server"', 'npm run check:src:server && npm run format:check"')
 				.replace('npm run build:src:server"', 'npm run build:src:server && npm run format:check"')
 			expect(owned.split('format:check"').length).toBe(born.split('format:check"').length + 2)
@@ -10066,7 +10068,7 @@ describe('CLI entries an existing workspace adds', { timeout: 60_000 }, () => {
 				message: `The manifest at ${target} does not reach the planned scripts check:src:bin from check, build:src:bin from build. The check:src chain runs steps the plan does not generate, so invoke npm run check:src:bin from it. The build:src chain runs steps the plan does not generate, so invoke npm run build:src:bin from it.`,
 			})
 			const step =
-				'The test or prepublishOnly chain runs test:src, which does not pass --project src:bin: add --project src:bin to test:src, or invoke npm run test:src:bin by name from the test or prepublishOnly chain.'
+				'The test or prepublishOnly chain runs test, which does not pass --project src:bin: add --project src:bin to test, or invoke npm run test:src:bin by name from the test or prepublishOnly chain.'
 			expect(audit.questions).toContainEqual({
 				field: 'projects',
 				blocking: false,

@@ -2978,7 +2978,11 @@ export async function createBornTarget(
 }
 
 /**
- * Drops every script a pattern names from a manifest, with each `npm run` link a kept script holds to one.
+ * Drops every script a pattern names from a manifest, with each `npm run` link and each `--project` flag a kept script holds to one.
+ *
+ * @remarks
+ * A dropped `test:<project>` script names the project its `--project` flag selects, so the flag
+ * leaves a consolidated `vitest run` invocation beside the link a former chain held.
  *
  * @param text - The manifest's text.
  * @param pattern - Matches the script names to drop; never global or sticky.
@@ -2994,6 +2998,13 @@ export function omitManifestScripts(text: string, pattern: RegExp): string {
 	const links = new Set(
 		entries.filter(([name]) => pattern.test(name)).map(([name]) => `npm run ${name}`),
 	)
+	const projects = entries
+		.filter(([name]) => pattern.test(name) && name.startsWith('test:'))
+		.map(([name]) => name.slice('test:'.length).replaceAll(/[.*+?^${}()|[\]\\]/gu, '\\$&'))
+	const flags = new RegExp(
+		projects.length > 0 ? ` --project (?:${projects.join('|')})(?= |$)` : '(?!)',
+		'gu',
+	)
 	const scripts = entries
 		.filter(([name]) => !pattern.test(name))
 		.map(([name, command]) => [
@@ -3002,6 +3013,7 @@ export function omitManifestScripts(text: string, pattern: RegExp): string {
 				? command
 						.split(' && ')
 						.filter((part) => !links.has(part))
+						.map((part) => part.replace(flags, ''))
 						.join(' && ')
 				: command,
 		])

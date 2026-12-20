@@ -3940,6 +3940,14 @@ describe('remaining server setup exports', () => {
 		expect(
 			JSON.parse(omitManifestScripts('{"scripts":{"a":"x","b":"npm run a && y"}}', /^a$/u)),
 		).toStrictEqual({ scripts: { b: 'y' } })
+		expect(
+			JSON.parse(
+				omitManifestScripts(
+					'{"scripts":{"test:web":"vitest run --project web","test":"vitest run --project web --project webx --project policy && npm run test:web"}}',
+					/^test:web$/u,
+				),
+			),
+		).toStrictEqual({ scripts: { test: 'vitest run --project webx --project policy' } })
 		expect(buildFlagRefusals({ target: { type: 'string' } }).length).toBe(3)
 		expect(buildOllamaResult(0, 'ready')).toMatchObject({ code: 0, stdout: 'ready' })
 	})

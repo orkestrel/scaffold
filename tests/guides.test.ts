@@ -631,7 +631,7 @@ await new GuideCommand({
 			const authored = { ...blueprint, setup: ['browser'] as const }
 			const selected = blueprintToScripts(authored)
 			expect(selected['test:setup:browser']).toBe(`${vitest} --project setup:browser`)
-			expect(selected.test).toContain('npm run test:setup:browser')
+			expect(selected.test).toContain('--project setup:browser')
 			const writable = blueprintToWritableScripts(blueprint)
 			const direct = ['check:src:styles', 'check:src:print', 'build:src:print']
 			expect(writable.map(({ name }) => name)).toEqual(expect.arrayContaining(direct))
