@@ -30,6 +30,7 @@ Adopt the published `@orkestrel/scaffold` release in every layer 1 to 4 package,
 - 2026-12-19, user: adopt the published scaffold in layers 1 to 4, improve tests with the scaffold campaign's lessons, extract general-use test helpers into `@orkestrel/test`, and treat an `orkestrel-tla` skill found in a package but absent from scaffold as information only.
 - 2026-12-19, adoption method: `tmp/units/adopt-fleet.ts` runs `adopt.md` steps 2 to 10 per package through the lane, stops a package at its first failing gate or at a changed runtime dependency range, and commits by explicit paths. No push happens before the user's go-ahead.
 - 2026-12-19, tla: no `orkestrel-tla` skill exists on any default branch of scaffold or of the 47 package checkouts; `@orkestrel/test` already exports `TLACase`, `readTLASpec`, `listTLASpecs`, and `scanTLA`.
+- 2026-12-20, user: work the remaining library repos on origin `main` (`ollama`, `train`, `foundry`); skip `kiln`, `veneer`, and every application repository, so the campaign adopts and hardens libraries only.
 
 ## Extraction
 

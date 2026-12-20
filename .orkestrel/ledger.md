@@ -13,3 +13,4 @@
 | 2026-12-19 | Checkpoint A review of the fetch doubles for `@orkestrel/test` | `reviewer`, Claude Opus 5.5 | `plan.md` § Extraction |
 | 2026-12-19 | Integrated review of the fetch doubles | `reviewer`, Claude Opus 5.5 | `plan.md` § State |
 | 2026-12-19 | Gate chain for `@orkestrel/test` with the fetch doubles (format through `test:distribution`) | `verifier`, Claude Haiku 5.5 | `plan.md` § State |
+| 2026-12-20 | Ruling: work the remaining library repos on origin `main`; skip `kiln`, `veneer`, and every app | user | `plan.md` § Rulings |
