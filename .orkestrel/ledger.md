@@ -19,6 +19,8 @@
 | 2026-12-20 | Ruling: allow Python for `kiln`'s tests | user | `plan.md` § Rulings |
 | 2026-12-20 | Ruling: push `kiln` `26e0163` and `96c3f3f` to origin `main` | user | `plan.md` § State |
 | 2026-12-20 | Ruling: push the rest of the adopted packages to origin `main` | user | `plan.md` § State |
+| 2026-12-20 | Ruling: push `infer` and `train` with the GPU browser projects unrun | user | `plan.md` § State |
+| 2026-12-20 | Ruling: approve the npm login and upload of `@orkestrel/test` `0.0.64` | user | `plan.md` § State |
 | 2026-12-20 | Deferral F5 closed: `infer` `0.0.173` adoption installs `@orkestrel/agent` `^0.0.65` beside `@orkestrel/study` `^0.0.45` | Orchestrator | `plan.md` § State |
 | 2026-12-20 | Unit: `server` queued pipelined body failure case, portable across Node parsers | `builder`, Claude Sonnet 5.5 | `plan.md` § State |
 | 2026-12-20 | Unit: `probe` five Linux-failing cases | `builder`, Claude Sonnet 5.5 | `plan.md` § State |
