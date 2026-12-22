@@ -6,6 +6,8 @@
 - Scope ruling (Orchestrator, 2026-12-22, from the user's instruction to publish what the wave holds): this round publishes `contract`, `csv`, `infer`, `markdown`, `train`, `interpret`, and `foundry`.
 - Order derives from the runtime edges among the seven, read 2026-12-22 from each manifest on `main`: `contract`; then `csv`; then `markdown` and `infer`; then `interpret` and `train`; then `foundry`. `infer` moved one window later while its browser cases were read on a software adapter.
 - Open remainder at this round's close: `contract` is a runtime dependency of the 59 other fleet packages. The 53 outside this round keep `^0.0.31` and owe the re-pin round `.agents/skills/orkestrel-publish/references/release.md` § What a bump obliges names. Until then an install that holds a package of this round beside one of the 53 carries two copies of `contract`.
+- Other trailing ranges outside this round, read 2026-12-22 from each manifest: `browser`, `guide`, `scaffold`, `template`, and `test` hold `markdown` at `^0.0.40` as a runtime range; `msg` holds it as a development range; `memory` and `workflow` hold `interpret` at `^0.0.53` as a development range. The re-pin round covers them.
+- The `scaffold` release that follows 0.0.174 owes two things: its own `contract` and `markdown` re-pin, and the `PLAYWRIGHT_ADAPTER=software` resolver setting of `517aafd9d`.
 - Procedure per package: visit through its record step in the primary clone, bump from the served version, self-pin sweep, `scaffold surface`, release commit (unpushed), release chain in a fresh standalone clone outside every `node_modules` ancestor on the lowest Node major the manifest admits, comparison with the served tarball, online `scaffold audit`, tarball inspection, upload from that clone, registry confirmation, push.
 
 ## Layers
@@ -16,9 +18,15 @@
 | 2      | `csv`      | 0.0.24 | landed    | bump owed by the `contract` range                   | published; `c4d4129` on `main`         |
 | 3      | `markdown` | 0.0.41 | landed    | bump owed by the `contract` and `csv` ranges        | published; `df259d4` on `main`         |
 | 3      | `infer`    | 0.0.23 | landed    | bump owed by the `contract` range                   | published; `e778779` on `main`         |
-| 4      | `interpret` | 0.0.53 | 0.0.54   | bump owed by the `markdown` range                   | release commit `1d68788`, upload owed  |
-| 4      | `train`    | 0.0.14 | 0.0.15    | bump owed by the `csv` and `infer` ranges           | release commit `0738df4`, upload owed  |
-| 5      | `foundry`  | 0.0.3  | 0.0.4     | bump owed by every upstream range                   | waits for `interpret@0.0.54`, `train@0.0.15` |
+| 4      | `interpret` | 0.0.54 | landed   | bump owed by the `markdown` range                   | published; `1d68788` on `main`         |
+| 4      | `train`    | 0.0.15 | landed    | bump owed by the `csv` and `infer` ranges           | published; `0738df4` on `main`         |
+| 5      | `foundry`  | 0.0.4  | landed    | bump owed by every upstream range                   | published; `a3ece88` on `main`         |
+
+`kiln` holds `^0.0.32`, `^0.0.23`, `^0.0.15`, and `^0.0.4` for `contract`, `infer`, `train`, and `foundry` on `main` at `71dbbb2`. The registry answers 404 for `@orkestrel/kiln` (read 2026-12-22).
+
+`train` `main` holds one commit after its release commit: the development re-pin `f0de65b`.
+
+RELEASE: OPEN. The seven libraries of this round are landed. The packages that still trail are the 53 that hold `contract` at `^0.0.31`: `abort`, `agent`, `brief`, `browser`, `budget`, `capture`, `codec`, `console`, `database`, `emitter`, `form`, `guide`, `html`, `image`, `indexeddb`, `intake`, `jsonrpc`, `lsp`, `mcp`, `memory`, `middleware`, `msg`, `ndjson`, `ollama`, `pdf`, `pool`, `probe`, `process`, `program`, `qualifier`, `queue`, `rater`, `reason`, `relation`, `router`, `scaffold`, `sea`, `server`, `sqlite`, `sse`, `study`, `table`, `template`, `terminal`, `test`, `timeout`, `tool`, `toolbox`, `websocket`, `wgsl`, `worker`, `workflow`, and `workspace`.
 
 ## Readings
 
@@ -33,4 +41,10 @@
 - `train` `0738df4`, 2026-12-22, release chain on Node 22.23.5 on a Linux x64 host with no GPU: `format:check`, `lint:check`, `check`, `build`, `test:distribution -- --mode release` (12 of 12), and `test:guides` (29 of 29) exit 0. `test` exits 1 under Chromium's launch defaults: 1788 cases, 1770 passed, 6 failed, 12 skipped, and each failing case reads no WebGPU adapter. Comparison: 6 of 10 published files differ. Online `scaffold audit`: 0 of 89 planned paths drifted. `scaffold surface`: 0 collisions. Self-pin sweep for `0.0.14`: 0 hits.
 - `train` standing reading on a software adapter, same date and tree: the 6 cases of the WebGPU `GraphicsBackward` suite in `tests/src/browser/integration.test.ts` pass 6 of 6 with `--enable-unsafe-webgpu` and `--use-webgpu-adapter=swiftshader` under a 180 s limit per case. No hardware adapter has read them at `0738df4`.
 - `train` live-service suite: `test:service:ollama` exits 1 before it collects a case on this host, under the owner ruling recorded for `infer`.
-- `foundry` candidate parent `e038f13` holds no independent review; § Sequence step 10 of `plan.md` carries that review.
+- `train` `f0de65b` (`Re-pin interpret development ranges`), 2026-12-22: the development range on `interpret` moves from `^0.0.53` to `^0.0.54`. The built output equals the published 0.0.15 (10 published files, 0 changed), so the commit owes no bump. `format:check`, `lint:check`, `check`, and `build` exit 0; `test:guides` 29 passed; `test:studies` 690 cases, run twice, 688 and 689 passed.
+- `train` `test:studies` failures at `f0de65b`: the SmolLM2 and Qwen3.5 spot-check case of `tests/studies/records.test.ts` fails in both runs for want of a SmolLM2 model file, and fails the same way at `0738df4`. The case `routes unwitnessed abstentions to think and refuses witnessed ones while preserving semantic and triggers` of `tests/studies/revision.test.ts` failed one run of two and passed alone on `interpret` 0.0.53 and 0.0.54; `selectRevisionMarginThreshold` selects by measured wall time, so the reading moves with host load. The case is not hardened.
+- `foundry` `a3ece88`, 2026-12-22, release chain on Node 24.22.3 in a fresh clone: every step exit 0; `test` 1405 cases, 1390 passed, 0 failed, 15 skipped; `test:distribution -- --mode release` 13 passed. Comparison: 9 of 9 published files differ. Online `scaffold audit`: 0 of 86 planned paths drifted. `scaffold surface`: 0 collisions. Self-pin sweep for `0.0.3`: 0 hits.
+- `foundry` `c396a55` sets `FOUNDRY_SIGNALS_VERSION` to `1.0.0+interpret.0.0.54.markdown.0.0.41`. The pinned digest of the signal readings in `tests/src/server/helpers.test.ts` is unchanged under `interpret` 0.0.54 and `markdown` 0.0.41, so the revision before the `+` stays `1.0.0`.
+- `foundry` tarball: the secret-shaped sweep matches a private-key marker in 6 files. Each match is the detector pattern in `src/core/constants.ts` or the placeholder block that `FoundryVerifier` scrubs in its self-check; the served 0.0.3 tarball holds the same 8 matches in the same 6 files.
+- `foundry` `e038f13` ships in 0.0.4 with no independent review, by the owner ruling of 2026-12-22; § Sequence step 10 of `plan.md` carries that review.
+- `kiln` `71dbbb2`, 2026-12-22, Node 24.22.3: `format:check`, `lint:check`, `check`, and `build` exit 0; `test` 1338 cases, 1323 passed, 0 failed, 15 skipped; `uv run pytest --doctest-modules python/kiln python/tests` 708 passed, 11 skipped; `test:distribution` 14 passed. `check` exits 2 at its parent re-pin commit `365781b`, because `LakeReleaseManifest` of `foundry` 0.0.4 requires `versions.signals` and `signals`; `71dbbb2` adds both members to four fixtures.
