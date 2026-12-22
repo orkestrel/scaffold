@@ -2824,7 +2824,15 @@ Nothing is fixed except the manifest.
   `--hide-scrollbars` default argument so classic scrollbars can take layout space in every case.
   An empty or unset value preserves the launch defaults; any other value throws an `Error`.
   Pairing `classic` with `PLAYWRIGHT_WS_ENDPOINT` throws an `Error`, even with an executable
-  override, because the server owns the launch. Every resolved managed path names the full Chromium
+  override, because the server owns the launch. Set `PLAYWRIGHT_ADAPTER=software` only for a run on
+  a host with no WebGPU adapter, never for a standing gate that must read a hardware adapter. Every
+  Chromium launch in that run adds the `--enable-unsafe-webgpu` and
+  `--use-webgpu-adapter=swiftshader` arguments. The arguments select a software adapter, so the run
+  proves nothing about a hardware adapter. An empty or unset value preserves the launch defaults;
+  any other value throws an `Error`. Pairing `software` with `PLAYWRIGHT_WS_ENDPOINT` throws an
+  `Error`, even with an executable override, because the server owns the launch. On a Linux x64 host
+  with no GPU, Chromium 159.0.8154.6 returned no adapter without the arguments and a SwiftShader
+  fallback adapter with them (read on 2026-12-22). Every resolved managed path names the full Chromium
   executable so headless launches retain browser permissions. A pinned revision that is not installed
   falls through to a `chromium` alias or a sibling `chromium-*` revision under the same browsers
   directory, because a managed container ships one usable build for many Playwright versions.

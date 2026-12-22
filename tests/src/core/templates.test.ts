@@ -2778,6 +2778,175 @@ describe('templates emitted browser resolver', () => {
 		}
 	}, 20_000)
 
+	it('publishes the software adapter flags as a frozen list', () => {
+		const workspace = createScratch({ parent: ensureTmpRoot(), prefix: 'scaffold-adapter-' })
+		try {
+			const file = stageResolver(workspace)
+			const [flags, frozen] = driveModule(file, 'resolver', [
+				'resolver.SOFTWARE_ADAPTER_FLAGS',
+				'Object.isFrozen(resolver.SOFTWARE_ADAPTER_FLAGS)',
+			])
+			expect(flags).toStrictEqual(['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader'])
+			expect(frozen).toBe(true)
+		} finally {
+			workspace.destroy()
+		}
+	}, 20_000)
+
+	it('merges the software adapter into executable and channel overrides', () => {
+		const workspace = createScratch({ parent: ensureTmpRoot(), prefix: 'scaffold-adapter-' })
+		try {
+			const file = stageResolver(workspace)
+			const browsers = buildBrowsersRoot(workspace, ['chromium'])
+			const [executable, channel, empty] = driveModule(file, 'resolver', [
+				buildResolveCall(
+					undefined,
+					{
+						PLAYWRIGHT_EXECUTABLE_PATH: '/operator/chrome',
+						PLAYWRIGHT_CHANNEL: 'msedge',
+						PLAYWRIGHT_ADAPTER: 'software',
+					},
+					browsers,
+				),
+				buildResolveCall(
+					undefined,
+					{
+						PLAYWRIGHT_CHANNEL: 'msedge',
+						PLAYWRIGHT_ADAPTER: 'software',
+						PLAYWRIGHT_WS_ENDPOINT: '',
+					},
+					browsers,
+				),
+				buildResolveCall(
+					undefined,
+					{ PLAYWRIGHT_CHANNEL: 'msedge', PLAYWRIGHT_ADAPTER: '' },
+					browsers,
+				),
+			])
+			const args = ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader']
+			expect(executable).toStrictEqual({
+				launchOptions: { executablePath: '/operator/chrome', args },
+			})
+			expect(channel).toStrictEqual({ launchOptions: { channel: 'msedge', args } })
+			expect(empty).toStrictEqual({ launchOptions: { channel: 'msedge' } })
+		} finally {
+			workspace.destroy()
+		}
+	}, 20_000)
+
+	it('merges the software adapter into pinned, managed, and bundled launches', () => {
+		const workspace = createScratch({ parent: ensureTmpRoot(), prefix: 'scaffold-adapter-' })
+		try {
+			const file = stageResolver(workspace)
+			const browsers = buildBrowsersRoot(workspace, ['chromium-1234/chrome-linux64/chrome'])
+			const pinned = join(browsers, 'chromium-1234/chrome-linux64/chrome')
+			const missing = join(browsers, 'chromium-9999/chrome-linux64/chrome')
+			const [installed, managed, bundled, plain] = driveModule(file, 'resolver', [
+				buildResolveCall(pinned, { PLAYWRIGHT_ADAPTER: 'software' }, browsers),
+				buildResolveCall(missing, { PLAYWRIGHT_ADAPTER: 'software' }, browsers),
+				buildResolveCall(undefined, { PLAYWRIGHT_ADAPTER: 'software' }, browsers),
+				buildResolveCall(pinned, {}, browsers),
+			])
+			const args = ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader']
+			expect(installed).toStrictEqual({ launchOptions: { executablePath: pinned, args } })
+			expect(managed).toStrictEqual({ launchOptions: { executablePath: pinned, args } })
+			expect(bundled).toStrictEqual({ launchOptions: { executablePath: pinned, args } })
+			expect(plain).toStrictEqual({ launchOptions: { executablePath: pinned } })
+		} finally {
+			workspace.destroy()
+		}
+	}, 20_000)
+
+	it('merges the software adapter into discovered and fallback system channels', () => {
+		const workspace = createScratch({ parent: ensureTmpRoot(), prefix: 'scaffold-adapter-' })
+		try {
+			const file = stageResolver(workspace)
+			const browsers = buildBrowsersRoot(workspace, ['Google/Chrome/Application/chrome.exe'])
+			const bare = workspace.ensure('bare')
+			const environment = { LOCALAPPDATA: browsers, PLAYWRIGHT_ADAPTER: 'software' }
+			const [system, fallback] = driveModule(file, 'resolver', [
+				`resolver.resolveBrowser(undefined, 'win32', ${JSON.stringify(environment)}, ${JSON.stringify(bare)})`,
+				`resolver.resolveBrowser(undefined, 'freebsd', { PLAYWRIGHT_ADAPTER: 'software' }, ${JSON.stringify(bare)})`,
+			])
+			const args = ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader']
+			expect(system).toStrictEqual({ launchOptions: { channel: 'chrome', args } })
+			expect(fallback).toStrictEqual({ launchOptions: { channel: 'chrome', args } })
+		} finally {
+			workspace.destroy()
+		}
+	}, 20_000)
+
+	it('keeps classic scrollbars beside the software adapter in one launch', () => {
+		const workspace = createScratch({ parent: ensureTmpRoot(), prefix: 'scaffold-adapter-' })
+		try {
+			const file = stageResolver(workspace)
+			const [launch] = driveModule(file, 'resolver', [
+				buildResolveCall(
+					undefined,
+					{
+						PLAYWRIGHT_CHANNEL: 'msedge',
+						PLAYWRIGHT_SCROLLBARS: 'classic',
+						PLAYWRIGHT_ADAPTER: 'software',
+					},
+					workspace.path,
+				),
+			])
+			expect(launch).toStrictEqual({
+				launchOptions: {
+					channel: 'msedge',
+					ignoreDefaultArgs: ['--hide-scrollbars'],
+					args: ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader'],
+				},
+			})
+		} finally {
+			workspace.destroy()
+		}
+	}, 20_000)
+
+	it('refuses the software adapter with an endpoint even when an executable outranks it', () => {
+		const workspace = createScratch({ parent: ensureTmpRoot(), prefix: 'scaffold-adapter-' })
+		try {
+			const file = stageResolver(workspace)
+			for (const executable of [undefined, '/operator/chrome']) {
+				expect(() =>
+					driveModule(file, 'resolver', [
+						buildResolveCall(
+							undefined,
+							{
+								...(executable === undefined ? {} : { PLAYWRIGHT_EXECUTABLE_PATH: executable }),
+								PLAYWRIGHT_WS_ENDPOINT: 'ws://operator:9222/session',
+								PLAYWRIGHT_ADAPTER: 'software',
+							},
+							workspace.path,
+						),
+					]),
+				).toThrow('PLAYWRIGHT_ADAPTER=software cannot be used with PLAYWRIGHT_WS_ENDPOINT')
+			}
+		} finally {
+			workspace.destroy()
+		}
+	}, 20_000)
+
+	it('refuses unsupported adapter values', () => {
+		const workspace = createScratch({ parent: ensureTmpRoot(), prefix: 'scaffold-adapter-' })
+		try {
+			const file = stageResolver(workspace)
+			for (const adapter of ['hardware', 'Software', ' software ', 'true']) {
+				expect(() =>
+					driveModule(file, 'resolver', [
+						buildResolveCall(
+							undefined,
+							{ PLAYWRIGHT_CHANNEL: 'chrome', PLAYWRIGHT_ADAPTER: adapter },
+							workspace.path,
+						),
+					]),
+				).toThrow('PLAYWRIGHT_ADAPTER must be software or empty')
+			}
+		} finally {
+			workspace.destroy()
+		}
+	}, 20_000)
+
 	it('reads a pinned-revision miss as a fallthrough rather than as absence', () => {
 		const workspace = createScratch({
 			parent: ensureTmpRoot(),
