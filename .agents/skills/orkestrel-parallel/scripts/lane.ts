@@ -349,7 +349,13 @@ export const RUN_OPTIONS: readonly string[] = [
 ]
 
 /** Lists the live journal watch modes admitted by `--watch`. */
-export const WATCH_MODES: readonly string[] = Object.freeze(['claude', 'cursor', 'codex', 'text'])
+export const WATCH_MODES: readonly string[] = Object.freeze([
+	'claude',
+	'cursor',
+	'codex',
+	'gemini',
+	'text',
+])
 
 /** Holds the usage line printed on a usage refusal. */
 export const USAGE =

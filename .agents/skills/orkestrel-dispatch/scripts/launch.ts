@@ -101,7 +101,13 @@ export const USAGE =
 	'usage: launch.ts --journal PATH --errors PATH [--cap SECONDS] [--status] [--watch MODE] [--claude-auth subscription|api] [--detach [--env NAME]...] -- COMMAND [ARGS...] | launch.ts --handoff FILE; --env repeats, and --detach takes a cap above 0'
 
 /** Lists the live journal watch modes admitted by `--watch`. */
-export const WATCH_MODES: readonly string[] = Object.freeze(['claude', 'cursor', 'codex', 'text'])
+export const WATCH_MODES: readonly string[] = Object.freeze([
+	'claude',
+	'cursor',
+	'codex',
+	'gemini',
+	'text',
+])
 
 /** Lists the Claude authentication modes admitted by `--claude-auth`. */
 export const CLAUDE_AUTH_MODES = Object.freeze(['subscription', 'api'] as const)
@@ -1682,7 +1688,7 @@ export async function waitForConfirmation(
 /**
  * Starts the sibling `watch` script forwarding milestone lines to `stderr` for an attached launch.
  *
- * @param mode - Validated watch mode name (`claude`, `cursor`, `codex`, or `text`).
+ * @param mode - Validated watch mode name (`claude`, `cursor`, `codex`, `gemini`, or `text`).
  * @param journal - Journal file path already opened for the child process.
  * @param errors - Errors file path written alongside `journal`.
  * @returns Spawned watcher child process, or undefined when disabled or unable to spawn.

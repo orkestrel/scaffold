@@ -1877,6 +1877,41 @@ describe('launch.ts', () => {
 		}
 	})
 
+	it('streams the milestones of a Gemini journal under --watch gemini and names every mode in the refusal of another', () => {
+		const scratch = createScratch({ prefix: 'orkestrel-launch-watch-gemini-' })
+		try {
+			scratch.write(
+				'stream.cjs',
+				[
+					{ event: 'init', conversation_id: 'conversation-1', init: { model: 'm', tools: ['t'] } },
+					{ event: 'result', result: { status: 'SUCCESS', response: 'done' } },
+				]
+					.map((event) => `console.log(${JSON.stringify(JSON.stringify(event))})\n`)
+					.join(''),
+			)
+			const files = ['--journal', 'tmp/gemini/unit.jsonl', '--errors', 'tmp/gemini/unit.err']
+			const run = runSkillScript(
+				LAUNCH_SCRIPT,
+				[...files, '--cap', '30', '--watch', 'gemini', '--', process.execPath, 'stream.cjs'],
+				{ cwd: scratch.path },
+			)
+			expect(run.status).toBe(0)
+			expect(run.stderr).toContain('init session=conversation-1 model=m tools=1')
+			expect(run.stderr).toContain('result=SUCCESS turns=0 tools=0')
+			const refused = runSkillScript(
+				LAUNCH_SCRIPT,
+				[...files, '--cap', '30', '--watch', 'agy', '--', process.execPath, 'stream.cjs'],
+				{ cwd: scratch.path },
+			)
+			expect(refused.status).toBe(64)
+			expect(refused.stderr).toContain(
+				'launch: --watch takes one of claude, cursor, codex, gemini, text, not "agy"',
+			)
+		} finally {
+			scratch.destroy()
+		}
+	})
+
 	it('streams attached child stderr lines live to stderr while writing raw bytes to --errors and keeping stdout JSON-only', () => {
 		const scratch = createScratch({ prefix: 'orkestrel-launch-stderr-mirror-' })
 		try {

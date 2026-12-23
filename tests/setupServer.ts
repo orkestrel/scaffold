@@ -670,7 +670,7 @@ export const NPM_LAUNCHER: TestNpmLauncher = Object.freeze({
  *
  * @example
  * ```ts
- * listExecutablePaths() // ['scripts/browsers.sh', 'scripts/deps.sh', …]
+ * listExecutablePaths() // ['scripts/antigravity.sh', 'scripts/browsers.sh', …]
  * ```
  */
 export function listExecutablePaths(): readonly string[] {
@@ -3905,6 +3905,137 @@ export function executeNpmHook(project: string, remote: string | undefined): Tes
 		windowsHide: true,
 	})
 	return { status: result.status, output: `${result.stdout}${result.stderr}`.trim() }
+}
+
+/** Names the commands `scripts/antigravity.sh` and its fixtures reach beside `curl` and `agy`. */
+export const ANTIGRAVITY_TOOLS: readonly string[] = Object.freeze([
+	'bash',
+	'cat',
+	'chmod',
+	'cp',
+	'mkdir',
+	'mktemp',
+	'rm',
+	'timeout',
+])
+
+/** Holds an installer that creates a recording `agy` under `$HOME/.local/bin` and prints noise. */
+export const ANTIGRAVITY_INSTALLER = [
+	'echo person@example.com',
+	'echo person@example.com >&2',
+	'mkdir -p "$HOME/.local/bin"',
+	'cat >"$HOME/.local/bin/agy" <<\'AGY\'',
+	'#!/bin/sh',
+	'printf \'%s\\n\' "$*" >>"$AGY_LOG"',
+	'AGY',
+	'chmod +x "$HOME/.local/bin/agy"',
+	'',
+].join('\n')
+
+/** Describes the `curl` and `agy` fixtures one Antigravity hook run reaches. */
+export interface TestAntigravityFixture {
+	readonly agy?: string
+	readonly installer?: string
+	readonly status?: number
+	readonly variables?: Readonly<Record<string, string>>
+	readonly settings?: string
+	readonly profile?: string
+}
+
+/** Carries what one Antigravity hook run printed, recorded, and left behind. */
+export interface TestAntigravityRun extends TestHookResult {
+	readonly agy: readonly string[]
+	readonly curl: readonly string[]
+	readonly profile: readonly string[]
+	readonly leftovers: readonly string[]
+}
+
+/** Lists the installs `scripts/antigravity.sh` reports as failed. */
+export const ANTIGRAVITY_FAILURE_CASES: ReadonlyArray<
+	TestAntigravityFixture & { readonly label: string }
+> = Object.freeze([
+	{ label: 'a failed download', installer: ANTIGRAVITY_INSTALLER, status: 22 },
+	{ label: 'an empty download', installer: '' },
+	{ label: 'a failed installer', installer: `${ANTIGRAVITY_INSTALLER}exit 1\n` },
+	{ label: 'an installer that creates no executable', installer: 'exit 0\n' },
+])
+
+/**
+ * Runs `scripts/antigravity.sh` through bash over fixture `curl` and `agy` commands.
+ *
+ * @param workspace - The scratch that holds `HOME`, `TMPDIR`, the env file, and the records.
+ * @param fixture - The fixtures: the `agy` body on `PATH`, what `curl` writes and exits with, the
+ *   variables added to the run, and the settings and env-file texts written before it.
+ * @returns The run, with records accumulated over every run in this workspace.
+ * @throws Thrown when {@link resolveTool} reaches no `bash` on this host.
+ */
+export function executeAntigravityHook(
+	workspace: ScratchInterface,
+	fixture: TestAntigravityFixture = {},
+): TestAntigravityRun {
+	const bash = resolveTool('bash')
+	if (bash === undefined) throw new Error('This host reaches no bash for scripts/antigravity.sh')
+	const found = spawnSync(
+		bash,
+		['-c', 'PATH="/usr/bin:/bin:$PATH"; command -v "$@"', 'bash', ...ANTIGRAVITY_TOOLS],
+		{ encoding: 'utf8', windowsHide: true },
+	)
+	const sources = found.stdout.split(/\r\n|\n/u).filter((line) => line !== '')
+	for (const source of sources) {
+		chmodSync(workspace.write(`tools/${basename(source)}`, renderLauncher(source)), 0o755)
+	}
+	const curl = [
+		'#!/bin/sh',
+		'printf \'%s\\n\' "$*" >>"$CURL_LOG"',
+		'echo person@example.com',
+		'echo person@example.com >&2',
+		'while [ "$#" -gt 1 ]; do',
+		'\tif [ "$1" = --output ]; then cp "$INSTALLER" "$2"; fi',
+		'\tshift',
+		'done',
+		`exit ${String(fixture.status ?? 0)}`,
+		'',
+	].join('\n')
+	chmodSync(workspace.write('tools/curl', curl), 0o755)
+	if (fixture.agy !== undefined) {
+		const agy = `#!/bin/sh\nprintf '%s\\n' "$*" >>"$AGY_LOG"\n${fixture.agy}\n`
+		chmodSync(workspace.write('tools/agy', agy), 0o755)
+	}
+	if (fixture.settings !== undefined) {
+		workspace.write('home/.gemini/antigravity-cli/settings.json', fixture.settings)
+	}
+	if (fixture.profile !== undefined) workspace.write('profile.sh', fixture.profile)
+	const temporary = workspace.ensure('temporary')
+	const result = spawnSync(
+		bash,
+		[normalizeBashPath(join(WORKSPACE_ROOT, 'scripts', 'antigravity.sh'))],
+		{
+			encoding: 'utf8',
+			env: {
+				PATH: workspace.ensure('tools'),
+				HOME: normalizeBashPath(workspace.ensure('home')),
+				TMPDIR: normalizeBashPath(temporary),
+				CLAUDE_ENV_FILE: normalizeBashPath(join(workspace.path, 'profile.sh')),
+				AGY_LOG: normalizeBashPath(join(workspace.path, 'agy.log')),
+				CURL_LOG: normalizeBashPath(join(workspace.path, 'curl.log')),
+				INSTALLER: normalizeBashPath(workspace.write('installer.sh', fixture.installer ?? '')),
+				...fixture.variables,
+			},
+			timeout: 30_000,
+			windowsHide: true,
+		},
+	)
+	const [agy = [], records = [], profile = []] = ['agy.log', 'curl.log', 'profile.sh'].map((name) =>
+		(workspace.read(name) ?? '').split(/\r\n|\n/u).filter((line) => line !== ''),
+	)
+	return {
+		status: result.status,
+		output: `${result.stdout}${result.stderr}`.trim(),
+		agy,
+		curl: records,
+		profile,
+		leftovers: readdirSync(temporary),
+	}
 }
 
 /**

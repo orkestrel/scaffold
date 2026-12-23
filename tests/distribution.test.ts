@@ -678,6 +678,7 @@ describe('installed package consumer', () => {
 			'guides/worker.md',
 			'guides/workflow.md',
 			'guides/workspace.md',
+			'scripts/antigravity.sh',
 			'scripts/browsers.sh',
 			'scripts/deps.sh',
 			'scripts/npm.sh',

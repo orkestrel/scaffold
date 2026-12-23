@@ -2575,7 +2575,9 @@ installs the lockfile's closure, and the browser hook installs the Chromium buil
 `playwright-core` package pins when the container's browser store lacks them.
 The Ollama hook invokes `scripts/ollama.sh` only when `CLAUDE_CODE_REMOTE=true`; direct invocation
 remains available for live-service setup. Claude Code Cloud is Linux and has bash: SessionStart
-runs that POSIX script and never a Windows wrapper. What wires a bench stays in the canon, and a
+runs that POSIX script and never a Windows wrapper. The Antigravity hook runs
+`scripts/antigravity.sh` in Cloud, where it installs `agy` when absent and prints the API key or sign-in state.
+What wires a bench stays in the canon, and a
 session reads it at its primary root.
 
 `scripts/ollama.sh` defaults to `http://127.0.0.1:11434` and `qwen3.5:2b-q4_K_M`. It requires Node

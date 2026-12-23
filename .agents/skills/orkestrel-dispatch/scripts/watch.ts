@@ -2,6 +2,7 @@
 //   node .agents/skills/orkestrel-dispatch/scripts/watch.ts --claude tmp/claude/UNIT.jsonl [--errors PATH] [--quiet SECONDS] [--interval MS]
 //   node .agents/skills/orkestrel-dispatch/scripts/watch.ts --cursor tmp/cursor/UNIT.jsonl [--errors PATH] [--quiet SECONDS] [--interval MS]
 //   node .agents/skills/orkestrel-dispatch/scripts/watch.ts --codex tmp/codex/UNIT.jsonl [--errors PATH] [--quiet SECONDS] [--interval MS]
+//   node .agents/skills/orkestrel-dispatch/scripts/watch.ts --gemini tmp/gemini/UNIT.jsonl [--errors PATH] [--quiet SECONDS] [--interval MS]
 //   node .agents/skills/orkestrel-dispatch/scripts/watch.ts --text tmp/units/RUN.log [--errors PATH] [--quiet SECONDS] [--interval MS]
 // Reads the journal and sibling `.err` file incrementally from byte zero using fs.watch paired with
 // a bounded stat/read timer because Windows NTFS misses fs.watch change events while the child's
@@ -17,7 +18,13 @@ import { StringDecoder } from 'node:string_decoder'
 import { parseArgs, stripVTControlCharacters } from 'node:util'
 
 /** Lists the mode flags recognized on the command line. */
-export const MODES: readonly string[] = Object.freeze(['claude', 'cursor', 'codex', 'text'])
+export const MODES: readonly string[] = Object.freeze([
+	'claude',
+	'cursor',
+	'codex',
+	'gemini',
+	'text',
+])
 
 /** Holds the default quiet pulse interval in seconds; zero disables quiet pulses. */
 export const DEFAULT_QUIET_SECONDS = 15
@@ -34,6 +41,9 @@ export const MAX_INTERVAL_MS = 10_000
 /** Caps incomplete trailing partial-line bytes kept in memory between reads. */
 export const MAX_PARTIAL_BYTES = 4_194_304
 
+/** Caps the characters held and printed for the text of one Gemini response step. */
+export const TEXT_PREVIEW_LIMIT = 120
+
 /** Matches the trailer line `launch.ts` appends to `.err` files when a command ends. */
 export const TRAILER_PATTERN =
 	/(?:^|\n)exit=(\S+)\s+signal=(\S+)\s+capped=(true|false)\s+duration_ms=(\d+)\s*$/u
@@ -47,17 +57,19 @@ export const ALLOWLISTED_KEYS: readonly string[] = Object.freeze([
 	'description',
 	'query',
 	'url',
+	'Path',
 ])
 
 /** Holds the usage line printed when arguments fail validation. */
 export const USAGE =
-	'usage: watch.ts (--claude | --cursor | --codex | --text) JOURNAL [--errors PATH] [--quiet SECONDS] [--interval MS]'
+	'usage: watch.ts (--claude | --cursor | --codex | --gemini | --text) JOURNAL [--errors PATH] [--quiet SECONDS] [--interval MS]'
 
 /** Declares every flag `watch.ts` accepts for strict `parseArgs` validation. */
 export const OPTIONS: ParseArgsOptionsConfig = Object.freeze({
 	claude: Object.freeze({ type: 'string' }),
 	cursor: Object.freeze({ type: 'string' }),
 	codex: Object.freeze({ type: 'string' }),
+	gemini: Object.freeze({ type: 'string' }),
 	text: Object.freeze({ type: 'string' }),
 	errors: Object.freeze({ type: 'string' }),
 	quiet: Object.freeze({ type: 'string' }),
@@ -65,7 +77,7 @@ export const OPTIONS: ParseArgsOptionsConfig = Object.freeze({
 })
 
 /** Names one journal projection mode. */
-export type WatchMode = 'claude' | 'cursor' | 'codex' | 'text'
+export type WatchMode = 'claude' | 'cursor' | 'codex' | 'gemini' | 'text'
 
 /** Describes parsed CLI flag values and positional tokens. */
 export interface Arguments {
@@ -182,6 +194,21 @@ export function truncatePreview(text: string, limit: number): string {
 }
 
 /**
+ * Renders the held start of a streamed text as a redacted preview.
+ *
+ * @param held - Text held up to `TEXT_PREVIEW_LIMIT` characters; a text at the limit might be cut.
+ * @returns Preview of at most `TEXT_PREVIEW_LIMIT` characters, with URL credentials that the cut
+ * separated from their closing `@` masked.
+ */
+export function renderHeldText(held: string): string {
+	const closed =
+		held.length < TEXT_PREVIEW_LIMIT
+			? held
+			: held.replace(/(:\/\/)[^/\s:@]+:[^@\s/]*$/u, '$1<redacted>')
+	return truncatePreview(redactPreview(closed), TEXT_PREVIEW_LIMIT)
+}
+
+/**
  * Formats an elapsed millisecond count as seconds with one decimal place.
  *
  * @param elapsedMs - Elapsed milliseconds.
@@ -240,6 +267,45 @@ export function readNumber(
 }
 
 /**
+ * Reads a non-empty string property from a record if present.
+ *
+ * @param record - Record to inspect.
+ * @param key - Field name.
+ * @returns String value, or undefined when absent, not a string, or empty.
+ */
+export function readText(
+	record: Readonly<Record<string, unknown>> | undefined,
+	key: string,
+): string | undefined {
+	const text = readString(record, key)
+	return text === '' ? undefined : text
+}
+
+/**
+ * Reads an object property from a record if present.
+ *
+ * @param record - Record to inspect.
+ * @param key - Field name.
+ * @returns Copy of the object's own members, or undefined when absent or not an object.
+ */
+export function readRecord(
+	record: Readonly<Record<string, unknown>> | undefined,
+	key: string,
+): Record<string, unknown> | undefined {
+	const value = record?.[key]
+	return typeof value === 'object' && value !== null && !Array.isArray(value)
+		? Object.fromEntries(Object.entries(value))
+		: undefined
+}
+
+/** Counts the denied actions of a Gemini `result` body, reading any other present shape as 1. */
+export function countDeniedActions(result: Readonly<Record<string, unknown>> | undefined): number {
+	const denied = result?.denied_actions
+	if (denied === undefined || denied === null) return 0
+	return Array.isArray(denied) ? denied.length : 1
+}
+
+/**
  * Extracts a single redacted allowlisted target preview from a tool invocation input object.
  *
  * @param input - Tool input payload.
@@ -287,6 +353,10 @@ export class JournalWatcher {
 	readonly #decoder = new StringDecoder('utf8')
 	readonly #errDecoder = new StringDecoder('utf8')
 	readonly #tools = new Map<string, ActiveTool>()
+	readonly #responseSteps = new Set<number>()
+	readonly #heldTexts = new Map<number, string>()
+	readonly #toolSteps = new Map<number, string>()
+	readonly #failedSteps = new Set<number>()
 	#buffer = ''
 	#errBuffer = ''
 	#offset = 0
@@ -450,6 +520,10 @@ export class JournalWatcher {
 			this.#handleCodexRecord(record)
 			return
 		}
+		if (this.#mode === 'gemini') {
+			this.#handleGeminiRecord(record)
+			return
+		}
 		this.#handleStreamRecord(record)
 	}
 
@@ -477,6 +551,92 @@ export class JournalWatcher {
 			const text = readString(entry, 'text')
 			const preview = text === undefined ? '' : ` ${truncatePreview(redactPreview(text), 120)}`
 			this.#recordMilestone(`codex:${category}`, `watch: ${elapsed} ${category}${preview}`)
+		}
+	}
+
+	#handleGeminiRecord(record: Readonly<Record<string, unknown>>): void {
+		const elapsed = formatElapsed(Date.now() - this.#startedAt)
+		const event = readString(record, 'event')
+		if (event === 'init') {
+			const init = readRecord(record, 'init')
+			const session = readText(record, 'conversation_id') ?? 'unknown'
+			const model = readString(init, 'model') ?? 'default'
+			const tools = Array.isArray(init?.tools) ? init.tools.length : 0
+			this.#recordMilestone(
+				'init',
+				`watch: ${elapsed} init session=${session} model=${model} tools=${String(tools)}`,
+			)
+			return
+		}
+		if (event === 'step_update') {
+			const step = readRecord(record, 'step_update')
+			const index = readNumber(step, 'step_index')
+			if (step === undefined || index === undefined) return
+			if (step.step_type === 'agent_response') this.#handleGeminiResponse(step, index, elapsed)
+			if (step.step_type === 'tool') this.#handleGeminiTool(step, index, elapsed)
+			return
+		}
+		if (event === 'result') {
+			this.#sawResult = true
+			const result = readRecord(record, 'result')
+			const outcome = readText(result, 'finished_reason') ?? readText(result, 'status') ?? 'done'
+			const denials = countDeniedActions(result)
+			const suffix = denials > 0 ? ` denials=${String(denials)}` : ''
+			this.#recordMilestone(
+				'result',
+				`watch: ${elapsed} result=${outcome} turns=${String(this.#turns)} tools=${String(this.#toolCount)}${suffix}`,
+			)
+		}
+	}
+
+	#handleGeminiResponse(
+		step: Readonly<Record<string, unknown>>,
+		index: number,
+		elapsed: string,
+	): void {
+		if (!this.#responseSteps.has(index)) {
+			this.#responseSteps.add(index)
+			this.#heldTexts.set(index, '')
+			this.#turns += 1
+			this.#recordMilestone(
+				`turn:${String(this.#turns)}`,
+				`watch: ${elapsed} turn=${String(this.#turns)} start`,
+			)
+		}
+		const held = this.#heldTexts.get(index)
+		// A released step holds no text, so a line after its `DONE` line prints nothing.
+		if (held === undefined) return
+		const text = `${held}${readString(step, 'text_delta') ?? ''}`.slice(0, TEXT_PREVIEW_LIMIT)
+		if (step.state !== 'DONE') {
+			this.#heldTexts.set(index, text)
+			return
+		}
+		this.#heldTexts.delete(index)
+		if (text.trim() !== '') {
+			this.#recordMilestone(
+				'text',
+				`watch: ${elapsed} text=${JSON.stringify(renderHeldText(text))}`,
+			)
+		}
+	}
+
+	#handleGeminiTool(step: Readonly<Record<string, unknown>>, index: number, elapsed: string): void {
+		const info = readRecord(step, 'tool_info')
+		const name =
+			this.#toolSteps.get(index) ??
+			readString(step, 'tool_name') ??
+			readString(info, 'name') ??
+			'tool'
+		if (!this.#toolSteps.has(index)) {
+			this.#toolSteps.set(index, name)
+			this.#toolCount += 1
+			const target = extractToolTarget(info?.parameters)
+			const suffix = target === undefined ? '' : ` target=${JSON.stringify(target)}`
+			this.#recordMilestone(`tool:${name}`, `watch: ${elapsed} tool=${name}${suffix}`)
+		}
+		if (step.state === 'ERROR' && !this.#failedSteps.has(index)) {
+			this.#failedSteps.add(index)
+			this.#recordMilestone(`error:${name}`, `watch: ${elapsed} tool_error=${name}`)
 		}
 	}
 
@@ -681,7 +841,7 @@ export async function main(argv: readonly string[]): Promise<number> {
 	const errorsPath =
 		typeof values.errors === 'string' && values.errors !== '' ? values.errors : undefined
 	const typedMode: WatchMode =
-		mode === 'cursor' || mode === 'codex' || mode === 'text' ? mode : 'claude'
+		mode === 'cursor' || mode === 'codex' || mode === 'gemini' || mode === 'text' ? mode : 'claude'
 	const watcher = new JournalWatcher(typedMode, journal, quiet, interval, errorsPath)
 	return watcher.run()
 }

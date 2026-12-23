@@ -875,6 +875,7 @@ describe('Materializer audit', () => {
 				try {
 					materializer.materialize(plan, target)
 					for (const path of [
+						'scripts/antigravity.sh',
 						'scripts/browsers.sh',
 						'scripts/deps.sh',
 						'scripts/npm.sh',

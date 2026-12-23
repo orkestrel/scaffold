@@ -58,7 +58,7 @@
 			"storage": "agents/platforms/windows.md",
 			"destination": ".agents/platforms/windows.md",
 			"executable": false,
-			"digest": "403537ab17aa8277248e8c97ee59bf8e037c5f86c2aec616303aea8be58e6de3"
+			"digest": "cb05193c51bbe8a891c530f2ba9f3ead63a9a8d7d157d8b9a3cea5f77721e37c"
 		},
 		{
 			"storage": "agents/skills/enterprise-bootstrap/SKILL.md",
@@ -208,19 +208,19 @@
 			"storage": "agents/skills/orkestrel-dispatch/references/launch.md",
 			"destination": ".agents/skills/orkestrel-dispatch/references/launch.md",
 			"executable": false,
-			"digest": "a7e7b6642cfdeee6757e78c64649db566fe6e3d65d6b668346cb86e715ad722c"
+			"digest": "6aeb2a6de221018f411b8340e79636f76eb52b63388c622d8bbfa1815031ba0e"
 		},
 		{
 			"storage": "agents/skills/orkestrel-dispatch/references/scripts.md",
 			"destination": ".agents/skills/orkestrel-dispatch/references/scripts.md",
 			"executable": false,
-			"digest": "9da84073b3f6433b6136d6cea361abe305791162fa6b9908059021c6bf2da2a5"
+			"digest": "03de7d423015f8c0aa61dbc8e4f61f9ab7844e58b53f42bc356095cb4ac82b86"
 		},
 		{
 			"storage": "agents/skills/orkestrel-dispatch/scripts/bench.ts",
 			"destination": ".agents/skills/orkestrel-dispatch/scripts/bench.ts",
 			"executable": false,
-			"digest": "0fdd07ae5dc483f0142c3ec1460851582505d2de56048a1b46045a2d1964b7ee"
+			"digest": "9d605b188cb5df87e54f48c701330cf33dc5643765b9e0a82ff7b7f5ee4c3554"
 		},
 		{
 			"storage": "agents/skills/orkestrel-dispatch/scripts/brief.ts",
@@ -250,7 +250,7 @@
 			"storage": "agents/skills/orkestrel-dispatch/scripts/launch.ts",
 			"destination": ".agents/skills/orkestrel-dispatch/scripts/launch.ts",
 			"executable": false,
-			"digest": "0855d9314921f191f0365714814c6f86b18965903ae4c60f79e7aa5490cc9958"
+			"digest": "81ff9839c4a2fa67318a4e5c02fb8e71a09bc92304f7344189ea2bdd4769ef7b"
 		},
 		{
 			"storage": "agents/skills/orkestrel-dispatch/scripts/login.ts",
@@ -274,7 +274,7 @@
 			"storage": "agents/skills/orkestrel-dispatch/scripts/result.ts",
 			"destination": ".agents/skills/orkestrel-dispatch/scripts/result.ts",
 			"executable": false,
-			"digest": "92856ce23fc9727ded439baf3b6ab0959163027125d3fa717aab98fcfddc5399"
+			"digest": "cfda6aef0715b2a485d246deb8f2d664ebb47844931186973589214135049a54"
 		},
 		{
 			"storage": "agents/skills/orkestrel-dispatch/scripts/sweep.ts",
@@ -286,7 +286,7 @@
 			"storage": "agents/skills/orkestrel-dispatch/scripts/watch.ts",
 			"destination": ".agents/skills/orkestrel-dispatch/scripts/watch.ts",
 			"executable": false,
-			"digest": "6d4683786301d2a71aa037b1d73cb3e6d720d3161b08d711450c2b702321777c"
+			"digest": "c60df8da8fd10a4d6da2b03ac517d2ac0be29181e0093c1bb174a680b12cbc95"
 		},
 		{
 			"storage": "agents/skills/orkestrel-falsify/SKILL.md",
@@ -562,7 +562,7 @@
 			"storage": "agents/skills/orkestrel-parallel/scripts/lane.ts",
 			"destination": ".agents/skills/orkestrel-parallel/scripts/lane.ts",
 			"executable": false,
-			"digest": "b09c393378695b89beca02ecbd46813f6eb249e7fef065cb78e944a30d25d5f0"
+			"digest": "79b7cfa246e8783cb8eeb863cf8fdf59f27d15167edbac009c93aefa54f6250a"
 		},
 		{
 			"storage": "agents/skills/orkestrel-polish/SKILL.md",
@@ -706,7 +706,7 @@
 			"storage": "agents/transports/antigravity.md",
 			"destination": ".agents/transports/antigravity.md",
 			"executable": false,
-			"digest": "2ea562b82eac7b4bd5420fef470b430e32f7d691f80768389882aa1b5bbb8c68"
+			"digest": "eb300b62c5933fa6bcd6b8badf87d1a763c28a2c5274f381e598cf154626e67e"
 		},
 		{
 			"storage": "agents/transports/claude-cli.md",
@@ -730,7 +730,7 @@
 			"storage": "claude/AGENTS.md",
 			"destination": ".claude/AGENTS.md",
 			"executable": false,
-			"digest": "c32baa1cf8d295acd7cc4ab5e9a21e54376a89c7aa8f76f790391abc86a82a6a"
+			"digest": "2d7b6f55f411ebf20f2f662b882022143c3a4bd12f0af5bb03172ce22508a337"
 		},
 		{
 			"storage": "claude/agents/analyst.md",
@@ -922,7 +922,7 @@
 			"storage": "claude/settings.json",
 			"destination": ".claude/settings.json",
 			"executable": false,
-			"digest": "6ee18495277004c956f8b8c20c1f84384c8a59ff88a5eb4b1d2ed44b8a19fa81"
+			"digest": "b7be78619a3e6cfe775b61b0d16d8d96876cb431ace39cccca99ca71c243c64f"
 		},
 		{
 			"storage": "claude/skills/enterprise-bootstrap/SKILL.md",
@@ -1522,7 +1522,7 @@
 			"storage": "guides/scaffold.md",
 			"destination": "guides/scaffold.md",
 			"executable": false,
-			"digest": "1b5cab0c3dce2b58c520a6ecd87b28b91120031eb6f03430c01d0e966bf69021"
+			"digest": "ebc8e2599677fed6a1256dc85175b715ce4e976011fafc97e717064e3503d5a5"
 		},
 		{
 			"storage": "guides/sea.md",
@@ -1631,6 +1631,12 @@
 			"destination": "guides/workspace.md",
 			"executable": false,
 			"digest": "ed53a7621744614daac6123352378cdc6a862b7417b4b677238259831ef3a440"
+		},
+		{
+			"storage": "scripts/antigravity.sh",
+			"destination": "scripts/antigravity.sh",
+			"executable": true,
+			"digest": "0e00d4a43a1dcf4372da1f491267eaa7e659f773f73e1af9288bf6ababfa2819"
 		},
 		{
 			"storage": "scripts/browsers.sh",
@@ -1749,5 +1755,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "ed7cb0bfe6c6f62159a6d3299acbe8d410b6c7478f4cf61f3a8dd6aa34f91f0a"
+	"digest": "173a30d3269f012f65d49db760b3be77a2774fec6eb73a9090fc6888c93a4533"
 }

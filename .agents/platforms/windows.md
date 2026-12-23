@@ -40,6 +40,11 @@ The commands an agent runs on a Windows host, and their quirks. `.claude/rules/p
 - Read free commit space beside the console count before a long measured run.
 - A task's completion does not end its shell: a finished unit's PowerShell held 267 GB for 11 hours in `ConvertTo-Json -Depth 25`, leaving 1.5 GB of commit space (2026-11-05).
 - Never run `ConvertTo-Json` over a live object graph; project the fields first.
+- The reading of 2026-12-23 with `agy` 1.6.3: the cap kill of `launch.ts` ended the `agy` process and the MCP servers it started as children.
+- In that reading, under `agy --mode auto`, `lane.ts --status` printed `holder: none` while a peer held the lane.
+- In that reading, under `--mode accept-edits` with an exact `--settings` allow rule, `lane.ts --status` printed the live holder.
+- In that reading, `bench.ts --gemini` answered `READY` in nine probes, and one of them printed `cleaned: false`.
+- That date also covers every other `agy` 1.6.3 reading that `.agents/transports/antigravity.md` states.
 
 ## Git Bash
 

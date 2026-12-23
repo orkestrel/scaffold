@@ -2,6 +2,7 @@
 //   node .agents/skills/orkestrel-dispatch/scripts/bench.ts --cursor [--resolve] [--model ID] [--cap SECONDS]
 //   node .agents/skills/orkestrel-dispatch/scripts/bench.ts --codex [--model ID] [--sandbox MODE] [--cap SECONDS]
 //   node .agents/skills/orkestrel-dispatch/scripts/bench.ts --claude [--model fable|opus|sonnet] [--auth subscription|api|both] [--cap SECONDS]
+//   node .agents/skills/orkestrel-dispatch/scripts/bench.ts --gemini [--model ID] [--cap SECONDS]
 // --cursor resolves the Cursor CLI entry (the newest versioned install under LOCALAPPDATA on
 // Windows, `agent` on PATH elsewhere), reads its version (an entry that cannot answer `--version` is
 // dark, with or without --resolve), and runs one bounded prompt through
@@ -9,12 +10,18 @@
 // the entry. --codex reads
 // `codex --version` and `codex login status`, then runs one bounded exec into tmp/codex/bench.jsonl
 // under the sandbox the host allows (danger-full-access on Windows, read-only elsewhere) unless
-// --sandbox names read-only, workspace-write, or danger-full-access. --claude
+// --sandbox, which only --codex takes, names read-only, workspace-write, or danger-full-access. --claude
 // reads `claude --version` and runs bounded print-mode prompts according to `--auth` (`subscription`
 // by default, `api`, or `both`; `--auth` belongs to `--claude` alone): `subscription` runs through
 // `launch.ts --claude-auth subscription` into `tmp/claude/bench.jsonl`, while `api` passes
 // `--claude-auth api` to `launch.ts` and `--bare --max-budget-usd 0.25` to `claude` into
-// `tmp/claude/bench-api.jsonl`. The
+// `tmp/claude/bench-api.jsonl`. --gemini reads `agy --version` and `agy login --status`, prints each
+// email address in the login text, the answer, and the round trip's stderr as `<account>`, and stops
+// dark when either read fails or outlasts its bound, except that a failed login read with
+// `GEMINI_API_KEY` set reports that name as `login` and goes on. It then runs one
+// bounded `--mode plan` prompt into tmp/gemini/bench.jsonl, deletes that prompt's conversation with
+// `agy conversations clean`, and reports in `cleaned` whether the delete exited 0; `cleaned` decides
+// neither `live` nor the exit code. The
 // script runs launch.ts and result.ts as child processes beside it and imports neither. The JSON
 // summary carries the command, the version, the session id, the answer, and `live`. --cap is a
 // number of seconds above 0 and at most 2147483, checked before any probe runs. Name one bench per
@@ -46,6 +53,36 @@ export const CODEX_MODEL = process.env.CODEX_ASTRA_MODEL ?? 'gpt-6-astra'
 /** Names the Claude model alias a round trip uses unless the call names another. */
 export const CLAUDE_MODEL = 'opus'
 
+/** Names the Gemini model a round trip uses unless the call names another. */
+export const GEMINI_MODEL = process.env.ANTIGRAVITY_NEON_MODEL ?? 'gemini-4-neon'
+
+/** Holds the milliseconds each `agy` call outside the round trip may run. */
+export const GEMINI_TIMEOUT_MS = 30_000
+
+/** Holds the pattern source of one character an unquoted local part admits. */
+export const LOCAL_SOURCE = String.raw`[^\s<>()[\]\\,;:"@]`
+
+/** Holds the pattern source of a domain: `launch.ts` prints `?` for a non-ASCII character, and a `?` that closes the domain stays outside. */
+export const DOMAIN_SOURCE = String.raw`(?:\[[^\]\s]*\]|(?:[\p{L}\p{M}\p{N}_?-]+\.)*(?:[\p{L}\p{M}\p{N}_?-]*[\p{L}\p{M}\p{N}_-]|(?<=\.)\?+))`
+
+/** Matches an email address, a quoted local part and an address literal included, and captures the addresses that adjoin it. */
+export const ACCOUNT_PATTERN = new RegExp(
+	String.raw`(?:"[^"\r\n]*"|(?<!${LOCAL_SOURCE})${LOCAL_SOURCE}+)@${DOMAIN_SOURCE}((?:${LOCAL_SOURCE}*@${DOMAIN_SOURCE})*)`,
+	'gu',
+)
+
+/** Matches one address that adjoins an earlier one and captures the character between them. */
+export const ADJOINING_PATTERN = new RegExp(
+	String.raw`([^\p{L}\p{M}\p{N}_@-]?)${LOCAL_SOURCE}*@${DOMAIN_SOURCE}`,
+	'gu',
+)
+
+/** Holds the fewest characters of a key the probe masks. */
+export const KEY_FLOOR = 8
+
+/** Matches a well-formed UUID, the shape of a conversation id the probe may delete. */
+export const CONVERSATION_PATTERN = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu
+
 /** Holds the seconds a round trip may run when the call gives no cap. */
 export const DEFAULT_CAP = 180
 
@@ -73,13 +110,14 @@ export const CLAUDE_API_BUDGET = '0.25'
 
 /** Holds the usage line printed when a call names no bench or more than one. */
 export const USAGE =
-	'usage: bench.ts --cursor [--resolve] [--model ID] [--cap SECONDS] | --codex [--model ID] [--sandbox MODE] [--cap SECONDS] | --claude [--model ALIAS] [--auth subscription|api|both] [--cap SECONDS]; name one bench'
+	'usage: bench.ts --cursor [--resolve] [--model ID] [--cap SECONDS] | --codex [--model ID] [--sandbox MODE] [--cap SECONDS] | --claude [--model ALIAS] [--auth subscription|api|both] [--cap SECONDS] | --gemini [--model ID] [--cap SECONDS]; name one bench'
 
 /** Declares every flag the script reads, for `parseArgs`. */
 export const OPTIONS: ParseArgsOptionsConfig = Object.freeze({
 	cursor: Object.freeze({ type: 'boolean' }),
 	codex: Object.freeze({ type: 'boolean' }),
 	claude: Object.freeze({ type: 'boolean' }),
+	gemini: Object.freeze({ type: 'boolean' }),
 	resolve: Object.freeze({ type: 'boolean' }),
 	model: Object.freeze({ type: 'string' }),
 	auth: Object.freeze({ type: 'string' }),
@@ -121,7 +159,7 @@ export function parseArguments(argv: readonly string[]): ArgumentsResult {
 }
 
 /** Names one bench a probe can run against. */
-export type Bench = 'cursor' | 'codex' | 'claude'
+export type Bench = 'cursor' | 'codex' | 'claude' | 'gemini'
 
 /** Describes a resolved bench entry: the command that starts it, its version, and why it did not resolve. */
 export interface Entry {
@@ -139,11 +177,19 @@ export interface Summary {
 	readonly durationMs: number | undefined
 }
 
-/** Configures journal naming, Claude auth forwarding, and child environment for {@link runRoundTrip}. */
+/** Describes how a bounded command ended: its exit code, absent when none was reported, and its text. */
+export interface CommandResult {
+	readonly status: number | undefined
+	readonly text: string
+}
+
+/** Configures journal naming, Claude auth forwarding, child environment, and address and key masking for {@link runRoundTrip}. */
 export interface RoundTripOptions {
 	readonly stem?: string
 	readonly claudeAuth?: ClaudeLaunchAuth
 	readonly env?: Readonly<Record<string, string | undefined>>
+	readonly masked?: boolean
+	readonly key?: string
 }
 
 /** Describes what one Claude auth mode probe (`subscription` or `api`) observed. */
@@ -238,11 +284,14 @@ export function parseCap(text: string | undefined): number | undefined {
  *
  * @param command - The executable and the arguments that precede the flag.
  * @param env - Optional environment override passed to the version process.
- * @returns The trimmed output, or undefined when the command is empty, cannot start, or exits non-zero.
+ * @param timeout - Optional milliseconds the command may run before it is killed. Default: no bound.
+ * @returns The trimmed output, or undefined when the command is empty, cannot start, is killed, or
+ * exits non-zero.
  */
 export function readVersion(
 	command: readonly string[],
 	env?: Readonly<Record<string, string | undefined>>,
+	timeout?: number,
 ): string | undefined {
 	const [file, ...args] = command
 	if (file === undefined) return undefined
@@ -250,8 +299,78 @@ export function readVersion(
 		encoding: 'utf8',
 		windowsHide: true,
 		...(env === undefined ? {} : { env }),
+		...(timeout === undefined ? {} : { killSignal: 'SIGKILL', timeout }),
 	})
 	return result.status === 0 ? result.stdout.trim() : undefined
+}
+
+/**
+ * Runs a command to its end or its timeout and reads what it printed.
+ *
+ * @param command - The executable and its arguments.
+ * @param root - The directory the command runs in.
+ * @param timeout - The milliseconds the command may run before it is killed.
+ * @param env - Optional environment override passed to the command.
+ * @returns The exit code and the trimmed stdout and stderr; the exit code is undefined when the
+ * command is empty, cannot start, or is killed.
+ */
+export function runCommand(
+	command: readonly string[],
+	root: string,
+	timeout: number,
+	env?: Readonly<Record<string, string | undefined>>,
+): CommandResult {
+	const [file, ...args] = command
+	if (file === undefined) return { status: undefined, text: '' }
+	const result = spawnSync(file, args, {
+		cwd: root,
+		encoding: 'utf8',
+		killSignal: 'SIGKILL',
+		timeout,
+		windowsHide: true,
+		...(env === undefined ? {} : { env }),
+	})
+	return {
+		status: result.status ?? undefined,
+		text: `${result.stdout ?? ''}${result.stderr ?? ''}`.trim(),
+	}
+}
+
+/**
+ * Masks every email address in a text.
+ *
+ * @param text - The text a bench command printed.
+ * @returns The text with `<account>` in place of each address and every other character kept.
+ */
+export function redactAccount(text: string): string {
+	return text.replace(
+		ACCOUNT_PATTERN,
+		(_, adjoining: string) => `<account>${adjoining.replace(ADJOINING_PATTERN, '$1<account>')}`,
+	)
+}
+
+/**
+ * Masks every copy of an API key in a text.
+ *
+ * @param text - The text a bench command printed.
+ * @param key - The key, or undefined when none is set.
+ * @returns The text with `<key>` in place of each copy of the trimmed key, or the text unchanged for
+ * an absent key or one shorter than `KEY_FLOOR` (8) characters after the trim.
+ */
+export function redactKey(text: string, key: string | undefined): string {
+	const value = key?.trim() ?? ''
+	return value.length < KEY_FLOOR ? text : text.replaceAll(value, '<key>')
+}
+
+/**
+ * Masks every email address in a text and then every copy of an API key, so no key splits an address.
+ *
+ * @param text - The text a bench command printed.
+ * @param key - The key, or undefined when none is set.
+ * @returns The text as {@link redactAccount} and then {@link redactKey} return it.
+ */
+export function redactText(text: string, key: string | undefined): string {
+	return redactKey(redactAccount(text), key)
 }
 
 /**
@@ -293,7 +412,9 @@ export function resolveCursor(): Entry {
  * @param command - The bench command with its arguments and prompt.
  * @param cap - The seconds the launcher allows the command.
  * @param root - The directory the children run in, which holds the `tmp/<bench>` files.
- * @param options - Optional stem override, `--claude-auth` flag, and child environment.
+ * @param options - Optional stem override, `--claude-auth` flag, child environment, and `masked`: if
+ * `true`, the answer and the children's stderr pass through {@link redactText} with `key`; if
+ * `false`, both stay as printed.
  * @returns What the launcher and the result reader reported.
  */
 export function runRoundTrip(
@@ -304,6 +425,7 @@ export function runRoundTrip(
 	options?: RoundTripOptions,
 ): Summary {
 	const stem = options?.stem ?? 'bench'
+	const masked = options?.masked === true
 	const journal = `tmp/${bench}/${stem}.jsonl`
 	const errors = `tmp/${bench}/${stem}.err`
 	const answer = `tmp/${bench}/${stem}-answer.md`
@@ -314,8 +436,9 @@ export function runRoundTrip(
 	const spawnOptions: SpawnSyncOptionsWithStringEncoding = {
 		cwd: root,
 		encoding: 'utf8',
-		stdio: ['ignore', 'pipe', 'inherit'],
+		stdio: ['ignore', 'pipe', masked ? 'pipe' : 'inherit'],
 		windowsHide: true,
+		...(masked ? { maxBuffer: Number.POSITIVE_INFINITY } : {}),
 		...(options?.env === undefined ? {} : { env: options.env }),
 	}
 	const launch = spawnSync(
@@ -334,6 +457,7 @@ export function runRoundTrip(
 		],
 		spawnOptions,
 	)
+	if (masked) process.stderr.write(redactText(launch.stderr, options?.key))
 	const launched = parseJSONLine(launch.stdout)
 	if (!existsSync(journalPath)) {
 		return {
@@ -349,12 +473,14 @@ export function runRoundTrip(
 		[join(SCRIPTS, `result${EXTENSION}`), `--${bench}`, journal, '--out', answer],
 		spawnOptions,
 	)
+	if (masked) process.stderr.write(redactText(result.stderr, options?.key))
 	const read = parseJSONLine(result.stdout)
+	const text = existsSync(answerPath) ? readFileSync(answerPath, 'utf8') : undefined
 	return {
 		session: readString(read, 'session'),
-		answer: existsSync(answerPath)
-			? readFileSync(answerPath, 'utf8').trim().slice(0, 200)
-			: undefined,
+		answer: (masked && text !== undefined ? redactText(text, options?.key) : text)
+			?.trim()
+			.slice(0, 200),
 		exit: readNumber(launched, 'exit'),
 		capped: launched?.capped === true,
 		durationMs: readNumber(launched, 'durationMs'),
@@ -601,17 +727,95 @@ export function probeClaude(
 }
 
 /**
- * Runs the probe the call names, against the real `codex` or `claude` command.
+ * Probes the Gemini bench: its version, its masked login, and one bounded plan-mode prompt whose
+ * conversation it deletes. A failed login read stops the probe unless `GEMINI_API_KEY` is set.
+ *
+ * @param command - The executable and the arguments that precede the `agy` arguments, such as `['agy']`.
+ * @param values - The flag values `parseArgs` read.
+ * @param cap - The validated cap in seconds.
+ * @param root - The directory the round trip runs in.
+ * @param env - Optional environment override passed to every child process.
+ * @param timeout - The milliseconds each call outside the round trip may run. Default: `GEMINI_TIMEOUT_MS`.
+ * @returns Exit 0 when live, 3 when dark, with the report to print; `cleaned` is present only when
+ * the round trip named a well-formed conversation id.
+ */
+export function probeGemini(
+	command: readonly string[],
+	values: Arguments['values'],
+	cap: number,
+	root: string,
+	env?: Readonly<Record<string, string | undefined>>,
+	timeout: number = GEMINI_TIMEOUT_MS,
+): Probe {
+	const key = (env ?? process.env).GEMINI_API_KEY ?? ''
+	const printed = readVersion(command, env, timeout)
+	const version = printed === undefined ? undefined : redactText(printed, key)
+	const status =
+		command.length === 0
+			? undefined
+			: runCommand([...command, 'login', '--status'], root, timeout, env)
+	const text = redactText(status?.text ?? '', key)
+	const signed = status?.status === 0
+	if (version === undefined || (!signed && key === '')) {
+		return { report: { bench: 'gemini', version, login: text, live: false }, exit: 3 }
+	}
+	const login = signed ? text : 'GEMINI_API_KEY'
+	const model = typeof values.model === 'string' ? values.model : GEMINI_MODEL
+	const summary = runRoundTrip(
+		'gemini',
+		[
+			...command,
+			'-p',
+			PROMPT,
+			'--model',
+			model,
+			'--output-format',
+			'stream-json',
+			'--mode',
+			'plan',
+		],
+		cap,
+		root,
+		{ masked: true, key, ...(env === undefined ? {} : { env }) },
+	)
+	const live = isLive(summary)
+	const { session } = summary
+	const cleaned =
+		session !== undefined && CONVERSATION_PATTERN.test(session)
+			? runCommand([...command, 'conversations', 'clean', '--yes', session], root, timeout, env)
+					.status === 0
+			: undefined
+	return {
+		report: {
+			bench: 'gemini',
+			version,
+			login,
+			model,
+			...summary,
+			session: session === undefined ? undefined : redactText(session, key),
+			live,
+			...(cleaned === undefined ? {} : { cleaned }),
+			journal: 'tmp/gemini/bench.jsonl',
+		},
+		exit: live ? 0 : 3,
+	}
+}
+
+/**
+ * Runs the probe the call names, against the bench's real command.
  *
  * @param values - The flag values `parseArgs` read, which name one bench.
  * @param cap - The validated cap in seconds.
  * @param root - The directory the round trip runs in.
  * @returns What the probe decided.
+ * @throws Thrown when the values name no bench, with the usage line as the message.
  */
 export function selectProbe(values: Arguments['values'], cap: number, root: string): Probe {
 	if (values.cursor === true) return probeCursor(values, cap, root)
 	if (values.codex === true) return probeCodex(['codex'], values, cap, root)
-	return probeClaude(['claude'], values, cap, root)
+	if (values.gemini === true) return probeGemini(['agy'], values, cap, root)
+	if (values.claude === true) return probeClaude(['claude'], values, cap, root)
+	throw new Error(USAGE)
 }
 
 /**
@@ -627,7 +831,8 @@ export function main(argv: readonly string[]): number {
 		return 64
 	}
 	const { values } = parsed.value
-	if ([values.cursor, values.codex, values.claude].filter((value) => value === true).length !== 1) {
+	const benches = [values.cursor, values.codex, values.claude, values.gemini]
+	if (benches.filter((value) => value === true).length !== 1) {
 		console.error(USAGE)
 		return 64
 	}
@@ -647,6 +852,10 @@ export function main(argv: readonly string[]): number {
 		return 64
 	}
 	const sandbox = typeof values.sandbox === 'string' ? values.sandbox : undefined
+	if (sandbox !== undefined && values.codex !== true) {
+		console.error('bench: --sandbox belongs to --codex and reads nothing for another bench')
+		return 64
+	}
 	if (sandbox !== undefined && !SANDBOX_MODES.includes(sandbox)) {
 		console.error(
 			`bench: --sandbox takes one of ${SANDBOX_MODES.join(', ')}, not ${quote(sandbox)}; ${USAGE}`,

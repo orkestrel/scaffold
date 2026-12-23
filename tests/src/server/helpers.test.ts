@@ -15,7 +15,7 @@ import {
 import { once } from 'node:events'
 import { dirname, join, parse } from 'node:path'
 import { Worker } from 'node:worker_threads'
-import { arrayOf, isError, isRecord, isString } from '@orkestrel/contract'
+import { arrayOf, isError, isRecord, isString, parseJSON } from '@orkestrel/contract'
 import { executeSync } from '@orkestrel/process/server'
 import { captureError, createRecorder, requireValue } from '@orkestrel/test'
 import {
@@ -105,6 +105,8 @@ import {
 	refuseText,
 } from '../../setup.js'
 import {
+	ANTIGRAVITY_FAILURE_CASES,
+	ANTIGRAVITY_INSTALLER,
 	buildCheckoutManifest,
 	buildDeclaredEntry,
 	buildFoundFile,
@@ -121,6 +123,7 @@ import {
 	createHostRoot,
 	createOllamaServer,
 	DIGEST_CASES,
+	executeAntigravityHook,
 	executeNpmHook,
 	executeOllamaHook,
 	executeOllamaSetup,
@@ -317,6 +320,231 @@ describe.skipIf(process.platform === 'win32' || resolveTool('bash') === undefine
 		})
 	},
 )
+
+describe.skipIf(resolveTool('bash') === undefined)('helpers Antigravity hook', () => {
+	it('reports a signed-in agy on PATH without a download', () => {
+		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
+		try {
+			const run = executeAntigravityHook(workspace, { agy: 'exit 0' })
+			expect(run.status).toBe(0)
+			expect(run.output).toBe('antigravity.sh: bench detected; authentication ready.')
+			expect(run.agy).toStrictEqual(['login --status'])
+			expect(run.curl).toStrictEqual([])
+			expect(run.profile).toStrictEqual([])
+		} finally {
+			workspace.destroy()
+		}
+	}, 30_000)
+
+	it('reports a signed-out agy and starts no sign-in without a terminal', () => {
+		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
+		try {
+			const run = executeAntigravityHook(workspace, { agy: 'exit 1' })
+			expect(run.status).toBe(0)
+			expect(run.output).toBe(
+				'antigravity.sh: bench detected; authentication unavailable.\n' +
+					'antigravity.sh: to recover, run `agy login --no-browser` in a terminal.',
+			)
+			expect(run.agy).toStrictEqual(['login --status'])
+		} finally {
+			workspace.destroy()
+		}
+	}, 30_000)
+
+	it('keeps the account agy prints off both streams', () => {
+		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
+		try {
+			const run = executeAntigravityHook(workspace, {
+				agy: 'echo person@example.com\necho person@example.com >&2',
+			})
+			expect(run.output).not.toContain('example.com')
+		} finally {
+			workspace.destroy()
+		}
+	}, 30_000)
+
+	it('installs an absent agy over HTTPS and records its directory on PATH', () => {
+		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
+		try {
+			const run = executeAntigravityHook(workspace, { installer: ANTIGRAVITY_INSTALLER })
+			expect(run.status).toBe(0)
+			expect(run.output).toBe('antigravity.sh: bench detected; authentication ready.')
+			expect(run.agy).toStrictEqual(['login --status'])
+			expect(run.curl).toStrictEqual([
+				expect.stringContaining('https://antigravity.google/cli/install.sh'),
+			])
+			expect(run.curl[0]).toContain('--proto =https')
+			expect(run.curl[0]).toContain('/temporary/')
+			expect(run.profile).toStrictEqual(['export PATH="$HOME/.local/bin:$PATH"'])
+			expect(run.leftovers).toStrictEqual([])
+		} finally {
+			workspace.destroy()
+		}
+	}, 30_000)
+
+	it('reuses the installed agy and writes the PATH line only once', () => {
+		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
+		try {
+			executeAntigravityHook(workspace, { installer: ANTIGRAVITY_INSTALLER })
+			const run = executeAntigravityHook(workspace, { installer: ANTIGRAVITY_INSTALLER })
+			expect(run.agy).toStrictEqual(['login --status', 'login --status'])
+			expect(run.curl).toHaveLength(1)
+			expect(run.profile).toStrictEqual(['export PATH="$HOME/.local/bin:$PATH"'])
+		} finally {
+			workspace.destroy()
+		}
+	}, 30_000)
+
+	it('keeps one PATH line on its own line after an unterminated profile', () => {
+		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
+		try {
+			chmodSync(workspace.write('home/.local/bin/agy', '#!/bin/sh\nexit 0\n'), 0o755)
+			executeAntigravityHook(workspace, { profile: 'export A=1' })
+			executeAntigravityHook(workspace)
+			expect(workspace.read('profile.sh')).toBe(
+				'export A=1\nexport PATH="$HOME/.local/bin:$PATH"\n',
+			)
+		} finally {
+			workspace.destroy()
+		}
+	}, 30_000)
+
+	it('reports the API key route and runs no agy command when the settings select it', () => {
+		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
+		try {
+			const run = executeAntigravityHook(workspace, {
+				agy: 'exit 1',
+				settings: '{\n\t"theme": "dark",\n\t"modelProvider" :\n\t\t"gemini"\n}\n',
+				variables: { GEMINI_API_KEY: 'fictional-key-value' },
+			})
+			expect(run.status).toBe(0)
+			expect(run.output).toBe('antigravity.sh: bench detected; API key set.')
+			expect(run.agy).toStrictEqual([])
+		} finally {
+			workspace.destroy()
+		}
+	}, 30_000)
+
+	it('reports a signed-in agy and creates no settings file beside an API key', () => {
+		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
+		try {
+			const run = executeAntigravityHook(workspace, {
+				agy: 'exit 0',
+				variables: { GEMINI_API_KEY: 'fictional-key-value' },
+			})
+			expect(run.output).toBe('antigravity.sh: bench detected; authentication ready.')
+			expect(workspace.read('home/.gemini/antigravity-cli/settings.json')).toBeUndefined()
+		} finally {
+			workspace.destroy()
+		}
+	}, 30_000)
+
+	it('selects the API key route for a signed-out agy that has no settings file', () => {
+		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
+		try {
+			const run = executeAntigravityHook(workspace, {
+				agy: 'echo "$GEMINI_API_KEY"\necho "$GEMINI_API_KEY" >&2\nexit 1',
+				variables: { GEMINI_API_KEY: 'fictional-key-value' },
+			})
+			const settings = workspace.read('home/.gemini/antigravity-cli/settings.json') ?? ''
+			expect(run.status).toBe(0)
+			expect(run.output).toBe('antigravity.sh: bench detected; API key set.')
+			expect(run.output).not.toContain('fictional-key-value')
+			expect(parseJSON(settings)).toStrictEqual({ modelProvider: 'gemini' })
+			expect(settings).toBe('{"modelProvider": "gemini"}\n')
+			expect(run.agy).toStrictEqual(['login --status'])
+		} finally {
+			workspace.destroy()
+		}
+	}, 30_000)
+
+	it('selects the API key route over a settings file the status read creates', () => {
+		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
+		try {
+			const run = executeAntigravityHook(workspace, {
+				agy: 'mkdir -p "$HOME/.gemini/antigravity-cli"\nprintf \'{}\' >"$HOME/.gemini/antigravity-cli/settings.json"\nexit 1',
+				variables: { GEMINI_API_KEY: 'fictional-key-value' },
+			})
+			const settings = workspace.read('home/.gemini/antigravity-cli/settings.json') ?? ''
+			expect(run.status).toBe(0)
+			expect(run.output).toBe('antigravity.sh: bench detected; API key set.')
+			expect(parseJSON(settings)).toStrictEqual({ modelProvider: 'gemini' })
+		} finally {
+			workspace.destroy()
+		}
+	}, 30_000)
+
+	it('leaves settings that select no API key route unchanged and reports the edit', () => {
+		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
+		try {
+			const run = executeAntigravityHook(workspace, {
+				agy: 'exit 1',
+				settings: '{"theme": "dark"}',
+				variables: { GEMINI_API_KEY: 'fictional-key-value' },
+			})
+			expect(run.status).toBe(0)
+			expect(run.output).toBe(
+				'antigravity.sh: bench detected; authentication unavailable.\n' +
+					'antigravity.sh: to recover, set `"modelProvider": "gemini"` in `~/.gemini/antigravity-cli/settings.json`.',
+			)
+			expect(workspace.read('home/.gemini/antigravity-cli/settings.json')).toBe('{"theme": "dark"}')
+			expect(run.agy).toStrictEqual(['login --status'])
+		} finally {
+			workspace.destroy()
+		}
+	}, 30_000)
+
+	it('names the API key variable as the recovery on a Claude Code cloud host', () => {
+		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
+		try {
+			const run = executeAntigravityHook(workspace, {
+				agy: 'exit 1',
+				variables: { CLAUDE_CODE_REMOTE: 'true' },
+			})
+			expect(run.output).toBe(
+				'antigravity.sh: bench detected; authentication unavailable.\n' +
+					'antigravity.sh: to recover, set `GEMINI_API_KEY` in the cloud environment.',
+			)
+		} finally {
+			workspace.destroy()
+		}
+	}, 30_000)
+
+	it.for(ANTIGRAVITY_FAILURE_CASES)(
+		'reports the recovery command for $label',
+		{ timeout: 30_000 },
+		(fixture) => {
+			const workspace = createScratch({ prefix: SCRATCH_PREFIX })
+			try {
+				const run = executeAntigravityHook(workspace, fixture)
+				expect(run.status).toBe(0)
+				expect(run.output).toBe(
+					'antigravity.sh: bench unavailable; install failed.\n' +
+						'antigravity.sh: to recover, run `curl -fsSL https://antigravity.google/cli/install.sh | bash`.',
+				)
+				expect(run.agy).toStrictEqual([])
+				expect(run.leftovers).toStrictEqual([])
+			} finally {
+				workspace.destroy()
+			}
+		},
+	)
+
+	it('registers the script behind the Claude Code cloud gate', () => {
+		const command =
+			'if [ "${CLAUDE_CODE_REMOTE:-}" = "true" ]; then "$CLAUDE_PROJECT_DIR"/scripts/antigravity.sh; fi'
+		expect(parseJSON(readFileText(WORKSPACE_ROOT, '.claude/settings.json') ?? '')).toMatchObject({
+			hooks: {
+				SessionStart: expect.arrayContaining([
+					expect.objectContaining({
+						matcher: 'startup|resume',
+						hooks: expect.arrayContaining([{ type: 'command', command, timeout: 300 }]),
+					}),
+				]),
+			},
+		})
+	})
+})
 
 // Windows protocol cases run the in-process HTTP helper and need no installed executable.
 // POSIX cases execute scripts/ollama.sh through their resolved shell.

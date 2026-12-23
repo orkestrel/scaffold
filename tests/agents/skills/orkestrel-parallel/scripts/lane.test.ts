@@ -1539,6 +1539,42 @@ describe('lane.ts', () => {
 			expect(stdoutLines).toHaveLength(2)
 			expect(stdoutLines[1]).toMatchObject({ exit: 0, capped: false })
 		})
+
+		it('forwards --watch gemini to the launcher and names every mode in the refusal of another', async () => {
+			const bench = await startLaneBench()
+			onTestFinished(() => bench.destroy())
+			const script = bench.scratch.write(
+				'stream.cjs',
+				[
+					{ event: 'init', conversation_id: 'conversation-1', init: { model: 'm', tools: ['t'] } },
+					{ event: 'result', result: { status: 'SUCCESS', response: 'done' } },
+				]
+					.map((event) => `console.log(${JSON.stringify(JSON.stringify(event))})\n`)
+					.join(''),
+			)
+			const flags = [
+				'--label',
+				'gemini-watch',
+				'--journal',
+				join(bench.journals, 'gemini.log'),
+				'--errors',
+				join(bench.journals, 'gemini.err'),
+				'--cap',
+				'30',
+				'--root',
+				bench.root,
+			]
+			const command = ['--', process.execPath, script]
+			const run = runSkillScript(LANE_SCRIPT, [...flags, '--watch', 'gemini', ...command])
+			expect(run.status).toBe(0)
+			expect(run.stderr).toContain('init session=conversation-1 model=m tools=1')
+			expect(run.stderr).toContain('result=SUCCESS turns=0 tools=0')
+			const refused = runSkillScript(LANE_SCRIPT, [...flags, '--watch', 'agy', ...command])
+			expect(refused.status).toBe(64)
+			expect(refused.stderr).toContain(
+				'lane: --watch takes one of claude, cursor, codex, gemini, text, not "agy"',
+			)
+		})
 	})
 
 	describe('the light reading', () => {
