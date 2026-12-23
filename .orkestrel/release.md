@@ -39,6 +39,13 @@ RELEASE: OPEN. The seven libraries of this round are landed. In the re-pin round
 - `train` `1aa5a39`, Node 22.23.5: `test:distribution` 12 passed; the six WebGPU cases pass 6 of 6 on a software adapter with `infer` 0.0.24 and `wgsl` 0.0.14. Comparison with 0.0.15: 0 of 10 published files differ. Online `scaffold audit`: 0 of 89 planned paths drifted.
 - `foundry` `391771d`, Node 24.22.3: `test` 1405 cases, 1390 passed, 0 failed, 15 skipped; `test:distribution` 13 passed. Comparison with 0.0.4: 4 of 9 published files differ. Online `scaffold audit`: 0 of 86 planned paths drifted. The record of the signal readings takes the version `1.0.0+interpret.0.0.55.markdown.0.0.42`; its digest is unchanged.
 
+## Releases after the window (2026-12-23)
+
+- `contract` 0.0.33 (`1ff17cd`) and `scaffold` 0.0.175 uploaded on one one-time code.
+- `contract` `1ff17cd`, Node 22.23.5: every release step exit 0; `test` 4087 cases, 4072 passed, 0 failed, 15 skipped; `test:distribution` 11 passed. Comparison with 0.0.32: 2 of 4 published files differ. Online `scaffold audit`: 0 of 76 planned paths drifted. `scaffold surface`: 0 collisions. Self-pin sweep for `0.0.32`: 0 hits. Served integrity equals the built tarball.
+- `contract` 0.0.33 carries `a025024`: a kept artifact no longer holds its compiler, which closes the standing reading under § Readings. Heap held for the wide shape on Node 22.23.5: a kept guard 43787 to 14387 bytes, a kept eager bundle 87466 to 76780 bytes.
+- Open remainder: a `^0.0.32` range admits 0.0.32 alone, so each dependent takes 0.0.33 at its next re-pin. No fleet re-pin ran for it, by the owner ruling of 2026-12-23.
+
 ## Readings
 
 - `contract` `a4cf27d`, 2026-12-22, release chain on Node 22.23.5: every step exit 0; `test` 4074 cases, 4059 passed, 0 failed, 15 skipped; `test:distribution -- --mode release` 11 passed. Online `scaffold audit`: 0 of 76 planned paths drifted. `scaffold surface`: 0 collisions. Self-pin sweep for `0.0.31`: 0 hits. Packed tarball: 9 files, no local path, no secret-shaped string.
