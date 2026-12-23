@@ -30,6 +30,7 @@ import {
 	collectTree,
 	countOccurrences,
 	describeBaseline,
+	describeListing,
 	digestBytes,
 	digestFile,
 	extractProcessPairs,
@@ -45,6 +46,7 @@ import {
 	killTree,
 	matchesRetry,
 	matchesSpan,
+	matchesTable,
 	openLog,
 	parseArguments,
 	parseBudget,
@@ -2679,6 +2681,7 @@ describe('mutate.ts', () => {
 			expect(collectTree(10, pairs)).toStrictEqual([10, 11, 12, 14])
 			expect(collectTree(13, pairs)).toStrictEqual([13])
 			expect(collectTree(0, pairs)).toStrictEqual([0])
+			expect(collectTree(10, [...pairs, [10, 14], [12, 12]])).toStrictEqual([10, 11, 12, 14])
 		})
 	})
 
@@ -2690,6 +2693,29 @@ describe('mutate.ts', () => {
 				exit: '0',
 				alive: false,
 				message: /^$/u,
+			},
+			{
+				name: 'the whole tree when a trusted listing names the grandchild as the parent of the command',
+				rows: 'rows.concat([[command, rows.find(([, parent]) => parent === command)[0]]])',
+				exit: '0',
+				alive: false,
+				message: /^$/u,
+			},
+			{
+				name: 'the listed processes and ends the run when a trusted listing omits a descendant that holds stderr',
+				rows: 'rows.filter(([, parent]) => parent !== command)',
+				exit: '0',
+				alive: true,
+				message:
+					/^mutate: a process that outlived the budget kill still held the standard error of the command \d+ 2000 ms later, so the run ended without it\n$/u,
+			},
+			{
+				name: 'the command alone when the listing ends inside its last row',
+				rows: 'rows',
+				end: '',
+				exit: '0',
+				alive: true,
+				message: /not walked, because the ps listing ends inside a row;/u,
 			},
 			{
 				name: 'the command alone when the listing omits this process',
@@ -2726,7 +2752,7 @@ describe('mutate.ts', () => {
 				alive: true,
 				message: /not walked, because ps did not list the processes \(.*ETIMEDOUT\)/u,
 			},
-		])('kills $name', async ({ rows, exit, alive, message }, context) => {
+		])('kills $name', async ({ rows, end = '\n', exit, alive, message }, context) => {
 			context.skip(
 				process.platform === 'win32',
 				'taskkill walks the tree on Windows, so the budget kill reads no ps listing there',
@@ -2745,7 +2771,7 @@ describe('mutate.ts', () => {
 						'const self = process.ppid',
 						'const command = Number(process.env.COMMAND_PID)',
 						`const edited = ${rows}`,
-						"require('node:fs').writeSync(1, edited.map((row) => row.join(' ')).join('\\n') + '\\n')",
+						`require('node:fs').writeSync(1, edited.map((row) => row.join(' ')).join('\\n') + ${JSON.stringify(end)})`,
 						`const exit = ${exit}`,
 						'if (exit === undefined) setTimeout(() => {}, 60000)',
 						'else process.exitCode = exit',
@@ -2823,6 +2849,117 @@ describe('mutate.ts', () => {
 				for (const pid of started) process.kill(pid, 'SIGKILL')
 				scratch.destroy()
 			}
+		})
+
+		it.for([
+			{
+				name: 'the command alone when /proc belongs to an outer PID namespace and the listing matches',
+				flags: [],
+				message:
+					/^mutate: [^\n]* alone and its process tree was not walked, because \/proc does not name this process by its own id alone[^\n]*\nmutate: a process that outlived the budget kill still held [^\n]*\n$/u,
+			},
+			{
+				name: 'the whole tree when /proc belongs to its own PID namespace and the listing matches',
+				flags: ['--mount-proc'],
+				message: /^$/u,
+			},
+		])('ends $name', ({ flags, message }, context) => {
+			const unshare = [
+				'--user',
+				'--map-root-user',
+				'--fork',
+				'--pid',
+				'--kill-child',
+				...flags,
+				process.execPath,
+			]
+			context.skip(
+				spawnSync('unshare', [...unshare, '-e', '0'], { stdio: 'ignore' }).status !== 0,
+				'the host starts no process in a PID namespace of its own',
+			)
+			const scratch = createScratch({ prefix: 'orkestrel-mutate-budget-namespace-' })
+			try {
+				// The script is id 1 with parent 0 in its namespace, a row every outer table also holds.
+				scratch.write(
+					'bin/ps',
+					'#!/bin/sh\nprintf \'1 0\\n%s 1\\n%s %s\\n\' "$COMMAND_PID" "$SLEEPER_PID" "$COMMAND_PID"\n',
+				)
+				chmodSync(join(scratch.path, 'bin/ps'), 0o755)
+				scratch.write(
+					'budget.mjs',
+					[
+						"import { spawn } from 'node:child_process'",
+						"import { once } from 'node:events'",
+						`import { endTree, waitForChild } from ${JSON.stringify(pathToFileURL(join(WORKSPACE_ROOT, MUTATE_SCRIPT)).href)}`,
+						// The sleeper holds the command's stderr, so the run reports it while it lives.
+						"const child = spawn('sh', ['-c', 'sleep 60 > /dev/null & echo $!; wait'], { stdio: ['ignore', 'pipe', 'pipe'] })",
+						"const [line] = await once(child.stdout, 'data')",
+						'process.env.COMMAND_PID = String(child.pid)',
+						'process.env.SLEEPER_PID = String(line).trim()',
+						'child.stderr.resume()',
+						'const finish = waitForChild(child)',
+						'endTree(child, new AbortController())',
+						'process.stdout.write(JSON.stringify([process.pid, process.ppid, await finish]))',
+					].join('\n'),
+				)
+				const run = spawnSync('unshare', [...unshare, 'budget.mjs'], {
+					cwd: scratch.path,
+					encoding: 'utf8',
+					timeout: 45_000,
+					env: {
+						...process.env,
+						PATH: `${join(scratch.path, 'bin')}${delimiter}${process.env.PATH ?? ''}`,
+					},
+				})
+				expect({ status: run.status, stdout: run.stdout, stderr: run.stderr }).toStrictEqual({
+					status: 0,
+					stdout: JSON.stringify([1, 0, { error: 'ended by SIGKILL' }]),
+					stderr: expect.stringMatching(message),
+				})
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('matches a process table that names this process by its own id alone', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-mutate-table-' })
+			try {
+				const own = String(process.pid)
+				const table = join(scratch.path, 'table')
+				expect(matchesTable(table)).toBe(false)
+				const readings = [
+					`Pid:\t${own}\nNSpid:\t${own}\n`,
+					`Pid:\t${own}\nNSpid:\t${own}\t7\n`,
+					`Pid:\t900001\nNSpid:\t900001\t${own}\n`,
+					`Name:\tself\r\nPid:\t${own}\r\n`,
+					'Pid:\t900001\n',
+					'Name:\tself\n',
+				].map((text) => {
+					scratch.write('table/self/status', text)
+					return matchesTable(table)
+				})
+				expect(readings).toStrictEqual([true, false, false, true, false, false])
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('refuses a listing that spawnSync cut at its buffer limit beside exit 0, and one with no row', () => {
+			const child = process.pid + 1
+			const stdout = `${String(process.pid)} ${String(process.ppid)}\n${String(child)} ${String(process.pid)}\n`
+			const listing = { pid: 2, output: [null, stdout, ''], stdout, stderr: '', signal: null }
+			expect(describeListing(child, { ...listing, status: 0 })).toBeUndefined()
+			// Whether `spawnSync` reports exit 0 or a signal beside ENOBUFS depends on timing.
+			expect(
+				describeListing(child, {
+					...listing,
+					status: 0,
+					error: new Error('spawnSync ps ENOBUFS'),
+				}),
+			).toBe('ps did not list the processes (spawnSync ps ENOBUFS)')
+			expect(describeListing(child, { ...listing, stdout: '', status: 0 })).toBe(
+				'the ps listing does not show this process and the command as its child',
+			)
 		})
 
 		it('refuses 0, 1, a negative id, a number that is no id, and its own id as the process to kill', () => {

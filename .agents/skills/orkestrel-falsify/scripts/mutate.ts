@@ -77,8 +77,11 @@
 // guard and write rule, runs the command with its output in `<index>.log`, where `index` counts the
 // rows from 0, ends the command's whole process tree when the budget runs out (`taskkill /T /F` on
 // Windows; elsewhere `SIGKILL` to the command and each descendant `ps -A -o pid= -o ppid=` lists; when
-// `ps` fails, outlasts `LISTING_MS`, or does not list this script under its own id and parent id with
-// the command as its child, the command alone, with a line on standard error that says so),
+// `/proc` on Linux belongs to another PID namespace, or `ps` fails, outlasts `LISTING_MS`, ends its
+// listing inside a row, or does not list this script under its own id and parent id with the command
+// as its child, the command alone, with a line on standard error that says so; a process that still
+// holds the command's standard error `ERRORS_DRAIN_MS` after the kill is reported there, and the
+// sweep goes on without it),
 // and restores and proves the file's digest under the `--edits` restore rule before the next body.
 // A restore that is not proven stops the sweep at once with exit 2 and the `--restore` line; a file
 // that no longer holds the bytes the locate read, a mutated write the host refuses, and a command
@@ -109,7 +112,7 @@
 // an edit that does not resolve, a file that changed after the edits resolved, a run directory an
 // earlier run left, or a `--sweep` path the locator does not read, 128 plus the number of a signal
 // that ended the run after a proven restore.
-import type { ChildProcess } from 'node:child_process'
+import type { ChildProcess, SpawnSyncReturns } from 'node:child_process'
 import type { Readable } from 'node:stream'
 import type { ParseArgsOptionsConfig } from 'node:util'
 import { spawn, spawnSync } from 'node:child_process'
@@ -140,8 +143,11 @@ export const QUIET_HEARTBEAT_MS = 15_000
 /** Holds the longest wait in milliseconds for `ps` to list the processes at a budget kill. */
 export const LISTING_MS = 5_000
 
-/** Holds the wait in milliseconds between a kill of the command alone and the close of its stderr. */
+/** Holds the wait in milliseconds between a budget kill and the close of the command's stderr. */
 export const ERRORS_DRAIN_MS = 2_000
+
+/** Holds the directory a Linux host publishes its process table under, which `ps` reads there. */
+export const PROCESS_TABLE = '/proc'
 
 /** Holds the usage line printed when a call names no edit file or no command. */
 export const USAGE =
@@ -646,9 +652,9 @@ export async function runCommand(
  *
  * @remarks
  * The budget's timer is cleared when the command closes, so a command that exited on its own and
- * has not closed yet is left alone: the controller aborts only while it still runs. When the tree
- * was not walked, a process the command started can hold the piped stderr open, so the pipe is closed
- * {@link ERRORS_DRAIN_MS} later and the command's run still ends.
+ * has not closed yet is left alone: the controller aborts only while it still runs. A process the
+ * kill did not reach can hold the piped stderr open, whether or not the tree was walked, so
+ * {@link closeErrors} closes the pipe {@link ERRORS_DRAIN_MS} later and the command's run still ends.
  *
  * @param child - The running command.
  * @param ended - The controller that aborts when the budget ended the command.
@@ -657,12 +663,26 @@ export function endTree(child: ChildProcess, ended: AbortController): void {
 	if (child.pid !== undefined && child.exitCode === null && child.signalCode === null) {
 		ended.abort()
 		const problem = killTree(child.pid, process.platform)
-		if (problem === undefined) return
-		process.stderr.write(
-			`mutate: the budget killed the command ${String(child.pid)} alone and its process tree was not walked, because ${problem}; a process it started might still run\n`,
-		)
-		setTimeout(() => child.stderr?.destroy(), ERRORS_DRAIN_MS).unref()
+		if (problem !== undefined) {
+			process.stderr.write(
+				`mutate: the budget killed the command ${String(child.pid)} alone and its process tree was not walked, because ${problem}; a process it started might still run\n`,
+			)
+		}
+		setTimeout(() => closeErrors(child), ERRORS_DRAIN_MS).unref()
 	}
+}
+
+/**
+ * Closes a killed command's stderr when a process still holds it open, and says so.
+ *
+ * @param child - The killed command.
+ */
+export function closeErrors(child: ChildProcess): void {
+	if (child.stderr === null || child.stderr.destroyed) return
+	process.stderr.write(
+		`mutate: a process that outlived the budget kill still held the standard error of the command ${String(child.pid)} ${String(ERRORS_DRAIN_MS)} ms later, so the run ended without it\n`,
+	)
+	child.stderr.destroy()
 }
 
 /**
@@ -672,8 +692,10 @@ export function endTree(child: ChildProcess, ended: AbortController): void {
  * @remarks
  * Platform-defined: Windows ends a tree with `taskkill /T /F`; another host has no tree kill, so
  * the script lists the table with `ps -A -o pid= -o ppid=`, collects the process and each
- * descendant before it kills any, and sends each `SIGKILL`. A `ps` that does not exit 0 within
- * {@link LISTING_MS}, or a listing {@link matchesListing} refuses, leaves the process killed alone.
+ * descendant before it kills any, and sends each `SIGKILL`. A Linux process table
+ * {@link matchesTable} refuses, because PID namespaces exist there alone, a `ps` that does not exit 0
+ * within {@link LISTING_MS}, or a listing {@link describeListing} refuses leaves the process killed
+ * alone.
  * An id {@link isKillable} refuses is never signalled and its children are not collected through it.
  * A process that is already gone is not an error.
  *
@@ -692,18 +714,15 @@ export function killTree(pid: number, platform: string): string | undefined {
 		timeout: LISTING_MS,
 		killSignal: 'SIGKILL',
 	})
-	const pairs = extractProcessPairs(listing.stdout ?? '')
 	const problem =
-		listing.status !== 0
-			? `ps did not list the processes (${listing.error?.message ?? `exit ${String(listing.status)}, signal ${String(listing.signal)}`})`
-			: matchesListing(pid, pairs)
-				? undefined
-				: 'the ps listing does not show this process and the command as its child'
+		platform === 'linux' && !matchesTable()
+			? `${PROCESS_TABLE} does not name this process by its own id alone, as in the table of another PID namespace`
+			: describeListing(pid, listing)
 	const members =
 		problem === undefined
 			? collectTree(
 					pid,
-					pairs.filter(([member]) => isKillable(member)),
+					extractProcessPairs(listing.stdout).filter(([member]) => isKillable(member)),
 				)
 			: [pid]
 	for (const member of members) {
@@ -729,11 +748,60 @@ export function isKillable(pid: number): boolean {
 }
 
 /**
- * Checks whether a process listing numbers processes as this process does.
+ * Checks whether a process table numbers processes as this process does.
  *
  * @remarks
  * A container that keeps an outer `/proc` mounted makes `ps` list that namespace's ids, which name
- * other processes here.
+ * other processes here. The `NSpid` line of `self/status` lists this process's id in each PID
+ * namespace from the table's own inward, so the table is this process's when the line holds its id
+ * alone. A kernel that writes no such line is read through `Pid`.
+ *
+ * @param table - The process table's root. Default: {@link PROCESS_TABLE}.
+ * @returns True when the table names this process by its own id alone; false otherwise, and when
+ * the entry cannot be read.
+ */
+export function matchesTable(table = PROCESS_TABLE): boolean {
+	try {
+		const lines = readFileSync(join(table, 'self', 'status'), 'utf8').split(/\r\n|\n/u)
+		const line =
+			lines.find((text) => text.startsWith('NSpid:')) ??
+			lines.find((text) => text.startsWith('Pid:'))
+		return line?.split(':')[1]?.trim() === String(process.pid)
+	} catch {
+		return false
+	}
+}
+
+/**
+ * Describes why a finished `ps -A -o pid= -o ppid=` run cannot be trusted to walk a tree.
+ *
+ * @remarks
+ * `spawnSync` can report exit 0 beside an `error` for an output it cut at its buffer limit. A cut
+ * inside the last row can name a wrong parent, so a listing with no closing line break is refused.
+ * A listing cut between two rows reads as whole.
+ *
+ * @param pid - A process this one started and has not reaped.
+ * @param listing - The finished `ps` run.
+ * @returns The reason, or undefined when `ps` exited 0 with a whole last row and
+ * {@link matchesListing} admits its rows.
+ */
+export function describeListing(
+	pid: number,
+	listing: SpawnSyncReturns<string>,
+): string | undefined {
+	if (listing.error !== undefined || listing.status !== 0) {
+		return `ps did not list the processes (${listing.error?.message ?? `exit ${String(listing.status)}, signal ${String(listing.signal)}`})`
+	}
+	if (listing.stdout !== '' && !listing.stdout.endsWith('\n')) {
+		return 'the ps listing ends inside a row'
+	}
+	return matchesListing(pid, extractProcessPairs(listing.stdout))
+		? undefined
+		: 'the ps listing does not show this process and the command as its child'
+}
+
+/**
+ * Checks whether a process listing shows this process and one it started.
  *
  * @param pid - A process this one started and has not reaped.
  * @param pairs - The listing's `[pid, ppid]` pairs.
@@ -768,19 +836,19 @@ export function extractProcessPairs(text: string): ReadonlyArray<readonly [numbe
  *
  * @param pid - The process the tree starts at.
  * @param pairs - The table's `[pid, ppid]` pairs.
- * @returns The process, then each child's tree in table order; a pair naming itself as its parent
- * adds nothing.
+ * @returns The process, then its children in table order, then theirs, each once; a pair that names
+ * a process already collected, as in a parent cycle, adds nothing.
  */
 export function collectTree(
 	pid: number,
 	pairs: ReadonlyArray<readonly [number, number]>,
 ): readonly number[] {
-	return [
-		pid,
-		...pairs
-			.filter(([child, parent]) => parent === pid && child !== pid)
-			.flatMap(([child]) => collectTree(child, pairs)),
-	]
+	const members = new Set([pid])
+	// A `Set` iterates the members added during its own walk, and each one once.
+	for (const member of members) {
+		for (const [child, parent] of pairs) if (parent === member) members.add(child)
+	}
+	return [...members]
 }
 
 /**

@@ -322,13 +322,13 @@
 			"storage": "agents/skills/orkestrel-falsify/references/scripts.md",
 			"destination": ".agents/skills/orkestrel-falsify/references/scripts.md",
 			"executable": false,
-			"digest": "2368cc1ddc43317cbf6520763d7beca28f74f0c09f100c6f63068826dabb1484"
+			"digest": "cae5d9327b1448cfbd636b9923facb6e4553ba5c3aaa6870c97d3ebd6f6eaa9a"
 		},
 		{
 			"storage": "agents/skills/orkestrel-falsify/scripts/mutate.ts",
 			"destination": ".agents/skills/orkestrel-falsify/scripts/mutate.ts",
 			"executable": false,
-			"digest": "d7cb6301202f6a0769cf03f5fc0b4169f6dcd90beb742197b9d118f5cdfdbb38"
+			"digest": "0aa0e3937dcaa730c0f04ae6d77b4440f4224b88329dacc099c771e8816acc2e"
 		},
 		{
 			"storage": "agents/skills/orkestrel-harden/SKILL.md",
@@ -1522,7 +1522,7 @@
 			"storage": "guides/scaffold.md",
 			"destination": "guides/scaffold.md",
 			"executable": false,
-			"digest": "6be166543339df2065bd5076572de4acc1e1203b78d1387ffe61211941ae14b0"
+			"digest": "08e3e8eed395bff1413ac895ec482e32ac208545b038ac71b133437cc4ad1b61"
 		},
 		{
 			"storage": "guides/sea.md",
@@ -1749,5 +1749,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "bfb29516c53cb091dd9e20378f3aa8ef6bbccac2c84ebf117ea351d58780487a"
+	"digest": "474e7405b3196d3c033b4c16bf37b51621db1eb25996b1de9ca190b6b5c1e054"
 }

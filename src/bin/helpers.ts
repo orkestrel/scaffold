@@ -610,9 +610,9 @@ export function sheetTestToQuestion(
  * `npm run` call of each script `blueprintToGate` lists, joined by `&&`, which ran one Vitest
  * invocation per script before the planned chain consolidated them. A publishing manifest's
  * former chain with its generated application and journey invocations after `test:src` joins
- * too. A chain that differs in spacing, order, or another step does not match those
- * predecessors by byte, and a chain that runs fewer of the former steps than the former chain
- * matches them step by step as the following paragraph reads.
+ * too, by byte match only. A chain of the gate scripts alone that differs in spacing or order, or
+ * runs fewer of them, is compared with the former chain step by step, as the following paragraph
+ * reads.
  *
  * A declared `test`, `test:src`, `check:src`, `build:src`, or `build:app` chain is a generated
  * predecessor when it runs fewer `&&` steps or fewer `--project` values than the planned chain,
@@ -621,10 +621,19 @@ export function sheetTestToQuestion(
  * another step, such as a root `tests/setupBrowser.test.ts` proof planning
  * `npm run test:setup:browser`, `src/bin/main.ts` planning `npm run check:src:bin`, or
  * studies beside the server application planning `npm run build:app:barrel`, so the write lands
- * the planned chain in its place. A `test` chain of former steps is a predecessor in any order
- * when it opens with the first script `blueprintToGate` lists, or with `test:setup` directly
- * before that script, and runs each step once. A chain running a step the plan does not generate,
- * or running the planned steps in another order, is one the package owns, and no entry names it.
+ * the planned chain in its place. A `test` chain of former steps is a predecessor in any order and
+ * `&&` spacing when it opens with the first script `blueprintToGate` lists, or with `test:setup`
+ * directly before that script, and runs each step once. A chain running a step the plan does not
+ * generate, or running the planned steps in another order, is one the package owns, and no entry
+ * names it.
+ *
+ * A former `test` chain, matched by byte or by step, joins only when every script it calls that the
+ * planned chain no longer runs through `npm run` holds its generated command after the same write:
+ * the manifest declares that command, a writable entry accepts the declared one, or the script's
+ * own chain lands as a generated predecessor. A chain that calls such a script with another command
+ * stays with the package, because the planned chain would stop running that command. A called
+ * script the manifest does not declare holds no command to lose. The application and journey
+ * invocations of a publishing former chain are exempt, because the plan drops them.
  *
  * The planned chain joins only when every step it adds runs a Vitest command or a script the
  * manifest declares or the writable scripts supply. An absent aggregate is never written, so a
@@ -685,11 +694,11 @@ export function manifestToWritableScripts(
 					)?.[0],
 			)
 			if (matched.some((index) => index === undefined)) return false
-			// A chain holding every expected step whole and in place is that chain, respaced at most.
+			// A chain holding every planned step whole and in place is the planned chain, respaced at most.
 			const partial =
 				steps.length < expected.length ||
 				steps.some((step, position) => step !== expected[position])
-			if (!partial) return false
+			if (candidate === planned && !partial) return false
 			return expected.every((step, index) => {
 				if (matched.includes(index)) return true
 				if (step.startsWith('vitest ')) return true
@@ -699,7 +708,20 @@ export function manifestToWritableScripts(
 		})
 		return predecessor ? landed : []
 	})
-	return [...writable, ...chains]
+	const called = isString(scripts.test) ? scripts.test.split('&&').map((step) => step.trim()) : []
+	const kept = (generated.test ?? '').split('&&').map((step) => step.trim())
+	// The planned chain runs a replaced script's project directly, so a customized command would leave
+	// the gate. An undeclared script has no command to lose.
+	const covered = blueprintToGate(blueprint)
+		.filter((name) => called.includes(`npm run ${name}`) && !kept.includes(`npm run ${name}`))
+		.every((name) => {
+			const declared = scripts[name]
+			if (declared === undefined || declared === generated[name]) return true
+			return [...writable, ...chains].some(
+				(entry) => entry.name === name && entry.accepted.some((command) => command === declared),
+			)
+		})
+	return [...writable, ...chains.filter(({ name }) => name !== 'test' || covered)]
 }
 
 /**

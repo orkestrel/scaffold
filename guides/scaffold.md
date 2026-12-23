@@ -1089,14 +1089,18 @@ live-service proofs follow as `npm run` steps, in the order `blueprintToGate` li
 matches byte for byte the former chain, which calls each script `blueprintToGate` lists through
 `npm run` and joins the calls with `&&`. A publishing `test` chain also joins when it matches that
 former chain with the generated `test:app`, `test:journey`, and framework journey invocations
-inserted after `test:src`. `repair` and `overwrite` write the planned chain in place of either.
-When the `test`, `test:src`, `check:src`, `build:src`, or `build:app` chain is a generated
+inserted after `test:src`. That longer publishing chain joins by byte match only, so another order or
+spacing of it stays with the package. `repair` and `overwrite` write the planned chain in place of
+either. When the `test`, `test:src`, `check:src`, `build:src`, or `build:app` chain is a generated
 predecessor, which runs fewer steps or names fewer `--project` values than the planned chain (for
 `test`, than the planned or the former chain) and runs only planned steps and projects in the
 planned order, that chain joins the region and `repair` and `overwrite` write the planned chain in
 its place. A `test` chain that opens with the first script `blueprintToGate` lists, or with
 `test:setup` directly before that script, and runs each script it names once, joins whatever order
-its later former steps take. That write lands only when
+and `&&` spacing its former steps take. A former `test` chain joins only when every script it calls
+that the planned chain no longer runs through `npm run` holds its generated command after the same
+write, or is not declared. A chain that calls such a script with another command stays with the
+package, because the planned chain would stop running that command. That write lands only when
 every step the expected chain adds runs a Vitest command or a script the manifest declares or the
 region writes. An absent aggregate is never written, and `test:src` and `test:app` sit outside the
 region. A former `test` chain that adds a `test:src` or `test:app` step the manifest lacks stays

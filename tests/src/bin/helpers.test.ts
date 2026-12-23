@@ -1185,7 +1185,6 @@ describe('manifestToWritableScripts', () => {
 			])
 			for (const test of [
 				`${former} && npm run check`,
-				former.replaceAll(' && ', '&&'),
 				[gate[1], gate[0], ...gate.slice(2)].join(' && '),
 			]) {
 				expect(
@@ -1193,6 +1192,148 @@ describe('manifestToWritableScripts', () => {
 				).toStrictEqual(blueprintToWritableScripts(target))
 			}
 		}
+	})
+
+	it('writes the planned chain over a respaced former chain', () => {
+		for (const target of [
+			blueprint,
+			createBlueprint('sample', {
+				src: ['core', 'server'],
+				bin: ['main'],
+				guides: true,
+				tree: true,
+			}),
+			createBlueprint('sample', { src: [], app: ['core', 'browser'], services: ['ollama'] }),
+			createBlueprint('sample', { styles: true }),
+		]) {
+			const scripts = blueprintToScripts(target)
+			const respaced = blueprintToGate(target)
+				.map((name) => `npm run ${name}`)
+				.join('&&')
+			expect(
+				manifestToWritableScripts(
+					JSON.stringify({ scripts: { ...scripts, test: respaced } }),
+					target,
+				),
+			).toStrictEqual([
+				...blueprintToWritableScripts(target),
+				{ name: 'test', command: requireValue(scripts.test), accepted: [respaced] },
+			])
+		}
+	})
+
+	it('leaves a respaced planned chain out of the writable set', () => {
+		const target = createBlueprint('sample', { src: ['core'], setup: ['node'], guides: true })
+		const scripts = blueprintToScripts(target)
+		const respaced = requireValue(scripts.test).replaceAll(' && ', '&&')
+		expect(respaced).not.toBe(scripts.test)
+		expect(
+			manifestToWritableScripts(
+				JSON.stringify({ scripts: { ...scripts, test: respaced } }),
+				target,
+			),
+		).toStrictEqual(blueprintToWritableScripts(target))
+	})
+
+	it('leaves a reordered former chain with the package where a replaced script holds a customized command', () => {
+		const target = createBlueprint('sample', {
+			src: ['core'],
+			setup: ['node'],
+			guides: true,
+			tree: true,
+			integration: true,
+		})
+		const scripts = blueprintToScripts(target)
+		const declared = ['src', 'policy', 'config', 'setup', 'integration', 'tree', 'guides']
+			.map((name) => `npm run test:${name}`)
+			.join(' && ')
+		const customized = `node scripts/seed.ts && ${requireValue(scripts['test:integration'])}`
+		expect(
+			manifestToWritableScripts(
+				JSON.stringify({
+					scripts: { ...scripts, test: declared, 'test:integration': customized },
+				}),
+				target,
+			),
+		).toStrictEqual(blueprintToWritableScripts(target))
+	})
+
+	it('leaves a reordered former chain with the package where the source aggregate holds a customized command', () => {
+		const target = createBlueprint('sample', {
+			src: ['core'],
+			setup: ['node'],
+			guides: true,
+			tree: true,
+			integration: true,
+		})
+		const scripts = blueprintToScripts(target)
+		const declared = ['src', 'policy', 'config', 'setup', 'integration', 'tree', 'guides']
+			.map((name) => `npm run test:${name}`)
+			.join(' && ')
+		const customized = 'npm run test:src:core && node scripts/leaks.ts'
+		expect(
+			manifestToWritableScripts(
+				JSON.stringify({ scripts: { ...scripts, test: declared, 'test:src': customized } }),
+				target,
+			),
+		).toStrictEqual(blueprintToWritableScripts(target))
+	})
+
+	it('leaves the exact former chain with the package where a replaced script holds a customized command', () => {
+		const target = createBlueprint('sample', { src: ['core'], integration: true })
+		const scripts = blueprintToScripts(target)
+		const former = blueprintToGate(target)
+			.map((name) => `npm run ${name}`)
+			.join(' && ')
+		const customized = `node scripts/seed.ts && ${requireValue(scripts['test:integration'])}`
+		expect(
+			manifestToWritableScripts(
+				JSON.stringify({
+					scripts: { ...scripts, test: former, 'test:integration': customized },
+				}),
+				target,
+			),
+		).toStrictEqual(blueprintToWritableScripts(target))
+	})
+
+	it('writes the planned chain beside a replaced script whose own chain is a generated predecessor', () => {
+		const before = blueprintToScripts(createBlueprint('sample', { src: ['core', 'server'] }))
+		const target = createBlueprint('sample', { src: ['core', 'server'], bin: ['reporter'] })
+		const scripts = blueprintToScripts(target)
+		const former = blueprintToGate(target)
+			.map((name) => `npm run ${name}`)
+			.join(' && ')
+		const aggregate = requireValue(before['test:src'])
+		expect(aggregate).not.toBe(scripts['test:src'])
+		expect(
+			manifestToWritableScripts(
+				JSON.stringify({ scripts: { ...scripts, test: former, 'test:src': aggregate } }),
+				target,
+			),
+		).toStrictEqual([
+			...blueprintToWritableScripts(target),
+			{ name: 'test', command: requireValue(scripts.test), accepted: [former] },
+			{ name: 'test:src', command: requireValue(scripts['test:src']), accepted: [aggregate] },
+		])
+	})
+
+	it('writes the planned chain where a step the plan keeps holds a customized command', () => {
+		const target = createBlueprint('sample', { src: ['core'], guides: true })
+		const scripts = blueprintToScripts(target)
+		const former = blueprintToGate(target)
+			.map((name) => `npm run ${name}`)
+			.join(' && ')
+		const customized = `node scripts/pre.ts && ${requireValue(scripts['test:guides'])}`
+		expect(scripts.test).toContain('npm run test:guides')
+		expect(
+			manifestToWritableScripts(
+				JSON.stringify({ scripts: { ...scripts, test: former, 'test:guides': customized } }),
+				target,
+			),
+		).toStrictEqual([
+			...blueprintToWritableScripts(target),
+			{ name: 'test', command: requireValue(scripts.test), accepted: [former] },
+		])
 	})
 
 	it('writes an exact former publishing chain including framework journeys and trailing gates', () => {
