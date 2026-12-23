@@ -784,7 +784,7 @@
 			"storage": "claude/agents/orkestrel.md",
 			"destination": ".claude/agents/orkestrel.md",
 			"executable": false,
-			"digest": "06473fc7b067f303997deb1d97b8df28bd520ce3d047d6a94c0db3f40f72fd0b"
+			"digest": "3bc9a142e9f6adfae96703cabfc8ca38bebf37aa9c20d2cfe922f6589195e127"
 		},
 		{
 			"storage": "claude/agents/planner.md",
@@ -1282,7 +1282,7 @@
 			"storage": "guides/agent.md",
 			"destination": "guides/agent.md",
 			"executable": false,
-			"digest": "eee1a91bb27c0ebe1e9195ca7c2626983dbf18628cdb2193aea87e1206db8e41"
+			"digest": "bc90493c7ff751931afa5b05a85511949bceee0ed115f1c82807430eac0338c0"
 		},
 		{
 			"storage": "guides/brief.md",
@@ -1294,7 +1294,7 @@
 			"storage": "guides/browser.md",
 			"destination": "guides/browser.md",
 			"executable": false,
-			"digest": "365a409bf1f1fb60265d52f18b8cddaf6d2aa1d974c02f355a254a0b58c62d4f"
+			"digest": "405596e623e2c5831721c510b5b3d595b4df5f53971f8a8355424175f84dae5d"
 		},
 		{
 			"storage": "guides/budget.md",
@@ -1324,7 +1324,7 @@
 			"storage": "guides/contract.md",
 			"destination": "guides/contract.md",
 			"executable": false,
-			"digest": "73cda6c0e734266f52c4cd68fcd058d19e248c10038aa4fd50c1dc4207d7b599"
+			"digest": "590a20ea9ab450e68a7fe052b72165b471991069395d4c20e361aba7dce70d6d"
 		},
 		{
 			"storage": "guides/csv.md",
@@ -1354,7 +1354,7 @@
 			"storage": "guides/foundry.md",
 			"destination": "guides/foundry.md",
 			"executable": false,
-			"digest": "a03ab8215915f6c21fba7b9714c29ce098688aec8c6191695a0f8a4616d4354e"
+			"digest": "76de5f454dd874a2653a421c9f49d9bd7724e2266891881d53a42900cabf3310"
 		},
 		{
 			"storage": "guides/guide.md",
@@ -1384,7 +1384,7 @@
 			"storage": "guides/infer.md",
 			"destination": "guides/infer.md",
 			"executable": false,
-			"digest": "200dd395b20589006a21b9c056f28bb969c1eb0a80d84435139772fedf4c09a8"
+			"digest": "0f65de82ce0a4d53983d0491d391358239d7662c133c5602068eafe6df4415a4"
 		},
 		{
 			"storage": "guides/intake.md",
@@ -1396,7 +1396,7 @@
 			"storage": "guides/interpret.md",
 			"destination": "guides/interpret.md",
 			"executable": false,
-			"digest": "1a61e07ae2270c3d46b1b27ceb3f8b7a8aaa7c66374bed4e6203a27ebc4c7e82"
+			"digest": "e620f9e46c48425e12ec8a116606f68d0356fcf7e975e6f6bba03b23047ff388"
 		},
 		{
 			"storage": "guides/jsonrpc.md",
@@ -1414,7 +1414,7 @@
 			"storage": "guides/markdown.md",
 			"destination": "guides/markdown.md",
 			"executable": false,
-			"digest": "c097750cba4e42320bcb4aa1837afabc5796bd8d1751ab6f8b52f376bf2592e9"
+			"digest": "d37bf7e60a46f296e42744fbbda6fec8a4c388e1f9ff983ce9f5f40e29c2df98"
 		},
 		{
 			"storage": "guides/mcp.md",
@@ -1522,7 +1522,7 @@
 			"storage": "guides/scaffold.md",
 			"destination": "guides/scaffold.md",
 			"executable": false,
-			"digest": "08e3e8eed395bff1413ac895ec482e32ac208545b038ac71b133437cc4ad1b61"
+			"digest": "1b5cab0c3dce2b58c520a6ecd87b28b91120031eb6f03430c01d0e966bf69021"
 		},
 		{
 			"storage": "guides/sea.md",
@@ -1576,7 +1576,7 @@
 			"storage": "guides/test.md",
 			"destination": "guides/test.md",
 			"executable": false,
-			"digest": "62d670d1b55e8bad753fceda278fc1114c6f03aa3dca8f12bcec6a1bd907ec32"
+			"digest": "14a1d01f437d57efaa87a0bc4aa1b09fe6578e6a56ef59f227e30c48e1e4d87d"
 		},
 		{
 			"storage": "guides/timeout.md",
@@ -1600,7 +1600,7 @@
 			"storage": "guides/train.md",
 			"destination": "guides/train.md",
 			"executable": false,
-			"digest": "abb883d52bd0cbee3962b6af923a16b116d25d121ab3d8bc3dedef66ae4feff9"
+			"digest": "61ca61762cdb39f3c63dcbd8ce581b18235a544da45dd4074807981c12cd35e8"
 		},
 		{
 			"storage": "guides/websocket.md",
@@ -1612,7 +1612,7 @@
 			"storage": "guides/wgsl.md",
 			"destination": "guides/wgsl.md",
 			"executable": false,
-			"digest": "d6803190aed31589077146222f6ceea20b76aba3c767ef94a35bafb66fba04b8"
+			"digest": "ac17b8421319ff399ef0ad30ef074a0d6c0ed90d1e2e18b4967f3dbd8abda271"
 		},
 		{
 			"storage": "guides/worker.md",
@@ -1749,5 +1749,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "474e7405b3196d3c033b4c16bf37b51621db1eb25996b1de9ca190b6b5c1e054"
+	"digest": "2b13ccce852ad51c1126de58061b1c265beda376a04c3bda6d7907f17142b037"
 }

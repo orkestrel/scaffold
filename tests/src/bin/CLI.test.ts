@@ -3045,7 +3045,7 @@ describe('CLI audit', () => {
 					// back from the table the advisory read: a message built from that table
 					// reads correctly for whatever the table happens to hold. A floor raise
 					// moves this line, which is where a consumer meets the raise.
-					message: `The manifest at ${target} does not declare a planned dependency: @orkestrel/test. Add this exact dependency line to dependencies or devDependencies in package.json: "@orkestrel/test": "^0.0.66",`,
+					message: `The manifest at ${target} does not declare a planned dependency: @orkestrel/test. Add this exact dependency line to dependencies or devDependencies in package.json: "@orkestrel/test": "^0.0.67",`,
 					blocking: false,
 				},
 			])
@@ -3743,7 +3743,7 @@ describe('CLI audit', () => {
 			const generated = requireValue(workspace.read('fresh/package.json'))
 			expect(generated).toContain('"journey": "capture journey"')
 			expect(generated).toContain('"capture": "capture frames"')
-			expect(generated).toContain('"@orkestrel/capture": "^0.0.31"')
+			expect(generated).toContain('"@orkestrel/capture": "^0.0.32"')
 			const customized = generated
 				.replace('"journey": "capture journey"', '"journey": "capture journey pages:mail"')
 				.replaceAll(/\t\t"capture": .*\n/gu, '')
@@ -3771,7 +3771,7 @@ describe('CLI audit', () => {
 			const repaired = requireValue(workspace.read('fresh/package.json'))
 			expect(repaired).toContain('"journey": "capture journey pages:mail"')
 			expect(repaired).toContain('"capture": "capture frames"')
-			expect(repaired).toContain('"@orkestrel/capture": "^0.0.31"')
+			expect(repaired).toContain('"@orkestrel/capture": "^0.0.32"')
 			expect(repaired).toMatch(
 				/"test": "vitest run [^"]*--project app:[^"]* && npm run test:journey"/u,
 			)
