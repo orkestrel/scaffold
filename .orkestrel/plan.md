@@ -275,4 +275,4 @@ The census (`tmp/units/census-helpers.ts`) counted 81 names exported by two or m
 - Round close, 2026-12-22: `kiln` `main` holds the published ranges at `71dbbb2` and is not on the registry. `train` `main` holds the development re-pin `f0de65b`, which owes no bump. `.orkestrel/release.md` ends `RELEASE: OPEN` and names the 53 packages that still hold `contract` at `^0.0.31`.
 - The owner's handoff files carry the published versions and the `main` commits of 2026-12-22; the four handed-over groups run in another session.
 - 2026-12-23: the re-pin round closed, `scaffold` 0.0.175 and `contract` 0.0.33 are on the registry, and the 59 library packages carry `Overwrite with scaffold 0.0.175`; `.orkestrel/release.md` holds the readings.
-- Next action: none is ordered. The `kiln` re-pin runs elsewhere, by the owner ruling of 2026-12-23. The WebGPU readings of `infer` and `train` on a hardware adapter, and § Sequence step 10, stay owed.
+- Next action: none is ordered. `kiln` `main` holds its re-pin at `7f75b63`. The WebGPU readings of `infer` and `train` on a hardware adapter, and § Sequence step 10, stay owed.

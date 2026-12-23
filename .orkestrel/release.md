@@ -60,6 +60,8 @@ RELEASE: LANDED
 - `train` `75c7398`, same host: `test` 1790 cases, 1772 passed, 6 failed, 12 skipped. The 6 failing cases equal the previous adoption's, and each needs a WebGPU adapter.
 - Follow-up: the `contract` guide mirror in 53 packages describes 0.0.33, while their `^0.0.32` range admits 0.0.32 alone. The next re-pin closes it.
 - Standing reading: `.claude/agents/orkestrel.md` is claimed by presence, so 35 packages keep older text outside the catalog markers.
+- `kiln` `main` holds the re-pin `217e2aa`, pushed by the owner, and `scaffold` 0.0.175 at `7f75b63`, 2026-12-23. Node 24.22.3: `test` Vitest 1338 cases, 1323 passed, 0 failed, 15 skipped; Python 708 passed, 11 skipped; `test:distribution` 14 passed. `contract` stays at `^0.0.32`, the range every other runtime dependency pins.
+- `kiln` standing reading: the `completes scratch pack` case of `tests/integration.test.ts` reads 15 s to 23 s with a Python bytecode cache and 95 s without one, against its 60 s limit. The case is not hardened.
 
 ## Readings
 
