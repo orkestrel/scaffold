@@ -50,6 +50,17 @@ The re-pin round is complete: the registry's `latest` of all 59 packages that de
 
 RELEASE: LANDED
 
+## Adoption of `scaffold` 0.0.175 (2026-12-23)
+
+- The 59 library packages carry one commit `Overwrite with scaffold 0.0.175` on their default branches. `kiln` is outside the round, by the owner ruling of 2026-12-23. No package publishes.
+- Each commit differs from its parent in `package.json` by development ranges alone, its runtime lockfile set is unchanged, and its built `dist/` equals the published tarball.
+- `router` renames its test constant `UPLOAD_CHUNK` to `UPLOAD_BLOCK`, because `infer` owns the name.
+- 57 packages exit 0 on `format:check`, `lint:check`, `check`, `build`, and `test`.
+- `infer` `6ddfa12`, Node 22.23.5, host with no GPU: `test` 4735 cases, 4390 passed, 222 failed, 127 skipped, and every failure needs a WebGPU adapter. The 2 failures absent from the previous adoption's reading are cases that `879ac02` adds.
+- `train` `75c7398`, same host: `test` 1790 cases, 1772 passed, 6 failed, 12 skipped. The 6 failing cases equal the previous adoption's, and each needs a WebGPU adapter.
+- Follow-up: the `contract` guide mirror in 53 packages describes 0.0.33, while their `^0.0.32` range admits 0.0.32 alone. The next re-pin closes it.
+- Standing reading: `.claude/agents/orkestrel.md` is claimed by presence, so 35 packages keep older text outside the catalog markers.
+
 ## Readings
 
 - `contract` `a4cf27d`, 2026-12-22, release chain on Node 22.23.5: every step exit 0; `test` 4074 cases, 4059 passed, 0 failed, 15 skipped; `test:distribution -- --mode release` 11 passed. Online `scaffold audit`: 0 of 76 planned paths drifted. `scaffold surface`: 0 collisions. Self-pin sweep for `0.0.31`: 0 hits. Packed tarball: 9 files, no local path, no secret-shaped string.
