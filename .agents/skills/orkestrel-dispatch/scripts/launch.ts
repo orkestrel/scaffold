@@ -23,7 +23,9 @@
 // removed before the spawn, so neither appears when the command cannot start. The summary line
 // prints last, after the command exits, and the errors file ends with `exit=<code>`, written after
 // every other file. At the cap, Windows kills the process tree; any other host kills the command
-// alone, not its descendants.
+// alone, not its descendants. A surviving descendant can hold the command's piped stderr open, so
+// an attached run closes that pipe `ERRORS_DRAIN_MS` after the cap kills the command, then writes
+// the `capped=true` trailer and exits 124 while the descendant still runs.
 // --detach starts the launch outside the caller's process tree, on Windows alone, through WMI's
 // `Win32_Process` `Create` method, which gives the launcher the user's registry environment. The
 // caller writes `<journal>.handoff.json` holding the command, its working directory, the cap, the
@@ -129,6 +131,9 @@ export type ClaudeAuthEnvironmentResult =
 
 /** Holds the default quiet heartbeat interval in milliseconds for attached runs without `--watch`. */
 export const QUIET_HEARTBEAT_MS = 15_000
+
+/** Holds the wait in milliseconds between the cap and the close of the command's piped stderr. */
+export const ERRORS_DRAIN_MS = 2_000
 
 /** Declares every flag the script reads, for `parseArgs`. */
 export const OPTIONS: ParseArgsOptionsConfig = Object.freeze({
@@ -874,6 +879,27 @@ export function endRunning(child: ChildProcess, ended: AbortController): void {
 		ended.abort()
 		forceKillTree(child.pid)
 	}
+}
+
+/**
+ * Closes a command's piped stderr after a delay, so a process that still holds it open cannot keep
+ * the launch waiting for the command's close.
+ *
+ * @remarks
+ * The delay lets the bytes the ended command wrote arrive first. A command with no piped stderr
+ * needs no release.
+ *
+ * @param child - The command.
+ * @param delay - The milliseconds before the close.
+ * @example
+ * ```ts
+ * releaseErrors(child, ERRORS_DRAIN_MS) // `child.stderr` is destroyed 2000 ms later
+ * ```
+ */
+export function releaseErrors(child: ChildProcess, delay: number): void {
+	const { stderr } = child
+	if (stderr === null) return
+	setTimeout(() => stderr.destroy(), delay).unref()
 }
 
 /** Describes the executable a launch spawns and the arguments it passes. */
@@ -1785,7 +1811,9 @@ export async function runLaunch(launch: Launch): Promise<number> {
 	deadline?.addEventListener(
 		'abort',
 		() => {
-			if (child !== undefined) endRunning(child, ended)
+			if (child === undefined) return
+			endRunning(child, ended)
+			if (ended.signal.aborted) releaseErrors(child, ERRORS_DRAIN_MS)
 		},
 		{ once: true },
 	)

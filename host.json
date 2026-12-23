@@ -250,7 +250,7 @@
 			"storage": "agents/skills/orkestrel-dispatch/scripts/launch.ts",
 			"destination": ".agents/skills/orkestrel-dispatch/scripts/launch.ts",
 			"executable": false,
-			"digest": "4e81b99929202d16fb29b0d99462d424f415edfdd8db6d1e513d68b277dfedd1"
+			"digest": "0855d9314921f191f0365714814c6f86b18965903ae4c60f79e7aa5490cc9958"
 		},
 		{
 			"storage": "agents/skills/orkestrel-dispatch/scripts/login.ts",
@@ -1749,5 +1749,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "2b13ccce852ad51c1126de58061b1c265beda376a04c3bda6d7907f17142b037"
+	"digest": "ed7cb0bfe6c6f62159a6d3299acbe8d410b6c7478f4cf61f3a8dd6aa34f91f0a"
 }

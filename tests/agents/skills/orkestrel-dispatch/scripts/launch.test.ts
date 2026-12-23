@@ -61,6 +61,7 @@ import {
 	readRefusal,
 	readRunning,
 	REFUSED_SUFFIX,
+	releaseErrors,
 	renderCommandLine,
 	resolveCommand,
 	runDetach,
@@ -198,6 +199,88 @@ describe('launch.ts', () => {
 			expect(run.json?.capped).toBe(true)
 			expect(scratch.read('tmp/units/sleep.err')).toContain('capped=true')
 		} finally {
+			scratch.destroy()
+		}
+	})
+
+	it('returns 124 at the cap while a surviving grandchild still holds the piped stderr', (context) => {
+		context.skip(
+			process.platform === 'win32',
+			'taskkill /T ends the descendants with the command, so none survives to hold the pipe',
+		)
+		const scratch = createScratch({ prefix: 'orkestrel-launch-held-' })
+		try {
+			scratch.write(
+				'survivor.cjs',
+				"process.on('SIGTERM', () => {}); setTimeout(() => require('node:fs').writeFileSync('survivor.done', ''), 20000)",
+			)
+			scratch.write(
+				'hold.cjs',
+				"const survivor = require('node:child_process').spawn(process.execPath, ['survivor.cjs'], { stdio: ['ignore', 'ignore', 'inherit'] }); require('node:fs').writeFileSync('survivor.pid', `${survivor.pid}\\n`); setTimeout(() => {}, 20000)",
+			)
+			const run = runSkillScript(
+				LAUNCH_SCRIPT,
+				[
+					'--journal',
+					'tmp/units/held.jsonl',
+					'--errors',
+					'tmp/units/held.err',
+					'--cap',
+					'2',
+					'--',
+					process.execPath,
+					'hold.cjs',
+				],
+				{ cwd: scratch.path },
+			)
+			const pid = readPid(join(scratch.path, 'survivor.pid'))
+			expect(scratch.has('survivor.done')).toBe(false)
+			expect(pid !== undefined && readRunning(pid)).toBe(true)
+			expect(run.status).toBe(124)
+			expect(run.json?.capped).toBe(true)
+			expect(scratch.read('tmp/units/held.err')).toMatch(
+				/\nexit=null signal=SIGKILL capped=true duration_ms=\d+\n$/u,
+			)
+		} finally {
+			const survivors = [readPid(join(scratch.path, 'survivor.pid'))]
+			for (const survivor of survivors.filter((pid) => pid !== undefined)) forceKillTree(survivor)
+			scratch.destroy()
+		}
+	})
+
+	it('keeps the stderr written before the cap when it closes a pipe a grandchild holds', () => {
+		const scratch = createScratch({ prefix: 'orkestrel-launch-drain-' })
+		try {
+			const written = 'before-cap\n'.repeat(20_000)
+			scratch.write('survivor.cjs', "process.on('SIGTERM', () => {}); setTimeout(() => {}, 20000)")
+			scratch.write(
+				'write.cjs',
+				"const survivor = require('node:child_process').spawn(process.execPath, ['survivor.cjs'], { stdio: ['ignore', 'ignore', 'inherit'] }); require('node:fs').writeFileSync('survivor.pid', `${survivor.pid}\\n`); process.stderr.write('before-cap\\n'.repeat(20000)); setTimeout(() => {}, 20000)",
+			)
+			const run = runSkillScript(
+				LAUNCH_SCRIPT,
+				[
+					'--journal',
+					'tmp/units/drain.jsonl',
+					'--errors',
+					'tmp/units/drain.err',
+					'--cap',
+					'2',
+					'--',
+					process.execPath,
+					'write.cjs',
+				],
+				{ cwd: scratch.path },
+			)
+			expect(run.status).toBe(124)
+			const errors = scratch.read('tmp/units/drain.err') ?? ''
+			expect(errors.slice(0, written.length)).toBe(written)
+			expect(errors.slice(written.length)).toMatch(
+				/^\nexit=\S+ signal=\S+ capped=true duration_ms=\d+\n$/u,
+			)
+		} finally {
+			const survivors = [readPid(join(scratch.path, 'survivor.pid'))]
+			for (const survivor of survivors.filter((pid) => pid !== undefined)) forceKillTree(survivor)
 			scratch.destroy()
 		}
 	})
@@ -604,6 +687,21 @@ describe('launch.ts', () => {
 			const ended = new AbortController()
 			endRunning(child, ended)
 			expect(ended.signal.aborted).toBe(false)
+		})
+
+		it('releases nothing for a command with no piped stderr', async () => {
+			const child = spawn(process.execPath, ['-e', ''], { stdio: 'ignore', windowsHide: true })
+			const closed = waitForEvent<[number | null]>(
+				(listener) => {
+					child.on('close', listener)
+				},
+				'the command with no pipe exits on its own',
+				{ budget: 30_000 },
+			)
+			expect(child.stderr).toBeNull()
+			expect(() => releaseErrors(child, 0)).not.toThrow()
+			await closed
+			expect(child.exitCode).toBe(0)
 		})
 
 		it('computes whole milliseconds with 1 ms the least', () => {
