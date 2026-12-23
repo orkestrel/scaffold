@@ -63,6 +63,20 @@ RELEASE: LANDED
 - `kiln` `main` holds the re-pin `217e2aa`, pushed by the owner, and `scaffold` 0.0.175 at `7f75b63`, 2026-12-23. Node 24.22.3: `test` Vitest 1338 cases, 1323 passed, 0 failed, 15 skipped; Python 708 passed, 11 skipped; `test:distribution` 14 passed. `contract` stays at `^0.0.32`, the range every other runtime dependency pins.
 - `kiln` standing reading: the `completes scratch pack` case of `tests/integration.test.ts` reads 15 s to 23 s with a Python bytecode cache and 95 s without one, against its 60 s limit. The case is not hardened.
 
+## Release of `scaffold` 0.0.176 (2026-12-23)
+
+- The owner uploaded `scaffold` 0.0.176 (`8d21400`). The served shasum equals the tested tarball's and the one `main` packs at that commit.
+- Bump ruling: the vendored set gains `scripts/antigravity.sh`. No runtime range moves.
+- `contract` stays at `^0.0.32`, the range every other runtime dependency pins, by the owner ruling of 2026-12-23.
+- Node 22.24.0 with npm 11.21.1: `ci`, `clean`, `format:check`, `lint:check`, `check`, and `build` exit 0.
+- `test` as one command: 5211 cases, 5170 passed, 8 failed, 33 skipped. Every failure is a 5 s or 10 s timeout.
+- Each project of `test` alone: 5178 passed, 0 failed, 33 skipped of 5211. `test:guides` 49 passed.
+- `test:templates` 111 passed; `test:distribution -- --mode release` 11 passed.
+- `scaffold surface`: 0 collisions. Online `scaffold audit`: 3 of 44 planned paths drifted, the three this repository owns (`AGENTS.md`, `vite.config.ts`, `tests/setupDistribution.ts`).
+- No adoption runs in this round, by the owner ruling of 2026-12-23.
+
+RELEASE: LANDED
+
 ## Readings
 
 - `contract` `a4cf27d`, 2026-12-22, release chain on Node 22.23.5: every step exit 0; `test` 4074 cases, 4059 passed, 0 failed, 15 skipped; `test:distribution -- --mode release` 11 passed. Online `scaffold audit`: 0 of 76 planned paths drifted. `scaffold surface`: 0 collisions. Self-pin sweep for `0.0.31`: 0 hits. Packed tarball: 9 files, no local path, no secret-shaped string.
