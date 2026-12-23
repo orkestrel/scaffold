@@ -7,7 +7,7 @@
 - Order derives from the runtime edges among the seven, read 2026-12-22 from each manifest on `main`: `contract`; then `csv`; then `markdown` and `infer`; then `interpret` and `train`; then `foundry`. `infer` moved one window later while its browser cases were read on a software adapter.
 - Open remainder at this round's close: `contract` is a runtime dependency of the 59 other fleet packages. The 53 outside this round keep `^0.0.31` and owe the re-pin round `.agents/skills/orkestrel-publish/references/release.md` § What a bump obliges names. Until then an install that holds a package of this round beside one of the 53 carries two copies of `contract`.
 - Other trailing ranges outside this round, read 2026-12-22 from each manifest: `browser`, `guide`, `scaffold`, `template`, and `test` hold `markdown` at `^0.0.40` as a runtime range; `msg` holds it as a development range; `memory` and `workflow` hold `interpret` at `^0.0.53` as a development range. The re-pin round covers them.
-- The `scaffold` release that follows 0.0.174 owes two things: its own `contract` and `markdown` re-pin, and the `PLAYWRIGHT_ADAPTER=software` resolver setting of `517aafd9d`.
+- `scaffold` 0.0.175 carries its own `contract` and `markdown` re-pin and the `PLAYWRIGHT_ADAPTER=software` resolver setting of `517aafd9d`.
 - Procedure per package: visit through its record step in the primary clone, bump from the served version, self-pin sweep, `scaffold surface`, release commit (unpushed), release chain in a fresh standalone clone outside every `node_modules` ancestor on the lowest Node major the manifest admits, comparison with the served tarball, online `scaffold audit`, tarball inspection, upload from that clone, registry confirmation, push.
 
 ## Layers
@@ -26,7 +26,7 @@
 
 `train` `main` holds one commit after its release commit: the development re-pin `f0de65b`.
 
-RELEASE: OPEN. The seven libraries of this round are landed. In the re-pin round, the registry's `latest` of 52 of the 53 packages that held `contract` at `^0.0.31` holds `^0.0.32` (read 2026-12-23). `scaffold` 0.0.174 still holds `^0.0.31`.
+The re-pin round is complete: the registry's `latest` of all 59 packages that depend on `contract` at runtime holds `^0.0.32` (read 2026-12-23).
 
 ## One-code window (2026-12-23)
 
@@ -44,7 +44,11 @@ RELEASE: OPEN. The seven libraries of this round are landed. In the re-pin round
 - `contract` 0.0.33 (`1ff17cd`) and `scaffold` 0.0.175 uploaded on one one-time code.
 - `contract` `1ff17cd`, Node 22.23.5: every release step exit 0; `test` 4087 cases, 4072 passed, 0 failed, 15 skipped; `test:distribution` 11 passed. Comparison with 0.0.32: 2 of 4 published files differ. Online `scaffold audit`: 0 of 76 planned paths drifted. `scaffold surface`: 0 collisions. Self-pin sweep for `0.0.32`: 0 hits. Served integrity equals the built tarball.
 - `contract` 0.0.33 carries `a025024`: a kept artifact no longer holds its compiler, which closes the standing reading under § Readings. Heap held for the wide shape on Node 22.23.5: a kept guard 43787 to 14387 bytes, a kept eager bundle 87466 to 76780 bytes.
-- Open remainder: a `^0.0.32` range admits 0.0.32 alone, so each dependent takes 0.0.33 at its next re-pin. No fleet re-pin ran for it, by the owner ruling of 2026-12-23.
+- `scaffold` `a2470db`, Node 22.23.5: every release step exit 0; `test` 5098 cases, 5055 passed, 0 failed, 43 skipped; `test-templates` 111 passed; `test:distribution -- --mode release` 11 passed. Comparison with 0.0.174: 24 of 320 published files differ, none added or removed. Online `scaffold audit`: 3 of 43 planned paths drifted, the three this repository owns (`AGENTS.md`, `vite.config.ts`, `tests/setupDistribution.ts`). `scaffold surface`: 0 collisions. Self-pin sweep for `0.0.174`: 0 hits. Served integrity equals the built tarball, and the registry's `gitHead` is `a2470db`.
+- Commit `144110f` records the `contract` 0.0.33 release under the subject of the commit before it.
+- Follow-up outside this release: a `^0.0.32` range admits 0.0.32 alone, so each dependent takes 0.0.33 at its next re-pin. No fleet re-pin ran for it, by the owner ruling of 2026-12-23.
+
+RELEASE: LANDED
 
 ## Readings
 
