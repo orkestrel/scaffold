@@ -26,7 +26,18 @@
 
 `train` `main` holds one commit after its release commit: the development re-pin `f0de65b`.
 
-RELEASE: OPEN. The seven libraries of this round are landed. The packages that still trail are the 53 that hold `contract` at `^0.0.31`: `abort`, `agent`, `brief`, `browser`, `budget`, `capture`, `codec`, `console`, `database`, `emitter`, `form`, `guide`, `html`, `image`, `indexeddb`, `intake`, `jsonrpc`, `lsp`, `mcp`, `memory`, `middleware`, `msg`, `ndjson`, `ollama`, `pdf`, `pool`, `probe`, `process`, `program`, `qualifier`, `queue`, `rater`, `reason`, `relation`, `router`, `scaffold`, `sea`, `server`, `sqlite`, `sse`, `study`, `table`, `template`, `terminal`, `test`, `timeout`, `tool`, `toolbox`, `websocket`, `wgsl`, `worker`, `workflow`, and `workspace`.
+RELEASE: OPEN. The seven libraries of this round are landed. In the re-pin round, the registry's `latest` of 52 of the 53 packages that held `contract` at `^0.0.31` holds `^0.0.32` (read 2026-12-23). `scaffold` 0.0.174 still holds `^0.0.31`.
+
+## One-code window (2026-12-23)
+
+- `wgsl` 0.0.14, `infer` 0.0.24, `train` 0.0.16, and `foundry` 0.0.5 uploaded in that order on one one-time code. This departs from `.agents/skills/orkestrel-publish/references/wave.md` § Refresh the registry between layers, which gives a dependency shipping in the same window the previous pin.
+- Each downstream release proof installed the unpublished upstream tarball from a loopback registry. Its lockfile records the public URL and the integrity of that tarball.
+- Read after the upload: the served integrity of all four equals the integrity of the tarball built and pinned; `npm ci` and `npm install --package-lock-only` in a fresh clone of each leave the lockfile unchanged.
+- `wgsl` `dd84842`, Node 22.23.5: `test` 1776 cases, 1761 passed, 0 failed, 15 skipped; `test:distribution` 13 passed; `test:service:dawn` 111 passed, 0 failed, 3 skipped. Comparison with 0.0.13: 4 of 4 published files differ. Online `scaffold audit`: 0 of 78 planned paths drifted.
+- `infer` `7811b0a`, Node 22.23.5: `test:distribution` 14 passed; `test` omitted for want of a WebGPU adapter. Comparison with 0.0.23: 0 of 10 published files differ. Online `scaffold audit`: 0 of 90 planned paths drifted.
+- `infer` software-adapter reading on the `82ed4e0` tree with `wgsl` 0.0.14: 136 cases, 127 passed, 9 failed, the nine that the `e778779` reading names; no case timed out. No hardware adapter has read them.
+- `train` `1aa5a39`, Node 22.23.5: `test:distribution` 12 passed; the six WebGPU cases pass 6 of 6 on a software adapter with `infer` 0.0.24 and `wgsl` 0.0.14. Comparison with 0.0.15: 0 of 10 published files differ. Online `scaffold audit`: 0 of 89 planned paths drifted.
+- `foundry` `391771d`, Node 24.22.3: `test` 1405 cases, 1390 passed, 0 failed, 15 skipped; `test:distribution` 13 passed. Comparison with 0.0.4: 4 of 9 published files differ. Online `scaffold audit`: 0 of 86 planned paths drifted. The record of the signal readings takes the version `1.0.0+interpret.0.0.55.markdown.0.0.42`; its digest is unchanged.
 
 ## Readings
 
