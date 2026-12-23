@@ -1268,6 +1268,70 @@ describe('manifestToWritableScripts', () => {
 		}
 	})
 
+	it('writes the planned test chain over former steps that leave the gate order', () => {
+		const tree = createBlueprint('sample', {
+			src: ['core'],
+			setup: ['node'],
+			guides: true,
+			tree: true,
+		})
+		const conformance = { ...tree, conformance: true }
+		// Each chain is one a published package declared before its scripts consolidated.
+		for (const { target, steps } of [
+			{ target: tree, steps: ['src', 'policy', 'config', 'setup', 'tree', 'guides'] },
+			{
+				target: conformance,
+				steps: ['src', 'setup', 'policy', 'config', 'guides', 'conformance', 'tree'],
+			},
+			{
+				target: { ...conformance, integration: true },
+				steps: ['src', 'policy', 'setup', 'config', 'guides', 'conformance', 'integration', 'tree'],
+			},
+			// The setup proof runs ahead of the first gate step.
+			{
+				target: createBlueprint('sample', {
+					src: ['core', 'server'],
+					bin: ['main'],
+					setup: ['node'],
+					guides: true,
+					tree: true,
+					integration: true,
+				}),
+				steps: ['setup', 'src', 'tree', 'policy', 'config', 'integration', 'guides'],
+			},
+			// A chain that also predates the planned `tree` step.
+			{ target: tree, steps: ['src', 'setup', 'policy', 'config', 'guides'] },
+		]) {
+			const scripts = blueprintToScripts(target)
+			const declared = steps.map((name) => `npm run test:${name}`).join(' && ')
+			expect(
+				manifestToWritableScripts(
+					JSON.stringify({ scripts: { ...scripts, test: declared } }),
+					target,
+				),
+			).toStrictEqual([
+				...blueprintToWritableScripts(target),
+				{ name: 'test', command: requireValue(scripts.test), accepted: [declared] },
+			])
+		}
+		for (const steps of [
+			// Another proof than setup runs ahead of the first gate step, so the order is the package's own.
+			['tree', 'src', 'policy', 'config', 'setup', 'guides'],
+			['setup', 'policy', 'src', 'config', 'tree', 'guides'],
+			// A step the gate does not list, and a step the chain runs twice.
+			['src', 'policy', 'config', 'setup', 'python', 'guides'],
+			['src', 'policy', 'config', 'setup', 'policy', 'guides'],
+		]) {
+			const test = steps.map((name) => `npm run test:${name}`).join(' && ')
+			expect(
+				manifestToWritableScripts(
+					JSON.stringify({ scripts: { ...blueprintToScripts(tree), test } }),
+					tree,
+				),
+			).toStrictEqual(blueprintToWritableScripts(tree))
+		}
+	})
+
 	it('leaves a test chain the package owns out of the writable set', () => {
 		const owned = [
 			// A step the plan does not generate.

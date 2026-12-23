@@ -1,10 +1,10 @@
-import { spawnSync } from 'node:child_process'
-import { closeSync, openSync, readdirSync, writeFileSync } from 'node:fs'
+import { spawn, spawnSync } from 'node:child_process'
+import { chmodSync, closeSync, openSync, readdirSync, writeFileSync } from 'node:fs'
 import { constants } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename, delimiter, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { createRecorder } from '@orkestrel/test'
+import { createRecorder, waitForEvent } from '@orkestrel/test'
 import { createScratch } from '@orkestrel/test/server'
 import {
 	MUTATE_BREAK_EDIT,
@@ -38,9 +38,11 @@ import {
 	inferBudget,
 	indexLines,
 	isInside,
+	isKillable,
 	isLocatorRecord,
 	isManifestEntry,
 	keyEdit,
+	killTree,
 	matchesRetry,
 	matchesSpan,
 	openLog,
@@ -2677,6 +2679,159 @@ describe('mutate.ts', () => {
 			expect(collectTree(10, pairs)).toStrictEqual([10, 11, 12, 14])
 			expect(collectTree(13, pairs)).toStrictEqual([13])
 			expect(collectTree(0, pairs)).toStrictEqual([0])
+		})
+	})
+
+	describe('the budget kill', () => {
+		it.for([
+			{
+				name: 'the whole tree and neither the id 0 nor this process when a trusted listing names both as descendants',
+				rows: 'rows.concat([[0, command], [self, command]])',
+				exit: '0',
+				alive: false,
+				message: /^$/u,
+			},
+			{
+				name: 'the command alone when the listing omits this process',
+				rows: 'rows.filter(([pid]) => pid !== self)',
+				exit: '0',
+				alive: true,
+				message: /alone and its process tree was not walked, because the ps listing does not show/u,
+			},
+			{
+				name: 'the command alone when the listing gives this process another parent',
+				rows: 'rows.map(([pid, parent]) => [pid, pid === self ? parent + 1 : parent])',
+				exit: '0',
+				alive: true,
+				message: /alone and its process tree was not walked, because the ps listing does not show/u,
+			},
+			{
+				name: 'the command alone when the listing gives the command another parent',
+				rows: 'rows.map(([pid, parent]) => [pid, pid === command ? 1 : parent])',
+				exit: '0',
+				alive: true,
+				message: /alone and its process tree was not walked, because the ps listing does not show/u,
+			},
+			{
+				name: 'the command alone when ps prints a whole listing and exits 3',
+				rows: 'rows',
+				exit: '3',
+				alive: true,
+				message: /not walked, because ps did not list the processes \(exit 3, signal null\)/u,
+			},
+			{
+				name: 'the command alone when ps prints a whole listing and never exits',
+				rows: 'rows',
+				exit: 'undefined',
+				alive: true,
+				message: /not walked, because ps did not list the processes \(.*ETIMEDOUT\)/u,
+			},
+		])('kills $name', async ({ rows, exit, alive, message }, context) => {
+			context.skip(
+				process.platform === 'win32',
+				'taskkill walks the tree on Windows, so the budget kill reads no ps listing there',
+			)
+			const scratch = createScratch({ prefix: 'orkestrel-mutate-budget-kill-' })
+			const started: number[] = []
+			try {
+				scratch.write(
+					'bin/ps',
+					[
+						`#!${process.execPath}`,
+						"const { spawnSync } = require('node:child_process')",
+						'const env = { ...process.env, PATH: process.env.HOST_PATH }',
+						"const listing = spawnSync('ps', process.argv.slice(2), { encoding: 'utf8', env })",
+						"const rows = listing.stdout.trim().split('\\n').map((line) => line.trim().split(/\\s+/u).map(Number))",
+						'const self = process.ppid',
+						'const command = Number(process.env.COMMAND_PID)',
+						`const edited = ${rows}`,
+						"require('node:fs').writeSync(1, edited.map((row) => row.join(' ')).join('\\n') + '\\n')",
+						`const exit = ${exit}`,
+						'if (exit === undefined) setTimeout(() => {}, 60000)',
+						'else process.exitCode = exit',
+					].join('\n'),
+				)
+				chmodSync(join(scratch.path, 'bin/ps'), 0o755)
+				scratch.write(
+					'hang.mjs',
+					[
+						"import { spawn } from 'node:child_process'",
+						// The grandchild holds the command's stderr, so a run that waits for that pipe never ends.
+						"const grandchild = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: ['ignore', 'ignore', 'inherit'], detached: true })",
+						"process.stdout.write(String(grandchild.pid) + '\\n')",
+						'setTimeout(() => {}, 60000)',
+					].join('\n'),
+				)
+				scratch.write(
+					'budget.mjs',
+					[
+						"import { spawn } from 'node:child_process'",
+						"import { once } from 'node:events'",
+						"import { writeFileSync } from 'node:fs'",
+						`import { endTree, waitForChild } from ${JSON.stringify(pathToFileURL(join(WORKSPACE_ROOT, MUTATE_SCRIPT)).href)}`,
+						"const child = spawn(process.execPath, ['hang.mjs'], { stdio: ['ignore', 'pipe', 'pipe'] })",
+						"const [line] = await once(child.stdout, 'data')",
+						"writeFileSync('tree.json', JSON.stringify([child.pid, Number(line)]))",
+						'process.env.COMMAND_PID = String(child.pid)',
+						'const finish = waitForChild(child)',
+						'const ended = new AbortController()',
+						'child.stderr.resume()',
+						'endTree(child, ended)',
+						"writeFileSync('finish.json', JSON.stringify({ ...(await finish), aborted: ended.signal.aborted }))",
+					].join('\n'),
+				)
+				const errors = openSync(join(scratch.path, 'budget.err'), 'w')
+				// Detached, so an unguarded signal to the id 0 ends this runner's group and not the suite's.
+				const runner = spawn(process.execPath, ['budget.mjs'], {
+					cwd: scratch.path,
+					stdio: ['ignore', 'ignore', errors],
+					detached: true,
+					env: {
+						...process.env,
+						HOST_PATH: process.env.PATH,
+						PATH: `${join(scratch.path, 'bin')}${delimiter}${process.env.PATH ?? ''}`,
+					},
+				})
+				closeSync(errors)
+				const [status, signal] = await waitForEvent<[number | null, NodeJS.Signals | null]>(
+					(listener) => {
+						runner.on('exit', listener)
+					},
+					'the runner ends after the budget kill',
+					{ budget: 45_000 },
+				)
+				const tree: unknown = JSON.parse(scratch.read('tree.json') ?? '[]')
+				const pids = Array.isArray(tree)
+					? tree.filter((pid): pid is number => typeof pid === 'number' && pid > 1)
+					: []
+				const running = pids.map((pid) => isProcessRunning(pid))
+				started.push(...pids.filter((_pid, index) => running[index]))
+				expect({ status, signal, stderr: scratch.read('budget.err') }).toStrictEqual({
+					status: 0,
+					signal: null,
+					stderr: expect.stringMatching(message),
+				})
+				expect(running, 'the command, then the grandchild in its own session').toStrictEqual([
+					false,
+					alive,
+				])
+				expect(JSON.parse(scratch.read('finish.json') ?? 'null')).toStrictEqual({
+					error: 'ended by SIGKILL',
+					aborted: true,
+				})
+			} finally {
+				for (const pid of started) process.kill(pid, 'SIGKILL')
+				scratch.destroy()
+			}
+		})
+
+		it('refuses 0, 1, a negative id, a number that is no id, and its own id as the process to kill', () => {
+			const refused = [0, 1, -1, -process.pid, Number.NaN, 1.5, process.pid]
+			expect(refused.map(isKillable)).toStrictEqual(refused.map(() => false))
+			expect(isKillable(process.pid + 1)).toBe(true)
+			expect(killTree(process.pid, process.platform)).toBe(
+				`${String(process.pid)} is not the id of another process`,
+			)
 		})
 	})
 

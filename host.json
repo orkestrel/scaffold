@@ -328,7 +328,7 @@
 			"storage": "agents/skills/orkestrel-falsify/scripts/mutate.ts",
 			"destination": ".agents/skills/orkestrel-falsify/scripts/mutate.ts",
 			"executable": false,
-			"digest": "3e417c0fe1fc9168fb1109d87f58c87e9e7f377b28f92f23822a01fe19494ba9"
+			"digest": "d7cb6301202f6a0769cf03f5fc0b4169f6dcd90beb742197b9d118f5cdfdbb38"
 		},
 		{
 			"storage": "agents/skills/orkestrel-harden/SKILL.md",
@@ -1522,7 +1522,7 @@
 			"storage": "guides/scaffold.md",
 			"destination": "guides/scaffold.md",
 			"executable": false,
-			"digest": "237fced82428e4673d02a1326125a4be942d87b436e6d3aac49489e73100fb3c"
+			"digest": "6be166543339df2065bd5076572de4acc1e1203b78d1387ffe61211941ae14b0"
 		},
 		{
 			"storage": "guides/sea.md",
@@ -1660,7 +1660,7 @@
 			"storage": "tests/config.test.ts",
 			"destination": "tests/config.test.ts",
 			"executable": false,
-			"digest": "02df048c66e9adaabc1112893b239e1fcd546777759fcadce5d9ea2808a8964e"
+			"digest": "bea094d20b70456c2ad5a8f7819e90a68b9306947e5bb86034871003cf7a5cce"
 		},
 		{
 			"storage": "tests/policy.test.ts",
@@ -1749,5 +1749,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "030ad6a2af239040aec93ec6108504599364ad2b94a3bcb66fee8488dcbd3b8c"
+	"digest": "bfb29516c53cb091dd9e20378f3aa8ef6bbccac2c84ebf117ea351d58780487a"
 }

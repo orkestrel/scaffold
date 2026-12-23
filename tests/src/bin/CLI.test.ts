@@ -3045,7 +3045,7 @@ describe('CLI audit', () => {
 					// back from the table the advisory read: a message built from that table
 					// reads correctly for whatever the table happens to hold. A floor raise
 					// moves this line, which is where a consumer meets the raise.
-					message: `The manifest at ${target} does not declare a planned dependency: @orkestrel/test. Add this exact dependency line to dependencies or devDependencies in package.json: "@orkestrel/test": "^0.0.65",`,
+					message: `The manifest at ${target} does not declare a planned dependency: @orkestrel/test. Add this exact dependency line to dependencies or devDependencies in package.json: "@orkestrel/test": "^0.0.66",`,
 					blocking: false,
 				},
 			])
@@ -3403,7 +3403,7 @@ describe('CLI audit', () => {
 			expect(audit.questions).toStrictEqual([
 				{
 					field: 'dependencies',
-					message: `The manifest at ${fleet.target} does not declare a planned dependency: @orkestrel/contract. Add this exact dependency line to dependencies or devDependencies in package.json: "@orkestrel/contract": "^0.0.31",`,
+					message: `The manifest at ${fleet.target} does not declare a planned dependency: @orkestrel/contract. Add this exact dependency line to dependencies or devDependencies in package.json: "@orkestrel/contract": "^0.0.32",`,
 					blocking: false,
 				},
 			])
@@ -3743,7 +3743,7 @@ describe('CLI audit', () => {
 			const generated = requireValue(workspace.read('fresh/package.json'))
 			expect(generated).toContain('"journey": "capture journey"')
 			expect(generated).toContain('"capture": "capture frames"')
-			expect(generated).toContain('"@orkestrel/capture": "^0.0.30"')
+			expect(generated).toContain('"@orkestrel/capture": "^0.0.31"')
 			const customized = generated
 				.replace('"journey": "capture journey"', '"journey": "capture journey pages:mail"')
 				.replaceAll(/\t\t"capture": .*\n/gu, '')
@@ -3771,7 +3771,7 @@ describe('CLI audit', () => {
 			const repaired = requireValue(workspace.read('fresh/package.json'))
 			expect(repaired).toContain('"journey": "capture journey pages:mail"')
 			expect(repaired).toContain('"capture": "capture frames"')
-			expect(repaired).toContain('"@orkestrel/capture": "^0.0.30"')
+			expect(repaired).toContain('"@orkestrel/capture": "^0.0.31"')
 			expect(repaired).toMatch(
 				/"test": "vitest run [^"]*--project app:[^"]* && npm run test:journey"/u,
 			)
@@ -7277,6 +7277,62 @@ describe('CLI repair', () => {
 		}
 	})
 
+	it('consolidates a former test chain that leaves the gate order, which audit raises nothing about', async () => {
+		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
+		try {
+			const fleet = createFleet(workspace)
+			for (const name of ['setup', 'guides', 'tree']) {
+				workspace.write(`target/tests/${name}.test.ts`, 'export {}\n')
+			}
+			const blueprint = createBlueprint('sample', {
+				src: ['core'],
+				setup: ['node'],
+				guides: true,
+				tree: true,
+			})
+			const scripts = blueprintToScripts(blueprint)
+			const vitest = 'vitest run --config vite.config.ts --no-cache '
+			const former = ['src', 'policy', 'config', 'setup', 'tree', 'guides']
+				.map((name) => `npm run test:${name}`)
+				.join(' && ')
+			const planned = buildAlignedManifest(blueprint, undefined, undefined, scripts)
+			const legacy = buildAlignedManifest(blueprint, undefined, undefined, {
+				...scripts,
+				test: former,
+			})
+			const options = [
+				'--offline',
+				'--from',
+				fleet.host,
+				'--target',
+				fleet.target,
+				'--groups',
+				'configs',
+			]
+			workspace.write('target/package.json', planned)
+			expect(await new CLI(createSink().options).execute(['repair', ...options])).toBe(EXIT_CLEAN)
+
+			// The vendored configuration proof requires one Vitest invocation in `test`.
+			expect(former.split(' && ').filter((step) => step.startsWith(vitest))).toHaveLength(0)
+			workspace.write('target/package.json', legacy)
+			const audited = createSink()
+			expect(await new CLI(audited.options).execute(['audit', ...options, '--json'])).toBe(
+				EXIT_CLEAN,
+			)
+			const audit: Audit = JSON.parse(audited.output[0] ?? '')
+			expect(audit.questions).toStrictEqual([])
+
+			expect(await new CLI(createSink().options).execute(['repair', ...options])).toBe(EXIT_CLEAN)
+			const written: unknown = JSON.parse(workspace.read('target/package.json') ?? '')
+			expect(written).toHaveProperty('scripts.test', scripts.test)
+			expect(
+				(scripts.test ?? '').split(' && ').filter((step) => step.startsWith(vitest)),
+			).toHaveLength(1)
+		} finally {
+			workspace.destroy()
+		}
+	})
+
 	it('repairs other paths while a customized script region stays reported', async () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
@@ -10313,7 +10369,7 @@ describe('CLI catalog', () => {
 				{
 					name: '@orkestrel/contract',
 					lookup: 'found',
-					version: '0.0.31',
+					version: '0.0.32',
 					dependencies: [],
 					peers: [],
 				},

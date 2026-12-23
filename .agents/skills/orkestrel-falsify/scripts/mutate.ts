@@ -76,7 +76,9 @@
 // directory, writes the body as `{}` (`block`) or `undefined` (`expression`) under the `--edits`
 // guard and write rule, runs the command with its output in `<index>.log`, where `index` counts the
 // rows from 0, ends the command's whole process tree when the budget runs out (`taskkill /T /F` on
-// Windows; elsewhere `SIGKILL` to the command and each descendant `ps -A -o pid= -o ppid=` lists),
+// Windows; elsewhere `SIGKILL` to the command and each descendant `ps -A -o pid= -o ppid=` lists; when
+// `ps` fails, outlasts `LISTING_MS`, or does not list this script under its own id and parent id with
+// the command as its child, the command alone, with a line on standard error that says so),
 // and restores and proves the file's digest under the `--edits` restore rule before the next body.
 // A restore that is not proven stops the sweep at once with exit 2 and the `--restore` line; a file
 // that no longer holds the bytes the locate read, a mutated write the host refuses, and a command
@@ -134,6 +136,12 @@ import { parseArgs, stripVTControlCharacters } from 'node:util'
 
 /** Holds the default quiet heartbeat interval in milliseconds for a running mutation command. */
 export const QUIET_HEARTBEAT_MS = 15_000
+
+/** Holds the longest wait in milliseconds for `ps` to list the processes at a budget kill. */
+export const LISTING_MS = 5_000
+
+/** Holds the wait in milliseconds between a kill of the command alone and the close of its stderr. */
+export const ERRORS_DRAIN_MS = 2_000
 
 /** Holds the usage line printed when a call names no edit file or no command. */
 export const USAGE =
@@ -638,7 +646,9 @@ export async function runCommand(
  *
  * @remarks
  * The budget's timer is cleared when the command closes, so a command that exited on its own and
- * has not closed yet is left alone: the controller aborts only while it still runs.
+ * has not closed yet is left alone: the controller aborts only while it still runs. When the tree
+ * was not walked, a process the command started can hold the piped stderr open, so the pipe is closed
+ * {@link ERRORS_DRAIN_MS} later and the command's run still ends.
  *
  * @param child - The running command.
  * @param ended - The controller that aborts when the budget ended the command.
@@ -646,33 +656,98 @@ export async function runCommand(
 export function endTree(child: ChildProcess, ended: AbortController): void {
 	if (child.pid !== undefined && child.exitCode === null && child.signalCode === null) {
 		ended.abort()
-		killTree(child.pid, process.platform)
+		const problem = killTree(child.pid, process.platform)
+		if (problem === undefined) return
+		process.stderr.write(
+			`mutate: the budget killed the command ${String(child.pid)} alone and its process tree was not walked, because ${problem}; a process it started might still run\n`,
+		)
+		setTimeout(() => child.stderr?.destroy(), ERRORS_DRAIN_MS).unref()
 	}
 }
 
 /**
- * Kills a process and every process it started, at once and without a chance to clean up.
+ * Kills a process this script started and every process that one started, at once and without a
+ * chance to clean up.
  *
  * @remarks
  * Platform-defined: Windows ends a tree with `taskkill /T /F`; another host has no tree kill, so
  * the script lists the table with `ps -A -o pid= -o ppid=`, collects the process and each
- * descendant before it kills any, and sends each `SIGKILL`. A process that is already gone is not an
- * error.
+ * descendant before it kills any, and sends each `SIGKILL`. A `ps` that does not exit 0 within
+ * {@link LISTING_MS}, or a listing {@link matchesListing} refuses, leaves the process killed alone.
+ * An id {@link isKillable} refuses is never signalled and its children are not collected through it.
+ * A process that is already gone is not an error.
  *
- * @param pid - The process to kill.
+ * @param pid - The process to kill, a child of this one.
  * @param platform - The host platform, as `process.platform` names it.
+ * @returns Why the tree was not walked, or undefined when it was.
  */
-export function killTree(pid: number, platform: string): void {
+export function killTree(pid: number, platform: string): string | undefined {
+	if (!isKillable(pid)) return `${String(pid)} is not the id of another process`
 	if (platform === 'win32') {
 		spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
-		return
+		return undefined
 	}
-	const listing = spawnSync('ps', ['-A', '-o', 'pid=', '-o', 'ppid='], { encoding: 'utf8' })
-	for (const member of collectTree(pid, extractProcessPairs(listing.stdout ?? ''))) {
+	const listing = spawnSync('ps', ['-A', '-o', 'pid=', '-o', 'ppid='], {
+		encoding: 'utf8',
+		timeout: LISTING_MS,
+		killSignal: 'SIGKILL',
+	})
+	const pairs = extractProcessPairs(listing.stdout ?? '')
+	const problem =
+		listing.status !== 0
+			? `ps did not list the processes (${listing.error?.message ?? `exit ${String(listing.status)}, signal ${String(listing.signal)}`})`
+			: matchesListing(pid, pairs)
+				? undefined
+				: 'the ps listing does not show this process and the command as its child'
+	const members =
+		problem === undefined
+			? collectTree(
+					pid,
+					pairs.filter(([member]) => isKillable(member)),
+				)
+			: [pid]
+	for (const member of members) {
 		try {
 			process.kill(member, 'SIGKILL')
 		} catch {}
 	}
+	return problem
+}
+
+/**
+ * Checks whether an id names one process other than this one, which a kill can target.
+ *
+ * @remarks
+ * A signal to 0 or to a negative id reaches a process group or every process, and 1 is the host's
+ * first process.
+ *
+ * @param pid - The process id.
+ * @returns True when the id is a whole number over 1 and not this process's own; false otherwise.
+ */
+export function isKillable(pid: number): boolean {
+	return Number.isSafeInteger(pid) && pid > 1 && pid !== process.pid
+}
+
+/**
+ * Checks whether a process listing numbers processes as this process does.
+ *
+ * @remarks
+ * A container that keeps an outer `/proc` mounted makes `ps` list that namespace's ids, which name
+ * other processes here.
+ *
+ * @param pid - A process this one started and has not reaped.
+ * @param pairs - The listing's `[pid, ppid]` pairs.
+ * @returns True when the listing shows this process under its own id and parent id, and `pid` as its
+ * child; false otherwise.
+ */
+export function matchesListing(
+	pid: number,
+	pairs: ReadonlyArray<readonly [number, number]>,
+): boolean {
+	return (
+		pairs.some(([member, parent]) => member === process.pid && parent === process.ppid) &&
+		pairs.some(([member, parent]) => member === pid && parent === process.pid)
+	)
 }
 
 /**

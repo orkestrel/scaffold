@@ -621,8 +621,10 @@ export function sheetTestToQuestion(
  * another step, such as a root `tests/setupBrowser.test.ts` proof planning
  * `npm run test:setup:browser`, `src/bin/main.ts` planning `npm run check:src:bin`, or
  * studies beside the server application planning `npm run build:app:barrel`, so the write lands
- * the planned chain in its place. A chain running a step the plan does not generate, or running
- * the planned steps in another order, is one the package owns, and no entry names it.
+ * the planned chain in its place. A `test` chain of former steps is a predecessor in any order
+ * when it opens with the first script `blueprintToGate` lists, or with `test:setup` directly
+ * before that script, and runs each step once. A chain running a step the plan does not generate,
+ * or running the planned steps in another order, is one the package owns, and no entry names it.
  *
  * The planned chain joins only when every step it adds runs a Vitest command or a script the
  * manifest declares or the writable scripts supply. An absent aggregate is never written, so a
@@ -670,14 +672,23 @@ export function manifestToWritableScripts(
 			// Each declared step must match a planned step in the planned order, so every search resumes
 			// where the previous match stopped.
 			const resumed = expected.entries()
+			// Each former step is an independent proof, so a chain that keeps the leading step, behind
+			// the setup proof at most, can run the rest in any order, and each search reads the whole gate.
+			const reordered =
+				candidate === former &&
+				steps[steps[0] === 'npm run test:setup' ? 1 : 0] === expected[0] &&
+				new Set(steps).size === steps.length
 			const matched = steps.map(
-				(step) => resumed.find(([, entry]) => matchesStep(step, entry))?.[0],
+				(step) =>
+					(reordered ? expected.entries() : resumed).find(([, entry]) =>
+						matchesStep(step, entry),
+					)?.[0],
 			)
 			if (matched.some((index) => index === undefined)) return false
-			// A chain matching every planned step whole is the planned chain, respaced at most.
+			// A chain holding every expected step whole and in place is that chain, respaced at most.
 			const partial =
 				steps.length < expected.length ||
-				steps.some((step, position) => step !== expected[matched[position] ?? -1])
+				steps.some((step, position) => step !== expected[position])
 			if (!partial) return false
 			return expected.every((step, index) => {
 				if (matched.includes(index)) return true
