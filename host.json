@@ -784,7 +784,7 @@
 			"storage": "claude/agents/orkestrel.md",
 			"destination": ".claude/agents/orkestrel.md",
 			"executable": false,
-			"digest": "3bc9a142e9f6adfae96703cabfc8ca38bebf37aa9c20d2cfe922f6589195e127"
+			"digest": "63428656a128724bccd3583b399ef90dc99ba937c1280b3dd406808cc9b053cd"
 		},
 		{
 			"storage": "claude/agents/planner.md",
@@ -1378,7 +1378,7 @@
 			"storage": "guides/indexeddb.md",
 			"destination": "guides/indexeddb.md",
 			"executable": false,
-			"digest": "51d809fd2f555e3f671b2edb25e8c18b43464ebbf4b327e78b16787d3b3b6b94"
+			"digest": "1236aae5cd3f0bddadc2684740a6ba494b15dfd310381c7be23a6e14320c37f3"
 		},
 		{
 			"storage": "guides/infer.md",
@@ -1522,7 +1522,7 @@
 			"storage": "guides/scaffold.md",
 			"destination": "guides/scaffold.md",
 			"executable": false,
-			"digest": "ebc8e2599677fed6a1256dc85175b715ce4e976011fafc97e717064e3503d5a5"
+			"digest": "52f8bb59d34ef0b7fafcff15e2b5fd244b2eb86e77a03f5468ee3d770e7df0f1"
 		},
 		{
 			"storage": "guides/sea.md",
@@ -1540,7 +1540,7 @@
 			"storage": "guides/sqlite.md",
 			"destination": "guides/sqlite.md",
 			"executable": false,
-			"digest": "7226a742a4a202d4696792477e139a4f924e0dce769f2ccb07a20e1033853b0a"
+			"digest": "5d1c3c52b44ab8bcb65b30076e6cb40786b28ee0462fcb6c51b7f8efc02e6cbf"
 		},
 		{
 			"storage": "guides/sse.md",
@@ -1755,5 +1755,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "173a30d3269f012f65d49db760b3be77a2774fec6eb73a9090fc6888c93a4533"
+	"digest": "91995f59ad5c45982a38dfce62363c4954c9b236caceb6bf8f86613af6530caf"
 }
