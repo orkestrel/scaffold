@@ -110,6 +110,8 @@ describe('patch.ts', () => {
 		expect(countOccurrences('a.b a+b a(b', '+')).toBe(1)
 		expect(countOccurrences('a.b a+b a(b', '(')).toBe(1)
 		expect(countOccurrences('x[0] x[0]', 'x[0]')).toBe(2)
+		const long = 'const row = [1, 2, 3]\n'.repeat(20_000)
+		expect(countOccurrences(`${long}end`, `${long}end`)).toBe(1)
 	})
 
 	it('applies a file’s edits in order against the earlier edits’ text and leaves a failing edit out', () => {
