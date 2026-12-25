@@ -98,3 +98,33 @@ RELEASE: LANDED
 - `foundry` tarball: the secret-shaped sweep matches a private-key marker in 6 files. Each match is the detector pattern in `src/core/constants.ts` or the placeholder block that `FoundryVerifier` scrubs in its self-check; the served 0.0.3 tarball holds the same 8 matches in the same 6 files.
 - `foundry` `e038f13` ships in 0.0.4 with no independent review, by the owner ruling of 2026-12-22; § Sequence step 10 of `plan.md` carries that review.
 - `kiln` `71dbbb2`, 2026-12-22, Node 24.22.3: `format:check`, `lint:check`, `check`, and `build` exit 0; `test` 1338 cases, 1323 passed, 0 failed, 15 skipped; `uv run pytest --doctest-modules python/kiln python/tests` 708 passed, 11 skipped; `test:distribution` 14 passed. `check` exits 2 at its parent re-pin commit `365781b`, because `LakeReleaseManifest` of `foundry` 0.0.4 requires `versions.signals` and `signals`; `71dbbb2` adds both members to four fixtures.
+
+## Full catalog wave L1–L8 (2026-12-24)
+
+- Wave owner: `flint` (on Windows, Node `v24.24.0` / bundled npm `11.21.3`; `L0` `@orkestrel/contract@0.0.33` pre-existed at `601d038`). `kiln` was excluded (never published or edited) and `infer-pwa` was handed off to `@ember` (`seq=1832`) after `@orkestrel/infer@0.0.25` confirmed HTTP `200`. Per owner ruling, `@orkestrel/scaffold@0.0.177` runs last after L8 so `scaffold catalog --all` captures all 59 published packages in one release.
+- Confirmed HTTP `200`, SRI-matched, and pushed to `origin/main` (**58/59** before `scaffold@0.0.177`):
+  - **L1 (12/12):** `abort@0.0.26`, `budget@0.0.27`, `codec@0.0.21`, `emitter@0.0.25`, `html@0.0.30`, `indexeddb@0.0.28`, `intake@0.0.5`, `jsonrpc@0.0.12`, `ndjson@0.0.28`, `sqlite@0.0.27`, `timeout@0.0.26`, `wgsl@0.0.15`.
+  - **L2 (15/15):** `brief@0.0.37`, `console@0.0.30`, `csv@0.0.26`, `database@0.0.39`, `form@0.0.28`, `image@0.0.8`, `msg@0.0.31`, `pool@0.0.30`, `process@0.0.29`, `reason@0.0.33`, `router@0.0.33`, `sse@0.0.24`, `table@0.0.26`, `tool@0.0.33`, `websocket@0.0.29`.
+  - **L3 (10/10):** `lsp@0.0.25`, `markdown@0.0.43`, `qualifier@0.0.37`, `queue@0.0.35`, `rater@0.0.36`, `relation@0.0.38`, `sea@0.0.33`, `server@0.0.39`, `terminal@0.0.39`, `workspace@0.0.31`.
+  - **L4 (9/9):** `guide@0.0.44`, `mcp@0.0.54`, `memory@0.0.8`, `middleware@0.0.47`, `program@0.0.35`, `template@0.0.28`, `test@0.0.68`, `worker@0.0.37`, `workflow@0.0.41`.
+  - **L5 (6/6 runtime libraries):** `agent@0.0.67`, `browser@0.0.49`, `capture@0.0.33`, `interpret@0.0.56`, `pdf@0.0.17`, `probe@0.0.41`.
+  - **L6a (2):** `ollama@0.0.59`, `toolbox@0.0.47`.
+  - **L7a (1):** `study@0.0.47` (ordered before `infer` so `peerOptional @orkestrel/agent` moved `^0.0.66 -> ^0.0.67`, resolving `infer`'s `ERESOLVE` cleanly without `--legacy-peer-deps`).
+  - **L6b (1):** `infer@0.0.25` (`c5108d2`, carries `b804f80` `Tokenizer.encode` speedup).
+  - **L7b (1):** `train@0.0.17` (`5014dde`).
+  - **L8 (1):** `foundry@0.0.7` (`21f9d61`).
+- Upstream fixes landed in the wave:
+  - `msg` (`fb7deb8`): decode entities on non-empty `sanitizeURL` result after `html@0.0.30`.
+  - `template` (`f8a3471`): handle `markdown@0.0.43` `HTMLTagNode`, `HTMLBlockNode`, `DefinitionNode`, and optional `title`.
+  - `test` (`9f57833`): drive-relative Windows path assertions and 60 s timeout on 16k-file NTFS test.
+  - `browser` (`aef8119`): raise built holder server setup test timeout to 30 s; atomically bumped `BROWSER_HAR_CREATOR` to `0.0.49`.
+  - `capture` (`4144f73`): raise `CONSUMER_TIMEOUT` to 120 s for parallel Vitest contention.
+  - `foundry` (`05c296e`, `564b080`): stamp `FOUNDRY_SIGNALS_VERSION` to `1.0.0+interpret.0.0.56.markdown.0.0.43` (signal digest unchanged at `0343b31ffbb0bf998fb9b61404f3ab3d99939794088cb56f0a512800a2d93264`); raise multi-frame zstd `ShardWriter` test timeout to 30 s.
+  - `scaffold`: isolate `PATH` in `executeAntigravityHook` so Git for Windows `/ucrt64/bin` never shadows fixture `tools/curl`; refresh `catalog --all`, generated ranges, and snapshots for `0.0.177`.
+- Standing readings and host-bound omissions (Windows, Node `v24.24.0`, npm `11.21.3`):
+  - `wgsl@0.0.15` (`65897b6`): `PLAYWRIGHT_ADAPTER=software` Dawn passed `111/3 skipped/0 failed`; hardware GTX 1660 SUPER Dawn failed `1/114` (`computeLogOnePlus` `smallLogs`, pre-existing in `0.0.14`, `0/4` dist changed).
+  - `browser@0.0.49` (`e3254fd`): `test` passed `3428/3447` + guides `380/380`; `test:service:chromium` passed `257/263` (0 failed, 6 skipped); `test:distribution -- --mode release` omitted because 5 cases require Linux `/proc` and filesystem FIFO (`15/20` passed in release mode; non-release `15/0/5`).
+  - `ollama@0.0.59` (`604529b`): zero omits; `test:service:ollama` passed `84/84` on real GPU in `6m36s`.
+  - `infer@0.0.25` (`c5108d2`): `test` passed `4880/4892` (11 skipped, `518/518` hardware WebGPU `src:browser (chromium)`); only scaffold-owned `tests/policy.test.ts:909` timed out at 5000 ms under parallel load and passed `216/216` solo in the clone; `test:distribution -- --mode release` passed `14/14`; `test:service:llamacpp` and `test:service:ollama` omitted (isolated clone lacks gitignored `tmp/ref` store and `STUDY_OLLAMA` is unset).
+  - `train@0.0.17` (`5014dde`): `test` passed `1778/1790` (0 failed, 12 skipped, `55/55` hardware WebGPU `src:browser (chromium)`); `test:distribution -- --mode release` passed `12/12`; `test:service:ollama` omitted (`STUDY_OLLAMA` unset and isolated clone lacks sibling `../infer/tmp/ref` store).
+  - `foundry@0.0.7` (`21f9d61`): zero omits; `test` passed `1390/1405` (15 skipped); `test:distribution -- --mode release` passed `13/13`; secret-shaped tarball snippet comparison against served `0.0.6` matched `14/14` with `0` extra snippets across the same 6 detector/self-check files.
