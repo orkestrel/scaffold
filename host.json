@@ -604,7 +604,7 @@
 			"storage": "agents/skills/orkestrel-publish/references/recovery.md",
 			"destination": ".agents/skills/orkestrel-publish/references/recovery.md",
 			"executable": false,
-			"digest": "6282015b31ae78e0e565963129313f5e9064e786589dbc6c57aa201d643adfcf"
+			"digest": "da5b6568b465f7537bc5c09d8c3112db6d2eeda46f47adc52e87377144e86868"
 		},
 		{
 			"storage": "agents/skills/orkestrel-publish/references/release.md",
@@ -658,7 +658,7 @@
 			"storage": "agents/skills/orkestrel-publish/scripts/window.ts",
 			"destination": ".agents/skills/orkestrel-publish/scripts/window.ts",
 			"executable": false,
-			"digest": "ce5001ecee1f2a5836e72416ade3021be5452eccd7bbb39970cfd52d702a4e56"
+			"digest": "9a66f8e3af9a9b8b1d42f6c0b4458dd3922709869b19bb793298cf4d4ebd73ed"
 		},
 		{
 			"storage": "agents/skills/orkestrel-scout/SKILL.md",
@@ -784,7 +784,7 @@
 			"storage": "claude/agents/orkestrel.md",
 			"destination": ".claude/agents/orkestrel.md",
 			"executable": false,
-			"digest": "d182171d9768c4a19e1e198d3e286622848c4d23e6ee2e49dcfbcccfdfdb6873"
+			"digest": "68bd97a0f0c142f76f031213e1f1d601fe8d454fc6c5a7a00eab1f70d7d3e36c"
 		},
 		{
 			"storage": "claude/agents/planner.md",
@@ -1348,7 +1348,7 @@
 			"storage": "guides/form.md",
 			"destination": "guides/form.md",
 			"executable": false,
-			"digest": "18983bc997ee8212251bf6608002ef6032df6aa04fcec102cfab80bbebf01a0b"
+			"digest": "805f60d0e2332428dfe72f8d99a3d579a23696f452dc1d34e69e616b0e325a4f"
 		},
 		{
 			"storage": "guides/foundry.md",
@@ -1558,7 +1558,7 @@
 			"storage": "guides/table.md",
 			"destination": "guides/table.md",
 			"executable": false,
-			"digest": "3bfc657017bbdd40238f84ea931b33dabd2b61881c0c1876de12c5b85d6e5106"
+			"digest": "3f08da3f9b0938a4ba106e0052fe4560e1309670101522c6a144000ef2d1e93e"
 		},
 		{
 			"storage": "guides/template.md",
@@ -1576,7 +1576,7 @@
 			"storage": "guides/test.md",
 			"destination": "guides/test.md",
 			"executable": false,
-			"digest": "14a1d01f437d57efaa87a0bc4aa1b09fe6578e6a56ef59f227e30c48e1e4d87d"
+			"digest": "854d018443bfd8ceceaefb518f6356b9503545462cf7e21801ef014f8d774985"
 		},
 		{
 			"storage": "guides/timeout.md",
@@ -1755,5 +1755,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "bc916827df737cc2189bb513cfdbf7ba5208b071292ac4c8ee24491a55120106"
+	"digest": "2ac21c79a43129bae473a9f366069866a920d94ec08b5f0fd04454275464f324"
 }
