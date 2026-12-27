@@ -4008,7 +4008,13 @@ export function executeAntigravityHook(
 	const temporary = workspace.ensure('temporary')
 	const result = spawnSync(
 		bash,
-		[normalizeBashPath(join(WORKSPACE_ROOT, 'scripts', 'antigravity.sh'))],
+		[
+			'-c',
+			'PATH=$(cd -- "$1" && pwd); export PATH; exec "$PATH/bash" "$2"',
+			'bash',
+			normalizeBashPath(workspace.ensure('tools')),
+			normalizeBashPath(join(WORKSPACE_ROOT, 'scripts', 'antigravity.sh')),
+		],
 		{
 			encoding: 'utf8',
 			env: {
@@ -5684,7 +5690,7 @@ export function buildAlignedManifest(
 	scripts?: unknown,
 ): string {
 	const dependenciesAligned =
-		dependencies === undefined ? { '@orkestrel/emitter': '^0.0.5', vite: '~8.4.5' } : dependencies
+		dependencies === undefined ? { '@orkestrel/emitter': '^0.0.5', vite: '~8.4.6' } : dependencies
 	const declared = development === undefined ? blueprintToDevDependencies(blueprint) : development
 	const aligned =
 		typeof declared === 'object' && declared !== null && !Array.isArray(declared)
@@ -5694,7 +5700,7 @@ export function buildAlignedManifest(
 }
 
 /** Holds the target manifest text with its toolchain range already aligned to the registry. */
-export const ALIGNED_MANIFEST_TEXT = TARGET_MANIFEST_TEXT.replace('~8.2.0', '~8.4.5')
+export const ALIGNED_MANIFEST_TEXT = TARGET_MANIFEST_TEXT.replace('~8.2.0', '~8.4.6')
 
 /**
  * Maps each registry path the audit fixture answers to the packument it serves.

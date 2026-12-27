@@ -1208,7 +1208,7 @@ describe('CLI surface creation and migration', () => {
 			const original = requireValue(workspace.read('display/package.json'))
 			createRepository(target)
 			for (const [name, range] of [
-				['vite', '^8.4.5'],
+				['vite', '^8.4.6'],
 				['vite-plugin-singlefile', '2.3.3'],
 			] as const) {
 				for (const section of ['dependencies', 'devDependencies'] as const) {
@@ -1402,7 +1402,7 @@ describe('CLI surface creation and migration', () => {
 			).toBe(EXIT_CLEAN)
 			const original = requireValue(workspace.read('display/package.json'))
 			expect(JSON.parse(original)).toMatchObject({
-				devDependencies: { vite: '^8.4.5', 'vite-plugin-singlefile': '2.3.3' },
+				devDependencies: { vite: '^8.4.6', 'vite-plugin-singlefile': '2.3.3' },
 				overrides: { 'vite-plugin-singlefile@2.3.3': { micromatch: 'npm:picomatch@2.3.2' } },
 			})
 			workspace.write('display/package.json', original.replace('npm:picomatch@2.3.2', 'old'))
@@ -1441,7 +1441,7 @@ describe('CLI surface creation and migration', () => {
 				const repaired = requireValue(workspace.read('display/package.json'))
 				expect(JSON.parse(repaired)).toMatchObject({
 					dependencies: { 'vite-plugin-singlefile': '2.3.3' },
-					devDependencies: { vite: '^8.4.5', 'unrelated-exact': '1.2.3' },
+					devDependencies: { vite: '^8.4.6', 'unrelated-exact': '1.2.3' },
 					overrides: {
 						unrelated: { child: 'keep' },
 						'vite-plugin-singlefile@2.3.3': { micromatch: 'npm:picomatch@2.3.2' },
@@ -1532,7 +1532,7 @@ describe('CLI surface creation and migration', () => {
 					`${name}/package.json`,
 					original
 						.replace(/\s*"vite-plugin-singlefile": "2\.3\.3",?/u, '')
-						.replace('"vite": "^8.4.5"', '"vite": "^6.0.0"')
+						.replace('"vite": "^8.4.6"', '"vite": "^6.0.0"')
 						.replace('npm:picomatch@2.3.2', 'old'),
 				)
 				workspace.write(`${name}/vite.config.ts`, 'stale config')
@@ -1549,7 +1549,7 @@ describe('CLI surface creation and migration', () => {
 				const result: OverwriteResult = JSON.parse(sink.output[0] ?? '')
 				expect(result.note).toContain('catalog step did not complete')
 				expect(JSON.parse(requireValue(workspace.read(`${name}/package.json`)))).toMatchObject({
-					devDependencies: { vite: '^8.4.5', 'vite-plugin-singlefile': '2.3.3' },
+					devDependencies: { vite: '^8.4.6', 'vite-plugin-singlefile': '2.3.3' },
 					overrides: { 'vite-plugin-singlefile@2.3.3': { micromatch: 'npm:picomatch@2.3.2' } },
 				})
 				expect(workspace.read(`${name}/vite.config.ts`)).not.toBe('stale config')
@@ -2953,7 +2953,7 @@ describe('CLI audit', () => {
 				{
 					field: 'dependencies',
 					message:
-						'vite declares the floor ~8.2.0, while the registry serves 8.4.5 within major 8.',
+						'vite declares the floor ~8.2.0, while the registry serves 8.4.6 within major 8.',
 					blocking: false,
 				},
 			])
@@ -3045,7 +3045,7 @@ describe('CLI audit', () => {
 					// back from the table the advisory read: a message built from that table
 					// reads correctly for whatever the table happens to hold. A floor raise
 					// moves this line, which is where a consumer meets the raise.
-					message: `The manifest at ${target} does not declare a planned dependency: @orkestrel/test. Add this exact dependency line to dependencies or devDependencies in package.json: "@orkestrel/test": "^0.0.67",`,
+					message: `The manifest at ${target} does not declare a planned dependency: @orkestrel/test. Add this exact dependency line to dependencies or devDependencies in package.json: "@orkestrel/test": "^0.0.68",`,
 					blocking: false,
 				},
 			])
@@ -3124,7 +3124,7 @@ describe('CLI audit', () => {
 			expect(audit.questions).toStrictEqual([
 				{
 					field: 'dependencies',
-					message: `The manifest at ${fleet.target} does not declare planned dependencies: typescript, vite, vitest. Add these exact dependency lines to dependencies or devDependencies in package.json: "typescript": "^7.1.2", "vite": "^8.4.5", "vitest": "^5.1.2",`,
+					message: `The manifest at ${fleet.target} does not declare planned dependencies: typescript, vite, vitest. Add these exact dependency lines to dependencies or devDependencies in package.json: "typescript": "^7.1.2", "vite": "^8.4.6", "vitest": "^5.1.2",`,
 					blocking: false,
 				},
 			])
@@ -3403,7 +3403,7 @@ describe('CLI audit', () => {
 			expect(audit.questions).toStrictEqual([
 				{
 					field: 'dependencies',
-					message: `The manifest at ${fleet.target} does not declare a planned dependency: @orkestrel/contract. Add this exact dependency line to dependencies or devDependencies in package.json: "@orkestrel/contract": "^0.0.32",`,
+					message: `The manifest at ${fleet.target} does not declare a planned dependency: @orkestrel/contract. Add this exact dependency line to dependencies or devDependencies in package.json: "@orkestrel/contract": "^0.0.33",`,
 					blocking: false,
 				},
 			])
@@ -3743,7 +3743,7 @@ describe('CLI audit', () => {
 			const generated = requireValue(workspace.read('fresh/package.json'))
 			expect(generated).toContain('"journey": "capture journey"')
 			expect(generated).toContain('"capture": "capture frames"')
-			expect(generated).toContain('"@orkestrel/capture": "^0.0.32"')
+			expect(generated).toContain('"@orkestrel/capture": "^0.0.33"')
 			const customized = generated
 				.replace('"journey": "capture journey"', '"journey": "capture journey pages:mail"')
 				.replaceAll(/\t\t"capture": .*\n/gu, '')
@@ -3771,7 +3771,7 @@ describe('CLI audit', () => {
 			const repaired = requireValue(workspace.read('fresh/package.json'))
 			expect(repaired).toContain('"journey": "capture journey pages:mail"')
 			expect(repaired).toContain('"capture": "capture frames"')
-			expect(repaired).toContain('"@orkestrel/capture": "^0.0.32"')
+			expect(repaired).toContain('"@orkestrel/capture": "^0.0.33"')
 			expect(repaired).toMatch(
 				/"test": "vitest run [^"]*--project app:[^"]* && npm run test:journey"/u,
 			)
@@ -6498,7 +6498,7 @@ describe('CLI audit', () => {
 				{
 					field: 'dependencies',
 					message:
-						'vite declares the floor ~8.2.0, while the registry serves 8.4.5 within major 8.',
+						'vite declares the floor ~8.2.0, while the registry serves 8.4.6 within major 8.',
 					blocking: false,
 				},
 			])
@@ -7376,7 +7376,7 @@ describe('CLI repair', () => {
 			expect(written).toContain(
 				'"prepublishOnly": "npm run format:check && npm run lint:check && npm run check && npm run build && npm test && npm run test:distribution -- --mode release && npm run verify"',
 			)
-			expect(written).toContain('"vite": "^8.4.5"')
+			expect(written).toContain('"vite": "^8.4.6"')
 			expect(workspace.read('target/vite.config.ts')).not.toBe('marker\n')
 
 			const audited = createSink()
@@ -8250,7 +8250,7 @@ describe('CLI overwrite', () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 		try {
 			const fleet = createFleet(workspace)
-			const dependencies = { '@orkestrel/emitter': '^0.0.5', vite: '~8.4.5' }
+			const dependencies = { '@orkestrel/emitter': '^0.0.5', vite: '~8.4.6' }
 			const manifest = `${JSON.stringify(
 				{
 					name: '@orkestrel/sample',
@@ -9239,7 +9239,7 @@ describe('CLI overwrite', () => {
 				name: 'vite',
 				range: '~8.2.0',
 				lookup: 'found',
-				latest: '8.4.5',
+				latest: '8.4.6',
 				major: 8,
 			})
 			const manifest = workspace.read('target/package.json')
@@ -9248,7 +9248,7 @@ describe('CLI overwrite', () => {
 			expect(manifest).toContain(`"@orkestrel/scaffold": "^${published}"`)
 			// Nothing else in the manifest moved, which is the whole promise of
 			// rewriting a range in place rather than re-serializing the file.
-			expect(manifest).toContain('"vite": "^8.4.5"')
+			expect(manifest).toContain('"vite": "^8.4.6"')
 			expect(manifest).toContain('"description": "A sample workspace."')
 		} finally {
 			await server.destroy()
@@ -10369,7 +10369,7 @@ describe('CLI catalog', () => {
 				{
 					name: '@orkestrel/contract',
 					lookup: 'found',
-					version: '0.0.32',
+					version: '0.0.33',
 					dependencies: [],
 					peers: [],
 				},

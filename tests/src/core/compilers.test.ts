@@ -215,7 +215,7 @@ describe('replaceManifestOverrides generated defect regressions', () => {
 				],
 			})
 			expect(JSON.parse(blueprintToManifest(blueprint))).toMatchObject({
-				devDependencies: { vite: '^8.4.5', 'vite-plugin-singlefile': '2.3.3' },
+				devDependencies: { vite: '^8.4.6', 'vite-plugin-singlefile': '2.3.3' },
 				overrides: { 'vite-plugin-singlefile@2.3.3': { micromatch: 'npm:picomatch@2.3.2' } },
 			})
 		}
@@ -2512,12 +2512,12 @@ describe('blueprintToDevDependencies capture runner', () => {
 	it('adds the capture seed to private and published browser application journeys', () => {
 		expect(
 			blueprintToDevDependencies(buildBlueprint({ src: [], app: ['browser'], journey: true })),
-		).toHaveProperty('@orkestrel/capture', '^0.0.32')
+		).toHaveProperty('@orkestrel/capture', '^0.0.33')
 		expect(
 			blueprintToDevDependencies(
 				buildBlueprint({ src: ['core'], app: ['browser'], journey: true }),
 			),
-		).toHaveProperty('@orkestrel/capture', '^0.0.32')
+		).toHaveProperty('@orkestrel/capture', '^0.0.33')
 	})
 
 	it('requires both the journey axis and a browser application', () => {
@@ -2549,7 +2549,7 @@ describe('blueprintToDevDependencies capture runner', () => {
 			blueprintToDevDependencies(
 				buildBlueprint({ name: 'inbox', src: ['core'], app: ['browser'], journey: true }),
 			),
-		).toHaveProperty('@orkestrel/capture', '^0.0.32')
+		).toHaveProperty('@orkestrel/capture', '^0.0.33')
 	})
 
 	it('keeps an unscoped application distinct from a fleet runtime dependency', () => {
@@ -2557,7 +2557,7 @@ describe('blueprintToDevDependencies capture runner', () => {
 			blueprintToDevDependencies(
 				buildBlueprint({ name: 'contract', src: [], app: ['browser'], journey: true }),
 			),
-		).toHaveProperty('@orkestrel/capture', '^0.0.32')
+		).toHaveProperty('@orkestrel/capture', '^0.0.33')
 	})
 
 	it('declares a capture runtime once', () => {
@@ -2620,7 +2620,7 @@ describe('blueprintToDevDependencies compile tooling', () => {
 			createBlueprint('router', { src: ['core'] }),
 			createBlueprint('service', { src: [], app: ['server'] }),
 		]) {
-			expect(blueprintToDevDependencies(blueprint)['@orkestrel/contract']).toBe('^0.0.32')
+			expect(blueprintToDevDependencies(blueprint)['@orkestrel/contract']).toBe('^0.0.33')
 		}
 		expect(
 			blueprintToDevDependencies(createBlueprint('contract', { src: ['core'] }))[
