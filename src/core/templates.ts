@@ -456,7 +456,7 @@ export function srcBin(override?: UserConfig): UserConfig {
 	const project: UserConfig = {
 		resolve,
 		optimizeDeps,
-{{headers}}		plugins: [outputBoundary(output), environmentBoundary('app/browser'){{vuePlugin}}],
+{{headers}}		plugins: [outputBoundary(output), environmentBoundary('app/browser'), entryBlocking(){{vuePlugin}}],
 		root: resolveWorkspacePath('app/browser'),
 		publicDir: false,
 		build: {
@@ -494,7 +494,7 @@ export function srcBin(override?: UserConfig): UserConfig {
 	const project: UserConfig = {
 		...browser,
 		optimizeDeps: { include: [...optimizeDeps.include, 'vue'] },
-		plugins: [outputBoundary(output), environmentBoundary('app/vue'), vue()],
+		plugins: [outputBoundary(output), environmentBoundary('app/vue'), entryBlocking(), vue()],
 		root: resolveWorkspacePath('app/vue'),
 		build: {
 			...browser.build,
