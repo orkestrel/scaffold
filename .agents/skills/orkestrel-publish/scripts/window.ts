@@ -7,7 +7,8 @@
 // --login prints the command the operator runs in a real terminal (npm offers its approval only to a
 // TTY, so no child of this script can hold it), then polls `npm whoami` until it answers or the wait
 // ends. --publish refuses linked worktrees and submodules found at a package or its ancestors,
-// and names a linked worktree's primary clone.
+// and names a linked worktree's primary clone. It refuses a package that lacks a file its manifest
+// names under main, types, bin, or exports, because the upload runs no build.
 // It then re-reads `npm whoami` immediately before the first upload and refuses when it
 // answers nothing, then runs `npm publish --ignore-scripts --browser=false --otp=CODE` in each
 // directory back to back under captured pipes (npm's non-TTY guard turns a refused code into
@@ -499,6 +500,35 @@ export function readManifestName(directory: string): ManifestName {
 }
 
 /**
+ * Collects every string a manifest value holds at any depth.
+ *
+ * @param value - A manifest value, such as `exports`.
+ * @returns The strings in the order the value holds them.
+ */
+export function collectStrings(value: unknown): readonly string[] {
+	if (typeof value === 'string') return [value]
+	return typeof value === 'object' && value !== null
+		? Object.values(value).flatMap(collectStrings)
+		: []
+}
+
+/**
+ * Lists the entry files a directory's package manifest names and the directory lacks.
+ *
+ * @param directory - The directory that holds `package.json`.
+ * @returns The paths under `main`, `types`, `bin`, and `exports` that name no file, without
+ * patterns; empty when the manifest is unreadable.
+ */
+export function listMissingEntries(directory: string): readonly string[] {
+	const path = join(directory, 'package.json')
+	const record = existsSync(path) ? parseJSONRecord(readFileSync(path, 'utf8')) : undefined
+	const entries = collectStrings([record?.main, record?.types, record?.bin, record?.exports])
+	return [...new Set(entries)].filter(
+		(entry) => !entry.includes('*') && !existsSync(join(directory, entry)),
+	)
+}
+
+/**
  * Publishes one package directory and journals the upload.
  *
  * @param directory - The package directory.
@@ -684,6 +714,14 @@ export async function main(argv: readonly string[]): Promise<number> {
 			const primary = dirname(resolve(gitdir, readFileSync(common, 'utf8').trim()))
 			console.error(
 				`window: ${directory} is a linked worktree; publish from its primary clone at ${primary} so npm records gitHead`,
+			)
+			return 3
+		}
+		for (const directory of directories) {
+			const missing = listMissingEntries(directory)
+			if (missing.length === 0) continue
+			console.error(
+				`window: ${directory} lacks ${missing.join(', ')}, which its manifest names; build it, because the upload runs no script`,
 			)
 			return 3
 		}

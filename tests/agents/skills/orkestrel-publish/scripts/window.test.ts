@@ -14,6 +14,7 @@ import {
 	parseArguments,
 	parseListing,
 	findGitRoot,
+	listMissingEntries,
 	parseJSONRecord,
 	pollTarball,
 	readErrorCode,
@@ -106,6 +107,50 @@ describe('window.ts', () => {
 			expect(result.stderr).toContain('is a submodule; publish from a standalone clone')
 			expect(result.stderr).not.toContain('primary clone')
 			expect(registry.requests).toEqual([])
+		} finally {
+			await registry.destroy()
+			scratch.destroy()
+		}
+	})
+
+	it('refuses a batch before it contacts npm while a package lacks an entry file its manifest names', async () => {
+		const scratch = createScratch({ prefix: 'orkestrel-window-entries-' })
+		const registry = await createWhoamiRegistry('fixture')
+		try {
+			scratch.write('plain/package.json', '{"name":"@fixture/plain","version":"1.0.0"}')
+			scratch.write(
+				'widget/package.json',
+				JSON.stringify({
+					name: '@fixture/widget',
+					version: '1.0.0',
+					main: './dist/index.cjs',
+					types: './dist/index.d.ts',
+					bin: { widget: './dist/main.js' },
+					exports: {
+						'.': { import: { types: './dist/index.d.ts', default: './dist/index.js' } },
+						'./parts/*': './dist/parts/*',
+						'./package.json': './package.json',
+					},
+				}),
+			)
+			scratch.write('widget/dist/index.js', '')
+			const result = await spawnSkillScript(
+				WINDOW_SCRIPT,
+				['--publish', 'plain', 'widget', '--otp', '123456'],
+				{ cwd: scratch.path, env: buildWhoamiEnvironment(scratch.path, registry) },
+			)
+			expect(result.status).toBe(3)
+			expect(result.stderr.split(/\r\n|\n/u)).toContain(
+				'window: widget lacks ./dist/index.cjs, ./dist/index.d.ts, ./dist/main.js, which its manifest names; build it, because the upload runs no script',
+			)
+			expect(registry.requests).toEqual([])
+			expect(scratch.has('tmp/units')).toBe(false)
+			expect(listMissingEntries(join(scratch.path, 'plain'))).toEqual([])
+			expect(listMissingEntries(join(scratch.path, 'absent'))).toEqual([])
+			scratch.write('widget/dist/index.cjs', '')
+			scratch.write('widget/dist/index.d.ts', '')
+			scratch.write('widget/dist/main.js', '')
+			expect(listMissingEntries(join(scratch.path, 'widget'))).toEqual([])
 		} finally {
 			await registry.destroy()
 			scratch.destroy()

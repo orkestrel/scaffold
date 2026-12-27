@@ -39,6 +39,7 @@ Detailed script recovery behavior, lock regeneration, tarball swap guards, uploa
 ## Approval window, worktree refusal, and CDN confirmation (`scripts/window.ts`)
 
 - `--publish DIR... --otp CODE` refuses batches whose nearest ancestor `.git` entry is a file (exit `3`) before contacting npm, naming linked worktrees or submodules.
+- `--publish` runs no build. Run `npm run build` in each directory at its release commit before you ask for the code. The script refuses a batch with exit `3` before it contacts npm when a package lacks a file that its manifest names under `main`, `types`, `bin`, or `exports`.
 - `--publish` uploads sequentially with `npm publish --ignore-scripts --otp`, journals under `tmp/units/`, stops on first refusal with the resume point, and confirms each version.
 - `--confirm NAME@VERSION...` polls until `dist.tarball` answers HTTP `200` (`--wait 600` s default per target for CDN lag); only HTTP `200` counts as confirmed.
 - Exit codes: `0` success, `3` failed check, upload refusal, worktree refusal, or unserved tarball, `64` usage.
