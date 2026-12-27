@@ -89,6 +89,28 @@ describe('patch.ts', () => {
 		expect(parseEdits('no block here')).toStrictEqual([])
 	})
 
+	it('keeps a fence that follows other text on its line inside the new text', () => {
+		const text = [
+			'### src/a.ts',
+			'reason: add an example',
+			'old:',
+			'```ts',
+			' * @example',
+			'```',
+			'new:',
+			'```ts',
+			' * @example',
+			' * ```ts',
+			' * read()',
+			' * ```',
+			'```',
+			'',
+		].join('\n')
+		expect(parseEdits(text).map((edit) => edit.after)).toStrictEqual([
+			' * @example\n * ```ts\n * read()\n * ```',
+		])
+	})
+
 	it('flags a line that opens no complete block and ignores a heading inside a fence', () => {
 		const complete = renderEditFile([
 			{ path: 'a.md', reason: 'r', before: '### not a block\nreason: nor this', after: 'x' },
@@ -110,6 +132,8 @@ describe('patch.ts', () => {
 		expect(countOccurrences('a.b a+b a(b', '+')).toBe(1)
 		expect(countOccurrences('a.b a+b a(b', '(')).toBe(1)
 		expect(countOccurrences('x[0] x[0]', 'x[0]')).toBe(2)
+		const long = 'const row = [1, 2, 3]\n'.repeat(20_000)
+		expect(countOccurrences(`${long}end`, `${long}end`)).toBe(1)
 	})
 
 	it('applies a file’s edits in order against the earlier edits’ text and leaves a failing edit out', () => {

@@ -71,7 +71,7 @@ export function parseArguments(argv: readonly string[]): ArgumentsResult {
 
 /** Matches one edit block with its path, reason, and fenced old and new texts. */
 export const EDIT_BLOCK =
-	/^### (.+?)[ \t]*\n+reason:[ \t]*(.*?)[ \t]*\n+old:\n+(`{3,})[^\n`]*\n([\s\S]*?)\n\3[ \t]*\n+new:\n+(`{3,})[^\n`]*\n([\s\S]*?)\n?\5[ \t]*$/gmu
+	/^### (.+?)[ \t]*\n+reason:[ \t]*(.*?)[ \t]*\n+old:\n+(`{3,})[^\n`]*\n([\s\S]*?)\n\3[ \t]*\n+new:\n+(`{3,})[^\n`]*\n([\s\S]*?)\n?(?<=\n)\5[ \t]*$/gmu
 
 /** Matches a line that belongs to an edit block and so must not remain outside one. */
 export const STRAY_LINE = /^(?:### |reason:|old:|new:)/u
@@ -154,8 +154,10 @@ export function readStrays(text: string): readonly string[] {
  */
 export function countOccurrences(text: string, part: string): number {
 	if (part === '') return 0
-	const escaped = part.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
-	return [...text.matchAll(new RegExp(`(?=${escaped})`, 'gu'))].length
+	let count = 0
+	for (let start = text.indexOf(part); start !== -1; start = text.indexOf(part, start + 1))
+		count += 1
+	return count
 }
 
 /**
