@@ -200,7 +200,7 @@ export function renderUsage(): readonly string[] {
 		...summaries.map(([option, summary]) => `  ${align(option, column)}  ${summary}`),
 		'',
 		'exit codes',
-		...Object.entries(EXIT_SUMMARY).map(([code, meaning]) => `  ${code}  ${meaning}`),
+		...Object.entries(EXIT_SUMMARY).map(([code, summary]) => `  ${code}  ${summary}`),
 	]
 }
 
@@ -361,7 +361,7 @@ export function argvToCommand(argv: readonly string[]): CLICommand {
  * ```
  */
 export function auditToExit(audit: Audit): number {
-	const blocked = audit.questions.some((question) => question.blocking)
+	const blocked = audit.questions.some((question) => question.fatal)
 	const drifted = audit.findings.some((finding) => finding.drift !== 'aligned')
 	return blocked || drifted ? EXIT_DRIFT : EXIT_CLEAN
 }
@@ -592,7 +592,7 @@ export function sheetTestToQuestion(
 	return {
 		field: 'tests',
 		message: `The birth-owned sheet test ${artifact.path} imports by ${single ? 'a root-relative specifier' : 'root-relative specifiers'}, which oxlint's import/no-absolute-path rule refuses under --deny-warnings. Replace ${replacements.join(' and ')}. Scaffold does not rewrite a birth-owned file.`,
-		blocking: false,
+		fatal: false,
 		groups: ['tests'],
 	}
 }
@@ -773,25 +773,25 @@ export function renderManifestEntries(entries: ManifestEntrySet): readonly strin
  */
 export function describeEntryRefusal(
 	manifest: string,
-	missing: ManifestEntrySet,
+	absent: ManifestEntrySet,
 ): readonly string[] {
 	const parsed = parseJSON(manifest)
 	if (!isRecord(parsed)) return []
 	const { bin, files, exports } = parsed
 	return [
-		...(Object.keys(missing.bin).length === 0 || bin === undefined || isRecord(bin)
+		...(Object.keys(absent.bin).length === 0 || bin === undefined || isRecord(bin)
 			? []
 			: [
 					isString(bin)
 						? `its bin value is the string ${JSON.stringify(bin)}, which runs another file: declare bin as an object of commands`
 						: 'its bin value is not an object: declare bin as an object of commands',
 				]),
-		...(missing.files.length === 0 ||
+		...(absent.files.length === 0 ||
 		files === undefined ||
 		(isArray(files) && files.every(isString))
 			? []
 			: ['its files value is not an array of strings: declare files as an array of paths']),
-		...(Object.keys(missing.exports).length === 0 || exports === undefined || isSubpathMap(exports)
+		...(Object.keys(absent.exports).length === 0 || exports === undefined || isSubpathMap(exports)
 			? []
 			: [
 					isString(exports) || isArray(exports) || isRecord(exports)
@@ -928,7 +928,7 @@ export function releasesToQuestions(
 							{
 								field: 'dependencies',
 								message: `${release.name} declares the floor ${release.range}, while the registry serves ${current} within major ${String(declared)}.`,
-								blocking: false,
+								fatal: false,
 							},
 						]
 					: []),
@@ -940,7 +940,7 @@ export function releasesToQuestions(
 									hold !== undefined && held === declared
 										? `${release.name} is held at major ${String(declared)}, while the registry serves major ${String(published)}: ${hold.reason}.`
 										: `${release.name} declares major ${String(declared)}, while the registry serves major ${String(published)}.`,
-								blocking: false,
+								fatal: false,
 							},
 						]
 					: []),
@@ -949,7 +949,7 @@ export function releasesToQuestions(
 							{
 								field: 'dependencies',
 								message: `${release.name} declares major ${String(declared)}, past its hold at major ${String(held)}: ${hold.reason}.`,
-								blocking: false,
+								fatal: false,
 							},
 						]
 					: []),
@@ -987,7 +987,7 @@ export function mirrorsToQuestions(
 				{
 					field: 'guides',
 					message: `The guide for ${mirror.name} could not be read from its repository (${mirror.note}); the mirror at ${mirror.path} was not compared.`,
-					blocking: false,
+					fatal: false,
 				},
 			]
 		}
@@ -996,7 +996,7 @@ export function mirrorsToQuestions(
 			{
 				field: 'guides',
 				message: `The mirror at ${mirror.path} differs from the guide on ${mirror.name}'s main branch. Run ${declared.includes(mirror.name) ? 'catalog' : 'catalog --all'} to refresh it.`,
-				blocking: false,
+				fatal: false,
 			},
 		]
 	})
@@ -1023,13 +1023,13 @@ export function mirrorsToQuestions(
  *
  * auditToSummary({
  *  findings: [],
- *  questions: [{ field: 'src', message: 'Core is required.', blocking: true }],
+ *  questions: [{ field: 'src', message: 'Core is required.', fatal: true }],
  * })
  * // 'Audit did not compare the target because the blueprint was refused.'
  * ```
  */
 export function auditToSummary(audit: Audit): string {
-	if (audit.questions.some((question) => question.blocking)) {
+	if (audit.questions.some((question) => question.fatal)) {
 		return 'Audit did not compare the target because the blueprint was refused.'
 	}
 	const planned = audit.findings.filter((finding) => finding.drift !== 'foreign')
@@ -1042,7 +1042,7 @@ export function auditToSummary(audit: Audit): string {
 	const existence = planned.filter(
 		(finding) =>
 			finding.ownership === 'presence' ||
-			(finding.ownership === 'content' && finding.drift === 'missing'),
+			(finding.ownership === 'content' && finding.drift === 'absent'),
 	).length
 	const nothing = planned.filter((finding) => finding.ownership === 'birth').length
 	const foreign = audit.findings.length - planned.length
@@ -1168,13 +1168,13 @@ export function sanitizeLine(line: string): string {
  * import { filterUnpublished } from './helpers.js'
  *
  * filterUnpublished([
- * 	{ name: '@orkestrel/learn', range: '^0.0.1', lookup: 'missing', note: 'the registry answered 404' },
+ * 	{ name: '@orkestrel/learn', range: '^0.0.1', lookup: 'absent', note: 'the registry answered 404' },
  * ]).length // 1
  * ```
  */
 export function filterUnpublished(releases: readonly Release[]): readonly Release[] {
 	return releases.filter(
-		(release) => release.lookup === 'missing' && release.name.startsWith('@orkestrel/'),
+		(release) => release.lookup === 'absent' && release.name.startsWith('@orkestrel/'),
 	)
 }
 
@@ -1242,7 +1242,7 @@ export function fetchToRefusal(
 		...mirrors
 			.filter(
 				(mirror) =>
-					mirror.lookup !== 'found' && mirror.lookup !== 'failed' && mirror.lookup !== 'missing',
+					mirror.lookup !== 'found' && mirror.lookup !== 'failed' && mirror.lookup !== 'absent',
 			)
 			.map((mirror) => mirror.name),
 	]
@@ -1270,7 +1270,7 @@ export function fetchToRefusal(
  * import { entriesToReleases } from './helpers.js'
  *
  * entriesToReleases([{ name: '@orkestrel/emitter', range: '^0.0.5' }], [])
- * // [{ name: '@orkestrel/emitter', range: '^0.0.5', lookup: 'missing', note: '…' }]
+ * // [{ name: '@orkestrel/emitter', range: '^0.0.5', lookup: 'absent', note: '…' }]
  * ```
  */
 export function entriesToReleases(
@@ -1284,7 +1284,7 @@ export function entriesToReleases(
 		}
 		return {
 			...dependency,
-			lookup: entry?.lookup ?? 'missing',
+			lookup: entry?.lookup ?? 'absent',
 			note: entry?.note ?? 'the organization catalog does not list the declared package',
 		}
 	})
@@ -1313,7 +1313,7 @@ export function entriesToReleases(
  *
  * releasesToPins(
  * 	[
- * 		{ name: '@orkestrel/learn', range: '^0.0.1', lookup: 'missing', note: 'the registry answered 404' },
+ * 		{ name: '@orkestrel/learn', range: '^0.0.1', lookup: 'absent', note: 'the registry answered 404' },
  * 		{ name: '@orkestrel/emitter', range: '^0.0.5', lookup: 'found', latest: '0.0.6' },
  * 	],
  * 	{
@@ -1468,10 +1468,10 @@ export function scriptToInvocations(
 		const previous = steps.at(-1)
 		if (previous !== undefined && index <= previous.through) continue
 		// A command starts the list or follows a separator, and every later token inherits whether it runs `vitest run`.
-		const running =
+		const vitest =
 			index === 0 || ['&&', '||', ';', '|', '&', '('].includes(tokens[index - 1]?.value ?? '')
 				? token.resolved && token.value === 'vitest' && tokens[index + 1]?.value === 'run'
-				: (previous?.running ?? false)
+				: (previous?.vitest ?? false)
 		if (token.value === 'npm' && tokens[index + 1]?.value === 'run') {
 			const name = tokens[index + 2]
 			if (
@@ -1481,7 +1481,7 @@ export function scriptToInvocations(
 				['&&', '||', ';', '|', '&', '(', ')'].includes(name.value)
 			)
 				return undefined
-			steps.push({ projects: [], configs: [], scripts: [name.value], through: index + 2, running })
+			steps.push({ projects: [], configs: [], scripts: [name.value], through: index + 2, vitest })
 			continue
 		}
 		if (token.value === '--project' || token.value === '--config' || token.value === '-c') {
@@ -1494,13 +1494,13 @@ export function scriptToInvocations(
 			)
 				return undefined
 			const named = token.value === '--project'
-			const face = running && !named ? configurations.get(normalize(project.value)) : undefined
+			const face = vitest && !named ? configurations.get(normalize(project.value)) : undefined
 			steps.push({
 				projects: [...(named ? [project.value] : []), ...(face === undefined ? [] : [face])],
 				configs: named ? [] : [project.value],
 				scripts: [],
 				through: index + 1,
-				running,
+				vitest,
 			})
 			continue
 		}
@@ -1508,18 +1508,18 @@ export function scriptToInvocations(
 			const project = token.value.slice(token.value.indexOf('=') + 1)
 			if (!token.resolved || project.length === 0) return undefined
 			const named = token.value.startsWith('--project=')
-			const face = running && !named ? configurations.get(normalize(project)) : undefined
+			const face = vitest && !named ? configurations.get(normalize(project)) : undefined
 			steps.push({
 				projects: [...(named ? [project] : []), ...(face === undefined ? [] : [face])],
 				configs: named ? [] : [project],
 				scripts: [],
 				through: index,
-				running,
+				vitest,
 			})
 			continue
 		}
 		if (!token.resolved && /--project|--config/.test(token.value)) return undefined
-		steps.push({ projects: [], configs: [], scripts: [], through: index, running })
+		steps.push({ projects: [], configs: [], scripts: [], through: index, vitest })
 	}
 	return {
 		projects: steps.flatMap(({ projects }) => projects),
@@ -1547,7 +1547,7 @@ export function scriptToInvocations(
  * import { collectScriptChain } from './helpers.js'
  *
  * const chain = collectScriptChain('test', { test: 'npm run test:src', 'test:src': 'vitest run --project src:core' }, new Map())
- * chain.readings.get('test:src') // { projects: ['src:core'], configs: [], scripts: [] }
+ * chain.invocations.get('test:src') // { projects: ['src:core'], configs: [], scripts: [] }
  * ```
  */
 export function collectScriptChain(
@@ -1572,7 +1572,7 @@ export function collectScriptChain(
 	}
 	return {
 		visited,
-		readings: new Map(
+		invocations: new Map(
 			reads.flatMap(({ name, invoked }): ReadonlyArray<readonly [string, ScriptInvocations]> =>
 				invoked === undefined ? [] : [[name, invoked]],
 			),
@@ -1704,12 +1704,12 @@ export function targetToExtensions(target: string): readonly Extension[] {
 		)
 	})
 	// The first face whose folded name an earlier face already holds is the collision reported.
-	const colliding = faces.find(
+	const duplicate = faces.find(
 		(face, index) =>
 			faces.findIndex((other) => other.name.toLowerCase() === face.name.toLowerCase()) < index,
 	)
-	if (colliding !== undefined) {
-		throw new ScaffoldError('TARGET', `Case-colliding sheet face '${colliding.name}'.`)
+	if (duplicate !== undefined) {
+		throw new ScaffoldError('TARGET', `Case-colliding sheet face '${duplicate.name}'.`)
 	}
 	return [
 		...browsers,
@@ -1964,14 +1964,14 @@ export function resultToTally(result: MaterializeResult): string {
  * ```ts
  * import { splitGitRecords } from './helpers.js'
  *
- * splitGitRecords('alpha\0\0br') // { records: ['alpha'], pending: 'br' }
+ * splitGitRecords('alpha\0\0br') // { records: ['alpha'], tail: 'br' }
  * ```
  */
 export function splitGitRecords(text: string): GitChunk {
 	const parts = text.split('\0')
 	return {
 		records: parts.slice(0, -1).filter((record) => record.length > 0),
-		pending: parts.at(-1) ?? '',
+		tail: parts.at(-1) ?? '',
 	}
 }
 
@@ -1988,14 +1988,14 @@ export function splitGitRecords(text: string): GitChunk {
  * ```ts
  * import { findGitRefusal } from './helpers.js'
  *
- * findGitRefusal('./packages/router', 0, { records: ['package.json'], pending: '' }) // undefined
+ * findGitRefusal('./packages/router', 0, { records: ['package.json'], tail: '' }) // undefined
  * ```
  */
 export function findGitRefusal(target: string, count: number, chunk: GitChunk): string | undefined {
 	if (count + chunk.records.length > MAX_INVENTORY_PATHS) {
 		return `The git query for target at ${target} exceeded the working-tree inventory limit.`
 	}
-	return chunk.pending.length > MAX_PATH_LENGTH + 3
+	return chunk.tail.length > MAX_PATH_LENGTH + 3
 		? `The git query for target at ${target} returned an unfinished record beyond the supported path limit.`
 		: undefined
 }

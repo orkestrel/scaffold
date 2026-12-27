@@ -162,8 +162,8 @@ describe('CLI surface command', () => {
 					],
 					provenance: {},
 					collisions: [
-						{ name: 'Closed', owners: ['alpha', 'beta'], standing: 'closed' },
-						{ name: 'Shared', owners: ['alpha', 'beta'], standing: 'recorded' },
+						{ name: 'Closed', owners: ['alpha', 'beta'], status: 'closed' },
+						{ name: 'Shared', owners: ['alpha', 'beta'], status: 'recorded' },
 					],
 					conflicts: [],
 					advisories: [],
@@ -234,7 +234,7 @@ describe('CLI surface command', () => {
 					{ owner: 'alpha', names: ['Checkout'], source: 'floor' },
 					{ owner: 'guide', names: ['Checkout'], source: 'candidate' },
 				],
-				collisions: [{ name: 'Checkout', owners: ['alpha', 'guide'], standing: 'error' }],
+				collisions: [{ name: 'Checkout', owners: ['alpha', 'guide'], status: 'error' }],
 			})
 			workspace.remove('dist')
 			const unbuilt = createSink()
@@ -296,7 +296,7 @@ describe('CLI surface command', () => {
 			const growth = createSink()
 			expect(await new CLI(growth.options).execute([...args, '--json'])).toBe(EXIT_DRIFT)
 			expect(JSON.parse(requireValue(growth.output[0]))).toMatchObject({
-				collisions: [{ name: 'Shared', owners: ['alpha', 'beta', 'gamma'], standing: 'error' }],
+				collisions: [{ name: 'Shared', owners: ['alpha', 'beta', 'gamma'], status: 'error' }],
 			})
 		} finally {
 			workspace.destroy()
@@ -342,8 +342,8 @@ describe('CLI surface command', () => {
 			expect(await new CLI(sink.options).execute(args)).toBe(EXIT_DRIFT)
 			expect(JSON.parse(requireValue(sink.output[0]))).toMatchObject({
 				collisions: [
-					{ name: 'Dropped', owners: ['alpha', 'beta'], standing: 'closed' },
-					{ name: 'iterateIndices', owners: ['alpha', 'beta'], standing: 'error' },
+					{ name: 'Dropped', owners: ['alpha', 'beta'], status: 'closed' },
+					{ name: 'iterateIndices', owners: ['alpha', 'beta'], status: 'error' },
 				],
 			})
 			const target = createSink()
@@ -576,7 +576,7 @@ describe('CLI surface command', () => {
 					{ owner: 'beta', source: 'live', names: ['LiveName'] },
 				],
 				provenance: { guides: 'live', record: 'live' },
-				collisions: [{ name: 'LiveName', standing: 'error', owners: ['alpha', 'beta'] }],
+				collisions: [{ name: 'LiveName', status: 'error', owners: ['alpha', 'beta'] }],
 				advisories: [],
 			})
 			expect(server.paths[0]).toBe('/-/org/orkestrel/package')
@@ -614,7 +614,7 @@ describe('CLI surface command', () => {
 					{ owner: 'beta', source: 'live', names: ['Checkout'] },
 					{ owner: 'guide', source: 'candidate', names: ['Checkout'] },
 				],
-				collisions: [{ name: 'Checkout', standing: 'error', owners: ['beta', 'guide'] }],
+				collisions: [{ name: 'Checkout', status: 'error', owners: ['beta', 'guide'] }],
 			})
 			expect(server.paths).toContain('/orkestrel/beta/refs/heads/main/guides/beta.md')
 		} finally {
@@ -1666,7 +1666,7 @@ describe('CLI surface creation and migration', () => {
 			const result: AuditResult = JSON.parse(audited.output[0] ?? '')
 			expect(result.findings.every(({ drift }) => drift === 'aligned')).toBe(true)
 			expect(result.questions).toContainEqual(
-				expect.objectContaining({ field: 'extensions', blocking: false }),
+				expect.objectContaining({ field: 'extensions', fatal: false }),
 			)
 			for (const verb of ['repair', 'overwrite']) {
 				const refused = createSink()
@@ -1714,7 +1714,7 @@ describe('CLI surface creation and migration', () => {
 			expect(result.questions).toContainEqual(
 				expect.objectContaining({
 					field: 'extensions',
-					blocking: false,
+					fatal: false,
 					message: expect.stringContaining('app/vue'),
 				}),
 			)
@@ -2210,8 +2210,8 @@ describe('CLI new', () => {
 			expect(code).toBe(EXIT_DRIFT)
 			const audit: Audit = JSON.parse(sink.output[0] ?? '')
 			expect(audit.findings.length).toBeGreaterThan(20)
-			expect(audit.findings.some(({ drift }) => drift === 'missing')).toBe(true)
-			expect(audit.questions.every(({ blocking }) => !blocking)).toBe(true)
+			expect(audit.findings.some(({ drift }) => drift === 'absent')).toBe(true)
+			expect(audit.questions.every(({ fatal }) => !fatal)).toBe(true)
 			expect(audit.questions.some(({ field }) => field === 'src')).toBe(true)
 		} finally {
 			workspace.destroy()
@@ -2626,12 +2626,12 @@ describe('CLI audit', () => {
 				{
 					field: 'tests',
 					message: `The birth-owned sheet test ${styles} imports by a root-relative specifier, which oxlint's import/no-absolute-path rule refuses under --deny-warnings. Replace '/dist/src/styles/index.css?raw' with '${stylesSpecifier}'. Scaffold does not rewrite a birth-owned file.`,
-					blocking: false,
+					fatal: false,
 				},
 				{
 					field: 'tests',
 					message: `The birth-owned sheet test ${themes} imports by root-relative specifiers, which oxlint's import/no-absolute-path rule refuses under --deny-warnings. Replace '/dist/src/styles/themes/index.css?raw' with '${themesSpecifier}' and '/dist/src/styles/index.css?raw' with '../../../../dist/src/styles/index.css?raw'. Scaffold does not rewrite a birth-owned file.`,
-					blocking: false,
+					fatal: false,
 				},
 			])
 			const rootedStyles = workspace.read(`sheets/${styles}`)
@@ -2750,7 +2750,7 @@ describe('CLI audit', () => {
 					field: 'guides',
 					message:
 						"The mirror at guides/emitter.md differs from the guide on @orkestrel/emitter's main branch. Run catalog to refresh it.",
-					blocking: false,
+					fatal: false,
 				},
 			])
 			expect(server.paths).toContain(FLEET_UPSTREAM_PATHS.mirrors.emitter)
@@ -2846,13 +2846,13 @@ describe('CLI audit', () => {
 					field: 'guides',
 					message:
 						"The mirror at guides/emitter.md differs from the guide on @orkestrel/emitter's main branch. Run catalog to refresh it.",
-					blocking: false,
+					fatal: false,
 				},
 				{
 					field: 'guides',
 					message:
 						"The mirror at guides/router.md differs from the guide on @orkestrel/router's main branch. Run catalog --all to refresh it.",
-					blocking: false,
+					fatal: false,
 				},
 			])
 			const refreshed = createSink()
@@ -2921,7 +2921,7 @@ describe('CLI audit', () => {
 					field: 'guides',
 					message:
 						'The guide for @orkestrel/emitter could not be read from its repository (HTTP 500); the mirror at guides/emitter.md was not compared.',
-					blocking: false,
+					fatal: false,
 				},
 			])
 			expect(result.provenance.guides).toBe('floor')
@@ -2954,7 +2954,7 @@ describe('CLI audit', () => {
 					field: 'dependencies',
 					message:
 						'vite declares the floor ~8.2.0, while the registry serves 8.4.6 within major 8.',
-					blocking: false,
+					fatal: false,
 				},
 			])
 		} finally {
@@ -3045,8 +3045,8 @@ describe('CLI audit', () => {
 					// back from the table the advisory read: a message built from that table
 					// reads correctly for whatever the table happens to hold. A floor raise
 					// moves this line, which is where a consumer meets the raise.
-					message: `The manifest at ${target} does not declare a planned dependency: @orkestrel/test. Add this exact dependency line to dependencies or devDependencies in package.json: "@orkestrel/test": "^0.0.68",`,
-					blocking: false,
+					message: `The manifest at ${target} does not declare a planned dependency: @orkestrel/test. Add this exact dependency line to dependencies or devDependencies in package.json: "@orkestrel/test": "^0.0.70",`,
+					fatal: false,
 				},
 			])
 		} finally {
@@ -3091,7 +3091,7 @@ describe('CLI audit', () => {
 				{
 					field: 'dependencies',
 					message: `The manifest at ${fleet.target} does not declare a planned dependency: typescript. Add this exact dependency line to dependencies or devDependencies in package.json: "typescript": "^7.1.2",`,
-					blocking: false,
+					fatal: false,
 				},
 			])
 		} finally {
@@ -3125,7 +3125,7 @@ describe('CLI audit', () => {
 				{
 					field: 'dependencies',
 					message: `The manifest at ${fleet.target} does not declare planned dependencies: typescript, vite, vitest. Add these exact dependency lines to dependencies or devDependencies in package.json: "typescript": "^7.1.2", "vite": "^8.4.6", "vitest": "^5.1.2",`,
-					blocking: false,
+					fatal: false,
 				},
 			])
 		} finally {
@@ -3204,14 +3204,14 @@ describe('CLI audit', () => {
 				field: 'dependencies',
 				message:
 					'typescript declares the floor ^6.0.3, while the registry serves 6.0.4 within major 6.',
-				blocking: false,
+				fatal: false,
 			})
 			expect(result.questions).toContainEqual({
 				field: 'dependencies',
 				message: vue
 					? `typescript is held at major 6, while the registry serves major 7: ${TOOLCHAIN_HOLDS.typescript?.reason ?? ''}.`
 					: 'typescript declares major 6, while the registry serves major 7.',
-				blocking: false,
+				fatal: false,
 			})
 			expect(result.releases).toContainEqual({
 				name: 'typescript',
@@ -3263,7 +3263,7 @@ describe('CLI audit', () => {
 			expect(result.questions).toContainEqual({
 				field: 'dependencies',
 				message: `oxfmt declares the floor ${floor}, while the registry serves ${served} within major 0.`,
-				blocking: false,
+				fatal: false,
 			})
 		} finally {
 			await server.destroy()
@@ -3404,7 +3404,7 @@ describe('CLI audit', () => {
 				{
 					field: 'dependencies',
 					message: `The manifest at ${fleet.target} does not declare a planned dependency: @orkestrel/contract. Add this exact dependency line to dependencies or devDependencies in package.json: "@orkestrel/contract": "^0.0.33",`,
-					blocking: false,
+					fatal: false,
 				},
 			])
 		} finally {
@@ -3433,7 +3433,7 @@ describe('CLI audit', () => {
 				{
 					field: 'dependencies',
 					message: `The manifest at ${fleet.target} declares devDependencies as a value that is not an object. Replace it with an object before relying on the planned dependency set.`,
-					blocking: false,
+					fatal: false,
 				},
 			])
 		} finally {
@@ -3541,7 +3541,7 @@ describe('CLI audit', () => {
 				{
 					field: 'dependencies',
 					message: `The manifest at ${fleet.target} does not declare a planned dependency: typescript. Add this exact dependency line to dependencies or devDependencies in package.json: "typescript": "^7.1.2",`,
-					blocking: false,
+					fatal: false,
 				},
 			])
 		} finally {
@@ -3712,7 +3712,7 @@ describe('CLI audit', () => {
 				const audit = 'audit' in result ? result.audit : result
 				expect(audit.questions).toContainEqual({
 					field: 'projects',
-					blocking: false,
+					fatal: false,
 					message: `The manifest at ${target} names a Vitest configuration the plan does not emit and the target does not hold: test:journey --config configs/app/vite.journey.config.ts. Add the configuration, or remove the script that names it and its invocation from the test chain.`,
 				})
 				expect(workspace.read('fresh/package.json')).toBe(manifest)
@@ -3743,7 +3743,7 @@ describe('CLI audit', () => {
 			const generated = requireValue(workspace.read('fresh/package.json'))
 			expect(generated).toContain('"journey": "capture journey"')
 			expect(generated).toContain('"capture": "capture frames"')
-			expect(generated).toContain('"@orkestrel/capture": "^0.0.33"')
+			expect(generated).toContain('"@orkestrel/capture": "^0.0.35"')
 			const customized = generated
 				.replace('"journey": "capture journey"', '"journey": "capture journey pages:mail"')
 				.replaceAll(/\t\t"capture": .*\n/gu, '')
@@ -3764,14 +3764,14 @@ describe('CLI audit', () => {
 			expect(outcome.audit.questions).toContainEqual(
 				expect.objectContaining({
 					field: 'scripts',
-					blocking: false,
+					fatal: false,
 					message: expect.stringContaining('journey'),
 				}),
 			)
 			const repaired = requireValue(workspace.read('fresh/package.json'))
 			expect(repaired).toContain('"journey": "capture journey pages:mail"')
 			expect(repaired).toContain('"capture": "capture frames"')
-			expect(repaired).toContain('"@orkestrel/capture": "^0.0.33"')
+			expect(repaired).toContain('"@orkestrel/capture": "^0.0.35"')
 			expect(repaired).toMatch(
 				/"test": "vitest run [^"]*--project app:[^"]* && npm run test:journey"/u,
 			)
@@ -3866,7 +3866,7 @@ describe('CLI audit', () => {
 			const audit: Audit = JSON.parse(sink.output[0] ?? '')
 			expect(audit.questions).toContainEqual({
 				field: 'projects',
-				blocking: false,
+				fatal: false,
 				message: `The publishing manifest at ${target} reaches application or journey suites from test or prepublishOnly: test:app:browser, test:journey. Reached invocations: test:app:browser: vitest run --config vite.config.ts --no-cache --project app:browser; test:journey: vitest run --config configs/app/vite.journey.config.ts --no-cache. Remove their invocations from the gate chains and run them on demand.`,
 			})
 			expect(workspace.read('fresh/package.json')).toBe(manifest)
@@ -3911,7 +3911,7 @@ describe('CLI audit', () => {
 			const publication: Audit = JSON.parse(direct.output[0] ?? '')
 			expect(publication.questions).toContainEqual({
 				field: 'projects',
-				blocking: false,
+				fatal: false,
 				message: expect.stringContaining(
 					`The publishing manifest at ${target} reaches application or journey suites from test or prepublishOnly: test:app:browser. Reached invocations: prepublishOnly: vitest run --config vite.config.ts --project app:browser`,
 				),
@@ -4181,7 +4181,7 @@ describe('CLI audit', () => {
 				const audit = 'audit' in result ? result.audit : result
 				expect(audit.questions).toContainEqual({
 					field: 'projects',
-					blocking: false,
+					fatal: false,
 					message: `The manifest at ${target} does not invoke npm run test:journey from its test chain. Add npm run test:journey after the vitest run step that selects the application projects.`,
 				})
 				expect(workspace.read('fresh/package.json')).toBe(manifest)
@@ -4695,7 +4695,7 @@ describe('CLI audit', () => {
 				{
 					field: 'scripts',
 					message: `The manifest at ${fleet.target} declares a planned script with a differing value: test:studies. Keep the declared value unchanged or replace it with the planned value: ${JSON.stringify('test:studies')} declares ${JSON.stringify(planned['test:studies']?.replace('--project studies', '--project service'))}; planned ${JSON.stringify(planned['test:studies'])}.`,
-					blocking: false,
+					fatal: false,
 				},
 			])
 
@@ -4718,7 +4718,7 @@ describe('CLI audit', () => {
 				{
 					field: 'projects',
 					message: `The manifest at ${fleet.target} names a Vitest project the planned configuration does not register: studies. Add the project to vite.config.ts or remove the script that names it.`,
-					blocking: false,
+					fatal: false,
 				},
 			])
 		} finally {
@@ -4812,7 +4812,7 @@ describe('CLI audit', () => {
 				{
 					field: 'projects',
 					message: `The manifest at ${fleet.target} names a Vitest project the planned configuration does not register: missing. Add the project to vite.config.ts or remove the script that names it.`,
-					blocking: false,
+					fatal: false,
 				},
 			])
 		} finally {
@@ -4878,7 +4878,7 @@ describe('CLI audit', () => {
 			).toBe(EXIT_DRIFT)
 			const audit: Audit = JSON.parse(sink.output[0] ?? '')
 			expect(audit.questions).toHaveLength(1)
-			expect(audit.questions[0]).toMatchObject({ field: 'scripts', blocking: false })
+			expect(audit.questions[0]).toMatchObject({ field: 'scripts', fatal: false })
 			expect(audit.questions[0]?.message).toContain('test:config')
 			expect(audit.questions[0]?.message).toContain(
 				'"test:config": "vitest run --config vite.config.ts --no-cache --project config",',
@@ -4923,7 +4923,7 @@ describe('CLI audit', () => {
 			const question: Question = {
 				field: 'scripts',
 				message: `The manifest at ${fleet.target} does not declare planned scripts: test:probe, test:bench, prepack. Add these exact script lines to package.json: "test:probe": "vitest run --config vite.config.ts --no-cache --reporter=verbose --project probe", "test:bench": "vitest bench --config vite.config.ts --no-cache --project \\"probe (bench)\\" --project bench:browser --mode benchmark", "prepack": "npm run build",`,
-				blocking: false,
+				fatal: false,
 			}
 
 			const before = createSink()
@@ -5036,7 +5036,7 @@ describe('CLI audit', () => {
 				{
 					field: 'scripts',
 					message: `The manifest at ${fleet.target} does not declare a planned script: build:app:barrel. Add this exact script line to package.json: "build:app:barrel": "vite build --config configs/app/vite.barrel.config.ts",`,
-					blocking: false,
+					fatal: false,
 				},
 			])
 
@@ -5103,7 +5103,7 @@ describe('CLI audit', () => {
 				{
 					field: 'scripts',
 					message: `The manifest at ${fleet.target} does not reach the planned script build:app:barrel from build, so npm run build does not emit dist/app/server/index.js. Invoke npm run build:app:barrel from the build chain, after npm run build:app:server.`,
-					blocking: false,
+					fatal: false,
 				},
 			])
 
@@ -5139,7 +5139,7 @@ describe('CLI audit', () => {
 				{
 					field: 'scripts',
 					message: `The manifest at ${fleet.target} declares a build chain the audit could not read literally, so it cannot confirm that npm run build reaches the planned script build:app:barrel. The unreadable scripts are build, because each command is not a literal sequence of npm run scripts. Replace each with literal npm run script names.`,
-					blocking: false,
+					fatal: false,
 				},
 			])
 		} finally {
@@ -5180,7 +5180,7 @@ describe('CLI audit', () => {
 				{
 					field: 'scripts',
 					message: `The manifest at ${fleet.target} does not declare a planned script: serve:build. Add this exact script line to package.json: "serve:build": "npm run build && npm run serve",`,
-					blocking: false,
+					fatal: false,
 				},
 			])
 		} finally {
@@ -5224,7 +5224,7 @@ describe('CLI audit', () => {
 				{
 					field: 'scripts',
 					message: `The manifest at ${fleet.target} declares a planned script with a differing value: serve:build. Keep the declared value unchanged or replace it with the planned value: "serve:build" declares ${JSON.stringify(customized)}; planned ${JSON.stringify(planned['serve:build'])}.`,
-					blocking: false,
+					fatal: false,
 				},
 			])
 
@@ -5281,7 +5281,7 @@ describe('CLI audit', () => {
 				{
 					field: 'scripts',
 					message: `The manifest at ${fleet.target} declares a planned script with a differing value: test:guides. Keep the declared value unchanged or replace it with the planned value: "test:guides" declares ${JSON.stringify(declaredGuides)}; planned ${JSON.stringify(plannedGuides)}.`,
-					blocking: false,
+					fatal: false,
 				},
 			])
 			const written = requireValue(workspace.read('target/package.json'))
@@ -5334,7 +5334,7 @@ describe('CLI audit', () => {
 				{
 					field: 'scripts',
 					message: `The manifest at ${fleet.target} does not declare a planned script: test:bench. Add this exact script line to package.json: "test:bench": "vitest bench --config vite.config.ts --no-cache --project \\"probe (bench)\\" --project bench:browser --mode benchmark",`,
-					blocking: false,
+					fatal: false,
 				},
 			])
 		} finally {
@@ -5583,7 +5583,7 @@ describe('CLI audit', () => {
 			expect(audit.questions[1]).toStrictEqual(
 				buildSetupQuestion(fleet.target, 'tests/setupServices.ts'),
 			)
-			expect(audit.questions[0]).toMatchObject({ field: 'projects', blocking: false })
+			expect(audit.questions[0]).toMatchObject({ field: 'projects', fatal: false })
 			expect(audit.questions[0]?.message).toContain(
 				'does not reach a Vitest project the planned configuration registers: service:ollama. No chain from test invokes it.',
 			)
@@ -5641,10 +5641,10 @@ describe('CLI audit', () => {
 			expect(audit.questions[2]).toStrictEqual(
 				buildSetupQuestion(fleet.target, 'tests/setupServices.ts'),
 			)
-			expect(audit.questions[0]).toMatchObject({ field: 'scripts', blocking: false })
+			expect(audit.questions[0]).toMatchObject({ field: 'scripts', fatal: false })
 			expect(audit.questions[0]?.message).toContain('this exact script line to package.json:')
 			expect(audit.questions[0]?.message).toContain('"test:service:ollama":')
-			expect(audit.questions[1]).toMatchObject({ field: 'projects', blocking: false })
+			expect(audit.questions[1]).toMatchObject({ field: 'projects', fatal: false })
 			// The projected region would declare the script, but the manifest the
 			// developer is reading does not. The advisory states the manifest's own
 			// state, so it never contradicts the `scripts` question beside it.
@@ -5738,7 +5738,7 @@ describe('CLI audit', () => {
 					field: 'integration',
 					message:
 						'integration drives features across environments, and this workspace declares fewer than two, so its seed composes nothing.',
-					blocking: false,
+					fatal: false,
 				},
 			])
 			expect(scripts.test).toContain('--project integration')
@@ -5785,12 +5785,12 @@ describe('CLI audit', () => {
 				{
 					field: 'scripts',
 					message: `The manifest at ${fleet.target} declares a planned script with a differing value: prepublishOnly. Keep the declared value unchanged or replace it with the planned value: ${JSON.stringify('prepublishOnly')} declares ${JSON.stringify(scripts.prepublishOnly)}; planned ${JSON.stringify(blueprintToScripts(createBlueprint('sample', { src: ['core'] })).prepublishOnly)}.`,
-					blocking: false,
+					fatal: false,
 				},
 				{
 					field: 'projects',
 					message: `The manifest at ${fleet.target} names Vitest projects the planned configuration does not register: conformance, service:ollama, service:search. Add each project to vite.config.ts or remove the scripts that name them.`,
-					blocking: false,
+					fatal: false,
 				},
 			])
 
@@ -5965,7 +5965,7 @@ describe('CLI audit', () => {
 				{
 					field: 'setup',
 					message: `The target at ${fleet.target} carries test setup modules that no proof covers: tests/setup.ts, tests/setupServer.ts. Add tests/setup.test.ts, tests/setupServer.test.ts, each covering the module of the same name. The proof's subject is behavior only this workspace can assert, so scaffold does not write it.`,
-					blocking: false,
+					fatal: false,
 				},
 			])
 		} finally {
@@ -6368,7 +6368,7 @@ describe('CLI audit', () => {
 			const existence = planned.filter(
 				(finding) =>
 					finding.ownership === 'presence' ||
-					(finding.ownership === 'content' && finding.drift === 'missing'),
+					(finding.ownership === 'content' && finding.drift === 'absent'),
 			)
 			const nothing = planned.filter((finding) => finding.ownership === 'birth')
 			// The membership the counts are drawn from: every finding names a
@@ -6456,7 +6456,7 @@ describe('CLI audit', () => {
 			const existence = planned.filter(
 				(finding) =>
 					finding.ownership === 'presence' ||
-					(finding.ownership === 'content' && finding.drift === 'missing'),
+					(finding.ownership === 'content' && finding.drift === 'absent'),
 			)
 			const nothing = planned.filter((finding) => finding.ownership === 'birth')
 			expect(bytes.length + existence.length + nothing.length).toBe(planned.length)
@@ -6488,7 +6488,7 @@ describe('CLI audit', () => {
 			expect(sink.output).toHaveLength(1)
 			const audit: Audit = JSON.parse(sink.output[0] ?? '')
 			expect(audit.findings).toHaveLength(FLEET_ARTIFACT_COUNT)
-			expect(audit.findings.some((finding) => finding.drift === 'missing')).toBe(true)
+			expect(audit.findings.some((finding) => finding.drift === 'absent')).toBe(true)
 			// Every finding sits on a file the host stores, which is the comparison a
 			// repair is about to make. The one path the plan claims inside the canon is
 			// reported at that file, and the directory holding it is not a planned path.
@@ -6499,7 +6499,7 @@ describe('CLI audit', () => {
 					field: 'dependencies',
 					message:
 						'vite declares the floor ~8.2.0, while the registry serves 8.4.6 within major 8.',
-					blocking: false,
+					fatal: false,
 				},
 			])
 		} finally {
@@ -6544,7 +6544,7 @@ describe('CLI audit', () => {
 			const existence = planned.filter(
 				(finding) =>
 					finding.ownership === 'presence' ||
-					(finding.ownership === 'content' && finding.drift === 'missing'),
+					(finding.ownership === 'content' && finding.drift === 'absent'),
 			)
 			const nothing = planned.filter((finding) => finding.ownership === 'birth')
 			// The membership the counts are drawn from: every finding names a
@@ -6614,7 +6614,7 @@ describe('CLI audit', () => {
 			const existence = planned.filter(
 				(finding) =>
 					finding.ownership === 'presence' ||
-					(finding.ownership === 'content' && finding.drift === 'missing'),
+					(finding.ownership === 'content' && finding.drift === 'absent'),
 			)
 			const nothing = planned.filter((finding) => finding.ownership === 'birth')
 			const foreign = audit.findings.filter((finding) => finding.drift === 'foreign')
@@ -6703,7 +6703,7 @@ describe('CLI audit', () => {
 			const existence = planned.filter(
 				(finding) =>
 					finding.ownership === 'presence' ||
-					(finding.ownership === 'content' && finding.drift === 'missing'),
+					(finding.ownership === 'content' && finding.drift === 'absent'),
 			)
 			const nothing = planned.filter((finding) => finding.ownership === 'birth')
 			expect(
@@ -6779,7 +6779,7 @@ describe('CLI audit', () => {
 			const repairedExistence = repairedPlanned.filter(
 				(finding) =>
 					finding.ownership === 'presence' ||
-					(finding.ownership === 'content' && finding.drift === 'missing'),
+					(finding.ownership === 'content' && finding.drift === 'absent'),
 			)
 			const repairedNothing = repairedPlanned.filter((finding) => finding.ownership === 'birth')
 			expect(repairedBytes.length).toBeGreaterThan(0)
@@ -6836,7 +6836,7 @@ describe('CLI audit', () => {
 			const deletedExistence = deletedPlanned.filter(
 				(finding) =>
 					finding.ownership === 'presence' ||
-					(finding.ownership === 'content' && finding.drift === 'missing'),
+					(finding.ownership === 'content' && finding.drift === 'absent'),
 			)
 			const deletedNothing = deletedPlanned.filter((finding) => finding.ownership === 'birth')
 			expect(deletedBytes.length + deletedExistence.length + deletedNothing.length).toBe(
@@ -7096,7 +7096,7 @@ describe('CLI audit', () => {
 			expect(code).toBe(EXIT_DRIFT)
 			const audit: Audit = JSON.parse(sink.output[0] ?? '')
 			expect(audit.findings).toStrictEqual([])
-			expect(audit.questions.some((question) => question.blocking)).toBe(true)
+			expect(audit.questions.some((question) => question.fatal)).toBe(true)
 			const report = createSink()
 			expect(
 				await new CLI({ ...REGISTRY_OPTIONS, ...report.options }).execute([
@@ -7362,7 +7362,7 @@ describe('CLI repair', () => {
 				expect.arrayContaining([
 					expect.objectContaining({
 						field: 'scripts',
-						blocking: false,
+						fatal: false,
 						message: expect.stringContaining('prepublishOnly'),
 					}),
 				]),
@@ -7395,7 +7395,7 @@ describe('CLI repair', () => {
 			const reported: unknown = JSON.parse(audited.output[0] ?? '')
 			expect(reported).toHaveProperty(
 				'questions',
-				expect.arrayContaining([expect.objectContaining({ field: 'scripts', blocking: false })]),
+				expect.arrayContaining([expect.objectContaining({ field: 'scripts', fatal: false })]),
 			)
 		} finally {
 			workspace.destroy()
@@ -9282,7 +9282,7 @@ describe('CLI overwrite', () => {
 			// The destructive half is the one that already ran, so what it wrote
 			// stays written even though the run ends non-zero.
 			expect(workspace.read('target/AGENTS.md')).toBe(ARTIFACT_TEMPLATES.docs.agents)
-			expect(result.releases.every((release) => release.lookup === 'missing')).toBe(true)
+			expect(result.releases.every((release) => release.lookup === 'absent')).toBe(true)
 			expect(result.releases.map((release) => release.name)).toContain('vite')
 		} finally {
 			await server.destroy()
@@ -9736,7 +9736,7 @@ describe('CLI wrappers an environment leaves behind', { timeout: 60_000 }, () =>
 			).toBe(EXIT_DRIFT)
 			const blocked: AuditResult = JSON.parse(sink.output[0] ?? '')
 			expect(blocked.findings).toEqual([])
-			expect(blocked.questions.filter(({ blocking }) => blocking)).toMatchObject([
+			expect(blocked.questions.filter(({ fatal }) => fatal)).toMatchObject([
 				{ field: 'src', message: 'A workspace declares at least one environment on src or app.' },
 			])
 			expect(workspace.read(`fixture/${wrapper}`)).toBe('// adopter variants\n')
@@ -9800,7 +9800,7 @@ describe('CLI entries an existing workspace adds', { timeout: 60_000 }, () => {
 			const audit: AuditResult = JSON.parse(sink.output[0] ?? '')
 			expect(audit.questions).toContainEqual({
 				field: 'entries',
-				blocking: false,
+				fatal: false,
 				message: `The manifest at ${target} does not declare planned entries: files[] "dist/bin", exports["./reporter"] {"import":{"types":"./dist/bin/reporter.d.ts","default":"./dist/bin/reporter.js"}}. Run overwrite to insert each one, or add each one to package.json by hand.`,
 			})
 			expect(audit.questions.find(({ field }) => field === 'scripts')?.message).toContain(
@@ -9875,12 +9875,12 @@ describe('CLI entries an existing workspace adds', { timeout: 60_000 }, () => {
 			const audit: AuditResult = JSON.parse(sink.output[0] ?? '')
 			expect(audit.questions).toContainEqual({
 				field: 'entries',
-				blocking: false,
+				fatal: false,
 				message: `The manifest at ${target} does not declare planned entries: bin["fixture"] "dist/bin/main.js", files[] "dist/bin". Run overwrite to insert each one, or add each one to package.json by hand.`,
 			})
 			const effect = {
 				field: 'sideEffects',
-				blocking: false,
+				fatal: false,
 				message: `The manifest at ${target} declares "sideEffects": false, and the plan builds the executable src/bin/main.ts. A bundler that reads that value may drop the imports the executable runs only for their side effects; "sideEffects": ["./src/bin/main.ts","./dist/bin/main.js"] keeps them. Scaffold leaves the value to the package.`,
 			}
 			expect(audit.questions).toContainEqual(effect)
@@ -9968,13 +9968,13 @@ describe('CLI entries an existing workspace adds', { timeout: 60_000 }, () => {
 			const audit: AuditResult = JSON.parse(sink.output[0] ?? '')
 			expect(audit.questions).toContainEqual({
 				field: 'scripts',
-				blocking: false,
+				fatal: false,
 				message: `The manifest at ${target} does not reach the planned scripts check:src:bin from check, build:src:bin from build. The manifest declares no check:src script: add "check:src": "npm run check:src:bin" and invoke npm run check:src from the check chain. The manifest declares no build:src script: add "build:src": "npm run build:src:bin" and invoke npm run build:src from the build chain.`,
 			})
 			// The executable imports no library environment, so it packs dist/bin and no dist/src.
 			expect(audit.questions).toContainEqual({
 				field: 'entries',
-				blocking: false,
+				fatal: false,
 				message: `The manifest at ${target} does not declare planned entries: bin["fixture"] "dist/bin/main.js", files[] "dist/bin". Run overwrite to insert each one, or add each one to package.json by hand.`,
 			})
 		} finally {
@@ -10024,7 +10024,7 @@ describe('CLI entries an existing workspace adds', { timeout: 60_000 }, () => {
 				const audit: AuditResult = JSON.parse(sink.output[0] ?? '')
 				expect(audit.questions).toContainEqual({
 					field: 'scripts',
-					blocking: false,
+					fatal: false,
 					message: `The manifest at ${target} does not reach the planned script check:src:bin from check. ${remedy}`,
 				})
 			}
@@ -10091,14 +10091,14 @@ describe('CLI entries an existing workspace adds', { timeout: 60_000 }, () => {
 			const audit: AuditResult = JSON.parse(sink.output[0] ?? '')
 			expect(audit.questions).toContainEqual({
 				field: 'scripts',
-				blocking: false,
+				fatal: false,
 				message: `The manifest at ${target} does not reach the planned scripts check:src:bin from check, build:src:bin from build. The check:src chain runs steps the plan does not generate, so invoke npm run check:src:bin from it. The build:src chain runs steps the plan does not generate, so invoke npm run build:src:bin from it.`,
 			})
 			const step =
 				'The test or prepublishOnly chain runs test, which does not pass --project src:bin: add --project src:bin to test, or invoke npm run test:src:bin by name from the test or prepublishOnly chain.'
 			expect(audit.questions).toContainEqual({
 				field: 'projects',
-				blocking: false,
+				fatal: false,
 				message: `The manifest at ${target} does not reach a Vitest project the planned configuration registers: src:bin. No chain from test or prepublishOnly invokes it. ${step}`,
 			})
 			const refused = createSink()
@@ -10154,7 +10154,7 @@ describe('CLI catalog', () => {
 			expect(result.mirrors).toContainEqual(
 				expect.objectContaining({
 					path: 'guides/emitter.md',
-					lookup: 'missing',
+					lookup: 'absent',
 					note: expect.any(String),
 				}),
 			)
@@ -10580,7 +10580,7 @@ describe('CLI catalog', () => {
 			expect(result.mirrors).toContainEqual({
 				name: '@orkestrel/emitter',
 				path: 'guides/emitter.md',
-				lookup: 'missing',
+				lookup: 'absent',
 				note: 'HTTP 404',
 				observed: existing,
 			})
@@ -10844,7 +10844,7 @@ describe('CLI unpublished fleet dependency', () => {
 			expect(readFileHex(fleet.target, 'AGENTS.md')).not.toBe(drifted)
 			const result: RepairResult | OverwriteResult = JSON.parse(sink.output[0] ?? '')
 			expect(result.releases).toContainEqual(
-				expect.objectContaining({ name: '@orkestrel/learn', lookup: 'missing' }),
+				expect.objectContaining({ name: '@orkestrel/learn', lookup: 'absent' }),
 			)
 			expect(
 				sink.diagnostic.filter((line) => line.startsWith('Kept the declared range')),
@@ -10902,7 +10902,7 @@ describe('CLI unpublished fleet dependency', () => {
 			expect(code).toBe(EXIT_DRIFT)
 			const result: AuditResult = JSON.parse(sink.output[0] ?? '')
 			expect(result.releases).toContainEqual(
-				expect.objectContaining({ name: '@orkestrel/learn', lookup: 'missing' }),
+				expect.objectContaining({ name: '@orkestrel/learn', lookup: 'absent' }),
 			)
 		} finally {
 			await server.destroy()

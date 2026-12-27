@@ -225,24 +225,25 @@ owned value rather than the caller's.
 
 The browser entry publishes the controlled native form and its host readers.
 
-| Name                   | Kind      | Signature                                                                                                                                                                                                                    | Summary                                                                                 |
-| ---------------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `FormControl`          | type      | `HTMLInputElement \| HTMLSelectElement \| HTMLTextAreaElement`                                                                                                                                                               | Represents a native answer control admitted by the binding.                             |
-| `FormBindingErrorCode` | type      | `'CONTROL' \| 'PENDING' \| 'DOM'`                                                                                                                                                                                            | Names a native binding refusal.                                                         |
-| `FormBindingEventMap`  | type      | `{ readonly render: readonly []; readonly write: readonly [control: FormControl]; readonly submit: readonly [submission: FormSubmission, submitter: HTMLElement \| undefined]; readonly error: readonly [error: unknown]; }` | Lists the native binding's notifications after their associated DOM effects.            |
-| `FormBindingOptions`   | interface | `{ feedback?, summary?, presentations?, defer?, reveal?, on?, error? }`                                                                                                                                                      | Configures neutral feedback destinations and isolated event listeners.                  |
-| `FormBindingInterface` | interface | `{ element, document, destroyed, emitter, read(), refresh(), destroy() }`                                                                                                                                                    | Declares a native form's borrowed document and synchronization lifecycle.               |
-| `FormBindingAttribute` | interface | `{ original, value }`                                                                                                                                                                                                        | Records an attribute's authored value and the binding's last contribution.              |
-| `FormBindingValidity`  | interface | `{ original, value }`                                                                                                                                                                                                        | Records the binding's custom-validity contribution beside the authored message.         |
-| `FormBinding`          | class     | `new (element: HTMLFormElement, document: FormInterface, options?: FormBindingOptions) => FormBindingInterface`                                                                                                              | Implements a controlled native form over a borrowed document.                           |
-| `FormBindingError`     | class     | `new (code: FormBindingErrorCode, message: string, context?: Readonly<Record<string, unknown>>) => FormBindingError`                                                                                                         | Reports an incompatible control, overlapping submission, or native DOM failure.         |
-| `createFormBinding`    | function  | `(element: HTMLFormElement, document: FormInterface, options?: FormBindingOptions) => FormBindingInterface`                                                                                                                  | Creates a native form binding exposed through its lifecycle interface.                  |
-| `isFormBindingError`   | function  | `(value: unknown) => value is FormBindingError`                                                                                                                                                                              | Checks whether a value is a native binding refusal.                                     |
-| `isFormControl`        | function  | `(value: unknown) => value is FormControl`                                                                                                                                                                                   | Checks whether a value is a native answer control.                                      |
-| `matchesFormControls`  | function  | `(field: FormField, controls: readonly FormControl[]) => boolean`                                                                                                                                                            | Checks a native control population against a field's declared value shape.              |
-| `matchesNativeNumber`  | function  | `(control: FormControl, value: FieldValue \| undefined) => boolean`                                                                                                                                                          | Checks whether a numeric control's own text already parses to the document's number.    |
-| `readNativeMessages`   | function  | `(control: FormControl, errors: readonly FieldError[]) => readonly string[]`                                                                                                                                                 | Reads native constraint messages not already reported by document rules.                |
-| `readFormControls`     | function  | `(field: FormField, controls: readonly FormControl[]) => FieldValue \| undefined`                                                                                                                                            | Reads one compatible native population using the document's blank-to-absence semantics. |
+| Name                   | Kind      | Signature                                                                                                                                                                                                                    | Summary                                                                                     |
+| ---------------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `FormControl`          | type      | `HTMLInputElement \| HTMLSelectElement \| HTMLTextAreaElement`                                                                                                                                                               | Represents a native answer control admitted by the binding.                                 |
+| `FormBindingErrorCode` | type      | `'CONTROL' \| 'PENDING' \| 'DOM'`                                                                                                                                                                                            | Names a native binding refusal.                                                             |
+| `FormBindingEventMap`  | type      | `{ readonly render: readonly []; readonly write: readonly [control: FormControl]; readonly submit: readonly [submission: FormSubmission, submitter: HTMLElement \| undefined]; readonly error: readonly [error: unknown]; }` | Lists the native binding's notifications after their associated DOM effects.                |
+| `FormBindingOptions`   | interface | `{ feedback?, summary?, presentations?, defer?, reveal?, on?, error? }`                                                                                                                                                      | Configures neutral feedback destinations and isolated event listeners.                      |
+| `FormBindingInterface` | interface | `{ element, document, destroyed, emitter, read(), refresh(), destroy() }`                                                                                                                                                    | Declares a native form's borrowed document and synchronization lifecycle.                   |
+| `FormBindingAttribute` | interface | `{ original, value }`                                                                                                                                                                                                        | Records an attribute's authored value and the binding's last contribution.                  |
+| `FormBindingValidity`  | interface | `{ original, value }`                                                                                                                                                                                                        | Records the binding's custom-validity contribution beside the authored message.             |
+| `FormBinding`          | class     | `new (element: HTMLFormElement, document: FormInterface, options?: FormBindingOptions) => FormBindingInterface`                                                                                                              | Implements a controlled native form over a borrowed document.                               |
+| `FormBindingError`     | class     | `new (code: FormBindingErrorCode, message: string, context?: Readonly<Record<string, unknown>>) => FormBindingError`                                                                                                         | Reports an incompatible control, overlapping submission, or native DOM failure.             |
+| `createFormBinding`    | function  | `(element: HTMLFormElement, document: FormInterface, options?: FormBindingOptions) => FormBindingInterface`                                                                                                                  | Creates a native form binding exposed through its lifecycle interface.                      |
+| `isFormBindingError`   | function  | `(value: unknown) => value is FormBindingError`                                                                                                                                                                              | Checks whether a value is a native binding refusal.                                         |
+| `isFormControl`        | function  | `(value: unknown) => value is FormControl`                                                                                                                                                                                   | Checks whether a value is a native answer control.                                          |
+| `matchesFormControls`  | function  | `(field: FormField, controls: readonly FormControl[]) => boolean`                                                                                                                                                            | Checks a native control population against a field's declared value shape.                  |
+| `matchesNativeNumber`  | function  | `(control: FormControl, value: FieldValue \| undefined) => boolean`                                                                                                                                                          | Checks whether a numeric control's own text already parses to the document's number.        |
+| `readNativeMessages`   | function  | `(control: FormControl, errors: readonly FieldError[]) => readonly string[]`                                                                                                                                                 | Reads native constraint messages not already reported by document rules.                    |
+| `readFormControls`     | function  | `(field: FormField, controls: readonly FormControl[]) => FieldValue \| undefined`                                                                                                                                            | Reads one compatible native population using the document's blank-to-absence semantics.     |
+| `resetFormControls`    | function  | `(controls: readonly Element[]) => void`                                                                                                                                                                                     | Returns native controls to the defaults their markup declares, as a native form reset does. |
 
 The standalone reader uses the same admission rules as the binding.
 
@@ -253,6 +254,7 @@ import {
 	isFormControl,
 	matchesFormControls,
 	readFormControls,
+	resetFormControls,
 } from '@orkestrel/form/browser'
 
 const input = document.createElement('input')
@@ -260,6 +262,8 @@ input.value = 'Ada'
 isFormControl(input) // true
 matchesFormControls({ control: 'text', name: 'name' }, [input]) // true
 readFormControls({ control: 'text', name: 'name' }, [input]) // 'Ada'
+resetFormControls([input])
+input.value // ''
 isFormBindingError(new FormBindingError('CONTROL', 'Duplicate controls')) // true
 ```
 
@@ -1597,7 +1601,9 @@ A receipt consumed during a core prepare listener is never dispatched to persist
 alone persists, accepts, or aborts it. A duplicate submission raises the binding's `PENDING` domain
 error, creates no receipt, and leaves edits enabled. The form and submit actions carry `aria-busy`;
 their dimensions and enabled state stay native. A prevented submit or reset has no binding effect.
-An admitted reset calls the document's clear operation and prevents HTML default-value restoration.
+An admitted reset replaces the native reset: it returns each control without a field to the default its
+markup declares, and then calls the document's clear operation. A `clear` listener can therefore write a
+control that shows the answers of other fields.
 List controls then restore their captured authored options and selection as described under
 [List fields](#list).
 
@@ -1656,6 +1662,14 @@ mapping also directs summary links, invalid-submit focus, and feedback attribute
 It stops participating when the native control leaves the form. The presenting input's text
 does not become the native control's answer. A component still owns its selection, popup, focus
 forwarding, and native validation bubble behavior.
+
+The binding reads the map at each use, so you can set or remove a pair after construction. The
+change takes effect at the next projection: a document change, a native edit, a DOM change the
+binding observes, or a `refresh()` call. A change to the map alone starts no projection, so call
+`refresh()` after it. When a pair ends or names another element while its control stays in the form,
+that projection restores the previous element's authored `aria-invalid`, `aria-describedby`, and
+`id`. The replacing element, or the control itself, then takes the feedback, the summary link, and
+the submission focus.
 
 For a select presented by an input, pass the native select and the visible input when binding.
 
@@ -2212,7 +2226,8 @@ next change knows what it is reopening. `Layer` names who owns the concept, and 
   population and file-name boundary; [`tests/src/browser/validators.test.ts`](../tests/src/browser/validators.test.ts)
   covers total native guards.
 - [`tests/src/browser/integration.test.ts`](../tests/src/browser/integration.test.ts) executes the
-  native guide example and a real keyboard/click editing and acknowledgement flow.
+  native guide example and a real keyboard/click editing and acknowledgement flow. It also drives
+  every subject of the `tests/fixtures/matrices/presentation.md` matrix against a real binding.
 
 - [`tests/guides.test.ts`](../tests/guides.test.ts) — the `## Surface` ↔ barrel bijection, the
   `FormInterface` ↔ `Form` method bijection, and the equality gate: every `Summary` cell against its

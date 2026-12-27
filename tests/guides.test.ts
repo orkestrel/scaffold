@@ -287,7 +287,7 @@ await new GuideCommand({
 					{
 						field: 'setup',
 						message: `The target at ${target} carries a test setup module that no proof covers: tests/setupGlobal.ts. Add tests/setupGlobal.test.ts to cover it. The proof's subject is behavior only this workspace can assert, so scaffold does not write it.`,
-						blocking: false,
+						fatal: false,
 					},
 				])
 			} finally {
@@ -882,7 +882,7 @@ await new GuideCommand({
 			const outcomes = blueprints.map((blueprint) =>
 				blueprintToQuestions(blueprint)
 					.filter(({ field }) => field === 'extensions')
-					.map(({ message, blocking }) => [message, blocking]),
+					.map(({ message, fatal }) => [message, fatal]),
 			)
 			expect(outcomes).toStrictEqual([
 				[['styles:print is declared more than once on extensions.', true]],
@@ -1348,7 +1348,7 @@ await new GuideCommand({
 					outcomes.push([code, parsed.questions.filter(({ field }) => field === 'extensions')])
 				}
 				expect(outcomes).toStrictEqual([
-					[0, [{ field: 'extensions', message: sentence, blocking: false }]],
+					[0, [{ field: 'extensions', message: sentence, fatal: false }]],
 					[0, []],
 				])
 			} finally {

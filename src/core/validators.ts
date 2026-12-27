@@ -547,14 +547,14 @@ export const isPlan: Guard<Plan> = andOf(
  * ```ts
  * import { isQuestion } from '@orkestrel/scaffold'
  *
- * isQuestion({ field: 'src', message: 'Unknown environment', blocking: true }) // true
+ * isQuestion({ field: 'src', message: 'Unknown environment', fatal: true }) // true
  * ```
  */
 export const isQuestion: Guard<Question> = recordOf(
 	{
 		field: isString,
 		message: isString,
-		blocking: isBoolean,
+		fatal: isBoolean,
 		candidates: andOf(isCollection, arrayOf(isString)),
 	},
 	['candidates'],
@@ -592,7 +592,7 @@ export const isArtifactFinding: Guard<ArtifactFinding> = unionOf(
 		path: isPath,
 		group: isArtifactGroup,
 		ownership: literalOf('content', 'presence', 'birth'),
-		drift: literalOf('missing'),
+		drift: literalOf('absent'),
 	}),
 	recordOf(
 		{
@@ -646,7 +646,7 @@ export const isMirror: Guard<Mirror> = unionOf(
 		{
 			name: isDependencyName,
 			path: isPath,
-			lookup: literalOf('missing', 'unmatched', 'failed'),
+			lookup: literalOf('absent', 'unmatched', 'failed'),
 			note: isString,
 			observed: isHexContent,
 		},
@@ -671,7 +671,7 @@ export const isCatalogEntry: Guard<CatalogEntry> = unionOf(
 	}),
 	recordOf({
 		name: isDependencyName,
-		lookup: literalOf('missing', 'unmatched', 'failed'),
+		lookup: literalOf('absent', 'unmatched', 'failed'),
 		note: isString,
 	}),
 )

@@ -334,12 +334,12 @@ export interface ScriptToken {
  *
  * @remarks
  * `visited` holds every script name the walk reached, declared or not. `projects` holds the Vitest
- * projects the readable scripts among them name. `readings` preserves each readable command's
+ * projects the readable scripts among them name. `invocations` preserves each readable command's
  * invocations by caller, and `unreadable` holds the reached scripts whose command cannot be read literally.
  */
 export interface ScriptChain {
 	readonly visited: ReadonlySet<string>
-	readonly readings: ReadonlyMap<string, ScriptInvocations>
+	readonly invocations: ReadonlyMap<string, ScriptInvocations>
 	readonly projects: ReadonlySet<string>
 	readonly unreadable: ReadonlySet<string>
 }
@@ -349,25 +349,25 @@ export interface ScriptChain {
  *
  * @remarks
  * `through` is the index of the last token this step consumed, which is its own unless an option
- * or an `npm run` took the tokens that follow it as arguments. `running` is whether the command
+ * or an `npm run` took the tokens that follow it as arguments. `vitest` is whether the command
  * the token belongs to runs `vitest run`, which every later token of that command inherits. The
  * reading is the concatenation of every step's lists, so no step rewrites an earlier one.
  */
 export interface ScriptStep extends ScriptInvocations {
 	readonly through: number
-	readonly running: boolean
+	readonly vitest: boolean
 }
 
 /**
  * Represents the NUL-delimited git output of one decoded chunk.
  *
  * @remarks
- * `records` are the complete non-empty records and `pending` is the unfinished tail after the
+ * `records` are the complete non-empty records and `tail` is the unfinished tail after the
  * last NUL, which the next chunk continues.
  */
 export interface GitChunk {
 	readonly records: readonly string[]
-	readonly pending: string
+	readonly tail: string
 }
 
 /**

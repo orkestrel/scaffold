@@ -628,11 +628,7 @@ describe('Upstream lookup', () => {
 				buildDependency({ name: '@orkestrel/console', range: '^0.0.4' }),
 				buildDependency({ name: '@orkestrel/router', range: '^0.0.8' }),
 			])
-			expect(releases.map((release) => release.lookup)).toStrictEqual([
-				'missing',
-				'failed',
-				'found',
-			])
+			expect(releases.map((release) => release.lookup)).toStrictEqual(['absent', 'failed', 'found'])
 			expect(releases[0]?.note).toBe('HTTP 404')
 			expect(releases[1]?.note).toBe('HTTP 500')
 			expect(releases[2]?.latest).toBe('0.0.8')
@@ -907,7 +903,7 @@ describe('Upstream fetch', () => {
 				{
 					name: '@orkestrel/router',
 					path: 'guides/router.md',
-					lookup: 'missing',
+					lookup: 'absent',
 					note: 'HTTP 404',
 				},
 			])
@@ -1077,7 +1073,7 @@ describe('Upstream read', () => {
 				declared.map((file) => file.path),
 				{},
 			)
-			expect(files.map((file) => file.lookup)).toStrictEqual(['missing', 'missing'])
+			expect(files.map((file) => file.lookup)).toStrictEqual(['absent', 'absent'])
 			for (const file of files) expect(file.note).toContain('is not published there')
 			// The control is the retry count: a transport fault at this endpoint would
 			// have arrived three times, so one arrival proves the reader read the
@@ -1148,7 +1144,7 @@ describe('Upstream read', () => {
 				[VENDORED_FILES.agents.path, VENDORED_FILES.license.path],
 				buildVendoredSnapshot(declared),
 			)
-			expect(files.map((file) => file.lookup)).toStrictEqual(['found', 'missing'])
+			expect(files.map((file) => file.lookup)).toStrictEqual(['found', 'absent'])
 			expect(files[1]?.note).toContain(`does not name ${VENDORED_FILES.license.path}`)
 			// The route is scripted and would have answered, so its absence from the
 			// arrival list is the reader declining to ask rather than the fixture
@@ -1343,7 +1339,7 @@ describe('Upstream read', () => {
 				declared.map((file) => file.path),
 				buildVendoredSnapshot([VENDORED_FILES.mirror]),
 			)
-			expect(files.map((file) => file.lookup)).toStrictEqual(['found', 'missing'])
+			expect(files.map((file) => file.lookup)).toStrictEqual(['found', 'absent'])
 			expect(files[1]?.note).toContain('is a guide mirror the fleet serves')
 			expect(server.paths).toStrictEqual([
 				UPSTREAM_PATHS.vendored.inventory,
@@ -1675,7 +1671,7 @@ describe('Upstream catalog', () => {
 		const upstream = new Upstream({ registry: { base: server.base } })
 		try {
 			expect(await upstream.catalog()).toStrictEqual([
-				{ name: '@orkestrel/console', lookup: 'missing', note: 'HTTP 404' },
+				{ name: '@orkestrel/console', lookup: 'absent', note: 'HTTP 404' },
 				{ name: '@orkestrel/emitter', lookup: 'failed', note: 'HTTP 502' },
 				{
 					name: '@orkestrel/router',
@@ -2005,7 +2001,7 @@ describe('Upstream instrument', () => {
 			// name the table never named comes back missing, so the fixture is not
 			// answering every address alike and the reader really did build the
 			// exact URLs the upstream contract puts it at.
-			expect(releases.map((release) => release.lookup)).toStrictEqual(['found', 'missing'])
+			expect(releases.map((release) => release.lookup)).toStrictEqual(['found', 'absent'])
 			expect(server.paths).toStrictEqual([UPSTREAM_PATHS.router, UPSTREAM_PATHS.emitter])
 		} finally {
 			upstream.destroy()

@@ -658,12 +658,12 @@ describe('releasesToQuestions release evidence', () => {
 				field: 'dependencies',
 				message:
 					'typescript declares the floor ^6.0.3, while the registry serves 6.0.4 within major 6.',
-				blocking: false,
+				fatal: false,
 			},
 			{
 				field: 'dependencies',
 				message: `typescript is held at major 6, while the registry serves major 7: ${TOOLCHAIN_HOLDS.typescript?.reason ?? ''}.`,
-				blocking: false,
+				fatal: false,
 			},
 		])
 	})
@@ -679,7 +679,7 @@ describe('releasesToQuestions release evidence', () => {
 			{
 				field: 'dependencies',
 				message: 'typescript declares major 6, while the registry serves major 7.',
-				blocking: false,
+				fatal: false,
 			},
 		])
 	})
@@ -716,12 +716,12 @@ describe('releasesToQuestions release evidence', () => {
 				field: 'dependencies',
 				message:
 					'typescript is held at major 6, while the registry serves major 7: the framework checker requires 6.',
-				blocking: false,
+				fatal: false,
 			},
 			{
 				field: 'dependencies',
 				message: 'vite declares major 8, while the registry serves major 9.',
-				blocking: false,
+				fatal: false,
 			},
 		])
 	})
@@ -741,7 +741,7 @@ describe('releasesToQuestions release evidence', () => {
 				field: 'dependencies',
 				message:
 					'typescript declares major 7, past its hold at major 6: the framework checker requires 6.',
-				blocking: false,
+				fatal: false,
 			},
 		])
 		expect(
@@ -924,7 +924,7 @@ describe('mirrorsToQuestions', () => {
 			{
 				field: 'guides',
 				message: `The mirror at ${MIRROR_PATH} differs from the guide on ${MIRROR_NAME}'s main branch. Run catalog to refresh it.`,
-				blocking: false,
+				fatal: false,
 			},
 		])
 	})
@@ -947,7 +947,7 @@ describe('mirrorsToQuestions', () => {
 			{
 				field: 'guides',
 				message: `The mirror at ${MIRROR_PATH} differs from the guide on ${MIRROR_NAME}'s main branch. Run catalog --all to refresh it.`,
-				blocking: false,
+				fatal: false,
 			},
 		])
 	})
@@ -970,7 +970,7 @@ describe('mirrorsToQuestions', () => {
 			{
 				field: 'guides',
 				message: `The guide for ${MIRROR_NAME} could not be read from its repository (HTTP 500); the mirror at ${MIRROR_PATH} was not compared.`,
-				blocking: false,
+				fatal: false,
 			},
 		])
 	})
@@ -1115,7 +1115,7 @@ describe('sheetTestToQuestion', () => {
 			field: 'tests',
 			message:
 				"The birth-owned sheet test tests/src/styles/index.test.ts imports by a root-relative specifier, which oxlint's import/no-absolute-path rule refuses under --deny-warnings. Replace '/dist/src/styles/index.css?raw' with '../../../dist/src/styles/index.css?raw'. Scaffold does not rewrite a birth-owned file.",
-			blocking: false,
+			fatal: false,
 			groups: ['tests'],
 		})
 		expect(
@@ -1606,7 +1606,7 @@ describe('auditToSummary', () => {
 		expect(
 			auditToSummary({
 				findings: [],
-				questions: [{ field: 'src', message: 'Core is required.', blocking: true }],
+				questions: [{ field: 'src', message: 'Core is required.', fatal: true }],
 			}),
 		).toBe('Audit did not compare the target because the blueprint was refused.')
 	})
@@ -1655,7 +1655,7 @@ describe('auditToSummary', () => {
 	it('counts foreign findings apart from planned findings', () => {
 		const audit: Audit = {
 			findings: [
-				{ path: 'README.md', group: 'docs', ownership: 'content', drift: 'missing' },
+				{ path: 'README.md', group: 'docs', ownership: 'content', drift: 'absent' },
 				{ path: 'stray.txt', group: 'docs', drift: 'foreign', observed: '68690a' },
 			],
 			questions: [],
@@ -1737,7 +1737,7 @@ describe('filterUnpublished', () => {
 		const learn: Release = {
 			name: '@orkestrel/learn',
 			range: '^0.0.1',
-			lookup: 'missing',
+			lookup: 'absent',
 			note: 'absent',
 		}
 		const found: Release = {
@@ -1752,7 +1752,7 @@ describe('filterUnpublished', () => {
 	it('excludes a missing row outside the fleet, a fleet unmatched row, and a fleet failed row', () => {
 		expect(
 			filterUnpublished([
-				{ name: 'left-pad', range: '^1.0.0', lookup: 'missing', note: 'absent' },
+				{ name: 'left-pad', range: '^1.0.0', lookup: 'absent', note: 'absent' },
 				{ name: '@orkestrel/emitter', range: '^0.0.5', lookup: 'unmatched', note: 'none' },
 				{ name: '@orkestrel/test', range: '^0.0.8', lookup: 'failed', note: 'transport' },
 			]),
@@ -1786,14 +1786,14 @@ describe('versionsToRefusal', () => {
 		const learn: Release = {
 			name: '@orkestrel/learn',
 			range: '^0.0.1',
-			lookup: 'missing',
+			lookup: 'absent',
 			note: 'absent',
 		}
 		expect(
 			versionsToRefusal({ releases: [learn], pins, forced: false, complete: true }),
 		).toBeUndefined()
 		const refusal = versionsToRefusal({
-			releases: [learn, { name: 'left-pad', range: '^1.0.0', lookup: 'missing', note: 'absent' }],
+			releases: [learn, { name: 'left-pad', range: '^1.0.0', lookup: 'absent', note: 'absent' }],
 			pins,
 			forced: false,
 			complete: false,
@@ -1843,7 +1843,7 @@ describe('fetchToRefusal', () => {
 				[],
 				[
 					{ name: '@orkestrel/emitter', path: 'guides/emitter.md', lookup: 'failed', note: 'x' },
-					{ name: '@orkestrel/router', path: 'guides/router.md', lookup: 'missing', note: 'x' },
+					{ name: '@orkestrel/router', path: 'guides/router.md', lookup: 'absent', note: 'x' },
 				],
 			),
 		).toBeUndefined()
@@ -1879,7 +1879,7 @@ describe('entriesToReleases', () => {
 			{
 				name: '@orkestrel/router',
 				range: '^0.0.8',
-				lookup: 'missing',
+				lookup: 'absent',
 				note: 'the organization catalog does not list the declared package',
 			},
 		])
@@ -1927,7 +1927,7 @@ describe('releasesToPins', () => {
 
 	it('refuses a missing release outside the fleet', () => {
 		expect(() =>
-			releasesToPins([{ name: 'left-pad', range: '^1.0.0', lookup: 'missing', note: 'absent' }], {
+			releasesToPins([{ name: 'left-pad', range: '^1.0.0', lookup: 'absent', note: 'absent' }], {
 				runtime: [{ name: 'left-pad', range: '^1.0.0' }],
 				development: [],
 			}),
@@ -1938,7 +1938,7 @@ describe('releasesToPins', () => {
 		expect(
 			releasesToPins(
 				[
-					{ name: '@orkestrel/learn', range: '^0.0.1', lookup: 'missing', note: 'absent' },
+					{ name: '@orkestrel/learn', range: '^0.0.1', lookup: 'absent', note: 'absent' },
 					{ name: '@orkestrel/emitter', range: '^0.0.5', lookup: 'found', latest: '0.0.6' },
 					{ name: '@orkestrel/test', range: '^0.0.8', lookup: 'found', latest: '0.0.9' },
 				],
@@ -1960,7 +1960,7 @@ describe('releasesToPins', () => {
 		const learn: Release = {
 			name: '@orkestrel/learn',
 			range: '^0.0.1',
-			lookup: 'missing',
+			lookup: 'absent',
 			note: 'absent',
 		}
 		const one: Release = { ...learn, name: '@orkestrel/one' }
@@ -2406,7 +2406,7 @@ describe('collectScriptChain', () => {
 		)
 
 		expect([...chain.unreadable]).toStrictEqual(['first'])
-		expect(chain.readings.has('first')).toBe(false)
+		expect(chain.invocations.has('first')).toBe(false)
 		expect([...chain.visited]).toStrictEqual(['test', 'first', 'second'])
 		expect([...chain.projects]).toStrictEqual(['src:core'])
 	})
@@ -2446,7 +2446,7 @@ describe('collectScriptChain', () => {
 		)
 
 		expect([...chain.projects]).toStrictEqual(['src:core'])
-		expect([...chain.readings]).toStrictEqual([
+		expect([...chain.invocations]).toStrictEqual([
 			[
 				'test',
 				{ projects: ['src:core'], configs: ['configs/src/vite.core.config.ts'], scripts: [] },
@@ -2457,20 +2457,20 @@ describe('collectScriptChain', () => {
 
 describe('splitGitRecords', () => {
 	it('splits complete records from the unfinished tail', () => {
-		expect(splitGitRecords('alpha\0br')).toStrictEqual({ records: ['alpha'], pending: 'br' })
-		expect(splitGitRecords('alpha\0')).toStrictEqual({ records: ['alpha'], pending: '' })
+		expect(splitGitRecords('alpha\0br')).toStrictEqual({ records: ['alpha'], tail: 'br' })
+		expect(splitGitRecords('alpha\0')).toStrictEqual({ records: ['alpha'], tail: '' })
 	})
 
 	it('drops empty records and keeps a multi-byte record whole', () => {
 		expect(splitGitRecords('br\u00fbl\u00e9e\0\0omega')).toStrictEqual({
 			records: ['br\u00fbl\u00e9e'],
-			pending: 'omega',
+			tail: 'omega',
 		})
 	})
 
 	it('answers no record and no tail for no text', () => {
-		expect(splitGitRecords('')).toStrictEqual({ records: [], pending: '' })
-		expect(splitGitRecords('\0\0')).toStrictEqual({ records: [], pending: '' })
+		expect(splitGitRecords('')).toStrictEqual({ records: [], tail: '' })
+		expect(splitGitRecords('\0\0')).toStrictEqual({ records: [], tail: '' })
 	})
 })
 
@@ -2481,25 +2481,25 @@ describe('findGitRefusal', () => {
 
 	it('accepts the record that reaches the inventory limit and refuses the next', () => {
 		expect(
-			findGitRefusal('target', MAX_INVENTORY_PATHS - 1, { records: ['last'], pending: '' }),
+			findGitRefusal('target', MAX_INVENTORY_PATHS - 1, { records: ['last'], tail: '' }),
 		).toBeUndefined()
 		expect(
-			findGitRefusal('target', MAX_INVENTORY_PATHS - 1, { records: ['last', 'over'], pending: '' }),
+			findGitRefusal('target', MAX_INVENTORY_PATHS - 1, { records: ['last', 'over'], tail: '' }),
 		).toBe(inventory)
 		expect(
 			findGitRefusal('target', 0, {
 				records: Array.from({ length: MAX_INVENTORY_PATHS }, () => 'kept'),
-				pending: '',
+				tail: '',
 			}),
 		).toBeUndefined()
 	})
 
 	it('accepts the unfinished-path boundary and refuses the next character', () => {
 		expect(
-			findGitRefusal('target', 0, { records: [], pending: 'p'.repeat(MAX_PATH_LENGTH + 3) }),
+			findGitRefusal('target', 0, { records: [], tail: 'p'.repeat(MAX_PATH_LENGTH + 3) }),
 		).toBeUndefined()
 		expect(
-			findGitRefusal('target', 0, { records: [], pending: 'p'.repeat(MAX_PATH_LENGTH + 4) }),
+			findGitRefusal('target', 0, { records: [], tail: 'p'.repeat(MAX_PATH_LENGTH + 4) }),
 		).toBe(unfinished)
 	})
 
@@ -2507,7 +2507,7 @@ describe('findGitRefusal', () => {
 		expect(
 			findGitRefusal('target', MAX_INVENTORY_PATHS, {
 				records: ['over'],
-				pending: 'p'.repeat(MAX_PATH_LENGTH + 4),
+				tail: 'p'.repeat(MAX_PATH_LENGTH + 4),
 			}),
 		).toBe(inventory)
 	})

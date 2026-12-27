@@ -912,7 +912,7 @@ export function environmentSourceError(owner: string, source: string): string | 
  * roots are read through `locate` and never returned.
  */
 export class BuildState {
-	#building = false
+	#build = false
 	#output: string
 	#root = WORKSPACE_ROOT
 	#entries: Readonly<Record<string, string>> = {}
@@ -923,8 +923,8 @@ export class BuildState {
 	}
 
 	/** Whether the resolved command is a build. */
-	get building(): boolean {
-		return this.#building
+	get build(): boolean {
+		return this.#build
 	}
 
 	/** The absolute build output directory. */
@@ -972,7 +972,7 @@ export class BuildState {
 	 * @param config - The resolved Vite configuration.
 	 */
 	resolve(config: ResolvedConfig): void {
-		this.#building = config.command === 'build'
+		this.#build = config.command === 'build'
 		this.#output = resolvePath(config.root, config.build.outDir)
 		this.#root = physicalPath(config.root)
 		const entry = config.build.lib === false ? {} : config.build.lib.entry
@@ -1047,7 +1047,7 @@ export function outputBoundary(output: string): Plugin {
 			state.resolve(config)
 		},
 		buildStart() {
-			if (state.building) enforceOutputPath(state.output, expected)
+			if (state.build) enforceOutputPath(state.output, expected)
 		},
 	}
 }
@@ -1324,7 +1324,7 @@ export function declarationRollup(options: DeclarationRollupOptions): Plugin {
 			state.resolve(config)
 		},
 		closeBundle() {
-			if (!state.building) return
+			if (!state.build) return
 			const named = options.entries ?? Object.keys(state.entries)
 			const declarations = named.map((name) => {
 				const source = state.entries[name] ?? ''

@@ -658,7 +658,7 @@ describe('Materializer audit', () => {
 			try {
 				const audit = materializer.audit(plan, target)
 				expect(audit.findings.find((finding) => finding.path === '.gitignore')?.drift).toBe(
-					'missing',
+					'absent',
 				)
 				const result = materializer.repair(plan, audit, target)
 				expect(result.written).toContain('.gitignore')
@@ -736,7 +736,7 @@ describe('Materializer audit', () => {
 					audit.findings.find((finding) => finding.path === '.claude/settings.json')?.drift,
 				).toBe('stale')
 				expect(audit.findings.find((finding) => finding.path === '.oxlintrc.json')?.drift).toBe(
-					'missing',
+					'absent',
 				)
 
 				workspace.write('project/.cursor/rules/foreign.md', '# Foreign rule\n')
@@ -913,9 +913,9 @@ describe('Materializer audit', () => {
 				const audit = materializer.audit(plan, target)
 				expect(
 					audit.findings.find((finding) => finding.path === '.claude/agents/orkestrel.md')?.drift,
-				).toBe('missing')
+				).toBe('absent')
 				expect(audit.findings.find((finding) => finding.path === 'guides/guide.md')?.drift).toBe(
-					'missing',
+					'absent',
 				)
 				const result = materializer.repair(plan, audit, target)
 				expect(result.written).toContain('.claude/agents/orkestrel.md')
@@ -977,7 +977,7 @@ describe('Materializer repair', () => {
 			workspace.remove(`target/${DISTRIBUTION_SETUP_PATH}`)
 			const missing = materializer.audit(plan, target)
 			expect(missing.findings.find(({ path }) => path === DISTRIBUTION_SETUP_PATH)?.drift).toBe(
-				'missing',
+				'absent',
 			)
 			materializer.repair(plan, missing, target)
 			expect(readFileSync(join(target, DISTRIBUTION_SETUP_PATH))).toEqual(original)
@@ -1430,7 +1430,7 @@ describe('Materializer catalog', () => {
 							],
 							peers: [{ name: '@orkestrel/reason', range: '^0.0.8' }],
 						},
-						{ name: '@orkestrel/queue', lookup: 'missing', note: 'No | release' },
+						{ name: '@orkestrel/queue', lookup: 'absent', note: 'No | release' },
 					],
 					target,
 				)
@@ -2259,7 +2259,7 @@ describe('Materializer skill pointers', () => {
 					ownership: 'content',
 					drift: 'stale',
 				})
-				expect(audit.findings.find((finding) => finding.path === deleted)?.drift).toBe('missing')
+				expect(audit.findings.find((finding) => finding.path === deleted)?.drift).toBe('absent')
 				expect(materializer.repair(plan, audit, target).written.toSorted()).toStrictEqual(
 					[edited, deleted].toSorted(),
 				)

@@ -87,13 +87,13 @@ export type ArtifactGroup =
  * `overwrite` deletes from, narrowed by the paths no verb may remove and by
  * what git tracks.
  */
-export type ArtifactDrift = 'aligned' | 'stale' | 'missing' | 'foreign'
+export type ArtifactDrift = 'aligned' | 'stale' | 'absent' | 'foreign'
 
 /**
- * Names how an upstream lookup resolved: found, missing, unmatched, or failed.
+ * Names how an upstream lookup resolved: found, absent, unmatched, or failed.
  *
  * @remarks
- * `found` carries the answer. `missing` is an upstream `404`, which is a
+ * `found` carries the answer. `absent` is an upstream `404`, which is a
  * definite answer that the package is not published there. `unmatched` means
  * the answer was read but no version admits under the declared range. `failed`
  * means the read did not complete because of a transport fault, timeout, byte
@@ -101,7 +101,7 @@ export type ArtifactDrift = 'aligned' | 'stale' | 'missing' | 'foreign'
  * local copy compares is what lets a verdict omit the value it never received
  * instead of inventing an empty one.
  */
-export type Lookup = 'found' | 'missing' | 'unmatched' | 'failed'
+export type Lookup = 'found' | 'absent' | 'unmatched' | 'failed'
 
 /** Names the compile phases, in the order they run. */
 export type CompileStage = 'draft' | 'gate' | 'pin'
@@ -396,7 +396,7 @@ export type CatalogEntry =
 	  }
 	| {
 			readonly name: string
-			readonly lookup: 'missing' | 'unmatched' | 'failed'
+			readonly lookup: 'absent' | 'unmatched' | 'failed'
 			readonly note: string
 			readonly version?: never
 			readonly dependencies?: never
@@ -424,7 +424,7 @@ export interface ToolchainHold {
  * selected. A found lookup carries that selected version; one that produced no
  * answer carries the cause and no selected version. `major`, when present, is
  * the stable major named by the registry's `latest` tag in the same answer. A
- * `missing` lookup on an `@orkestrel` package means the registry answered 404, or
+ * `absent` lookup on an `@orkestrel` package means the registry answered 404, or
  * the organization catalog does not list the package, and `repair`, `overwrite`,
  * and `catalog` keep its declared range.
  */
@@ -440,7 +440,7 @@ export type Release =
 	| {
 			readonly name: string
 			readonly range: string
-			readonly lookup: 'missing' | 'unmatched' | 'failed'
+			readonly lookup: 'absent' | 'unmatched' | 'failed'
 			readonly note: string
 			readonly major?: number
 			readonly latest?: never
@@ -472,7 +472,7 @@ export type HostFile =
 	  }
 	| {
 			readonly path: string
-			readonly lookup: 'missing' | 'unmatched' | 'failed'
+			readonly lookup: 'absent' | 'unmatched' | 'failed'
 			readonly note: string
 			readonly observed?: string
 			readonly hex?: never
@@ -504,7 +504,7 @@ export type Mirror =
 	| {
 			readonly name: string
 			readonly path: string
-			readonly lookup: 'missing' | 'unmatched' | 'failed'
+			readonly lookup: 'absent' | 'unmatched' | 'failed'
 			readonly note: string
 			readonly observed?: string
 			readonly content?: never
@@ -647,7 +647,7 @@ export type ArtifactFinding =
 			readonly path: string
 			readonly group: ArtifactGroup
 			readonly ownership: Ownership
-			readonly drift: 'missing'
+			readonly drift: 'absent'
 			readonly observed?: never
 	  }
 	| {
@@ -683,7 +683,7 @@ export interface Audit {
 export interface Question {
 	readonly field: string
 	readonly message: string
-	readonly blocking: boolean
+	readonly fatal: boolean
 	readonly candidates?: readonly string[]
 }
 
@@ -802,9 +802,9 @@ export interface SurfaceTransfer {
 	readonly roadmap: number
 }
 
-/** Reports a collision's standing against the recorded owner set. */
+/** Reports a collision's status against the recorded owner set. */
 export interface SurfaceFinding extends SurfaceCollision {
-	readonly standing: 'error' | 'recorded' | 'closed'
+	readonly status: 'error' | 'recorded' | 'closed'
 }
 
 /** Represents a bare name one owner's barrels export from two or more of its environments. */

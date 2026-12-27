@@ -366,7 +366,7 @@ export class Upstream implements UpstreamInterface {
 				...empty,
 				lookup: outcome.lookup,
 				note:
-					outcome.lookup === 'missing'
+					outcome.lookup === 'absent'
 						? `the vendored inventory at ${url} is not published there`
 						: `the vendored inventory at ${url} produced no answer: ${outcome.note}`,
 				...(outcome.unreachable === true ? { unreachable: true } : {}),
@@ -576,7 +576,7 @@ export class Upstream implements UpstreamInterface {
 		if (inferArtifactGroup(path) === 'guides') {
 			return {
 				path,
-				lookup: 'missing',
+				lookup: 'absent',
 				note: `${path} is a guide mirror the fleet serves`,
 				...carried,
 			}
@@ -591,7 +591,7 @@ export class Upstream implements UpstreamInterface {
 		}
 		const digest = inventory.digests.get(path)
 		if (digest === undefined) {
-			return { path, lookup: 'missing', note: `the inventory does not name ${path}`, ...carried }
+			return { path, lookup: 'absent', note: `the inventory does not name ${path}`, ...carried }
 		}
 		if (observed !== undefined && hexToDigest(observed) === digest) {
 			return { path, lookup: 'found', hex: observed, ...carried }
@@ -739,12 +739,12 @@ export class Upstream implements UpstreamInterface {
 		if (admitted.length === 0) {
 			return latest !== undefined && this.#admits(range, latest) ? latest : undefined
 		}
-		const ceiling = this.#ceiling(range, latest)
+		const cap = this.#cap(range, latest)
 		return admitted
 			.filter(
 				([version, entry]) =>
 					!(isRecord(entry) && isString(entry.deprecated) && entry.deprecated.length > 0) &&
-					(ceiling === undefined || compareVersions(version, ceiling) <= 0),
+					(cap === undefined || compareVersions(version, cap) <= 0),
 			)
 			.reduce<string | undefined>(
 				(highest, [version]) =>
@@ -765,7 +765,7 @@ export class Upstream implements UpstreamInterface {
 
 	// The `latest` tag bounds `*` and a range in the tag's major. A range on another
 	// major is a deliberate line of its own, so the tag says nothing about its top.
-	#ceiling(range: string, latest: string | undefined): string | undefined {
+	#cap(range: string, latest: string | undefined): string | undefined {
 		const major = latest === undefined ? undefined : extractVersion(latest)?.[0]
 		return major !== undefined && (range === '*' || extractRangeMajor(range) === major)
 			? latest
@@ -902,7 +902,7 @@ export class Upstream implements UpstreamInterface {
 		accept?: string,
 		binary = false,
 	): Promise<TextReadResult | BytesReadResult> {
-		if (allowance.remaining <= 0) {
+		if (allowance.left <= 0) {
 			const note = `the call spent its ${String(this.#budget)}-byte allowance`
 			return binary ? { lookup: 'failed', hex: '', note } : { lookup: 'failed', content: '', note }
 		}
@@ -926,8 +926,8 @@ export class Upstream implements UpstreamInterface {
 			if (response.status === 404) {
 				await response.body?.cancel()
 				return binary
-					? { lookup: 'missing', hex: '', note: 'HTTP 404' }
-					: { lookup: 'missing', content: '', note: 'HTTP 404' }
+					? { lookup: 'absent', hex: '', note: 'HTTP 404' }
+					: { lookup: 'absent', content: '', note: 'HTTP 404' }
 			}
 			if (response.status >= 300 && response.status < 400) {
 				await response.body?.cancel()
@@ -1002,7 +1002,7 @@ export class Upstream implements UpstreamInterface {
 						? { lookup: 'failed', hex: '', note }
 						: { lookup: 'failed', content: '', note }
 				}
-				if (allowance.remaining < 0) {
+				if (allowance.left < 0) {
 					await reader.cancel()
 					const note = `the call spent its ${String(this.#budget)}-byte allowance`
 					return binary

@@ -8,7 +8,7 @@ import { ScaffoldError } from '@src/core'
  * @remarks
  * Each call constructs its own allowance from the reader's budget, so concurrent
  * calls never spend each other's bytes. A read that brings the call exactly to
- * its budget leaves `remaining` at zero and is accepted; the next request is
+ * its budget leaves `left` at zero and is accepted; the next request is
  * refused before it is sent, and a body that passes the budget is refused at the
  * chunk that overshoots.
  *
@@ -18,11 +18,11 @@ import { ScaffoldError } from '@src/core'
  *
  * const allowance = new ReadAllowance(1_024)
  * allowance.spend(1_000)
- * allowance.remaining // 24
+ * allowance.left // 24
  * ```
  */
 export class ReadAllowance implements ReadAllowanceInterface {
-	#remaining: number
+	#left: number
 
 	/**
 	 * Constructs an allowance holding the whole budget.
@@ -37,12 +37,12 @@ export class ReadAllowance implements ReadAllowanceInterface {
 				field: 'budget',
 			})
 		}
-		this.#remaining = budget
+		this.#left = budget
 	}
 
 	/** The bytes the call has left; negative after a read overshoots the budget. */
-	get remaining(): number {
-		return this.#remaining
+	get left(): number {
+		return this.#left
 	}
 
 	/**
@@ -59,7 +59,7 @@ export class ReadAllowance implements ReadAllowanceInterface {
 	 *
 	 * const allowance = new ReadAllowance(10)
 	 * allowance.spend(12)
-	 * allowance.remaining // -2
+	 * allowance.left // -2
 	 * ```
 	 */
 	spend(bytes: number): void {
@@ -68,6 +68,6 @@ export class ReadAllowance implements ReadAllowanceInterface {
 				field: 'bytes',
 			})
 		}
-		this.#remaining -= bytes
+		this.#left -= bytes
 	}
 }

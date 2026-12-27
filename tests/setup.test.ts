@@ -555,12 +555,12 @@ describe('createServedList the inert value builders', () => {
 		expect(buildQuestion()).toStrictEqual({
 			field: 'src',
 			message: 'Unknown environment',
-			blocking: true,
+			fatal: true,
 		})
-		expect(buildQuestion({ blocking: false })).toStrictEqual({
+		expect(buildQuestion({ fatal: false })).toStrictEqual({
 			field: 'src',
 			message: 'Unknown environment',
-			blocking: false,
+			fatal: false,
 		})
 	})
 
@@ -602,7 +602,7 @@ describe('createServedList the inert value builders', () => {
 	it('records no observed bytes on the one drift branch that reads none', () => {
 		const finding = buildArtifactFinding()
 		expect(finding.path).toBe('AGENTS.md')
-		expect(finding.drift).toBe('missing')
+		expect(finding.drift).toBe('absent')
 		expect('observed' in finding).toBe(false)
 		const audit = buildAudit()
 		expect(audit.findings).toStrictEqual([buildArtifactFinding()])
@@ -1064,7 +1064,7 @@ describe('FLEET_NAMES the command fixtures', () => {
 			field: 'setup',
 			message:
 				"The target at /target carries a test setup module that no proof covers: tests/setupGlobal.ts. Add tests/setupGlobal.test.ts to cover it. The proof's subject is behavior only this workspace can assert, so scaffold does not write it.",
-			blocking: false,
+			fatal: false,
 		})
 	})
 

@@ -416,13 +416,13 @@ export interface UpstreamOptions {
  * Describes the byte allowance one upstream call spends across every read it makes.
  *
  * @remarks
- * `remaining` is the budget less every byte spent, and it goes negative after a
- * read overshoots, so a caller tells a call that has nothing left (`remaining`
- * at or below zero) from one that spent past its budget (`remaining` below zero).
+ * `left` is the budget less every byte spent, and it goes negative after a
+ * read overshoots, so a caller tells a call that has nothing left (`left`
+ * at or below zero) from one that spent past its budget (`left` below zero).
  */
 export interface ReadAllowanceInterface {
 	/** The bytes the call has left; negative after a read overshoots the budget. */
-	readonly remaining: number
+	readonly left: number
 	/**
 	 * Spends bytes a read consumed from the allowance.
 	 *

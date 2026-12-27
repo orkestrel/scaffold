@@ -1019,12 +1019,12 @@ describe('blueprintToRootVite Vue face planning', () => {
 			{
 				field: 'extensions',
 				message: 'browser:vue is declared more than once on extensions.',
-				blocking: true,
+				fatal: true,
 			},
 			{
 				field: 'extensions',
 				message: 'styles:print is declared more than once on extensions.',
-				blocking: true,
+				fatal: true,
 			},
 		])
 	})
@@ -1035,7 +1035,7 @@ describe('blueprintToRootVite Vue face planning', () => {
 			extensions: [{ surface: 'browser', name: 'vue', axes: [] }],
 		})
 		expect(blueprintToQuestions(blueprint)).toEqual([
-			{ field: 'extensions', message: 'browser:vue occupies no axis.', blocking: false },
+			{ field: 'extensions', message: 'browser:vue occupies no axis.', fatal: false },
 		])
 		expect(blueprintToDevDependencies(blueprint)).not.toHaveProperty('vue')
 		expect(blueprintToMachinery(blueprint).frameworks).toEqual([])
@@ -1051,7 +1051,7 @@ describe('blueprintToRootVite Vue face planning', () => {
 			{
 				field: 'extensions',
 				message: `browser:vue occupies ${axis}, whose selection lacks browser.`,
-				blocking: false,
+				fatal: false,
 			},
 		])
 		expect(blueprintToDevDependencies(blueprint)).not.toHaveProperty('vue')
@@ -1070,7 +1070,7 @@ describe('blueprintToRootVite Vue face planning', () => {
 			{
 				field: 'extensions',
 				message: 'styles:print extends a styles surface this workspace does not declare.',
-				blocking: false,
+				fatal: false,
 			},
 		])
 	})
@@ -2512,12 +2512,12 @@ describe('blueprintToDevDependencies capture runner', () => {
 	it('adds the capture seed to private and published browser application journeys', () => {
 		expect(
 			blueprintToDevDependencies(buildBlueprint({ src: [], app: ['browser'], journey: true })),
-		).toHaveProperty('@orkestrel/capture', '^0.0.33')
+		).toHaveProperty('@orkestrel/capture', '^0.0.35')
 		expect(
 			blueprintToDevDependencies(
 				buildBlueprint({ src: ['core'], app: ['browser'], journey: true }),
 			),
-		).toHaveProperty('@orkestrel/capture', '^0.0.33')
+		).toHaveProperty('@orkestrel/capture', '^0.0.35')
 	})
 
 	it('requires both the journey axis and a browser application', () => {
@@ -2549,7 +2549,7 @@ describe('blueprintToDevDependencies capture runner', () => {
 			blueprintToDevDependencies(
 				buildBlueprint({ name: 'inbox', src: ['core'], app: ['browser'], journey: true }),
 			),
-		).toHaveProperty('@orkestrel/capture', '^0.0.33')
+		).toHaveProperty('@orkestrel/capture', '^0.0.35')
 	})
 
 	it('keeps an unscoped application distinct from a fleet runtime dependency', () => {
@@ -2557,7 +2557,7 @@ describe('blueprintToDevDependencies capture runner', () => {
 			blueprintToDevDependencies(
 				buildBlueprint({ name: 'contract', src: [], app: ['browser'], journey: true }),
 			),
-		).toHaveProperty('@orkestrel/capture', '^0.0.33')
+		).toHaveProperty('@orkestrel/capture', '^0.0.35')
 	})
 
 	it('declares a capture runtime once', () => {
@@ -3591,7 +3591,7 @@ describe('blueprintToScripts config projects', () => {
 				field: 'base',
 				message:
 					'No base browser entry or app-side browser face is declared, so browser scripts and arrival artifacts are omitted.',
-				blocking: false,
+				fatal: false,
 			},
 		])
 	})
@@ -3708,7 +3708,7 @@ describe('blueprintToScripts config projects', () => {
 			field: 'journey',
 			message:
 				'journey projects a browser application, and this workspace declares neither a base entry nor an app-side browser face, so it emits nothing.',
-			blocking: false,
+			fatal: false,
 		})
 		expect(blueprintToQuestions(on).map(({ field }) => field)).not.toContain('journey')
 	})
@@ -3794,7 +3794,7 @@ describe('blueprintToScripts config projects', () => {
 
 	it('declares every planned identifier the root configuration uses across the admitted matrix', () => {
 		const admitted = buildEmissionMatrix().filter((blueprint) =>
-			blueprintToQuestions(blueprint).every(({ blocking }) => !blocking),
+			blueprintToQuestions(blueprint).every(({ fatal }) => !fatal),
 		)
 		expect(admitted.length).toBeGreaterThan(0)
 		const undeclared = admitted.flatMap((blueprint) =>
@@ -3868,7 +3868,7 @@ describe('blueprintToScripts config projects', () => {
 			field: 'journey',
 			message:
 				'journey projects a browser app, and this workspace declares none, so it emits nothing.',
-			blocking: false,
+			fatal: false,
 		})
 		expect(blueprintToConfigArtifacts(blueprint).map(({ path }) => path)).not.toContain(
 			'configs/app/vite.journey.config.ts',
@@ -4012,7 +4012,7 @@ describe('blueprintToScripts config projects', () => {
 				field: 'isolation',
 				message:
 					'isolation serves the src:browser and app:browser projects, and this workspace declares neither, so it emits no headers.',
-				blocking: false,
+				fatal: false,
 			},
 		])
 		const root = blueprintToRootVite(blueprint)
@@ -4173,7 +4173,7 @@ describe('blueprintToQuestions blueprint gate laws', () => {
 			{
 				field: 'services',
 				message: `${JSON.stringify(name.slice(0, MAX_NAME_LENGTH))} is not a live service name: rename tests/services/<service> to one lowercase word of 1 to ${String(MAX_NAME_LENGTH)} letters and digits, starting with a letter.`,
-				blocking: true,
+				fatal: true,
 			},
 		])
 	})
@@ -4187,7 +4187,7 @@ describe('blueprintToQuestions blueprint gate laws', () => {
 			{
 				field: 'services',
 				message: `${name} would load ${setup}, a root setup module another role owns, as its own setup: rename tests/services/${name} to a name outside browser, distribution, global, isolation, policy, server, services, study, styles.`,
-				blocking: true,
+				fatal: true,
 			},
 		])
 	})
@@ -4199,7 +4199,7 @@ describe('blueprintToQuestions blueprint gate laws', () => {
 			{
 				field: 'services',
 				message: 'ollama is declared more than once on services.',
-				blocking: true,
+				fatal: true,
 			},
 		])
 	})
@@ -4231,7 +4231,7 @@ describe('blueprintToQuestions blueprint gate laws', () => {
 			{
 				field: 'peers',
 				message: '@orkestrel/router declares the range >=0.0.10, which peers does not accept.',
-				blocking: true,
+				fatal: true,
 			},
 		])
 	})
@@ -4243,7 +4243,7 @@ describe('blueprintToQuestions blueprint gate laws', () => {
 			{
 				field: 'peers',
 				message: 'typescript declares the range ^6.0.3, which peers does not accept.',
-				blocking: true,
+				fatal: true,
 			},
 		])
 	})
@@ -4259,7 +4259,7 @@ describe('blueprintToQuestions blueprint gate laws', () => {
 			{
 				field: 'peers',
 				message: '@orkestrel/router.core is not a package name peers accepts.',
-				blocking: true,
+				fatal: true,
 			},
 		])
 	})
@@ -4272,7 +4272,7 @@ describe('blueprintToQuestions blueprint gate laws', () => {
 		expect(questions).toContainEqual({
 			field: 'peers',
 			message: '@orkestrel/../etc is not a package name peers accepts.',
-			blocking: true,
+			fatal: true,
 		})
 	})
 
@@ -4282,7 +4282,7 @@ describe('blueprintToQuestions blueprint gate laws', () => {
 		).toContainEqual({
 			field: 'peers',
 			message: '../etc is not a package name peers accepts.',
-			blocking: true,
+			fatal: true,
 		})
 	})
 
@@ -4294,7 +4294,7 @@ describe('blueprintToQuestions blueprint gate laws', () => {
 		).toContainEqual({
 			field: 'peers',
 			message: '@vendor/../etc is not a package name peers accepts.',
-			blocking: true,
+			fatal: true,
 		})
 	})
 
@@ -4304,7 +4304,7 @@ describe('blueprintToQuestions blueprint gate laws', () => {
 		).toContainEqual({
 			field: 'peers',
 			message: 'foo/../bar is not a package name peers accepts.',
-			blocking: true,
+			fatal: true,
 		})
 	})
 
@@ -4319,7 +4319,7 @@ describe('blueprintToQuestions blueprint gate laws', () => {
 				field: 'src',
 				message:
 					'Several published environments put core at the package root, so this manifest names a core build the workspace never runs. Declare core on src, or publish one environment.',
-				blocking: false,
+				fatal: false,
 				candidates: ['core', 'browser', 'server'],
 			},
 		])
@@ -4339,7 +4339,7 @@ describe('blueprintToQuestions blueprint gate laws', () => {
 				field: 'showcase',
 				message:
 					'showcase projects a browser app, and this workspace declares none, so it emits nothing.',
-				blocking: false,
+				fatal: false,
 			},
 		])
 		expect(blueprintToConfigArtifacts(showcase).map(({ path }) => path)).not.toContain(
@@ -4396,7 +4396,7 @@ describe('blueprintToQuestions blueprint gate laws', () => {
 			field: 'integration',
 			message:
 				'integration drives features across environments, and this workspace declares fewer than two, so its seed composes nothing.',
-			blocking: false,
+			fatal: false,
 		}
 		const published = buildBlueprint({ src: ['core'], app: [], integration: true })
 		const applied = buildBlueprint({ src: [], app: ['core'], integration: true })
@@ -5765,14 +5765,14 @@ describe('blueprintToTestArtifacts under the vendored lint', () => {
 			if (!isRecord(report)) throw new Error(`Oxlint printed no report for ${label}`)
 			expect({
 				label,
-				blocking: blueprintToQuestions(blueprint).filter(({ blocking }) => blocking),
+				fatal: blueprintToQuestions(blueprint).filter(({ fatal }) => fatal),
 				proofs: artifacts.map(({ path }) => path).filter((path) => path.endsWith('.test.ts')),
 				code: run.code,
 				diagnostics: report.diagnostics,
 				files: report.number_of_files,
 			}).toStrictEqual({
 				label,
-				blocking: [],
+				fatal: [],
 				proofs,
 				code: 0,
 				diagnostics: [],
@@ -7487,7 +7487,7 @@ describe('blueprintToQuestions src/bin modules', () => {
 		].map(([name, owner]): Question => ({
 			field: 'bin',
 			message: `src/bin/${name}.ts publishes ./${name}, which ${owner} already publishes. Rename the module.`,
-			blocking: true,
+			fatal: true,
 		}))
 		expect(
 			blueprintToQuestions(buildBlueprint({ src: ['core', 'server'], bin: ['server'] })),
@@ -7522,9 +7522,9 @@ describe('blueprintToQuestions src/bin modules', () => {
 			...['helpers', 'Main', 'my-tool'].map((name) => ({
 				field: 'bin',
 				message: `${name} is not a src/bin module name: write 1 to 203 lowercase letters and digits, starting with a letter, that name no centralized file.`,
-				blocking: true,
+				fatal: true,
 			})),
-			{ field: 'bin', message: 'reporter is declared more than once on bin.', blocking: true },
+			{ field: 'bin', message: 'reporter is declared more than once on bin.', fatal: true },
 		])
 		// The refused module plans no subpath and no root entry the gate would have to undo.
 		expect(blueprintToQuestions(buildBlueprint({ src: ['core'], bin: ['mytool'] }))).toStrictEqual(
@@ -7539,7 +7539,7 @@ describe('blueprintToQuestions src/bin modules', () => {
 			field: 'bin',
 			message:
 				'src/bin/reporter.ts publishes ./reporter through the exports map, and this workspace publishes no library environment or sheet, so its manifest carries no exports map.',
-			blocking: false,
+			fatal: false,
 		})
 		expect(
 			blueprintToQuestions(buildBlueprint({ src: [], app: ['server'], bin: ['main'] })),

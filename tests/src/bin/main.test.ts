@@ -166,7 +166,7 @@ describe('main scaffold', () => {
 			expect(audit.questions).toContainEqual({
 				field: 'dependencies',
 				message: 'vite declares major 8, while the registry serves major 9.',
-				blocking: false,
+				fatal: false,
 			})
 			expect(workspace.read('target/package.json')).toBe(manifest)
 

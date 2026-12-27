@@ -180,7 +180,7 @@ export class Compiler implements CompilerInterface {
 	 *
 	 * Ownership decides each verdict, not absence. A birth-owned path is never
 	 * compared and reads `aligned` against a target holding nothing, while a
-	 * content-owned path with no bytes to read is `missing`. An empty snapshot
+	 * content-owned path with no bytes to read is `absent`. An empty snapshot
 	 * therefore produces both verdicts rather than one.
 	 *
 	 * @example
@@ -190,7 +190,7 @@ export class Compiler implements CompilerInterface {
 	 * const blueprint = createBlueprint('router', { src: ['core'] })
 	 *
 	 * new Compiler().audit(blueprint, {}, ['manifest']).findings[0]?.drift // 'aligned'
-	 * new Compiler().audit(blueprint, {}, ['configs']).findings[0]?.drift // 'missing'
+	 * new Compiler().audit(blueprint, {}, ['configs']).findings[0]?.drift // 'absent'
 	 * ```
 	 */
 	audit(blueprint: Blueprint, current: Snapshot, groups?: readonly ArtifactGroup[]): Audit {
@@ -238,15 +238,15 @@ export class Compiler implements CompilerInterface {
 		const artifacts = applyOverrides(selected, blueprint.overrides)
 		stages.push({ stage: 'draft', input: { blueprint, groups }, output: artifacts })
 		const questions = this.#gate(blueprint, draft, artifacts)
-		const blocking = questions.filter((question) => question.blocking)
-		if (blocking.length > 0) {
+		const fatal = questions.filter((question) => question.fatal)
+		if (fatal.length > 0) {
 			stages.push({
 				stage: 'gate',
 				input: { blueprint, artifacts },
 				output: questions,
 				failure: {
 					code: 'BLOCKED',
-					message: `The gate refused this blueprint on ${blocking.length} blocking question${blocking.length === 1 ? '' : 's'}.`,
+					message: `The gate refused this blueprint on ${fatal.length} blocking question${fatal.length === 1 ? '' : 's'}.`,
 				},
 			})
 			return { questions, stages }
@@ -261,7 +261,7 @@ export class Compiler implements CompilerInterface {
 			const refusal: Question = {
 				field: 'plan',
 				message: 'The plan carries a value that cannot be encoded, so it has no identity.',
-				blocking: true,
+				fatal: true,
 			}
 			stages.push({
 				stage: 'pin',

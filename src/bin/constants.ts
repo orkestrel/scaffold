@@ -47,7 +47,7 @@ export const BASELINES: readonly Baseline[] = Object.freeze(['live', 'floor'])
 /**
  * Lists the lifecycle phases of a git query, frozen.
  */
-export const GIT_QUERY_PHASES = Object.freeze(['idle', 'running', 'completed', 'failed'] as const)
+export const GIT_QUERY_PHASES = Object.freeze(['idle', 'active', 'completed', 'failed'] as const)
 
 /**
  * Lists the events accepted by a git query lifecycle, frozen.

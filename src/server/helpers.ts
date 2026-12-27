@@ -101,13 +101,13 @@ import { MANIFEST_NAME, MAX_INVENTORY_PATHS, MAX_PATH_DEPTH } from './constants.
  *
  * @example
  * ```ts
- * import { matchesMissingPath } from '@orkestrel/scaffold/server'
+ * import { matchesAbsentEntry } from '@orkestrel/scaffold/server'
  *
- * matchesMissingPath(Object.assign(new Error('gone'), { code: 'ENOENT' })) // true
- * matchesMissingPath(new Error('gone')) // false
+ * matchesAbsentEntry(Object.assign(new Error('gone'), { code: 'ENOENT' })) // true
+ * matchesAbsentEntry(new Error('gone')) // false
  * ```
  */
-export function matchesMissingPath(error: unknown): boolean {
+export function matchesAbsentEntry(error: unknown): boolean {
 	return holds(() => isError(error) && Reflect.get(error, 'code') === 'ENOENT')
 }
 
@@ -656,25 +656,25 @@ export function resolveRealPath(path: string): string | undefined {
  */
 export function climbRealPath(
 	current: string,
-	pending: readonly string[],
+	segments: readonly string[],
 	depth: number,
 ): string | undefined {
 	if (!isSafeInteger(depth) || depth < 0 || depth > MAX_PATH_DEPTH) return undefined
 	const real = attempt(() => realpathSync(current))
-	if (real.success) return pending.length === 0 ? real.value : join(real.value, ...pending)
-	if (!matchesMissingPath(real.error)) return undefined
+	if (real.success) return segments.length === 0 ? real.value : join(real.value, ...segments)
+	if (!matchesAbsentEntry(real.error)) return undefined
 	const status = attempt(() => lstatSync(current))
 	if (status.success) {
 		if (!status.value.isSymbolicLink()) return undefined
 		const target = attempt(() => readlinkSync(current))
 		if (!target.success || target.value.split(/[\\/]/u).includes('..')) return undefined
-		return climbRealPath(resolve(dirname(current), target.value), pending, depth + 1)
+		return climbRealPath(resolve(dirname(current), target.value), segments, depth + 1)
 	}
-	if (!matchesMissingPath(status.error)) return undefined
+	if (!matchesAbsentEntry(status.error)) return undefined
 	const parent = dirname(current)
 	return parent === current
 		? undefined
-		: climbRealPath(parent, [relative(parent, current), ...pending], depth + 1)
+		: climbRealPath(parent, [relative(parent, current), ...segments], depth + 1)
 }
 
 /**
@@ -750,7 +750,7 @@ export function resolveContainedPath(root: string, path: string): string | undef
 export function isVacant(target: string): boolean {
 	if (!isFilesystemPath(target)) return false
 	const status = attempt(() => lstatSync(target))
-	if (!status.success) return matchesMissingPath(status.error)
+	if (!status.success) return matchesAbsentEntry(status.error)
 	if (!status.value.isDirectory() || status.value.isSymbolicLink()) return false
 	const opened = attempt(() => opendirSync(target))
 	if (!opened.success) return false
@@ -799,7 +799,7 @@ export function listFiles(root: string): readonly string[] {
 	}
 	const status = attempt(() => lstatSync(root))
 	if (!status.success) {
-		if (matchesMissingPath(status.error)) return []
+		if (matchesAbsentEntry(status.error)) return []
 		throw new ScaffoldError('TARGET', `Listing root cannot be inspected at ${root}`, {
 			root,
 			error: status.error,
@@ -810,12 +810,12 @@ export function listFiles(root: string): readonly string[] {
 			root,
 		})
 	}
-	const pending = [{ full: root, path: '', depth: 0 }]
+	const stack = [{ full: root, path: '', depth: 0 }]
 	// One record per entry read: the count of what was read is its length, and the files are the
 	// records that name one.
 	const entries: Array<{ readonly path: string; readonly file: boolean }> = []
-	while (pending.length > 0) {
-		const current = pending.pop()
+	while (stack.length > 0) {
+		const current = stack.pop()
 		if (current === undefined) break
 		const opened = attempt(() => opendirSync(current.full))
 		if (!opened.success) {
@@ -862,7 +862,7 @@ export function listFiles(root: string): readonly string[] {
 						},
 					)
 				}
-				pending.push({ full: join(current.full, entry.name), path, depth })
+				stack.push({ full: join(current.full, entry.name), path, depth })
 			}
 		})
 		attempt(() => handle.closeSync())
@@ -909,7 +909,7 @@ export function listDirectories(root: string): readonly string[] {
 	}
 	const status = attempt(() => lstatSync(root))
 	if (!status.success) {
-		if (matchesMissingPath(status.error)) return []
+		if (matchesAbsentEntry(status.error)) return []
 		throw new ScaffoldError('TARGET', `Listing root cannot be inspected at ${root}`, {
 			root,
 			error: status.error,
@@ -920,12 +920,12 @@ export function listDirectories(root: string): readonly string[] {
 			root,
 		})
 	}
-	const pending = [{ full: root, path: '', depth: 0 }]
+	const stack = [{ full: root, path: '', depth: 0 }]
 	// One record per entry read: the count of what was read is its length, and the directories are
 	// the records that name one.
 	const entries: Array<{ readonly path: string; readonly directory: boolean }> = []
-	while (pending.length > 0) {
-		const current = pending.pop()
+	while (stack.length > 0) {
+		const current = stack.pop()
 		if (current === undefined) break
 		const opened = attempt(() => opendirSync(current.full))
 		if (!opened.success) {
@@ -972,7 +972,7 @@ export function listDirectories(root: string): readonly string[] {
 						},
 					)
 				}
-				pending.push({ full: join(current.full, entry.name), path, depth })
+				stack.push({ full: join(current.full, entry.name), path, depth })
 			}
 		})
 		attempt(() => handle.closeSync())
@@ -1302,7 +1302,7 @@ export function readSnapshot(target: string, paths: readonly string[]): Snapshot
 			}
 			const status = attempt(() => lstatSync(full))
 			if (!status.success) {
-				if (matchesMissingPath(status.error)) return state
+				if (matchesAbsentEntry(status.error)) return state
 				throw new ScaffoldError('TARGET', `Snapshot path cannot be inspected at ${path}`, {
 					target,
 					path,
@@ -1372,7 +1372,7 @@ export function readHostManifest(
 	}
 	const status = attempt(() => lstatSync(full))
 	if (!status.success) {
-		if (matchesMissingPath(status.error)) return undefined
+		if (matchesAbsentEntry(status.error)) return undefined
 		throw new ScaffoldError('TARGET', `Host manifest cannot be inspected at ${full}`, {
 			host,
 			error: status.error,
@@ -1777,7 +1777,7 @@ export function stageHost(
 		): {
 			readonly vendored: readonly string[]
 			readonly roots: readonly string[]
-			readonly missing: readonly string[]
+			readonly absent: readonly string[]
 		} => {
 			const full = resolveContainedPath(source, path)
 			if (full === undefined) {
@@ -1786,11 +1786,11 @@ export function stageHost(
 					path,
 				})
 			}
-			if (isPhysicalFile(full)) return { vendored: [path], roots: [], missing: [] }
+			if (isPhysicalFile(full)) return { vendored: [path], roots: [], absent: [] }
 			if (!isPhysicalDirectory(full)) {
 				// A canon file the checkout no longer holds is owned without being shipped: a target's
 				// copy still reports foreign and `overwrite` still deletes it, so nothing is staged for it.
-				return { vendored: [], roots: [], missing: CANON_PATHS.includes(path) ? [] : [path] }
+				return { vendored: [], roots: [], absent: CANON_PATHS.includes(path) ? [] : [path] }
 			}
 			const nested = listDirectories(full)
 			const names = listFiles(full)
@@ -1804,17 +1804,17 @@ export function stageHost(
 						.map((name) => `${path}/${name}`)
 						.filter((rooted) => !matchesSensitivePath(rooted)),
 				],
-				missing: [],
+				absent: [],
 			}
 		},
 	)
 	const vendored = reads.flatMap((read) => read.vendored)
 	const roots = reads.flatMap((read) => read.roots).sort()
-	const missing = reads.flatMap((read) => read.missing)
-	if (missing.length > 0) {
+	const absent = reads.flatMap((read) => read.absent)
+	if (absent.length > 0) {
 		throw new ScaffoldError('TARGET', 'The checkout does not carry every vendored path', {
 			checkout: source,
-			missing,
+			absent,
 		})
 	}
 	const catalog = readFileText(source, CATALOG_AGENT_PATH)
@@ -1982,7 +1982,7 @@ export function stageHost(
 						]),
 					].map(([name, owners]) => ({ name, owners })),
 				)
-					.filter(({ standing }) => standing === 'error')
+					.filter(({ status }) => status === 'error')
 					.map(({ name, owners }) => {
 						const keeper = active.find((transfer) => transfer.name === name)?.keeper
 						return `${name} staged (${owners.join(', ')}), recorded (${published.get(name)?.join(', ') ?? 'absent'})${keeper === undefined ? '' : `, transferred to ${keeper}`}`
@@ -2563,7 +2563,7 @@ export function matchesAnchor(anchor: WriteAnchor): boolean {
 export function readExpectation(path: string): WriteExpectation | undefined {
 	const status = attempt(() => lstatSync(path))
 	if (!status.success) {
-		return matchesMissingPath(status.error) ? { path, shape: 'absent' } : undefined
+		return matchesAbsentEntry(status.error) ? { path, shape: 'absent' } : undefined
 	}
 	const stats = status.value
 	if (stats.isSymbolicLink()) return undefined
@@ -2646,7 +2646,7 @@ export function matchesExpectation(expectation: WriteExpectation): boolean {
 export function matchesPrecondition(precondition: WritePrecondition): boolean {
 	const status = attempt(() => lstatSync(precondition.path))
 	if (!status.success) {
-		return precondition.shape === 'absent' && matchesMissingPath(status.error)
+		return precondition.shape === 'absent' && matchesAbsentEntry(status.error)
 	}
 	if (precondition.shape !== 'file' || !isPhysicalFile(precondition.path)) return false
 	if (precondition.digest === undefined) return true

@@ -93,12 +93,13 @@ Default module helpers to `{verb}{Noun}` (`generateId`, `computeHash`, `extractC
 - Name properties as nouns, methods as verbs, accessors as bare nouns (never `get*`/`set*`), and booleans as assertions (`aborted`, `exhausted`, `expired`).
 - Never alternate `count`/`length`/`size`/`total` or `abort`/`cancel`.
 - Name the varying discriminant axis (`operation` and `via` beside those in `AGENTS.md`).
-- Keep binary switches boolean (never `'continue' | 'halt'`); keep genuine discriminants, multi-state lifecycles, conventional pairs (`ascending`/`descending`, `and`/`or`), and external-spec literals as unions.
-- Name options, fields, results, records, constants, and actions for the outcome, not `-ing` forms (`final`, `uniform`, `FrameResult`, `CAPTURE_STAGE_LIMIT`), except:
-  - tenseless nouns (`string`, `binding`, `finding`, `heading`, `warning`);
-  - mirrored external fields (`encoding`, `CONNECTING`);
-  - in-progress lifecycle states (`pending`, `running`, `stopping`);
-  - live condition adjectives (`blocking`, `missing`, `remaining`).
+- Keep binary switches boolean (never `'continue' | 'halt'`); keep genuine discriminants, multi-state lifecycles, conventional pairs (`forward`/`reverse`, `and`/`or`), and external-spec literals as unions.
+- Never end a word of a declared name in `ing` (exports, types, members, options, parameters, locals, private members, events, attributes, classes, files, and union string values).
+- Name the outcome, the state, or the thing (`final`, `idle`, `active`, `FrameResult`), except:
+  - a name that mirrors an outside format; cite that format in TSDoc where the name is public (`encoding`, `CONNECTING`);
+  - an ordinary noun with no plain substitute (`string`, `binding`, `finding`, `heading`, `padding`, `warning`).
+- Replace a lifecycle or condition word: `pending` -> `queued` or `unsettled`, `running` -> `active`, `stopping` -> `closed` or a flag for the owed step, `missing` -> `absent`, `remaining` -> `left`, `existing` -> `incumbent` or `previous`.
+- Read the declaration before choosing the word. A replacement that states something false is worse than the old name.
 - Transliterate mirrored external protocol fields, format fields, or engine pragmas into project casing and cite the source in TSDoc (`foreignKeys` -> `PRAGMA foreign_keys`, `keepAlive` -> Ollama `keep_alive`).
 - Outside declared wire bodies, never use `kind`, `type`, or § Rejected naming words (for example, a CFB directory entry's object-type byte takes a named discriminant).
 - A declared wire body transliterating an external format field-for-field keeps external field names (`type` and `kind` included) with the format cited in TSDoc; project into a separate domain type without those words.

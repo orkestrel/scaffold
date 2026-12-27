@@ -29,13 +29,13 @@ Which lifecycle transitions a git query admits and how its exit checks are order
 
 | id       | from      | event                   | healthy | to        | outcome   | why                                                             | state | today |
 | -------- | --------- | ----------------------- | ------- | --------- | --------- | --------------------------------------------------------------- | ----- | ----- |
-| query-1  | idle      | read                    |         | running   | started   | A first read moves an idle query into running.                  | holds |       |
+| query-1  | idle      | read                    |         | active    | started   | A first read moves an idle query into active.                   | holds |       |
 | query-2  | idle      | chunk \| refuse \| exit |         | idle      | ignored   | Intake and exit events cannot occur before read starts it.      | holds |       |
-| query-3  | running   | chunk                   |         | running   | collected | A stdout chunk decoded while running appends completed records. | holds |       |
-| query-4  | running   | read                    |         | running   | refused   | A second read while running is refused.                         | holds |       |
-| query-5  | running   | refuse                  |         | failed    | aborted   | Stream refusal aborts the controller and fails the query.       | holds |       |
-| query-6  | running   | exit                    | true    | completed | completed | Clean exit after drain and complete record completes the query. | holds |       |
-| query-7  | running   | exit                    | false   | failed    | failed    | Signal, nonzero exit, undrained pipe, or pending tail fails.    | holds |       |
+| query-3  | active    | chunk                   |         | active    | collected | A stdout chunk decoded while active appends completed records.  | holds |       |
+| query-4  | active    | read                    |         | active    | refused   | A second read while active is refused.                          | holds |       |
+| query-5  | active    | refuse                  |         | failed    | aborted   | Stream refusal aborts the controller and fails the query.       | holds |       |
+| query-6  | active    | exit                    | true    | completed | completed | Clean exit after drain and complete record completes the query. | holds |       |
+| query-7  | active    | exit                    | false   | failed    | failed    | Signal, nonzero exit, undrained pipe, or pending tail fails.    | holds |       |
 | query-8  | completed | read                    |         | completed | refused   | A second read on a completed query is refused.                  | holds |       |
 | query-9  | completed | chunk \| refuse \| exit |         | completed | ignored   | Late stream events after completion do not alter state.         | holds |       |
 | query-10 | failed    | read                    |         | failed    | refused   | A second read on a failed query is refused.                     | holds |       |

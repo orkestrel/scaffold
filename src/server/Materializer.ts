@@ -322,13 +322,13 @@ export class Materializer implements MaterializerInterface {
 			drift: drifted.get(artifact.path),
 		}))
 		const skipped = judged.flatMap(({ artifact, drift }) =>
-			drift === 'missing' || drift === 'stale' ? [] : [artifact.path],
+			drift === 'absent' || drift === 'stale' ? [] : [artifact.path],
 		)
 		const selected = judged.flatMap(({ artifact, drift }) =>
-			drift === 'missing' || drift === 'stale' ? [{ artifact, missing: drift === 'missing' }] : [],
+			drift === 'absent' || drift === 'stale' ? [{ artifact, absent: drift === 'absent' }] : [],
 		)
-		const preconditions = selected.map(({ artifact, missing }) =>
-			this.#bind(directory, artifact.path, missing),
+		const preconditions = selected.map(({ artifact, absent }) =>
+			this.#bind(directory, artifact.path, absent),
 		)
 		const writes = selected.map(({ artifact }) => artifact)
 		return this.#apply(directory, writes, [], skipped, preconditions)
@@ -739,10 +739,10 @@ export class Materializer implements MaterializerInterface {
 
 	// One host artifact against the vendored root, through the manifest when the
 	// root carries one and one to one when it does not.
-	#expand(artifact: HostArtifact | HydratedArtifact, remaining: number): readonly Artifact[] {
+	#expand(artifact: HostArtifact | HydratedArtifact, left: number): readonly Artifact[] {
 		const manifest = this.#manifest
 		const source = artifact.source ?? artifact.path
-		if (manifest === undefined) return this.#expandRaw(artifact, source, remaining)
+		if (manifest === undefined) return this.#expandRaw(artifact, source, left)
 		const matched = manifest.entries.filter(
 			(entry) => entry.destination === source || entry.destination.startsWith(`${source}/`),
 		)
@@ -761,7 +761,7 @@ export class Materializer implements MaterializerInterface {
 				expanded.push(this.#presence(artifact, path, entry.destination))
 				continue
 			}
-			const hex = this.#read(entry, remaining - computeTotal(spent))
+			const hex = this.#read(entry, left - computeTotal(spent))
 			spent.push(hex.length / 2)
 			expanded.push(this.#hydrated(artifact, path, entry.destination, hex))
 		}
@@ -774,7 +774,7 @@ export class Materializer implements MaterializerInterface {
 	#expandRaw(
 		artifact: HostArtifact | HydratedArtifact,
 		source: string,
-		remaining: number,
+		left: number,
 	): readonly Artifact[] {
 		const root = this.#root
 		const full = root === undefined ? undefined : resolveContainedPath(root, source)
@@ -788,7 +788,7 @@ export class Materializer implements MaterializerInterface {
 			if (isRetainedPath(artifact.path)) {
 				return [this.#presence(artifact, artifact.path, source)]
 			}
-			return [this.#hydrated(artifact, artifact.path, source, this.#readRoot(source, remaining))]
+			return [this.#hydrated(artifact, artifact.path, source, this.#readRoot(source, left))]
 		}
 		if (!isPhysicalDirectory(full)) {
 			throw this.#error('TARGET', `The host source at ${source} is not a readable file.`, {
@@ -805,7 +805,7 @@ export class Materializer implements MaterializerInterface {
 				expanded.push(this.#presence(artifact, path, destination))
 				continue
 			}
-			const hex = this.#readRoot(destination, remaining - computeTotal(spent))
+			const hex = this.#readRoot(destination, left - computeTotal(spent))
 			spent.push(hex.length / 2)
 			expanded.push(this.#hydrated(artifact, path, destination, hex))
 		}
@@ -1317,13 +1317,13 @@ export class Materializer implements MaterializerInterface {
 			const manifest = replaceManifestRanges(declared, regions.pins)
 			if (manifest === undefined) {
 				const dependencies = [...regions.pins.runtime, ...regions.pins.development]
-				const missing = dependencies.find(
+				const absent = dependencies.find(
 					(dependency) => !text.includes(JSON.stringify(dependency.name)),
 				)
 				throw this.#error(
 					'INVALID',
-					`The manifest does not declare ${missing?.name ?? 'a requested package'}, so its range cannot be rewritten.`,
-					missing === undefined ? undefined : { name: missing.name },
+					`The manifest does not declare ${absent?.name ?? 'a requested package'}, so its range cannot be rewritten.`,
+					absent === undefined ? undefined : { name: absent.name },
 				)
 			}
 			const scripted = replaceManifestScripts(manifest, regions.scripts) ?? manifest

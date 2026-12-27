@@ -3092,7 +3092,7 @@ export function replaceManifestRanges(
 	// Each section reads its own entries in text order. The guard on the log's last edit skips the
 	// literal the previous edit replaced, which only text that is not JSON can present as a key. A
 	// value with no literal after it refuses the whole write.
-	const readings = sections.map((bounds) => {
+	const reads = sections.map((bounds) => {
 		const replacements = new Map(
 			(bounds.name === 'dependencies' ? pins.runtime : pins.development).map(({ name, range }) => [
 				name,
@@ -3128,8 +3128,8 @@ export function replaceManifestRanges(
 			}, []),
 		}
 	})
-	const settled = readings.flatMap(({ name, log }) => (log === undefined ? [] : [{ name, log }]))
-	if (settled.length < readings.length) return undefined
+	const settled = reads.flatMap(({ name, log }) => (log === undefined ? [] : [{ name, log }]))
+	if (settled.length < reads.length) return undefined
 	const compiled = settled
 		.flatMap(({ log }) => log.map(({ edit }) => edit))
 		.sort((left, right) => right.start - left.start)
@@ -3402,7 +3402,7 @@ export function insertManifestEntries(
 	const parsed = parseJSON(manifest)
 	const tokens = scanManifestTokens(manifest)
 	if (!isRecord(parsed) || tokens === undefined) return undefined
-	const missing = manifestToEntries(manifest, planned)
+	const absent = manifestToEntries(manifest, planned)
 	const keys = tokens.flatMap((token, at) => {
 		const name: unknown =
 			token.depth === 1 && token.value !== undefined ? parseJSON(token.text) : undefined
@@ -3423,19 +3423,19 @@ export function insertManifestEntries(
 		{
 			name: 'bin',
 			array: false,
-			members: Object.entries(missing.bin),
+			members: Object.entries(absent.bin),
 			order: Object.keys(planned.bin),
 		},
 		{
 			name: 'files',
 			array: true,
-			members: missing.files.map((path): readonly [string, unknown] => [path, path]),
+			members: absent.files.map((path): readonly [string, unknown] => [path, path]),
 			order: planned.files,
 		},
 		{
 			name: 'exports',
 			array: false,
-			members: Object.entries(missing.exports),
+			members: Object.entries(absent.exports),
 			order: Object.keys(planned.exports),
 		},
 	]
@@ -3462,17 +3462,17 @@ export function insertManifestEntries(
 		if (manifest.charAt(key.value) !== (section.array ? '[' : '{')) return undefined
 		if (section.array && length === undefined) return undefined
 		if (section.name === 'exports' && !isSubpathMap(current)) return undefined
-		const following = tokens.slice(key.at + 1)
+		const after = tokens.slice(key.at + 1)
 		// An array of strings holds no brace, so its strings are the tokens that follow its key and
 		// it closes at the first `]` after the last of them. An object closes at the brace that
 		// returns to the top level.
-		const strings = following.slice(0, length ?? 0)
+		const strings = after.slice(0, length ?? 0)
 		const last = strings.at(-1)
 		const close = section.array
 			? manifest.indexOf(']', last === undefined ? key.value + 1 : last.index + last.text.length)
-			: (following.find((token) => token.text === '}' && token.depth === 1)?.index ?? -1)
+			: (after.find((token) => token.text === '}' && token.depth === 1)?.index ?? -1)
 		if (close < 0) return undefined
-		const declared = (section.array ? strings : following).flatMap((token) => {
+		const declared = (section.array ? strings : after).flatMap((token) => {
 			const name: unknown = parseJSON(token.text)
 			const member = section.array || (token.depth === 2 && token.value !== undefined)
 			return member && token.index < close && isString(name) ? [{ name, index: token.index }] : []
@@ -3647,7 +3647,7 @@ export function replaceManifestScripts(
 			? []
 			: [{ start: value, end: stop, text: JSON.stringify(script.command) }]
 	})
-	const missing = scripts.filter((script) => !written.has(script.name))
+	const absent = scripts.filter((script) => !written.has(script.name))
 	// An empty region declares every named script absent, and an absent script is
 	// always writable, so the region takes them as its first entries rather than
 	// refusing the write. No sibling entry exists to copy a column from, so the
@@ -3669,7 +3669,7 @@ export function replaceManifestScripts(
 	const newline = first === undefined ? -1 : manifest.lastIndexOf('\n', first)
 	const indent = first === undefined || newline < 0 ? '' : manifest.slice(newline + 1, first)
 	const separator = newline < 0 || /\S/u.test(indent) ? '' : `\n${indent}`
-	const placements = missing.map((script) => {
+	const placements = absent.map((script) => {
 		const colon = script.name.indexOf(':')
 		const family = colon < 0 ? undefined : script.name.slice(0, colon + 1)
 		const sibling =
@@ -3680,14 +3680,14 @@ export function replaceManifestScripts(
 		}
 	})
 	const appended: readonly ManifestEdit[] =
-		missing.length === 0
+		absent.length === 0
 			? []
 			: first === undefined
 				? [
 						{
 							start: start + 1,
 							end: end - 1,
-							text: `${missing
+							text: `${absent
 								.map(
 									(script) =>
 										`${emptySeparator}${JSON.stringify(script.name)}: ${JSON.stringify(script.command)}`,
@@ -3896,7 +3896,7 @@ export function dependenciesToQuestions(
 					{
 						field,
 						message: `${declared} is not a package name ${field} accepts.`,
-						blocking: true,
+						fatal: true,
 					},
 				]
 			: listed.findIndex((other) => other.declared === declared) < index
@@ -3904,7 +3904,7 @@ export function dependenciesToQuestions(
 						{
 							field,
 							message: `${declared} is declared more than once on ${field}.`,
-							blocking: true,
+							fatal: true,
 						},
 					]
 				: []),
@@ -3913,7 +3913,7 @@ export function dependenciesToQuestions(
 					{
 						field,
 						message: `${declared} declares the range ${pinned}, which ${field} does not accept.`,
-						blocking: true,
+						fatal: true,
 					},
 				]
 			: []),
@@ -3975,7 +3975,7 @@ export function blueprintToQuestions(blueprint: Blueprint): readonly Question[] 
 					{
 						field: 'name',
 						message: `${blueprint.name} is not a lowercase alphanumeric name starting with a letter.`,
-						blocking: true,
+						fatal: true,
 					},
 				]
 			: []),
@@ -3984,7 +3984,7 @@ export function blueprintToQuestions(blueprint: Blueprint): readonly Question[] 
 					{
 						field: 'version',
 						message: `${blueprint.version} is not an exact three-component version.`,
-						blocking: true,
+						fatal: true,
 					},
 				]
 			: []),
@@ -3993,7 +3993,7 @@ export function blueprintToQuestions(blueprint: Blueprint): readonly Question[] 
 					{
 						field: 'engines',
 						message: `${blueprint.engines} is not a supported minimum-Node floor.`,
-						blocking: true,
+						fatal: true,
 					},
 				]
 			: []),
@@ -4005,7 +4005,7 @@ export function blueprintToQuestions(blueprint: Blueprint): readonly Question[] 
 					{
 						field: 'src',
 						message: 'A workspace declares at least one environment on src or app.',
-						blocking: true,
+						fatal: true,
 						candidates: ENVIRONMENTS,
 					},
 				]
@@ -4016,7 +4016,7 @@ export function blueprintToQuestions(blueprint: Blueprint): readonly Question[] 
 						field: 'src',
 						message:
 							'Several published environments put core at the package root, so this manifest names a core build the workspace never runs. Declare core on src, or publish one environment.',
-						blocking: false,
+						fatal: false,
 						candidates: ENVIRONMENTS,
 					},
 				]
@@ -4029,7 +4029,7 @@ export function blueprintToQuestions(blueprint: Blueprint): readonly Question[] 
 							{
 								field: 'src',
 								message: `src declares ${environment} more than once.`,
-								blocking: true,
+								fatal: true,
 								candidates: ENVIRONMENTS,
 							},
 						]
@@ -4039,7 +4039,7 @@ export function blueprintToQuestions(blueprint: Blueprint): readonly Question[] 
 							{
 								field: 'app',
 								message: `app declares ${environment} more than once.`,
-								blocking: true,
+								fatal: true,
 								candidates: ENVIRONMENTS,
 							},
 						]
@@ -4055,7 +4055,7 @@ export function blueprintToQuestions(blueprint: Blueprint): readonly Question[] 
 								field: 'base',
 								message:
 									'No base browser entry or app-side browser face is declared, so browser scripts and arrival artifacts are omitted.',
-								blocking: false,
+								fatal: false,
 							},
 						]
 					: []),
@@ -4076,7 +4076,7 @@ export function blueprintToQuestions(blueprint: Blueprint): readonly Question[] 
 												{
 													field: 'extensions',
 													message: `${selection} occupies no axis.`,
-													blocking: false,
+													fatal: false,
 												},
 											]
 										: []),
@@ -4088,7 +4088,7 @@ export function blueprintToQuestions(blueprint: Blueprint): readonly Question[] 
 														{
 															field: 'extensions',
 															message: `${selection} occupies ${axis}, whose selection lacks browser.`,
-															blocking: false,
+															fatal: false,
 														},
 													],
 										)
@@ -4099,7 +4099,7 @@ export function blueprintToQuestions(blueprint: Blueprint): readonly Question[] 
 										{
 											field: 'extensions',
 											message: `${selection} extends a styles surface this workspace does not declare.`,
-											blocking: false,
+											fatal: false,
 										},
 									]
 								: [],
@@ -4112,7 +4112,7 @@ export function blueprintToQuestions(blueprint: Blueprint): readonly Question[] 
 							{
 								field: 'extensions',
 								message: `${selection} is declared more than once on extensions.`,
-								blocking: true,
+								fatal: true,
 							},
 						]
 					: []),
@@ -4124,7 +4124,7 @@ export function blueprintToQuestions(blueprint: Blueprint): readonly Question[] 
 						field: 'integration',
 						message:
 							'integration drives features across environments, and this workspace declares fewer than two, so its seed composes nothing.',
-						blocking: false,
+						fatal: false,
 					},
 				]
 			: []),
@@ -4139,13 +4139,13 @@ export function blueprintToQuestions(blueprint: Blueprint): readonly Question[] 
 						{
 							field: 'bin',
 							message: `${name} is not a src/bin module name: write 1 to ${String(MAX_NAME_LENGTH)} lowercase letters and digits, starting with a letter, that name no centralized file.`,
-							blocking: true,
+							fatal: true,
 						},
 					]
 				}
 				if (declared.findIndex((other) => other.name === name) < index) {
 					return [
-						{ field: 'bin', message: `${name} is declared more than once on bin.`, blocking: true },
+						{ field: 'bin', message: `${name} is declared more than once on bin.`, fatal: true },
 					]
 				}
 				if (name === 'main') return []
@@ -4155,7 +4155,7 @@ export function blueprintToQuestions(blueprint: Blueprint): readonly Question[] 
 						{
 							field: 'bin',
 							message: `src/bin/${name}.ts publishes ./${name}, which src/${name} already publishes. Rename the module.`,
-							blocking: true,
+							fatal: true,
 						},
 					]
 				}
@@ -4164,7 +4164,7 @@ export function blueprintToQuestions(blueprint: Blueprint): readonly Question[] 
 							{
 								field: 'bin',
 								message: `src/bin/${name}.ts publishes ./${name} through the exports map, and this workspace publishes no library environment or sheet, so its manifest carries no exports map.`,
-								blocking: false,
+								fatal: false,
 							},
 						]
 					: []
@@ -4181,7 +4181,7 @@ export function blueprintToQuestions(blueprint: Blueprint): readonly Question[] 
 							{
 								field: 'vendors',
 								message: `${vendor} is not a lowercase alphanumeric vendor name starting with a letter.`,
-								blocking: true,
+								fatal: true,
 							},
 						]
 					: declared.findIndex((other) => other.vendor === vendor) < index
@@ -4189,7 +4189,7 @@ export function blueprintToQuestions(blueprint: Blueprint): readonly Question[] 
 								{
 									field: 'vendors',
 									message: `${vendor} is declared more than once on vendors.`,
-									blocking: true,
+									fatal: true,
 								},
 							]
 						: [],
@@ -4203,7 +4203,7 @@ export function blueprintToQuestions(blueprint: Blueprint): readonly Question[] 
 						{
 							field: 'services',
 							message: `${JSON.stringify(name.slice(0, MAX_NAME_LENGTH))} is not a live service name: rename ${SERVICE_TEST_ROOT}/<service> to one lowercase word of 1 to ${String(MAX_NAME_LENGTH)} letters and digits, starting with a letter.`,
-							blocking: true,
+							fatal: true,
 						},
 					]
 				}
@@ -4212,7 +4212,7 @@ export function blueprintToQuestions(blueprint: Blueprint): readonly Question[] 
 						{
 							field: 'services',
 							message: `${name} would load tests/setup${name.charAt(0).toUpperCase()}${name.slice(1)}.ts, a root setup module another role owns, as its own setup: rename ${SERVICE_TEST_ROOT}/${name} to a name outside ${SERVICE_RESERVED_NAMES.join(', ')}.`,
-							blocking: true,
+							fatal: true,
 						},
 					]
 				}
@@ -4221,7 +4221,7 @@ export function blueprintToQuestions(blueprint: Blueprint): readonly Question[] 
 							{
 								field: 'services',
 								message: `${name} is declared more than once on services.`,
-								blocking: true,
+								fatal: true,
 							},
 						]
 					: []
@@ -4232,7 +4232,7 @@ export function blueprintToQuestions(blueprint: Blueprint): readonly Question[] 
 						field: 'showcase',
 						message:
 							'showcase projects a browser app, and this workspace declares none, so it emits nothing.',
-						blocking: false,
+						fatal: false,
 					},
 				]
 			: []),
@@ -4244,7 +4244,7 @@ export function blueprintToQuestions(blueprint: Blueprint): readonly Question[] 
 						field: 'isolation',
 						message:
 							'isolation serves the src:browser and app:browser projects, and this workspace declares neither, so it emits no headers.',
-						blocking: false,
+						fatal: false,
 					},
 				]
 			: []),
@@ -4260,7 +4260,7 @@ export function blueprintToQuestions(blueprint: Blueprint): readonly Question[] 
 						message: blueprint.app.includes('browser')
 							? 'journey projects a browser application, and this workspace declares neither a base entry nor an app-side browser face, so it emits nothing.'
 							: 'journey projects a browser app, and this workspace declares none, so it emits nothing.',
-						blocking: false,
+						fatal: false,
 					},
 				]
 			: []),
@@ -4310,7 +4310,7 @@ export function blueprintToQuestions(blueprint: Blueprint): readonly Question[] 
 								{
 									field,
 									message: `${name} is the workspace itself.`,
-									blocking: true,
+									fatal: true,
 								},
 							]
 						: []),
@@ -4319,7 +4319,7 @@ export function blueprintToQuestions(blueprint: Blueprint): readonly Question[] 
 								{
 									field,
 									message: `${name} is declared on both ${first} and ${field}.`,
-									blocking: true,
+									fatal: true,
 								},
 							]
 						: []),
@@ -4332,7 +4332,7 @@ export function blueprintToQuestions(blueprint: Blueprint): readonly Question[] 
 							{
 								field: 'extras',
 								message: `${extra.name} is pinned by the shared toolchain, which every workspace carries at one version.`,
-								blocking: true,
+								fatal: true,
 							},
 						]
 					: [],
@@ -4389,7 +4389,7 @@ export function artifactsToQuestions(artifacts: readonly Artifact[]): readonly Q
 						{
 							field: 'artifacts',
 							message: `Two artifacts claim ${path}.`,
-							blocking: true,
+							fatal: true,
 						},
 					]
 				: []),
@@ -4398,7 +4398,7 @@ export function artifactsToQuestions(artifacts: readonly Artifact[]): readonly Q
 						{
 							field: 'artifacts',
 							message: `${path} carries ${bytes} bytes, above the ${MAX_ARTIFACT_BYTES} one artifact admits.`,
-							blocking: true,
+							fatal: true,
 						},
 					]
 				: []),
@@ -4408,7 +4408,7 @@ export function artifactsToQuestions(artifacts: readonly Artifact[]): readonly Q
 					{
 						field: 'artifacts',
 						message: `A plan of ${artifacts.length} artifacts is above the ${MAX_COLLECTION_ITEMS} one collection admits.`,
-						blocking: true,
+						fatal: true,
 					},
 				]
 			: []),
@@ -4417,7 +4417,7 @@ export function artifactsToQuestions(artifacts: readonly Artifact[]): readonly Q
 					{
 						field: 'artifacts',
 						message: `A plan of ${total} bytes is above the ${MAX_TOTAL_ARTIFACT_BYTES} one plan retains.`,
-						blocking: true,
+						fatal: true,
 					},
 				]
 			: []),
@@ -4473,7 +4473,7 @@ export function overridesToQuestions(
 						{
 							field: 'overrides',
 							message: `${path} is overridden more than once.`,
-							blocking: true,
+							fatal: true,
 						},
 					]
 				: []),
@@ -4482,7 +4482,7 @@ export function overridesToQuestions(
 						{
 							field: 'overrides',
 							message: `${path} is not a path this plan carries.`,
-							blocking: true,
+							fatal: true,
 						},
 					]
 				: artifact.origin === 'host'
@@ -4490,7 +4490,7 @@ export function overridesToQuestions(
 							{
 								field: 'overrides',
 								message: `${path} is byte-copied from the vendored data root.`,
-								blocking: true,
+								fatal: true,
 							},
 						]
 					: artifact.group === 'manifest'
@@ -4498,7 +4498,7 @@ export function overridesToQuestions(
 								{
 									field: 'overrides',
 									message: `${path} is the manifest, which the blueprint's own fields decide.`,
-									blocking: true,
+									fatal: true,
 								},
 							]
 						: []),

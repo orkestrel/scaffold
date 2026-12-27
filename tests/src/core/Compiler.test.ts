@@ -241,11 +241,11 @@ describe('Compiler artifacts', () => {
 		const audit = compiler.audit(blueprint, {})
 		compiler.destroy()
 
-		expect(result.questions.every(({ blocking }) => !blocking)).toBe(true)
+		expect(result.questions.every(({ fatal }) => !fatal)).toBe(true)
 		expect(result.questions.map(({ field }) => field)).toStrictEqual(['src'])
 		expect(result.plan?.artifacts.length).toBeGreaterThan(20)
 		expect(audit.findings.length).toBe(result.plan?.artifacts.length)
-		expect(audit.findings.every(({ drift }) => drift === 'missing' || drift === 'aligned')).toBe(
+		expect(audit.findings.every(({ drift }) => drift === 'absent' || drift === 'aligned')).toBe(
 			true,
 		)
 	})
@@ -261,9 +261,9 @@ describe('Compiler artifacts', () => {
 		const result = compiler.compile(createBlueprint('widget', { src: ['browser', 'server'] }))
 		compiler.destroy()
 
-		expect(
-			result.questions.map(({ field, blocking }) => `${field}:${String(blocking)}`),
-		).toStrictEqual(['src:false'])
+		expect(result.questions.map(({ field, fatal }) => `${field}:${String(fatal)}`)).toStrictEqual([
+			'src:false',
+		])
 		const manifest = result.plan?.artifacts.find(({ path }) => path === 'package.json')
 		if (manifest?.content === undefined) throw new Error('The plan carries no manifest content')
 		const parsed: unknown = JSON.parse(manifest.content)
