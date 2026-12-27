@@ -400,7 +400,7 @@
 			"storage": "agents/skills/orkestrel-harden/scripts/census.ts",
 			"destination": ".agents/skills/orkestrel-harden/scripts/census.ts",
 			"executable": false,
-			"digest": "cdb1d6baa90016b3b90fd340ac562dd37b6418634c4b0a30b2291d9a83c2e8c1"
+			"digest": "083b98b037ea74baeaca7ae524a23c31e5de53bbb990f37efa98c1149a49400c"
 		},
 		{
 			"storage": "agents/skills/orkestrel-harden/scripts/discovery.ts",
@@ -856,7 +856,7 @@
 			"storage": "claude/rules/names.md",
 			"destination": ".claude/rules/names.md",
 			"executable": false,
-			"digest": "89d7d5f94d9dba9d1b5a263c4fe9a14940e671d6662af21ce944631c2f6b37f5"
+			"digest": "f468669eda4eb17aab4303dc60a96642d52fd7889ba1c5b27d2a9b86f8d35aaf"
 		},
 		{
 			"storage": "claude/rules/patterns.md",
@@ -1108,7 +1108,7 @@
 			"storage": "configs/policy.ts",
 			"destination": "configs/policy.ts",
 			"executable": false,
-			"digest": "9cab3de32b1e5abe7e76da9c99ce0e9aaf7e07c02aafdc9798d6647d902d7046"
+			"digest": "d1673d393b1408d0e30f226c0c173c482a7501d6d25d0791d2f97e8b2b85811a"
 		},
 		{
 			"storage": "cursor/mcp.json",
@@ -1666,7 +1666,7 @@
 			"storage": "tests/config.test.ts",
 			"destination": "tests/config.test.ts",
 			"executable": false,
-			"digest": "54fa15a68dcff5c95b29b47039d0713f102d6638e65753637028312c3fcc3479"
+			"digest": "861a781381db1d41b9544f9599b4941d6ed19ffdb75199c6d43cfbb306d305d4"
 		},
 		{
 			"storage": "tests/policy.test.ts",
@@ -1755,5 +1755,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "6c9f998b1ae846f46e3b8374abb6ca6f29cd9e646ee40a570fab0c451f52d07d"
+	"digest": "14b3d2a7f8ba9ec9c038efa274e153c82bf196874230ce8d0710034b9197cd0a"
 }

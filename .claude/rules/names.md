@@ -102,6 +102,8 @@ Default module helpers to `{verb}{Noun}` (`generateId`, `computeHash`, `extractC
 - Transliterate mirrored external protocol fields, format fields, or engine pragmas into project casing and cite the source in TSDoc (`foreignKeys` -> `PRAGMA foreign_keys`, `keepAlive` -> Ollama `keep_alive`).
 - Outside declared wire bodies, never use `kind`, `type`, or § Rejected naming words (for example, a CFB directory entry's object-type byte takes a named discriminant).
 - A declared wire body transliterating an external format field-for-field keeps external field names (`type` and `kind` included) with the format cited in TSDoc; project into a separate domain type without those words.
+- When a class replaces a published third-party class, keep every member, option, event, default, and value form that class documents, compound words included.
+- Give an addition to such a class the form of its nearest documented member, and apply this file to every name the third party leaves open.
 
 ## Fleet name ownership
 

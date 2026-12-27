@@ -69,8 +69,17 @@ export const STATE_LIST_PATTERN = /(?:^|_)(?:STATUSES|STATES|PHASES)$/u
 /** Matches a member name that opens with lowercase letters and then an uppercase one. */
 export const COMPOUND_PATTERN = /^[a-z]+[A-Z]/u
 
-/** Lists the compound member names that mirror the Web Storage API and keep its wording. */
-export const MIRRORED_MEMBERS: readonly string[] = Object.freeze(['getItem', 'setItem'])
+/** Lists the compound member names that mirror the Web Storage API and the Bootstrap plugins and keep their wording. */
+export const MIRRORED_MEMBERS: readonly string[] = Object.freeze([
+	'getItem',
+	'setItem',
+	'getInstance',
+	'getOrCreateInstance',
+	'handleUpdate',
+	'nextWhenVisible',
+	'setContent',
+	'toggleEnabled',
+])
 
 /** Caps the characters of a name an error message echoes. */
 export const NAME_LIMIT = 80

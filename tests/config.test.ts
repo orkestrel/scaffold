@@ -3882,6 +3882,11 @@ createSomething({
 				code: 'export class Session { getItem(): string { return "" } setItem(): void {} }',
 			},
 			{
+				name: 'accepts the mirrored Bootstrap names',
+				filename: 'src/browser/BootstrapTooltip.ts',
+				code: 'export class BootstrapTooltip { static getInstance(): null { return null } static getOrCreateInstance(): null { return null } setContent(): void {} }',
+			},
+			{
 				name: 'accepts a one-word verb that opens with a lifecycle synonym',
 				filename: 'src/core/Session.ts',
 				code: 'export class Session { settle(): void {} getter(): number { return 1 } }',
