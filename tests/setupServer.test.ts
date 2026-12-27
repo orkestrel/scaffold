@@ -468,7 +468,7 @@ describe('buildHostManifestEntry the manifest builders', () => {
 		expect(buildLiveFiles()).toStrictEqual([])
 		expect(buildMissingFile()).toStrictEqual({
 			path: 'scripts/deps.sh',
-			lookup: 'missing',
+			lookup: 'absent',
 			note: 'none',
 		})
 		expect(buildDeclaredEntry()).toStrictEqual(
@@ -1145,7 +1145,7 @@ describe('buildTargetManifest the target fixtures', () => {
 			expect(stale.drift).toBe('stale')
 			expect('observed' in stale).toBe(true)
 			const missing = requireValue(audit.findings.find((finding) => finding.path === 'CLAUDE.md'))
-			expect(missing.drift).toBe('missing')
+			expect(missing.drift).toBe('absent')
 			expect('observed' in missing).toBe(false)
 		} finally {
 			workspace.destroy()
@@ -2612,7 +2612,10 @@ describe('buildScriptArguments the script argument builder', () => {
 				expect(native.stderr).toContain('ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING')
 				expect(run.status).toBe(native.status)
 				expect(run.stdout).toBe(native.stdout)
-				expect(run.stderr).toBe(native.stderr)
+				// Node v26 dispatches plain vs `--import` entry modules with `runSync` vs `run`; compare user frames only.
+				expect(run.stderr.replace(/^[ \t]+at (?:[^\r\n(]*\()?node:[^\r\n]*\r?\n/gmu, '')).toBe(
+					native.stderr.replace(/^[ \t]+at (?:[^\r\n(]*\()?node:[^\r\n]*\r?\n/gmu, ''),
+				)
 			} finally {
 				rmSync(join(STRIP_CACHE, `${computeStripKey(text)}.js`), { force: true })
 				scratch.destroy()
@@ -2663,7 +2666,10 @@ describe('buildScriptArguments the script argument builder', () => {
 				expect(native.status).not.toBe(0)
 				expect(run.status).toBe(native.status)
 				expect(run.stdout).toBe(native.stdout)
-				expect(run.stderr).toBe(native.stderr)
+				// Node v26 dispatches plain vs `--import` entry modules with `runSync` vs `run`; compare user frames only.
+				expect(run.stderr.replace(/^[ \t]+at (?:[^\r\n(]*\()?node:[^\r\n]*\r?\n/gmu, '')).toBe(
+					native.stderr.replace(/^[ \t]+at (?:[^\r\n(]*\()?node:[^\r\n]*\r?\n/gmu, ''),
+				)
 			}
 		} finally {
 			for (const text of texts) {

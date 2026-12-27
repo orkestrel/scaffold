@@ -1009,7 +1009,7 @@ export function buildOverride(fields?: Partial<Override>): Override {
  * @returns A question carrying the requested fields over minimal defaults.
  */
 export function buildQuestion(fields?: Partial<Question>): Question {
-	return { field: 'src', message: 'Unknown environment', blocking: true, ...fields }
+	return { field: 'src', message: 'Unknown environment', fatal: true, ...fields }
 }
 
 /**
@@ -1086,7 +1086,7 @@ export function buildSnapshot(): Snapshot {
  * @returns A missing finding, the one branch that records no observed bytes.
  */
 export function buildArtifactFinding(): ArtifactFinding {
-	return { path: 'AGENTS.md', group: 'docs', ownership: 'content', drift: 'missing' }
+	return { path: 'AGENTS.md', group: 'docs', ownership: 'content', drift: 'absent' }
 }
 
 /**
@@ -1318,7 +1318,7 @@ export function buildGuardCases(): readonly TestGuardCase[] {
 	}
 	const missingEntry: CatalogEntry = {
 		name: '@orkestrel/router',
-		lookup: 'missing',
+		lookup: 'absent',
 		note: 'The package is not published.',
 	}
 	return [
@@ -1513,7 +1513,7 @@ export function buildUnionCases(): readonly TestUnionCase[] {
 	const missingMirror: Record<string, unknown> = {
 		name: '@orkestrel/router',
 		path: 'guides/router.md',
-		lookup: 'missing',
+		lookup: 'absent',
 		note: 'The package is not published.',
 	}
 	const hooks: Record<string, unknown> = { ...buildHooks() }
@@ -3124,7 +3124,7 @@ export function buildSetupQuestion(target: string, module: string): Question {
 	return {
 		field: 'setup',
 		message: `The target at ${target} carries a test setup module that no proof covers: ${module}. Add ${proof} to cover it. The proof's subject is behavior only this workspace can assert, so scaffold does not write it.`,
-		blocking: false,
+		fatal: false,
 	}
 }
 

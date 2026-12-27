@@ -31,7 +31,7 @@ export class GitQuery implements GitQueryInterface {
 	readonly #records: string[] = []
 	readonly #decoder = new TextDecoder('utf-8', { ignoreBOM: true })
 	readonly #controller = new AbortController()
-	#pending = ''
+	#tail = ''
 	#phase: GitQueryPhase = 'idle'
 
 	/**
@@ -55,7 +55,7 @@ export class GitQuery implements GitQueryInterface {
 	 */
 	async read(): Promise<readonly string[]> {
 		if (this.#phase !== 'idle') throw new ScaffoldError('INVALID', 'A git query reads once.')
-		this.#phase = 'running'
+		this.#phase = 'active'
 		const target = this.#target
 		const created = attempt(() =>
 			createDuplex({
@@ -81,7 +81,7 @@ export class GitQuery implements GitQueryInterface {
 		const session = created.value
 		try {
 			const exit = await session.exit
-			this.#pending = `${this.#pending}${this.#decoder.decode()}`
+			this.#tail = `${this.#tail}${this.#decoder.decode()}`
 			if (this.#controller.signal.aborted) throw this.#controller.signal.reason
 			if (exit.signal !== null) {
 				throw new ScaffoldError(
@@ -104,7 +104,7 @@ export class GitQuery implements GitQueryInterface {
 					{ target },
 				)
 			}
-			if (this.#pending.length > 0) {
+			if (this.#tail.length > 0) {
 				throw new ScaffoldError(
 					'TARGET',
 					`The git query for target at ${target} returned an incomplete record.`,
@@ -134,16 +134,14 @@ export class GitQuery implements GitQueryInterface {
 	// size, or a decoder the constructor accepts, would make the split drivable.
 	#collect(bytes: Uint8Array): void {
 		if (this.#controller.signal.aborted) return
-		const chunk = splitGitRecords(
-			`${this.#pending}${this.#decoder.decode(bytes, { stream: true })}`,
-		)
+		const chunk = splitGitRecords(`${this.#tail}${this.#decoder.decode(bytes, { stream: true })}`)
 		const refusal = findGitRefusal(this.#target, this.#records.length, chunk)
 		if (refusal !== undefined) {
 			this.#refuse(refusal)
 			return
 		}
 		for (const record of chunk.records) this.#records.push(record)
-		this.#pending = chunk.pending
+		this.#tail = chunk.tail
 	}
 
 	// A later refusal is ignored, so the signal's reason stays the first one.

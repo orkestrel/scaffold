@@ -28,7 +28,7 @@ import {
 	listAncestors,
 	matchesAnchor,
 	matchesExpectation,
-	matchesMissingPath,
+	matchesAbsentEntry,
 	matchesPrecondition,
 	readAnchor,
 	readExpectation,
@@ -499,9 +499,9 @@ export class WriteTransaction implements WriteTransactionInterface {
 	// swapped between steps is caught rather than written into.
 	#establish(path: string): WriteDirectoryResult {
 		const destination = resolve(path)
-		const { anchor: located, missing } = this.#locate(destination)
+		const { anchor: located, absent } = this.#locate(destination)
 		const created: WriteAnchor[] = []
-		for (const segment of missing.toReversed()) {
+		for (const segment of absent.toReversed()) {
 			const anchor = created.at(-1) ?? located
 			if (!matchesAnchor(anchor)) {
 				throw new ScaffoldError('WRITE', `The directory at ${anchor.path} changed while writing.`, {
@@ -529,12 +529,12 @@ export class WriteTransaction implements WriteTransactionInterface {
 	// the ceiling admits, plus the one past it, whose anchor ends the last step.
 	#locate(destination: string): {
 		readonly anchor: WriteAnchor
-		readonly missing: readonly string[]
+		readonly absent: readonly string[]
 	} {
-		const missing: string[] = []
+		const absent: string[] = []
 		for (const [depth, current] of listAncestors(destination, MAX_PATH_DEPTH + 2).entries()) {
 			const anchor = readAnchor(current)
-			if (anchor !== undefined) return { anchor, missing }
+			if (anchor !== undefined) return { anchor, absent }
 			if (depth > MAX_PATH_DEPTH) break
 			const state = readExpectation(current)
 			if (state === undefined || state.shape !== 'absent') {
@@ -546,7 +546,7 @@ export class WriteTransaction implements WriteTransactionInterface {
 					},
 				)
 			}
-			missing.push(current)
+			absent.push(current)
 			if (dirname(current) === current) {
 				throw new ScaffoldError(
 					'WRITE',
@@ -671,7 +671,7 @@ export class WriteTransaction implements WriteTransactionInterface {
 		const removeFailures = this.#created.toReversed().flatMap((created): readonly unknown[] => {
 			const path = isString(created) ? created : created.path
 			const removed = attempt(() => rmdirSync(path))
-			return !removed.success && !matchesMissingPath(removed.error) ? [removed.error] : []
+			return !removed.success && !matchesAbsentEntry(removed.error) ? [removed.error] : []
 		})
 		return [...restoreFailures, ...clearFailures, ...removeFailures]
 	}

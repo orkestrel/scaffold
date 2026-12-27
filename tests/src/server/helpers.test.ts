@@ -58,7 +58,7 @@ import {
 	matchesAnchor,
 	matchesExpectation,
 	matchesGitPath,
-	matchesMissingPath,
+	matchesAbsentEntry,
 	matchesPrecondition,
 	matchesExecutablePath,
 	matchesProtectedPath,
@@ -743,19 +743,19 @@ describe.skipIf(process.platform !== 'win32' && resolveOllamaShell() === undefin
 	},
 )
 
-describe('matchesMissingPath', () => {
+describe('matchesAbsentEntry', () => {
 	it('reads only an ENOENT error as absence', () => {
-		expect(matchesMissingPath(Object.assign(new Error('gone'), { code: 'ENOENT' }))).toBe(true)
-		expect(matchesMissingPath(Object.assign(new Error('denied'), { code: 'EACCES' }))).toBe(false)
-		expect(matchesMissingPath(new Error('gone'))).toBe(false)
-		expect(matchesMissingPath('ENOENT')).toBe(false)
-		expect(matchesMissingPath(undefined)).toBe(false)
+		expect(matchesAbsentEntry(Object.assign(new Error('gone'), { code: 'ENOENT' }))).toBe(true)
+		expect(matchesAbsentEntry(Object.assign(new Error('denied'), { code: 'EACCES' }))).toBe(false)
+		expect(matchesAbsentEntry(new Error('gone'))).toBe(false)
+		expect(matchesAbsentEntry('ENOENT')).toBe(false)
+		expect(matchesAbsentEntry(undefined)).toBe(false)
 	})
 
 	it('answers every hostile value with false and never throws', () => {
 		for (const hostile of buildHostileCases()) {
-			expect(() => matchesMissingPath(hostile.value)).not.toThrow()
-			expect(matchesMissingPath(hostile.value)).toBe(false)
+			expect(() => matchesAbsentEntry(hostile.value)).not.toThrow()
+			expect(matchesAbsentEntry(hostile.value)).toBe(false)
 		}
 	})
 })
@@ -2489,7 +2489,7 @@ describe('filesToHost', () => {
 			hex: contentToHex(`${entry.destination}\n`),
 		}))
 		expect(filesToHost(found, floor)).toBeDefined()
-		for (const lookup of ['missing', 'unmatched', 'failed'] as const) {
+		for (const lookup of ['absent', 'unmatched', 'failed'] as const) {
 			const spoiled: readonly HostFile[] = [
 				{ path: 'AGENTS.md', lookup, note: 'the read produced no answer' },
 				...found.slice(1),

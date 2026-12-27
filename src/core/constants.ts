@@ -109,14 +109,14 @@ export const OWNERSHIPS: readonly Ownership[] = Object.freeze(['content', 'prese
 export const ARTIFACT_DRIFTS: readonly ArtifactDrift[] = Object.freeze([
 	'aligned',
 	'stale',
-	'missing',
+	'absent',
 	'foreign',
 ])
 
 /**
  * Lists the `Lookup` outcomes a registry check returns, frozen.
  */
-export const LOOKUPS: readonly Lookup[] = Object.freeze(['found', 'missing', 'unmatched', 'failed'])
+export const LOOKUPS: readonly Lookup[] = Object.freeze(['found', 'absent', 'unmatched', 'failed'])
 
 /**
  * Holds the build and export settings each published `src` environment contributes, frozen.
@@ -877,11 +877,11 @@ export const BROWSE_DEV_DEPENDENCIES: Readonly<Record<string, string>> = Object.
  * ```ts
  * import { CAPTURE_DEV_DEPENDENCIES } from '@orkestrel/scaffold'
  *
- * CAPTURE_DEV_DEPENDENCIES['@orkestrel/capture'] // '^0.0.33'
+ * CAPTURE_DEV_DEPENDENCIES['@orkestrel/capture'] // '^0.0.35'
  * ```
  */
 export const CAPTURE_DEV_DEPENDENCIES: Readonly<Record<string, string>> = Object.freeze({
-	'@orkestrel/capture': '^0.0.33',
+	'@orkestrel/capture': '^0.0.35',
 })
 
 /**
@@ -908,6 +908,7 @@ export const BROWSER_ENTRIES: readonly string[] = Object.freeze([
 	'@orkestrel/infer',
 	'@orkestrel/mcp',
 	'@orkestrel/pdf',
+	'@orkestrel/probe',
 	'@orkestrel/router',
 	'@orkestrel/table',
 	'@orkestrel/test',
@@ -1011,7 +1012,7 @@ export const SHOWCASE_OVERRIDES: Readonly<Record<string, Readonly<Record<string,
 /** Lists the development dependencies a private server application adds. */
 export const APP_SERVER_DEV_DEPENDENCIES: Readonly<Record<string, string>> = Object.freeze({
 	'@orkestrel/emitter': manifest.dependencies['@orkestrel/emitter'],
-	'@orkestrel/middleware': '^0.0.47',
+	'@orkestrel/middleware': '^0.0.48',
 	'@orkestrel/router': '^0.0.33',
 	'@orkestrel/server': '^0.0.39',
 })

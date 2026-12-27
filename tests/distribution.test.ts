@@ -931,7 +931,7 @@ describe('installed package consumer', () => {
 			// in both declarations and through the binding the retired claim needed. It
 			// establishes nothing about a claim the rule excludes.
 			expect(mismatched).toStrictEqual([
-				"new Compiler().audit(blueprint, {}).findings.every(({ drift }) => drift === 'missing') // true answered false",
+				"new Compiler().audit(blueprint, {}).findings.every(({ drift }) => drift === 'absent') // true answered false",
 				"isBranch('main') // false answered true",
 			])
 			// The membership rule, stated as the exact sets it leaves out. A

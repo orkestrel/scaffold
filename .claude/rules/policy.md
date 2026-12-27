@@ -23,7 +23,7 @@ Enforce every policy law in exactly one unsuppressible instrument and keep stage
 - Read only the catalog beside the guides `surface` reads so targets consume rows from the staged catalog alone.
 - To exclude a local directory from `readPolicyProse`, add its root-anchored literal path to `.gitignore`; an unanchored name skips outside `POLICY_PROSE_PROTECTED` roots, and globs and negations skip nothing.
 - Edit `POLICY_PROSE_EXCLUSIONS` or `POLICY_PROSE_EXCLUSION_PATHS` only for fleet-wide exclusions; no `.gitignore` entry excludes any path inside a `POLICY_PROSE_PROTECTED` directory.
-- When `.agents/orchestration.md` exists, `inspectPolicyCeilings` enforces `POLICY_CEILINGS` byte limits per instruction tier.
+- When `.agents/orchestration.md` exists, `inspectPolicyCaps` enforces `POLICY_CAPS` byte limits per instruction tier.
 - Under the same guard, `inspectPolicyDirectives` enforces `<= 240`-char bullets, zero `YYYY-MM-DD` dates outside `.agents/platforms/*.md`, zero filler phrases, and zero `>= 48`-char duplicates across non-bridge files.
 - Specifically, `inspectPolicyDirectives` scans `AGENTS.md`, bridges, `orchestration.md`, `.agents/{orchestration,platforms,transports}/*.md`, `.claude/{rules,agents}`, `.gemini/agents`, and `.agents/skills/*/SKILL.md`.
 
@@ -35,7 +35,7 @@ The `policy` plugin reads declaration syntax and filename; the sweep reads paths
 - Plugin proves: `constants.ts` declares only UPPER_SNAKE_CASE consts without bare collection literals, and interface or type-alias properties are `readonly`.
 - Plugin proves: `let` stays within counted-loop rules in `.claude/rules/typescript.md` § Bindings (review checks loop targets); nested functions fail outside callbacks over `POLICY_NESTED_GLOBS` and `POLICY_SCRIPT_GLOBS`.
 - Plugin proves: skill scripts export every top-level declaration with a doc block and run only their entry guard (`POLICY_SCRIPT_GLOBS`).
-- Plugin proves: source over `POLICY_ENDING_GLOBS` never trims before splitting on `'\n'`, reads `os.EOL`, or imports `EOL` from `node:os`.
+- Plugin proves: source over `POLICY_EOL_GLOBS` never trims before splitting on `'\n'`, reads `os.EOL`, or imports `EOL` from `node:os`.
 - Sweep proves: zero `eslint-disable`, `oxlint-disable`, or `prettier-ignore` in source, test, config, script, or sheet files.
 - Sweep proves: bidirectional `.claude/rules/*.md` and `AGENTS.md` rule-map parity, and skill proofs import no skill file except their own script.
 - Sweep proves filename portability over `POLICY_PORTABILITY_GLOB`: no Windows reserved device names, forbidden characters, trailing dots or spaces, or case-only sibling collisions.

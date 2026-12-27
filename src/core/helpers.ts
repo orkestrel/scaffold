@@ -95,7 +95,7 @@ export function collectSurfaceCollisions(
  * import { compareSurfaceCollisions } from '@orkestrel/scaffold'
  *
  * compareSurfaceCollisions([], [{ name: 'Route', owners: ['router', 'server'] }])
- * // [{ name: 'Route', owners: ['router', 'server'], standing: 'closed' }]
+ * // [{ name: 'Route', owners: ['router', 'server'], status: 'closed' }]
  * ```
  */
 export function compareSurfaceCollisions(
@@ -108,14 +108,14 @@ export function compareSurfaceCollisions(
 		...collisions.map(({ name, owners }): SurfaceFinding => ({
 			name,
 			owners: [...owners],
-			standing: owners.every((owner) => baseline.get(name)?.includes(owner)) ? 'recorded' : 'error',
+			status: owners.every((owner) => baseline.get(name)?.includes(owner)) ? 'recorded' : 'error',
 		})),
 		...record
 			.filter(({ name }) => !names.has(name))
 			.map(({ name, owners }): SurfaceFinding => ({
 				name,
 				owners: [...owners],
-				standing: 'closed',
+				status: 'closed',
 			})),
 	].sort((left, right) => (left.name < right.name ? -1 : left.name > right.name ? 1 : 0))
 }
@@ -939,7 +939,7 @@ export function artifactToHex(artifact: Artifact): string | undefined {
  * @param artifact - The planned artifact.
  * @param observed - The destination's exact bytes as hexadecimal; absent when
  * the destination holds no file.
- * @returns `aligned`, `stale`, or `missing`.
+ * @returns `aligned`, `stale`, or `absent`.
  *
  * @remarks
  * Ownership decides the comparison and nothing else does. A `birth`-owned
@@ -966,7 +966,7 @@ export function artifactToHex(artifact: Artifact): string | undefined {
  *
  * inferArtifactDrift(artifact, '68690a') // 'aligned'
  * inferArtifactDrift(artifact, '6279650a') // 'stale'
- * inferArtifactDrift(artifact) // 'missing'
+ * inferArtifactDrift(artifact) // 'absent'
  * ```
  */
 export function inferArtifactDrift(
@@ -974,7 +974,7 @@ export function inferArtifactDrift(
 	observed?: string,
 ): Exclude<ArtifactDrift, 'foreign'> {
 	if (artifact.ownership === 'birth') return 'aligned'
-	if (observed === undefined) return 'missing'
+	if (observed === undefined) return 'absent'
 	if (artifact.ownership === 'presence') return 'aligned'
 	return observed === artifactToHex(artifact) ? 'aligned' : 'stale'
 }
@@ -1016,7 +1016,7 @@ export function artifactToArtifactFinding(artifact: Artifact, observed?: string)
 	if (observed === undefined) {
 		return inferArtifactDrift(artifact) === 'aligned'
 			? { path, group, ownership, drift: 'aligned' }
-			: { path, group, ownership, drift: 'missing' }
+			: { path, group, ownership, drift: 'absent' }
 	}
 	return inferArtifactDrift(artifact, observed) === 'stale'
 		? { path, group, ownership, drift: 'stale', observed }
@@ -1064,7 +1064,7 @@ export function matchesArtifactDriftReachability(
 	finding: ArtifactFinding,
 ): boolean {
 	if (finding.drift === 'aligned') return ownership === 'birth' || finding.observed !== undefined
-	if (finding.drift === 'missing') return ownership !== 'birth'
+	if (finding.drift === 'absent') return ownership !== 'birth'
 	return finding.drift === 'stale' && ownership === 'content'
 }
 

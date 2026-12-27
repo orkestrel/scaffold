@@ -67,7 +67,7 @@ import {
 	inspectPolicyFilenamePaths,
 	inspectPolicyMirrorPaths,
 	inspectPolicyMirrors,
-	inspectPolicyWiring,
+	inspectPolicyCoverage,
 	inspectSkill,
 	inspectSkillBridges,
 	inspectSkillImports,
@@ -97,11 +97,11 @@ import {
 	POLICY_SURFACE_HOST,
 	POLICY_SURFACE_EXPORT_CASES,
 	createPolicyCatalog,
-	POLICY_WIRING_RULES,
-	POLICY_WIRING_SETTINGS,
+	POLICY_REQUIRED_RULES,
+	POLICY_REQUIRED_SETTINGS,
 	collectPolicyOverrideSegments,
 	collectPolicySpecifiers,
-	isPolicyIgnoreReaching,
+	matchesPolicyGuardedRoot,
 	isPolicyCodeSpecifier,
 	createPolicySurfaceGuide,
 	describeSurfaceCollision,
@@ -2305,9 +2305,9 @@ describe('collectPolicySpecifiers', () => {
 })
 
 describe('inspectPolicyConfiguration the policy wiring guard over a rule setting', () => {
-	const enabled = { ...POLICY_WIRING_SETTINGS }
+	const enabled = { ...POLICY_REQUIRED_SETTINGS }
 	const accessibility = 'typescript/explicit-member-accessibility'
-	const declared = JSON.stringify(POLICY_WIRING_SETTINGS[accessibility])
+	const declared = JSON.stringify(POLICY_REQUIRED_SETTINGS[accessibility])
 
 	it('admits the whole setting the shipped configuration declares', () => {
 		expect(inspectPolicyConfiguration({ rules: enabled })).toStrictEqual([])
@@ -2344,7 +2344,7 @@ describe('inspectPolicyConfiguration the policy wiring guard over a rule setting
 		])
 	})
 })
-describe('isPolicyIgnoreReaching', () => {
+describe('matchesPolicyGuardedRoot', () => {
 	const overrides = [
 		{ files: ['.agents/skills/*/scripts/*.ts'] },
 		{ files: ['configs/policy.ts', 'src/**/*.{ts,vue}'] },
@@ -2362,7 +2362,7 @@ describe('isPolicyIgnoreReaching', () => {
 		['a guarded root glob', 's*/legacy'],
 		['a directory under a guarded root', '.agents/skills/'],
 	])('reaches %s', (_name, pattern) => {
-		expect(isPolicyIgnoreReaching(pattern, overrides)).toBe(true)
+		expect(matchesPolicyGuardedRoot(pattern, overrides)).toBe(true)
 	})
 
 	it.each([
@@ -2373,13 +2373,13 @@ describe('isPolicyIgnoreReaching', () => {
 		['an anchored name under the workspace root', './scripts'],
 		['an anchored path outside every guarded root', 'docs/generated'],
 	])('leaves %s unreached', (_name, pattern) => {
-		expect(isPolicyIgnoreReaching(pattern, overrides)).toBe(false)
+		expect(matchesPolicyGuardedRoot(pattern, overrides)).toBe(false)
 	})
 
 	it('reads a directory name as unguarded where no override routes through it', () => {
-		expect(isPolicyIgnoreReaching('scripts', [])).toBe(false)
-		expect(isPolicyIgnoreReaching('scripts', undefined)).toBe(false)
-		expect(isPolicyIgnoreReaching('*.ts', undefined)).toBe(true)
+		expect(matchesPolicyGuardedRoot('scripts', [])).toBe(false)
+		expect(matchesPolicyGuardedRoot('scripts', undefined)).toBe(false)
+		expect(matchesPolicyGuardedRoot('*.ts', undefined)).toBe(true)
 	})
 
 	it('lists the literal segments of the override globs and no glob, dot, or empty segment', () => {
@@ -2601,7 +2601,7 @@ describe('parsePolicyText the text sweep readers', () => {
 })
 
 describe('createPolicySparse the inspectors over caller-supplied lists with holes', () => {
-	const enabled = { ...POLICY_WIRING_SETTINGS }
+	const enabled = { ...POLICY_REQUIRED_SETTINGS }
 	const malformed = ['override entries must be records']
 
 	it('builds a list whose holes are absent rather than undefined', () => {
@@ -2659,21 +2659,21 @@ describe('createPolicySparse the inspectors over caller-supplied lists with hole
 
 	it('names a hole among the rules the way it names an undefined rule', () => {
 		const sparse = createPolicySparse(2, new Map([[1, 'absent-rule']]))
-		expect(inspectPolicyWiring({ rules: enabled }, sparse, [])).toStrictEqual([
+		expect(inspectPolicyCoverage({ rules: enabled }, sparse, [])).toStrictEqual([
 			'undefined is enabled by no top-level or override rules record',
 			'absent-rule is enabled by no top-level or override rules record',
 		])
 		// The control: a dense list names each rule once and names none that is enabled.
 		expect(
-			inspectPolicyWiring({ rules: enabled }, ['absent-rule', ...POLICY_WIRING_RULES], []),
+			inspectPolicyCoverage({ rules: enabled }, ['absent-rule', ...POLICY_REQUIRED_RULES], []),
 		).toStrictEqual(['absent-rule is enabled by no top-level or override rules record'])
 	})
 
 	it('refuses a hole among the populations as it refuses an entry that is no list', () => {
 		const sparse = createPolicySparse(2, new Map([[1, ['a']]]))
-		expect(() => inspectPolicyWiring({ rules: enabled }, [], sparse)).toThrow(/join/u)
+		expect(() => inspectPolicyCoverage({ rules: enabled }, [], sparse)).toThrow(/join/u)
 		// The control: the entry after the hole alone reports its population.
-		expect(inspectPolicyWiring({ rules: enabled }, [], [['a']])).toStrictEqual([
+		expect(inspectPolicyCoverage({ rules: enabled }, [], [['a']])).toStrictEqual([
 			'no override files list declares the population exactly: a',
 		])
 	})

@@ -346,7 +346,7 @@
 			"storage": "agents/skills/orkestrel-harden/references/bindings.md",
 			"destination": ".agents/skills/orkestrel-harden/references/bindings.md",
 			"executable": false,
-			"digest": "c44a1a980a94d3473b769c20ee769047a1e229b8481e79950f155e596769c0e0"
+			"digest": "fb9f9cb28c787c4b7fc05f461ed75a11742af1998262ac90c168c91a9acccb08"
 		},
 		{
 			"storage": "agents/skills/orkestrel-harden/references/centralization.md",
@@ -784,7 +784,7 @@
 			"storage": "claude/agents/orkestrel.md",
 			"destination": ".claude/agents/orkestrel.md",
 			"executable": false,
-			"digest": "a51f3a1642e8419a47075cda88f1eb94de6e478a02fb51b4aa7b2ede2804f92e"
+			"digest": "d182171d9768c4a19e1e198d3e286622848c4d23e6ee2e49dcfbcccfdfdb6873"
 		},
 		{
 			"storage": "claude/agents/planner.md",
@@ -856,7 +856,7 @@
 			"storage": "claude/rules/names.md",
 			"destination": ".claude/rules/names.md",
 			"executable": false,
-			"digest": "89d7d5f94d9dba9d1b5a263c4fe9a14940e671d6662af21ce944631c2f6b37f5"
+			"digest": "6d7d641f0e645f3e66ad06795f7d351f30ac4af1705bba000f61d9c935da8563"
 		},
 		{
 			"storage": "claude/rules/patterns.md",
@@ -868,7 +868,7 @@
 			"storage": "claude/rules/policy.md",
 			"destination": ".claude/rules/policy.md",
 			"executable": false,
-			"digest": "0bcf872bafb49508e2fdfbec24c8701e3f1063a264993cc439701452847ba1d1"
+			"digest": "642889b19e0fd561d235baf6d93316f32daa92cb09ab90a1c1a3859ef5414dc1"
 		},
 		{
 			"storage": "claude/rules/portability.md",
@@ -1102,13 +1102,13 @@
 			"storage": "configs/helpers.ts",
 			"destination": "configs/helpers.ts",
 			"executable": false,
-			"digest": "c51a8e2ebea6d3177f18b92069d2f4822e7f9e88bb8c4e0e11198b873a3ea09b"
+			"digest": "de0072e200b5cbfe5299dae6cbf32e29132e9aef4783bfad05822c76d81947ec"
 		},
 		{
 			"storage": "configs/policy.ts",
 			"destination": "configs/policy.ts",
 			"executable": false,
-			"digest": "9cab3de32b1e5abe7e76da9c99ce0e9aaf7e07c02aafdc9798d6647d902d7046"
+			"digest": "e21325dde545bfdb6624057fafc8657cafa3869b926d35e183ae0080f82bf318"
 		},
 		{
 			"storage": "cursor/mcp.json",
@@ -1294,7 +1294,7 @@
 			"storage": "guides/browser.md",
 			"destination": "guides/browser.md",
 			"executable": false,
-			"digest": "bae1af4b210697d0485d8c0346ab9f324a46a333d15bb745334c94f78f3915e9"
+			"digest": "1a5b6bf49849465ea65ccd81ec383050ded6630119865559d2b6be192a9ef65d"
 		},
 		{
 			"storage": "guides/budget.md",
@@ -1336,7 +1336,7 @@
 			"storage": "guides/database.md",
 			"destination": "guides/database.md",
 			"executable": false,
-			"digest": "6d2c7815c10c81185f3721d43fceaf555b8c7a76e51887aa81ccfc9a511400ca"
+			"digest": "f345fbd0e4e54eadd9a351ba55f27598324c86cb794a89274f500b873d779903"
 		},
 		{
 			"storage": "guides/emitter.md",
@@ -1348,25 +1348,25 @@
 			"storage": "guides/form.md",
 			"destination": "guides/form.md",
 			"executable": false,
-			"digest": "5de06dc0090d33cd148dde0f7a1a7cf5ad5025a9be1957a7193b4712d86862ab"
+			"digest": "18983bc997ee8212251bf6608002ef6032df6aa04fcec102cfab80bbebf01a0b"
 		},
 		{
 			"storage": "guides/foundry.md",
 			"destination": "guides/foundry.md",
 			"executable": false,
-			"digest": "8d1c49f0ae361ec8f54be454d9b210c1f4f997eaf6d5c14a2b8c37986ea8fc22"
+			"digest": "9335de93aa8ad4a4aec8386e5ad73f858dea1ca2586344d9d3b735e29ecab60d"
 		},
 		{
 			"storage": "guides/guide.md",
 			"destination": "guides/guide.md",
 			"executable": false,
-			"digest": "f31d2ce51fdc0856ad09d992a1f18f3acf433f2645b49f63681403fcdabc70ca"
+			"digest": "c010300b1a5881a55484e947a96847f35a2f64d1db41b08ab164192030567475"
 		},
 		{
 			"storage": "guides/html.md",
 			"destination": "guides/html.md",
 			"executable": false,
-			"digest": "f6667c772180b9e9db12fa2a0e0991fbf8daaadc38f42a080dd87ebc13a5e4e4"
+			"digest": "1e6bf8b41e4c8cc6f7b880a7d2da47f5291c2fb389f96de70665293fcf5b0682"
 		},
 		{
 			"storage": "guides/image.md",
@@ -1384,7 +1384,7 @@
 			"storage": "guides/infer.md",
 			"destination": "guides/infer.md",
 			"executable": false,
-			"digest": "698ce97474a0c4ce57b94298562277e34d9f3d606313e92586c303a260413c8c"
+			"digest": "418e06477908e6e0107b371f3e335402bd7458453dadf37348793cb3b24fb5b5"
 		},
 		{
 			"storage": "guides/intake.md",
@@ -1408,13 +1408,13 @@
 			"storage": "guides/lsp.md",
 			"destination": "guides/lsp.md",
 			"executable": false,
-			"digest": "28b677ed300548506096091bdbfec0c607d4dea8cea7053b72876197826d4174"
+			"digest": "299ba46d3a0834471d236fb89e88e2c71d0f9a1336fa30de7683706c644b40b7"
 		},
 		{
 			"storage": "guides/markdown.md",
 			"destination": "guides/markdown.md",
 			"executable": false,
-			"digest": "13a3f1a6be49bd34dd5cfaeeaf2e21683ea5d35001b7a55d78d5697ba40000e1"
+			"digest": "e2901332879d8ae82c002295806397eb9c8b1eb04ddf060b163ba3b0e1cc506b"
 		},
 		{
 			"storage": "guides/mcp.md",
@@ -1468,7 +1468,7 @@
 			"storage": "guides/probe.md",
 			"destination": "guides/probe.md",
 			"executable": false,
-			"digest": "101bb7d39130f8f8a8224d65e4066cc758a4644cb248bc2c553df99f7ffa4c5b"
+			"digest": "a17a476a4f3f2526acee7177ec803399f366238b76f5dbee61094efb7806188c"
 		},
 		{
 			"storage": "guides/process.md",
@@ -1522,7 +1522,7 @@
 			"storage": "guides/scaffold.md",
 			"destination": "guides/scaffold.md",
 			"executable": false,
-			"digest": "41a9ee0b702708f42fa0a92bc3e898d3a1e1a1168ad04f6deb45d02c7c7ba686"
+			"digest": "45cd83ddac795400016197ade7f741f396a88155286312554ce426b9f317dbb9"
 		},
 		{
 			"storage": "guides/sea.md",
@@ -1666,19 +1666,19 @@
 			"storage": "tests/config.test.ts",
 			"destination": "tests/config.test.ts",
 			"executable": false,
-			"digest": "bea094d20b70456c2ad5a8f7819e90a68b9306947e5bb86034871003cf7a5cce"
+			"digest": "81b67783751a4a353b6204820382f69d71df0ef8f280418315c81c097098d3b0"
 		},
 		{
 			"storage": "tests/policy.test.ts",
 			"destination": "tests/policy.test.ts",
 			"executable": false,
-			"digest": "bd04aaa250000269377e78e1df0d3ecabe4810082869fffce474eabbf9f6c4fe"
+			"digest": "8cd53f975597a04da48fc1710ab4ae567f8485f69619919986dfc5f4a1e9fc42"
 		},
 		{
 			"storage": "tests/setupPolicy.ts",
 			"destination": "tests/setupPolicy.ts",
 			"executable": false,
-			"digest": "f90739538a56deff2058ff97baabfada3a5969445241889ddf3cd156b9c1db27"
+			"digest": "c612c2652a9e04b8b7c89418b85a0e31d478c375262cc02e70db72aaff1284b4"
 		}
 	],
 	"roots": [
@@ -1755,5 +1755,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "0cbf9d9fe9104aae23bdd0b5ea1c80d2be74f1ebac45e7f613628959e40ed461"
+	"digest": "09fce520b8eff80131ff3cc46e3e09db3ddef37147d68cd29bdef28c14245cc7"
 }

@@ -3249,7 +3249,7 @@ export function buildTargetAudit(
 		.map((path): ArtifactFinding => {
 			const observed = readFileHex(target, path)
 			return observed === undefined
-				? { path, group: 'docs', ownership: 'content', drift: 'missing' }
+				? { path, group: 'docs', ownership: 'content', drift: 'absent' }
 				: {
 						path,
 						group: 'docs',
@@ -4631,7 +4631,7 @@ export const AUDIT_EXIT_CASES: readonly TestAuditCase[] = [
 		label: 'an aligned target carrying an advisory',
 		audit: {
 			findings: [{ path: 'AGENTS.md', group: 'docs', ownership: 'birth', drift: 'aligned' }],
-			questions: [buildQuestion({ blocking: false })],
+			questions: [buildQuestion({ fatal: false })],
 		},
 		clean: true,
 	},
@@ -5006,7 +5006,7 @@ export const DECLARATION_CASES: readonly TestDeclarationCase[] = Object.freeze([
 			// compiles, and it is the class the previous instrument could not reach.
 			[
 				"const blueprint = createBlueprint('router', { src: ['core'] })",
-				"new Compiler().audit(blueprint, {}).findings.every(({ drift }) => drift === 'missing') // true",
+				"new Compiler().audit(blueprint, {}).findings.every(({ drift }) => drift === 'absent') // true",
 			].join('\n'),
 			// A statement rather than an expression, which the rule excludes.
 			"if (isArtifactGroup('manifest')) inferArtifactGroup('AGENTS.md') // 'docs'",
@@ -9583,7 +9583,7 @@ export function buildLiveFiles(...texts: readonly string[]): HostFile[] {
  * @returns A missing row for the dependency sync script.
  */
 export function buildMissingFile(): HostFile {
-	return { path: 'scripts/deps.sh', lookup: 'missing', note: 'none' }
+	return { path: 'scripts/deps.sh', lookup: 'absent', note: 'none' }
 }
 
 /**
@@ -10369,15 +10369,15 @@ export async function observeGitQueryCases(): Promise<{
 			lifecycle: [
 				{
 					label: 'running read is refused while in flight',
-					subject: { from: 'running', event: 'read', healthy: true },
+					subject: { from: 'active', event: 'read', healthy: true },
 					observed: {
-						to: 'running',
+						to: 'active',
 						outcome: duplicateRunning === 'INVALID' ? 'refused' : 'started',
 					},
 				},
 				{
 					label: 'running refuse aborts controller and fails query',
-					subject: { from: 'running', event: 'refuse', healthy: false },
+					subject: { from: 'active', event: 'refuse', healthy: false },
 					observed: {
 						to:
 							duplicateAborted === 'INVALID' &&
@@ -10391,7 +10391,7 @@ export async function observeGitQueryCases(): Promise<{
 				},
 				{
 					label: 'running clean exit transitions to completed',
-					subject: { from: 'running', event: 'exit', healthy: true },
+					subject: { from: 'active', event: 'exit', healthy: true },
 					observed: {
 						to: cleanRecords.includes('tracked.txt') ? 'completed' : 'failed',
 						outcome: 'completed',
@@ -10399,7 +10399,7 @@ export async function observeGitQueryCases(): Promise<{
 				},
 				{
 					label: 'running nonzero exit transitions to failed',
-					subject: { from: 'running', event: 'exit', healthy: false },
+					subject: { from: 'active', event: 'exit', healthy: false },
 					observed: {
 						to: nonZeroCode === 'TARGET' ? 'failed' : 'completed',
 						outcome: 'failed',
@@ -10558,7 +10558,7 @@ export function observeMaterializerCases(): {
 					{
 						name: '@orkestrel/stale-missing',
 						path: 'guides/stale-on-missing.md',
-						lookup: 'missing',
+						lookup: 'absent',
 						note: 'missing',
 						observed: contentToHex('# Local stale missing\n'),
 					},
@@ -10572,7 +10572,7 @@ export function observeMaterializerCases(): {
 					{
 						name: '@orkestrel/unhosted',
 						path: 'guides/unhosted.md',
-						lookup: 'missing',
+						lookup: 'absent',
 						note: 'missing',
 					},
 				],
@@ -10626,7 +10626,7 @@ export function observeMaterializerCases(): {
 					},
 					{
 						label: 'presence missing written',
-						subject: { verb: 'repair', ownership: 'presence', drift: 'missing' },
+						subject: { verb: 'repair', ownership: 'presence', drift: 'absent' },
 						observed: {
 							action: repaired.written.includes(presenceArtifact.path) ? 'write' : 'skip',
 						},
@@ -10662,13 +10662,13 @@ export function observeMaterializerCases(): {
 					},
 					{
 						label: 'birth missing unreachable',
-						subject: { verb: 'repair', ownership: 'birth', drift: 'missing' },
+						subject: { verb: 'repair', ownership: 'birth', drift: 'absent' },
 						observed: {
 							action: matchesArtifactDriftReachability('birth', {
 								path: birthArtifact.path,
 								group: birthArtifact.group,
 								ownership: 'birth',
-								drift: 'missing',
+								drift: 'absent',
 							})
 								? 'write'
 								: 'unreachable',
@@ -10736,7 +10736,7 @@ export function observeMaterializerCases(): {
 					},
 					{
 						label: 'missing stale keeps local copy',
-						subject: { verb: 'mirror', lookup: 'missing', observed: 'stale', hosted: false },
+						subject: { verb: 'mirror', lookup: 'absent', observed: 'stale', hosted: false },
 						observed: {
 							action: mirrorResult.skipped.includes('guides/stale-on-missing.md')
 								? 'skip'
@@ -10754,7 +10754,7 @@ export function observeMaterializerCases(): {
 					},
 					{
 						label: 'missing absent unhosted skips',
-						subject: { verb: 'mirror', lookup: 'missing', observed: 'absent', hosted: false },
+						subject: { verb: 'mirror', lookup: 'absent', observed: 'absent', hosted: false },
 						observed: {
 							action: mirrorResult.skipped.includes('guides/unhosted.md') ? 'skip' : 'hosted',
 						},

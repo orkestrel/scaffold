@@ -231,7 +231,7 @@ function stepStack(stack: readonly Frame[], indent: number, key: string): readon
     a fold whose record carries text.
 - **Reading.** Keep a fold whose step returns its carried text with a part appended (**Derivation**):
   `text + part`, a template that opens with the carried text, a helper that appends to it such as
-  `joinThinking(joined, part)`, or a returned record whose text field extends the carried one. Drop a
+  `joinThought(joined, part)`, or a returned record whose text field extends the carried one. Drop a
   fold whose step replaces a range of a fixed source text.
 
 Hit fixture, `derivation.text.hit.ts`:
@@ -239,17 +239,17 @@ Hit fixture, `derivation.text.hit.ts`:
 ```ts
 function foldBlock(lines: readonly string[]): string {
 	return lines.reduce(
-		(running, line) =>
+		(current, line) =>
 			line === ''
-				? { text: running.text, blanks: running.blanks + 1 }
+				? { text: current.text, blanks: current.blanks + 1 }
 				: {
 						text:
-							running.text +
-							(running.text === ''
+							current.text +
+							(current.text === ''
 								? ''
-								: running.blanks === 0
+								: current.blanks === 0
 									? ' '
-									: '\n'.repeat(running.blanks)) +
+									: '\n'.repeat(current.blanks)) +
 							line,
 						blanks: 0,
 					},
@@ -263,7 +263,7 @@ function renderLines(lines: readonly string[]): string {
 
 function joinPasses(passes: readonly Pass[]): string | undefined {
 	return passes.reduce<string | undefined>(
-		(joined, pass) => (pass.thinking === undefined ? joined : joinThinking(joined, pass.thinking)),
+		(joined, pass) => (pass.thought === undefined ? joined : joinThought(joined, pass.thought)),
 		undefined,
 	)
 }
@@ -361,9 +361,9 @@ function declares(tokens: readonly Token[], name: string): boolean {
 	return collectEdits(tokens).some((edit) => edit.name === name)
 }
 
-function establish(missing: readonly string[], located: Anchor): Established {
+function establish(absent: readonly string[], located: Anchor): Established {
 	const created: Anchor[] = []
-	for (const segment of [...missing].reverse()) {
+	for (const segment of [...absent].reverse()) {
 		const anchor = created.at(-1) ?? located
 		if (!matchesAnchor(anchor)) {
 			throw new Error(`The directory at ${anchor.path} changed while writing.`)
@@ -536,12 +536,12 @@ Hit fixture, `exemptions.traversal.hit.ts`:
 ```ts
 function resolveRealPath(path: string): string | undefined {
 	const trail = [resolve(path)]
-	const pending: string[] = []
+	const segments: string[] = []
 	for (const [depth, current] of trail.entries()) {
 		if (depth > MAX_PATH_DEPTH) break
 		const real = attempt(() => realpathSync(current))
 		if (real.success) {
-			return pending.reduce((physical, segment) => join(physical, segment), real.value)
+			return segments.reduce((physical, segment) => join(physical, segment), real.value)
 		}
 		const status = attempt(() => lstatSync(current))
 		if (status.success) {
@@ -551,7 +551,7 @@ function resolveRealPath(path: string): string | undefined {
 		}
 		const parent = dirname(current)
 		if (parent === current) return undefined
-		pending.unshift(relative(parent, current))
+		segments.unshift(relative(parent, current))
 		trail.push(parent)
 	}
 	return undefined
@@ -575,10 +575,10 @@ Clear fixture, `exemptions.traversal.clear.ts`:
 
 ```ts
 function listFiles(root: string): readonly string[] {
-	const pending = [{ full: root, path: '' }]
+	const stack = [{ full: root, path: '' }]
 	const entries: Array<{ readonly path: string; readonly file: boolean }> = []
-	while (pending.length > 0) {
-		const current = pending.pop()
+	while (stack.length > 0) {
+		const current = stack.pop()
 		if (current === undefined) break
 		const handle = opendirSync(current.full)
 		for (;;) {
@@ -587,7 +587,7 @@ function listFiles(root: string): readonly string[] {
 			const path = current.path === '' ? entry.name : `${current.path}/${entry.name}`
 			const file = !entry.isDirectory() || entry.isSymbolicLink()
 			entries.push({ path, file })
-			if (!file) pending.push({ full: join(current.full, entry.name), path })
+			if (!file) stack.push({ full: join(current.full, entry.name), path })
 		}
 		handle.closeSync()
 	}
@@ -613,10 +613,10 @@ function scanAmendments(
 }
 
 function validateRuntime(instrument: string, roots: readonly string[]): void {
-	const pending = [instrument]
+	const stack = [instrument]
 	const visited = new Set<string>()
-	while (pending.length > 0) {
-		const root = pending.pop()
+	while (stack.length > 0) {
+		const root = stack.pop()
 		if (root === undefined || visited.has(root)) continue
 		visited.add(root)
 		if (!roots.includes(root)) throw new Error(`Profile roots omit a runtime dependency: ${root}`)
@@ -625,7 +625,7 @@ function validateRuntime(instrument: string, roots: readonly string[]): void {
 		if (!isRecord(value) || !isRecord(value.dependencies)) continue
 		const resolver = createRequire(manifest)
 		for (const dependency of Object.keys(value.dependencies))
-			pending.push(dirname(realpathSync(resolver.resolve(`${dependency}/package.json`))))
+			stack.push(dirname(realpathSync(resolver.resolve(`${dependency}/package.json`))))
 	}
 }
 
@@ -688,7 +688,7 @@ function placeMember(
 ): ReadonlySet<string> {
 	const known = settled?.get(id)
 	if (known !== undefined) return known
-	const sides = (input.amending.get(id) ?? []).filter((side) => side !== id && !seen.has(side))
+	const sides = (input.amendments.get(id) ?? []).filter((side) => side !== id && !seen.has(side))
 	const keys = new Set(
 		sides.flatMap((side) => [...placeMember(input, side, new Set([...seen, id]), settled)]),
 	)
@@ -703,7 +703,7 @@ function listCollected(
 	const key = JSON.stringify(args)
 	const cached = cache.get(key)
 	if (cached !== undefined) return cached
-	const collected = runListing(args)
+	const collected = readEntries(args)
 	if (collected === undefined) return undefined
 	cache.set(key, collected)
 	return collected
@@ -744,21 +744,21 @@ function buildOptions(strict: boolean, legacy: boolean): BuildOptions {
 Clear fixture, `exemptions.branches.clear.ts`:
 
 ```ts
-function collectQuestions(target: string, writing: boolean): readonly Question[] {
+function collectQuestions(target: string, writes: boolean): readonly Question[] {
 	const questions: Question[] = []
 	if (hasVueComponents(target)) {
 		questions.push({
 			field: 'extensions',
 			message:
 				'Move Vue components from app/browser to app/vue before regenerating this workspace.',
-			blocking: writing,
+			fatal: writes,
 		})
 	}
-	if (!writing) {
+	if (!writes) {
 		const script = readScriptQuestion(target)
 		if (script !== undefined) questions.push(script)
 	}
-	const project = readProjectQuestion(target, writing)
+	const project = readProjectQuestion(target, writes)
 	if (project !== undefined) questions.push(project)
 	return questions
 }
@@ -841,25 +841,25 @@ interface CopyFrame {
 function captureValue(
 	value: unknown,
 	copies: Map<object, Record<string, unknown>>,
-	pending: CopyFrame[],
+	queue: CopyFrame[],
 ): unknown {
 	if (typeof value !== 'object' || value === null) return value
 	const known = copies.get(value)
 	if (known !== undefined) return known
 	const copy: Record<string, unknown> = { __proto__: null }
 	copies.set(value, copy)
-	pending.push({ source: value, copy })
+	queue.push({ source: value, copy })
 	return copy
 }
 
 function cloneGraph(root: object): unknown {
 	const copies = new Map<object, Record<string, unknown>>()
-	const pending: CopyFrame[] = []
-	const clone = captureValue(root, copies, pending)
-	for (const frame of pending) {
+	const queue: CopyFrame[] = []
+	const clone = captureValue(root, copies, queue)
+	for (const frame of queue) {
 		for (const key of Object.keys(frame.source)) {
 			Object.defineProperty(frame.copy, key, {
-				value: captureValue(Reflect.get(frame.source, key), copies, pending),
+				value: captureValue(Reflect.get(frame.source, key), copies, queue),
 				enumerable: true,
 			})
 		}
@@ -882,12 +882,12 @@ Hit fixture, `percall.builtins.hit.ts`:
 
 ```ts
 async function readAll(urls: readonly string[]): Promise<readonly string[]> {
-	const budget = { remaining: BUDGET_BYTES }
+	const budget = { left: BUDGET_BYTES }
 	return Promise.all(
 		urls.map(async (url) => {
 			const body = await fetchText(url)
-			budget.remaining -= body.length
-			if (budget.remaining < 0) throw new Error(`The read of ${url} spent the byte allowance`)
+			budget.left -= body.length
+			if (budget.left < 0) throw new Error(`The read of ${url} spent the byte allowance`)
 			return body
 		}),
 	)
@@ -1087,15 +1087,15 @@ class Worker {
 }
 
 class Conversation {
-	#pending: Promise<unknown> | undefined
+	#queue: Promise<unknown> | undefined
 
 	compact(summarize: Summarizer): Promise<Section | undefined> {
-		const previous = this.#pending
+		const previous = this.#queue
 		const fold = this.#fold(previous, summarize)
-		const pending = Promise.allSettled([previous, fold])
-		this.#pending = pending
-		void pending.then(() => {
-			if (this.#pending === pending) this.#pending = undefined
+		const queue = Promise.allSettled([previous, fold])
+		this.#queue = queue
+		void queue.then(() => {
+			if (this.#queue === queue) this.#queue = undefined
 		})
 		return fold
 	}
@@ -1223,17 +1223,17 @@ Clear fixture, `resets.ban.clear.ts`:
 
 ```ts
 class Channel {
-	#waiting: Array<() => void> = []
+	#waiters: Array<() => void> = []
 
 	#signal(): void {
-		const waiting = this.#waiting
-		this.#waiting = []
-		for (const wake of waiting) wake()
+		const waiters = this.#waiters
+		this.#waiters = []
+		for (const wake of waiters) wake()
 	}
 
 	#park(): Promise<void> {
 		return new Promise<void>((resolve) => {
-			this.#waiting = [...this.#waiting, resolve]
+			this.#waiters = [...this.#waiters, resolve]
 		})
 	}
 }
@@ -1249,16 +1249,16 @@ class ConversationManager {
 }
 
 class Conversation {
-	readonly #rolling: boolean
+	readonly #single: boolean
 	#sections: readonly Section[] = []
 
-	constructor(rolling: boolean) {
-		this.#rolling = rolling
+	constructor(single: boolean) {
+		this.#single = single
 	}
 
 	async #fold(summarize: Summarizer, slice: readonly Message[]): Promise<Section> {
 		const section: Section = { summary: await summarize(slice), messages: slice }
-		this.#sections = this.#rolling ? [section] : [...this.#sections, section]
+		this.#sections = this.#single ? [section] : [...this.#sections, section]
 		return section
 	}
 }
@@ -1301,10 +1301,10 @@ Hit fixture, `bound.field.hit.ts`:
 ```ts
 class AgentScript {
 	readonly #goals = new Set<ScriptGoal>()
-	readonly #serving = new Set<ScriptedResponse>()
+	readonly #active = new Set<ScriptedResponse>()
 
 	prepare(plan: Plan): void {
-		if (this.#serving.size !== 0) throw new Error('Cannot replace a running scripted workload')
+		if (this.#active.size !== 0) throw new Error('Cannot replace a running scripted workload')
 		if (this.#goals.size !== 0) throw new Error('Scripted goal is already prepared')
 		this.#goals.add(new ScriptGoal(plan))
 	}
@@ -1317,11 +1317,11 @@ class AgentScript {
 		const [goal] = this.#goals
 		if (goal === undefined) throw new Error('Scripted provider is unavailable')
 		const response = goal.take()
-		this.#serving.add(response)
+		this.#active.add(response)
 		try {
 			return await respond(messages, response)
 		} finally {
-			this.#serving.delete(response)
+			this.#active.delete(response)
 		}
 	}
 }
@@ -1330,8 +1330,8 @@ class AgentTrace {
 	readonly #goals = new Set<TraceGoal>()
 
 	get goal(): string | undefined {
-		const [running] = this.#goals
-		return running?.goal
+		const [active] = this.#goals
+		return active?.goal
 	}
 
 	start(goal: string): void {
@@ -1340,12 +1340,12 @@ class AgentTrace {
 	}
 
 	async flush(evidence: EvidenceSink): Promise<void> {
-		const [running] = this.#goals
-		if (running === undefined) return
+		const [active] = this.#goals
+		if (active === undefined) return
 		try {
-			await running.flush(evidence)
+			await active.flush(evidence)
 		} finally {
-			this.#goals.delete(running)
+			this.#goals.delete(active)
 		}
 	}
 }
@@ -1359,19 +1359,19 @@ class ProcessSession {
 
 	async execute(goal: Goal, context: GoalContext): Promise<Product> {
 		if (this.#goals.size !== 0) throw new Error('The process cannot execute in its current state')
-		const running = new ProcessGoal(context)
-		this.#goals.add(running)
+		const active = new ProcessGoal(context)
+		this.#goals.add(active)
 		try {
 			return await request('goal', goal)
 		} finally {
-			this.#goals.delete(running)
+			this.#goals.delete(active)
 		}
 	}
 
 	async #handle(operation: Operation): Promise<Reply> {
-		const [running] = this.#goals
-		if (running === undefined) throw new Error('The worker requested work outside a goal')
-		return running.context.meter.admit(operation)
+		const [active] = this.#goals
+		if (active === undefined) throw new Error('The worker requested work outside a goal')
+		return active.context.meter.admit(operation)
 	}
 }
 
@@ -1490,15 +1490,15 @@ class ProcessSession {
 }
 
 class Conversation {
-	#pending: Promise<unknown> | undefined
+	#queue: Promise<unknown> | undefined
 
 	compact(summarize: Summarizer): Promise<Section | undefined> {
-		const previous = this.#pending
+		const previous = this.#queue
 		const fold = this.#fold(previous, summarize)
-		const pending = Promise.allSettled([previous, fold])
-		this.#pending = pending
-		void pending.then(() => {
-			if (this.#pending === pending) this.#pending = undefined
+		const queue = Promise.allSettled([previous, fold])
+		this.#queue = queue
+		void queue.then(() => {
+			if (this.#queue === queue) this.#queue = undefined
 		})
 		return fold
 	}
@@ -1526,16 +1526,16 @@ class AgentTrace {
 	}
 
 	async flush(evidence: EvidenceSink): Promise<void> {
-		const [running] = this.#goals
-		if (running === undefined) return
+		const [active] = this.#goals
+		if (active === undefined) return
 		if (this.#flushes.size !== 0) throw new Error('Trace flush is already pending')
-		const flushing = running.flush(evidence)
-		this.#flushes.add(flushing)
+		const flush = active.flush(evidence)
+		this.#flushes.add(flush)
 		try {
-			await flushing
+			await flush
 		} finally {
-			this.#goals.delete(running)
-			this.#flushes.delete(flushing)
+			this.#goals.delete(active)
+			this.#flushes.delete(flush)
 		}
 	}
 }
@@ -1667,19 +1667,19 @@ class ProcessSession {
 
 	async execute(goal: Goal, context: GoalContext): Promise<Product> {
 		if (this.#goals.size !== 0) throw new Error('The process cannot execute in its current state')
-		const running = new ProcessGoal(context)
-		this.#goals.add(running)
+		const active = new ProcessGoal(context)
+		this.#goals.add(active)
 		try {
 			return await request('goal', goal)
 		} finally {
-			this.#goals.delete(running)
+			this.#goals.delete(active)
 		}
 	}
 
 	async #handle(operation: Operation): Promise<Reply> {
-		const [running] = this.#goals
-		if (running === undefined) throw new Error('The worker requested work outside a goal')
-		return running.context.meter.admit(operation)
+		const [active] = this.#goals
+		if (active === undefined) throw new Error('The worker requested work outside a goal')
+		return active.context.meter.admit(operation)
 	}
 }
 ```

@@ -410,7 +410,7 @@ export class CLI implements CLIInterface {
 				if (inventory !== undefined && inventory.lookup !== 'found') {
 					this.#say(`Surface record fell to the floor inventory: ${inventory.note}.`)
 				}
-				for (const collision of collisions.filter(({ standing }) => standing === 'error')) {
+				for (const collision of collisions.filter(({ status }) => status === 'error')) {
 					this.#say(
 						`Surface collision ${JSON.stringify(collision.name.slice(0, 512))}: ${collision.owners.map((owner) => JSON.stringify(owner.slice(0, 512))).join(', ')}. Rename the declaration outside its owning package or reuse the owner's export.`,
 					)
@@ -426,10 +426,10 @@ export class CLI implements CLIInterface {
 					)
 				}
 				this.#say(
-					`${String(collisions.filter(({ standing }) => standing === 'recorded').length)} recorded collisions, ${String(collisions.filter(({ standing }) => standing === 'closed').length)} closed collisions.`,
+					`${String(collisions.filter(({ status }) => status === 'recorded').length)} recorded collisions, ${String(collisions.filter(({ status }) => status === 'closed').length)} closed collisions.`,
 				)
 			}
-			return collisions.some(({ standing }) => standing === 'error') ||
+			return collisions.some(({ status }) => status === 'error') ||
 				conflicts.length > 0 ||
 				claims.some(({ source }) => source === 'unread') ||
 				(upstream !== undefined &&
@@ -952,11 +952,11 @@ export class CLI implements CLIInterface {
 						)
 					}
 				}
-				const remaining = new Set(
+				const left = new Set(
 					renderManifestEntries(manifestToEntries(this.#manifest(target), entries)),
 				)
 				for (const line of renderManifestEntries(absent)) {
-					if (!remaining.has(line)) this.#say(`Inserted ${line} in package.json.`)
+					if (!left.has(line)) this.#say(`Inserted ${line} in package.json.`)
 				}
 				if (remainder.note !== undefined) this.#warn(remainder.note)
 			}
@@ -1251,7 +1251,7 @@ export class CLI implements CLIInterface {
 		const unpublished = filterUnpublished(releases)
 		const absent = releases.filter(
 			(release) =>
-				(release.lookup === 'missing' || release.lookup === 'unmatched') &&
+				(release.lookup === 'absent' || release.lookup === 'unmatched') &&
 				!unpublished.includes(release),
 		)
 		if (absent.length > 0) {
@@ -1569,10 +1569,10 @@ export class CLI implements CLIInterface {
 	#projectQuestion(
 		target: string,
 		blueprint: Blueprint,
-		writing = false,
+		writes = false,
 	): TargetQuestion | undefined {
 		const text = this.#manifest(target)
-		const writable = writing
+		const writable = writes
 			? manifestToWritableScripts(text, blueprint)
 			: blueprintToWritableScripts(blueprint)
 		const manifest = replaceManifestScripts(text, writable) ?? text
@@ -1582,35 +1582,35 @@ export class CLI implements CLIInterface {
 		const publishes = !isRecord(parsed) || parsed.private !== true
 		const gates = publishes ? ['test', 'prepublishOnly'] : ['test']
 		const gateNames = gates.join(' or ')
-		const readings = Object.values(scripts)
+		const reads = Object.values(scripts)
 			.filter((script): script is string => isString(script) && script.includes('vitest'))
 			.map((script) => scriptToInvocations(script))
-		const unresolved = readings.some((invocations) => invocations === undefined)
-		const absent = new Set(
-			readings
+		const unresolved = reads.some((invocations) => invocations === undefined)
+		const unregistered = new Set(
+			reads
 				.flatMap((invocations) => invocations?.projects ?? [])
 				.filter((project) => !planned.has(project)),
 		)
-		const projects = [...absent].sort()
+		const projects = [...unregistered].sort()
 		if (unresolved) {
 			return {
 				field: 'projects',
-				message: `The manifest at ${target} contains a Vitest project expression that cannot be resolved statically.${projects.length === 0 ? '' : ` It also names projects the planned vite.config.ts does not register: ${projects.join(', ')}.`} ${writing ? 'The configs group is blocked. Replace the expression with a literal --project value before selecting configs, or exclude configs from --groups.' : 'Replace it with a literal --project value before relying on the planned configuration.'}`,
-				blocking: false,
+				message: `The manifest at ${target} contains a Vitest project expression that cannot be resolved statically.${projects.length === 0 ? '' : ` It also names projects the planned vite.config.ts does not register: ${projects.join(', ')}.`} ${writes ? 'The configs group is blocked. Replace the expression with a literal --project value before selecting configs, or exclude configs from --groups.' : 'Replace it with a literal --project value before relying on the planned configuration.'}`,
+				fatal: false,
 				groups: ['configs'],
 			}
 		}
 		if (projects.length > 0) {
 			return {
 				field: 'projects',
-				message: writing
+				message: writes
 					? `The configs group is blocked because the manifest at ${target} names ${projects.length === 1 ? 'a Vitest project' : 'Vitest projects'} the planned vite.config.ts does not register: ${projects.join(', ')}. Remove the ${projects.length === 1 ? 'script that names it' : 'scripts that name them'} before selecting configs, or exclude configs from --groups.`
 					: `The manifest at ${target} names ${projects.length === 1 ? 'a Vitest project' : 'Vitest projects'} the planned configuration does not register: ${projects.join(', ')}. Add ${projects.length === 1 ? 'the project' : 'each project'} to vite.config.ts or remove the ${projects.length === 1 ? 'script that names it' : 'scripts that name them'}.`,
-				blocking: false,
+				fatal: false,
 				groups: ['configs'],
 			}
 		}
-		if (!writing) {
+		if (!writes) {
 			const paths = new Set(
 				blueprintToConfigArtifacts(blueprint).map((artifact) =>
 					resolveContainedPath(target, artifact.path),
@@ -1629,7 +1629,7 @@ export class CLI implements CLIInterface {
 				return {
 					field: 'projects',
 					message: `The manifest at ${target} names a Vitest configuration the plan does not emit and the target does not hold: ${configurations.join(', ')}. Add the configuration, or remove the script that names it and its invocation from the test chain.`,
-					blocking: false,
+					fatal: false,
 					groups: ['configs'],
 				}
 			}
@@ -1679,17 +1679,17 @@ export class CLI implements CLIInterface {
 		if (unreadable.size > 0) {
 			return {
 				field: 'projects',
-				message: `The manifest at ${target} contains a ${gateNames} chain that cannot be resolved statically. ${writing ? 'The configs group is blocked. Replace it with literal npm run script names before selecting configs, or exclude configs from --groups.' : 'Replace it with literal npm run script names before relying on the planned configuration.'}`,
-				blocking: false,
+				message: `The manifest at ${target} contains a ${gateNames} chain that cannot be resolved statically. ${writes ? 'The configs group is blocked. Replace it with literal npm run script names before selecting configs, or exclude configs from --groups.' : 'Replace it with literal npm run script names before relying on the planned configuration.'}`,
+				fatal: false,
 				groups: ['configs'],
 			}
 		}
-		const missing = [...expectedLines]
+		const absent = [...expectedLines]
 			.filter(([project]) => !reachable.has(project))
 			.sort(([left], [right]) => left.localeCompare(right))
-		const ungated = missing.filter(([project]) => isString(scripts[`test:${project}`]))
+		const ungated = absent.filter(([project]) => isString(scripts[`test:${project}`]))
 		if (ungated.length === 0) {
-			if (publishes && !writing) {
+			if (publishes && !writes) {
 				const helpers = [
 					...new Set([
 						...[...chains.values()].flatMap((chain) =>
@@ -1702,30 +1702,30 @@ export class CLI implements CLIInterface {
 				].sort()
 				if (helpers.length > 0) {
 					const invocations = [
-						...new Map([...chains.values()].flatMap((chain) => [...chain.readings])),
+						...new Map([...chains.values()].flatMap((chain) => [...chain.invocations])),
 					]
-						.filter(([, reading]) =>
-							reading.projects.some((project) => /^(app|journey)(:|$)/u.test(project)),
+						.filter(([, read]) =>
+							read.projects.some((project) => /^(app|journey)(:|$)/u.test(project)),
 						)
 						.map(([name]) => `${name}: ${scripts[name]}`)
 					return {
 						field: 'projects',
 						message: `The publishing manifest at ${target} reaches application or journey suites from ${gateNames}: ${helpers.join(', ')}.${invocations.length > 0 ? ` Reached invocations: ${invocations.join('; ')}.` : ''} Remove their invocations from the gate chains and run them on demand.`,
-						blocking: false,
+						fatal: false,
 						groups: ['configs'],
 					}
 				}
 			}
 			if (
 				!publishes &&
-				!writing &&
+				!writes &&
 				expected['test:journey'] !== undefined &&
 				!chains.get('test')?.visited.has('test:journey')
 			) {
 				return {
 					field: 'projects',
 					message: `The manifest at ${target} does not invoke npm run test:journey from its test chain. Add npm run test:journey after the vitest run step that selects the application projects.`,
-					blocking: false,
+					fatal: false,
 					groups: ['configs'],
 				}
 			}
@@ -1737,7 +1737,7 @@ export class CLI implements CLIInterface {
 		const direct = names.map((project) => `test:${project}`)
 		// Over a writable predecessor chain a write closes the gap itself, so the
 		// remedy names that write rather than asking for a hand edit it replaces.
-		const rewrites = writing
+		const rewrites = writes
 			? []
 			: manifestToWritableScripts(text, blueprint)
 					.filter(({ name }) => name === 'test' || name === 'test:src')
@@ -1779,8 +1779,8 @@ export class CLI implements CLIInterface {
 				]
 		return {
 			field: 'projects',
-			message: `${writing ? 'The configs group is blocked because the' : 'The'} manifest at ${target} does not reach ${names.length === 1 ? 'a Vitest project' : 'Vitest projects'} the planned configuration registers: ${names.join(', ')}. No chain from ${gateNames} invokes ${names.length === 1 ? 'it' : 'them'}. ${remedies.filter((remedy) => remedy !== '').join(' ')}${writing ? ' Exclude configs from --groups to write another group.' : ''}`,
-			blocking: false,
+			message: `${writes ? 'The configs group is blocked because the' : 'The'} manifest at ${target} does not reach ${names.length === 1 ? 'a Vitest project' : 'Vitest projects'} the planned configuration registers: ${names.join(', ')}. No chain from ${gateNames} invokes ${names.length === 1 ? 'it' : 'them'}. ${remedies.filter((remedy) => remedy !== '').join(' ')}${writes ? ' Exclude configs from --groups to write another group.' : ''}`,
+			fatal: false,
 			groups: ['configs'],
 		}
 	}
@@ -1801,14 +1801,14 @@ export class CLI implements CLIInterface {
 			return {
 				field: 'scripts',
 				message: `The manifest at ${target} declares a build chain the audit could not read literally, so it cannot confirm that npm run build reaches the planned script build:app:barrel. The unreadable scripts are ${[...chain.unreadable].sort().join(', ')}, because each command is not a literal sequence of npm run scripts. Replace each with literal npm run script names.`,
-				blocking: false,
+				fatal: false,
 				groups: ['manifest'],
 			}
 		}
 		return {
 			field: 'scripts',
 			message: `The manifest at ${target} does not reach the planned script build:app:barrel from build, so npm run build does not emit dist/app/server/index.js. Invoke npm run build:app:barrel from the build chain, after npm run build:app:server.`,
-			blocking: false,
+			fatal: false,
 			groups: ['manifest'],
 		}
 	}
@@ -1818,15 +1818,15 @@ export class CLI implements CLIInterface {
 	#entryQuestion(target: string, blueprint: Blueprint): TargetQuestion | undefined {
 		const text = this.#manifest(target)
 		const planned = blueprintToEntries(blueprint)
-		const missing = manifestToEntries(text, planned)
-		const lines = renderManifestEntries(missing)
+		const absent = manifestToEntries(text, planned)
+		const lines = renderManifestEntries(absent)
 		if (lines.length === 0) return undefined
 		const single = lines.length === 1
-		const refusals = describeEntryRefusal(text, missing)
+		const refusals = describeEntryRefusal(text, absent)
 		return {
 			field: 'entries',
 			message: `The manifest at ${target} does not declare ${single ? 'a planned entry' : 'planned entries'}: ${lines.join(', ')}. ${refusals.length > 0 ? `Overwrite cannot insert ${single ? 'it' : 'them'}, because ${refusals.join('; and ')}. Then run overwrite, or add ${single ? 'it' : 'each one'} to package.json by hand.` : `Run overwrite to insert ${single ? 'it' : 'each one'}, or add ${single ? 'it' : 'each one'} to package.json by hand.`}`,
-			blocking: false,
+			fatal: false,
 			groups: ['manifest'],
 		}
 	}
@@ -1845,20 +1845,20 @@ export class CLI implements CLIInterface {
 		const chains = new Map(
 			['check', 'build'].map((gate) => [gate, collectScriptChain(gate, scripts, new Map())]),
 		)
-		const missing = [...chains].flatMap(([gate, chain]) => {
+		const absent = [...chains].flatMap(([gate, chain]) => {
 			return faces
 				.map((face) => `${gate}:src:${face}`)
 				.filter((name) => !chain.visited.has(name))
 				.map((name) => ({ gate, name, unreadable: [...chain.unreadable] }))
 		})
-		if (missing.length === 0) return undefined
-		const names = missing.map(({ name }) => name).join(', ')
-		const unreadable = [...new Set(missing.flatMap((entry) => entry.unreadable))].sort()
+		if (absent.length === 0) return undefined
+		const names = absent.map(({ name }) => name).join(', ')
+		const unreadable = [...new Set(absent.flatMap((entry) => entry.unreadable))].sort()
 		if (unreadable.length > 0) {
 			return {
 				field: 'scripts',
-				message: `The manifest at ${target} declares a check or build chain the audit could not read literally, so it cannot confirm that the chain reaches the planned ${missing.length === 1 ? 'script' : 'scripts'} ${names}. The unreadable scripts are ${unreadable.join(', ')}, because each command is not a literal sequence of npm run scripts. Replace each with literal npm run script names.`,
-				blocking: false,
+				message: `The manifest at ${target} declares a check or build chain the audit could not read literally, so it cannot confirm that the chain reaches the planned ${absent.length === 1 ? 'script' : 'scripts'} ${names}. The unreadable scripts are ${unreadable.join(', ')}, because each command is not a literal sequence of npm run scripts. Replace each with literal npm run script names.`,
+				fatal: false,
 				groups: ['manifest'],
 			}
 		}
@@ -1867,7 +1867,7 @@ export class CLI implements CLIInterface {
 		const planned = blueprintToScripts(blueprint)
 		const remedies = [...chains].flatMap(([gate, reached]) => {
 			const chain = `${gate}:src`
-			const steps = missing
+			const steps = absent
 				.filter((entry) => entry.gate === gate)
 				.map(({ name }) => `npm run ${name}`)
 			if (steps.length === 0) return []
@@ -1877,22 +1877,22 @@ export class CLI implements CLIInterface {
 				]
 			}
 			const inner = collectScriptChain(chain, scripts, new Map()).visited
-			const lacking = steps.filter((step) => !inner.has(step.slice('npm run '.length)))
+			const omitted = steps.filter((step) => !inner.has(step.slice('npm run '.length)))
 			if (reached.visited.has(chain)) {
 				return [
-					`The ${chain} chain runs steps the plan does not generate, so invoke ${lacking.join(' and ')} from it.`,
+					`The ${chain} chain runs steps the plan does not generate, so invoke ${omitted.join(' and ')} from it.`,
 				]
 			}
 			return [
-				lacking.length === 0
+				omitted.length === 0
 					? `The ${gate} chain does not run npm run ${chain}: invoke npm run ${chain} from the ${gate} chain.`
-					: `The ${gate} chain does not run npm run ${chain}, and ${chain} does not run ${lacking.join(' or ')}: invoke ${lacking.join(' and ')} from the ${chain} chain, and npm run ${chain} from the ${gate} chain.`,
+					: `The ${gate} chain does not run npm run ${chain}, and ${chain} does not run ${omitted.join(' or ')}: invoke ${omitted.join(' and ')} from the ${chain} chain, and npm run ${chain} from the ${gate} chain.`,
 			]
 		})
 		return {
 			field: 'scripts',
-			message: `The manifest at ${target} does not reach the planned ${missing.length === 1 ? 'script' : 'scripts'} ${missing.map(({ gate, name }) => `${name} from ${gate}`).join(', ')}. ${remedies.join(' ')}`,
-			blocking: false,
+			message: `The manifest at ${target} does not reach the planned ${absent.length === 1 ? 'script' : 'scripts'} ${absent.map(({ gate, name }) => `${name} from ${gate}`).join(', ')}. ${remedies.join(' ')}`,
+			fatal: false,
 			groups: ['manifest'],
 		}
 	}
@@ -1911,7 +1911,7 @@ export class CLI implements CLIInterface {
 		return {
 			field: 'sideEffects',
 			message: `The manifest at ${target} declares "sideEffects": false, and the plan builds the executable ${BIN_ENTRY_PATH}. A bundler that reads that value may drop the imports the executable runs only for their side effects; "sideEffects": ${JSON.stringify(planned)} keeps them. Scaffold leaves the value to the package.`,
-			blocking: false,
+			fatal: false,
 			groups: ['manifest'],
 		}
 	}
@@ -1925,33 +1925,33 @@ export class CLI implements CLIInterface {
 		const writable = blueprintToWritableScripts(blueprint)
 		const parsed = parseJSON(text)
 		const scripts = isRecord(parsed) && isRecord(parsed.scripts) ? parsed.scripts : {}
-		const missing = writable.filter((script) => !Object.hasOwn(scripts, script.name))
-		const differing = writable.filter((script) => {
+		const absent = writable.filter((script) => !Object.hasOwn(scripts, script.name))
+		const different = writable.filter((script) => {
 			const value: unknown = scripts[script.name]
 			return isString(value) && value !== script.command && !script.accepted.includes(value)
 		})
-		if (missing.length === 0 && differing.length === 0) return undefined
-		const missingNames = missing.map((script) => script.name)
-		const missingLines = missing.map(
+		if (absent.length === 0 && different.length === 0) return undefined
+		const absentNames = absent.map((script) => script.name)
+		const absentLines = absent.map(
 			(script) => `${JSON.stringify(script.name)}: ${JSON.stringify(script.command)},`,
 		)
-		const differingNames = differing.map((script) => script.name)
-		const differingLines = differing.map((script) => {
+		const differentNames = different.map((script) => script.name)
+		const differentLines = different.map((script) => {
 			const value: unknown = scripts[script.name]
 			return `${JSON.stringify(script.name)} declares ${JSON.stringify(value)}; planned ${JSON.stringify(script.command)}.`
 		})
-		const missingMessage =
-			missing.length === 0
+		const absentMessage =
+			absent.length === 0
 				? ''
-				: `The manifest at ${target} does not declare ${missingNames.length === 1 ? 'a planned script' : 'planned scripts'}: ${missingNames.join(', ')}. Add ${missingLines.length === 1 ? 'this exact script line' : 'these exact script lines'} to package.json: ${missingLines.join(' ')}`
-		const differingMessage =
-			differing.length === 0
+				: `The manifest at ${target} does not declare ${absentNames.length === 1 ? 'a planned script' : 'planned scripts'}: ${absentNames.join(', ')}. Add ${absentLines.length === 1 ? 'this exact script line' : 'these exact script lines'} to package.json: ${absentLines.join(' ')}`
+		const differentMessage =
+			different.length === 0
 				? ''
-				: `The manifest at ${target} declares ${differingNames.length === 1 ? 'a planned script' : 'planned scripts'} with ${differingNames.length === 1 ? 'a differing value' : 'differing values'}: ${differingNames.join(', ')}. Keep ${differingNames.length === 1 ? 'the declared value' : 'each declared value'} unchanged or replace ${differingNames.length === 1 ? 'it' : 'them'} with the planned ${differingNames.length === 1 ? 'value' : 'values'}: ${differingLines.join(' ')}`
+				: `The manifest at ${target} declares ${differentNames.length === 1 ? 'a planned script' : 'planned scripts'} with ${differentNames.length === 1 ? 'a differing value' : 'differing values'}: ${differentNames.join(', ')}. Keep ${differentNames.length === 1 ? 'the declared value' : 'each declared value'} unchanged or replace ${differentNames.length === 1 ? 'it' : 'them'} with the planned ${differentNames.length === 1 ? 'value' : 'values'}: ${differentLines.join(' ')}`
 		return {
 			field: 'scripts',
-			message: [missingMessage, differingMessage].filter((message) => message !== '').join(' '),
-			blocking: false,
+			message: [absentMessage, differentMessage].filter((message) => message !== '').join(' '),
+			fatal: false,
 			groups: ['manifest'],
 		}
 	}
@@ -1962,27 +1962,27 @@ export class CLI implements CLIInterface {
 	#dependencyQuestion(
 		target: string,
 		blueprint: Blueprint,
-		writing = false,
-		declaring = false,
+		writes = false,
+		declares = false,
 	): TargetQuestion | undefined {
 		const parsed = parseJSON(this.#manifest(target))
 		if (!isRecord(parsed)) return undefined
 		const dependencies = isRecord(parsed.dependencies) ? parsed.dependencies : {}
 		const development = isRecord(parsed.devDependencies) ? parsed.devDependencies : {}
-		const missing = Object.entries(blueprintToDevDependencies(blueprint))
+		const absent = Object.entries(blueprintToDevDependencies(blueprint))
 			.filter(([name]) => !Object.hasOwn(dependencies, name) && !Object.hasOwn(development, name))
 			.sort(([left], [right]) => left.localeCompare(right))
-		const names = missing.map(([name]) => name)
+		const names = absent.map(([name]) => name)
 		// Overwrite declares each missing package into devDependencies whatever
 		// --groups selects, so a map it cannot declare into refuses every selection
 		// before the first write rather than after the configuration naming it lands.
-		if (declaring && missing.length > 0) {
+		if (declares && absent.length > 0) {
 			const planned = `${names.length === 1 ? 'the planned dependency' : 'the planned dependencies'} ${names.join(', ')}`
 			if (parsed.devDependencies !== undefined && !isRecord(parsed.devDependencies)) {
 				return {
 					field: 'dependencies',
 					message: `The manifest at ${target} declares devDependencies as a value that is not an object, so overwrite cannot declare ${planned} in it. Replace it with an object in package.json before running overwrite.`,
-					blocking: true,
+					fatal: true,
 					groups: ['configs', 'tests'],
 				}
 			}
@@ -1994,7 +1994,7 @@ export class CLI implements CLIInterface {
 				return {
 					field: 'dependencies',
 					message: `The manifest at ${target} declares the devDependencies ${single ? 'entry' : 'entries'} ${entries.join(', ')} as ${single ? 'a value that is not a version string' : 'values that are not version strings'}, so overwrite cannot declare ${planned} beside ${single ? 'it' : 'them'}. Replace ${single ? 'it with a version range' : 'them with version ranges'} in package.json before running overwrite.`,
-					blocking: true,
+					fatal: true,
 					groups: ['configs', 'tests'],
 				}
 			}
@@ -2005,21 +2005,21 @@ export class CLI implements CLIInterface {
 		if (malformed.length > 0) {
 			return {
 				field: 'dependencies',
-				message: `The manifest at ${target} declares ${malformed.join(' and ')} as ${malformed.length === 1 ? 'a value' : 'values'} that ${malformed.length === 1 ? 'is' : 'are'} not ${malformed.length === 1 ? 'an object' : 'objects'}. ${writing ? `The configs and tests groups are blocked. Replace ${malformed.length === 1 ? 'it' : 'them'} with ${malformed.length === 1 ? 'an object' : 'objects'} before selecting configs or tests, or exclude those groups from --groups.` : `Replace ${malformed.length === 1 ? 'it' : 'them'} with ${malformed.length === 1 ? 'an object' : 'objects'} before relying on the planned dependency set.`}`,
-				blocking: false,
+				message: `The manifest at ${target} declares ${malformed.join(' and ')} as ${malformed.length === 1 ? 'a value' : 'values'} that ${malformed.length === 1 ? 'is' : 'are'} not ${malformed.length === 1 ? 'an object' : 'objects'}. ${writes ? `The configs and tests groups are blocked. Replace ${malformed.length === 1 ? 'it' : 'them'} with ${malformed.length === 1 ? 'an object' : 'objects'} before selecting configs or tests, or exclude those groups from --groups.` : `Replace ${malformed.length === 1 ? 'it' : 'them'} with ${malformed.length === 1 ? 'an object' : 'objects'} before relying on the planned dependency set.`}`,
+				fatal: false,
 				groups: ['configs', 'tests'],
 			}
 		}
 		// Overwrite declares each missing package in devDependencies, creating that map
 		// when the manifest lacks it; repair never edits a dependency map.
-		if (missing.length === 0 || declaring) return undefined
-		const lines = missing.map(
+		if (absent.length === 0 || declares) return undefined
+		const lines = absent.map(
 			([name, range]) => `${JSON.stringify(name)}: ${JSON.stringify(range)},`,
 		)
 		return {
 			field: 'dependencies',
-			message: `The manifest at ${target} does not declare ${names.length === 1 ? 'a planned dependency' : 'planned dependencies'}: ${names.join(', ')}. ${writing ? 'The configs and tests groups are blocked. Add' : 'Add'} ${lines.length === 1 ? 'this exact dependency line' : 'these exact dependency lines'} to dependencies or devDependencies in package.json: ${lines.join(' ')}${writing ? ' Add the dependency before selecting configs or tests, or exclude those groups from --groups.' : ''}`,
-			blocking: false,
+			message: `The manifest at ${target} does not declare ${names.length === 1 ? 'a planned dependency' : 'planned dependencies'}: ${names.join(', ')}. ${writes ? 'The configs and tests groups are blocked. Add' : 'Add'} ${lines.length === 1 ? 'this exact dependency line' : 'these exact dependency lines'} to dependencies or devDependencies in package.json: ${lines.join(' ')}${writes ? ' Add the dependency before selecting configs or tests, or exclude those groups from --groups.' : ''}`,
+			fatal: false,
 			groups: ['configs', 'tests'],
 		}
 	}
@@ -2089,7 +2089,7 @@ export class CLI implements CLIInterface {
 		return {
 			field: 'setup',
 			message: `The target at ${target} carries ${single ? 'a test setup module' : 'test setup modules'} that no proof covers: ${named}. ${remedy} The proof's subject is behavior only this workspace can assert, so scaffold does not write it.`,
-			blocking: false,
+			fatal: false,
 			groups: ['tests'],
 		}
 	}
@@ -2113,8 +2113,8 @@ export class CLI implements CLIInterface {
 		target: string,
 		blueprint: Blueprint,
 		groups: readonly ArtifactGroup[] | undefined,
-		writing = false,
-		declaring = false,
+		writes = false,
+		declares = false,
 	): readonly Question[] {
 		const questions: TargetQuestion[] = []
 		if (blueprint.showcase && blueprint.app.includes('browser')) {
@@ -2134,7 +2134,7 @@ export class CLI implements CLIInterface {
 				questions.push({
 					field: 'dependencies',
 					message: `The showcase declarations ${malformed.join(', ')} must hold version strings. Correct package.json before writing configuration or dependencies.`,
-					blocking: true,
+					fatal: true,
 					groups: ['manifest'],
 				})
 			}
@@ -2145,14 +2145,14 @@ export class CLI implements CLIInterface {
 					Object.hasOwn(SHOWCASE_DEV_DEPENDENCIES, name) &&
 					SHOWCASE_DEV_DEPENDENCIES[name] !== range,
 			)
-			if (aligned === undefined || (!writing && (aligned !== manifest || stale.length > 0))) {
+			if (aligned === undefined || (!writes && (aligned !== manifest || stale.length > 0))) {
 				questions.push({
 					field: 'dependencies',
 					message:
 						aligned === undefined
 							? 'The showcase npm override path is malformed or duplicated. Correct package.json before writing configuration or dependencies.'
 							: `The showcase dependency contract has drifted. Run repair to apply ${JSON.stringify(SHOWCASE_DEV_DEPENDENCIES)} and ${JSON.stringify(blueprintToManifestOverrides(blueprint))}.`,
-					blocking: true,
+					fatal: true,
 					groups: ['manifest'],
 				})
 			}
@@ -2163,17 +2163,17 @@ export class CLI implements CLIInterface {
 				field: 'extensions',
 				message:
 					'Move Vue components from app/browser to app/vue before regenerating this workspace.',
-				blocking: writing,
+				fatal: writes,
 				groups: [],
 			})
 		}
-		if (!writing) {
+		if (!writes) {
 			const script = this.#scriptQuestion(target, blueprint)
 			if (script !== undefined) questions.push(script)
 		}
 		const barrel = this.#barrelQuestion(target, blueprint)
 		if (barrel !== undefined) questions.push(barrel)
-		if (!writing) {
+		if (!writes) {
 			const chain = this.#chainQuestion(target, blueprint)
 			if (chain !== undefined) questions.push(chain)
 			const entry = this.#entryQuestion(target, blueprint)
@@ -2181,11 +2181,11 @@ export class CLI implements CLIInterface {
 			const effect = this.#effectQuestion(target, blueprint)
 			if (effect !== undefined) questions.push(effect)
 		}
-		const project = this.#projectQuestion(target, blueprint, writing)
+		const project = this.#projectQuestion(target, blueprint, writes)
 		if (project !== undefined) questions.push(project)
-		const dependency = this.#dependencyQuestion(target, blueprint, writing, declaring)
+		const dependency = this.#dependencyQuestion(target, blueprint, writes, declares)
 		if (dependency !== undefined) questions.push(dependency)
-		if (!writing) {
+		if (!writes) {
 			const setup = this.#setupQuestion(target, blueprint)
 			if (setup !== undefined) questions.push(setup)
 			questions.push(...this.#sheetQuestions(target, blueprint))
@@ -2193,14 +2193,14 @@ export class CLI implements CLIInterface {
 		return questions
 			.filter(
 				(question) =>
-					question.blocking ||
+					question.fatal ||
 					groups === undefined ||
 					question.groups.some((group) => groups.includes(group)),
 			)
-			.map(({ field, message, blocking, candidates }): Question => ({
+			.map(({ field, message, fatal, candidates }): Question => ({
 				field,
 				message,
-				blocking,
+				fatal,
 				...(candidates === undefined ? {} : { candidates }),
 			}))
 	}
@@ -2232,7 +2232,7 @@ export class CLI implements CLIInterface {
 		target: string,
 		blueprint: Blueprint,
 		groups: readonly ArtifactGroup[] | undefined,
-		declaring = false,
+		declares = false,
 	): void {
 		if (manifestToName(this.#manifest(target)) === PACKAGE_NAME) {
 			throw new ScaffoldError(
@@ -2241,7 +2241,7 @@ export class CLI implements CLIInterface {
 				{ target },
 			)
 		}
-		const questions = this.#targetQuestions(target, blueprint, groups, true, declaring)
+		const questions = this.#targetQuestions(target, blueprint, groups, true, declares)
 		if (questions.length === 0) return
 		throw new ScaffoldError('TARGET', questions.map((question) => question.message).join(' '), {
 			target,

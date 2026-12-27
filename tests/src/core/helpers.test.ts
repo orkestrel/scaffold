@@ -108,11 +108,11 @@ describe('matchesGuideRefusal surface claims', () => {
 					record,
 				),
 			).toEqual([
-				{ name: 'Closed', owners, standing: 'closed' },
-				{ name: 'Fresh', owners, standing: 'error' },
-				{ name: 'Growth', owners: [...owners, 'gamma'], standing: 'error' },
-				{ name: 'Recorded', owners, standing: 'recorded' },
-				{ name: 'Subset', owners, standing: 'recorded' },
+				{ name: 'Closed', owners, status: 'closed' },
+				{ name: 'Fresh', owners, status: 'error' },
+				{ name: 'Growth', owners: [...owners, 'gamma'], status: 'error' },
+				{ name: 'Recorded', owners, status: 'recorded' },
+				{ name: 'Subset', owners, status: 'recorded' },
 			])
 		} finally {
 			scratch.destroy()
@@ -856,7 +856,7 @@ describe('inferArtifactDrift', () => {
 
 	it('compares only existence for a presence-owned artifact', () => {
 		const artifact = buildHostArtifact()
-		expect(inferArtifactDrift(artifact)).toBe('missing')
+		expect(inferArtifactDrift(artifact)).toBe('absent')
 		expect(inferArtifactDrift(artifact, contentToHex('anything\n'))).toBe('aligned')
 	})
 
@@ -864,7 +864,7 @@ describe('inferArtifactDrift', () => {
 		const artifact = buildContentArtifact()
 		expect(inferArtifactDrift(artifact, contentToHex('# Sample\n'))).toBe('aligned')
 		expect(inferArtifactDrift(artifact, contentToHex('# Stale\n'))).toBe('stale')
-		expect(inferArtifactDrift(artifact)).toBe('missing')
+		expect(inferArtifactDrift(artifact)).toBe('absent')
 	})
 
 	it('binds every ownership and observation to its reachable verdict', () => {
@@ -885,7 +885,7 @@ describe('inferArtifactDrift', () => {
 								drift,
 								observed: observed ?? '',
 							}
-						: drift === 'missing'
+						: drift === 'absent'
 							? { path: artifact.path, group: artifact.group, ownership, drift }
 							: observed === undefined
 								? { path: artifact.path, group: artifact.group, ownership, drift }
@@ -1005,7 +1005,7 @@ describe('catalogToLayers', () => {
 				],
 				peers: [],
 			},
-			{ name: '@orkestrel/queue', lookup: 'missing', note: 'The package is not published.' },
+			{ name: '@orkestrel/queue', lookup: 'absent', note: 'The package is not published.' },
 			{ name: '@orkestrel/router', lookup: 'failed', note: 'The registry did not answer.' },
 		]
 		expect(catalogToLayers(entries)).toStrictEqual([['@orkestrel/agent']])
@@ -1446,10 +1446,10 @@ describe('artifactToArtifactFinding producer matrix', () => {
 		const cells = outcomes.map(({ cell }) => cell)
 		const verdicts = outcomes.map(({ verdict }) => verdict)
 		expect(cells).toStrictEqual([
-			'content absent -> content/missing/no observed',
+			'content absent -> content/absent/no observed',
 			'content matching -> content/aligned/observed',
 			'content differing -> content/stale/observed',
-			'presence absent -> presence/missing/no observed',
+			'presence absent -> presence/absent/no observed',
 			'presence matching -> presence/aligned/observed',
 			'presence differing -> presence/aligned/observed',
 			'birth absent -> birth/aligned/no observed',
@@ -1459,11 +1459,11 @@ describe('artifactToArtifactFinding producer matrix', () => {
 		expect([...new Set(verdicts)].sort()).toStrictEqual([
 			'birth/aligned/no observed',
 			'birth/aligned/observed',
+			'content/absent/no observed',
 			'content/aligned/observed',
-			'content/missing/no observed',
 			'content/stale/observed',
+			'presence/absent/no observed',
 			'presence/aligned/observed',
-			'presence/missing/no observed',
 		])
 
 		// The control. A birth-owned path reported stale is outside the population
