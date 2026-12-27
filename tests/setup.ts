@@ -394,7 +394,7 @@ export const TREE_EMISSION_CASES: ReadonlyArray<{
 			journey: true,
 			skills: true,
 		},
-		vite: '207e23e08272e7681dadc5b57efbce7da4b15b529c8f21fa1a8671e0220e0aba',
+		vite: '4078ff29ca4b5e7272d9648642864b84cc8e21f745d009ce10a928844b0621a8',
 		scripts: 'd80c453db87b35d1325b52da727f32d8b14df5ce8376309346070c24e3582193',
 	},
 ])

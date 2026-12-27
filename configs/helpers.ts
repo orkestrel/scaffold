@@ -155,13 +155,13 @@ export function stampPage(html: string): string {
  * declares it, and the built page unchanged otherwise.
  * @example
  * ```ts
- * applyEntryBlocking(
+ * applyRenderHold(
  * 	'<script type="module" blocking="render" src="/main.ts"></script>',
  * 	'<script type="module" crossorigin src="/main.js"></script>',
  * ) // '<script type="module" blocking="render" crossorigin src="/main.js"></script>'
  * ```
  */
-export function applyEntryBlocking(source: string, page: string): string {
+export function applyRenderHold(source: string, page: string): string {
 	const authored = source.replace(/<!--[\s\S]*?-->/gu, '').match(/<script\b[^>]*>/giu) ?? []
 	const declared = authored.some(
 		(tag) => /\stype=["']?module\b/iu.test(tag) && /\sblocking=["']?render\b/iu.test(tag),
@@ -176,20 +176,20 @@ export function applyEntryBlocking(source: string, page: string): string {
 
 /**
  * Creates the build plugin that keeps the render blocking of an authored entry script.
- * @returns A build-only plugin that applies {@link applyEntryBlocking} after the bundler writes
+ * @returns A build-only plugin that applies {@link applyRenderHold} after the bundler writes
  * its entry tags.
  * @example
  * ```ts
- * entryBlocking().name // 'orkestrel-entry-blocking'
+ * renderHold().name // 'orkestrel-render-hold'
  * ```
  */
-export function entryBlocking(): Plugin {
+export function renderHold(): Plugin {
 	return {
-		name: 'orkestrel-entry-blocking',
+		name: 'orkestrel-render-hold',
 		apply: 'build',
 		transformIndexHtml: {
 			order: 'post',
-			handler: (page, { filename }) => applyEntryBlocking(readFileSync(filename, 'utf8'), page),
+			handler: (page, { filename }) => applyRenderHold(readFileSync(filename, 'utf8'), page),
 		},
 	}
 }

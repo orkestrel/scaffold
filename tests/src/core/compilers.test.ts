@@ -1201,7 +1201,7 @@ describe('blueprintToRootVite Vue face planning', () => {
 			configs.find(({ path }) => path === 'configs/app/tsconfig.browser.json')?.content,
 		).not.toContain('.vue')
 		expect(vite).toContain(
-			`plugins: [outputBoundary(output), environmentBoundary('app/browser'), entryBlocking()${axes.length > 0 ? ', vue()' : ''}]`,
+			`plugins: [outputBoundary(output), environmentBoundary('app/browser'), renderHold()${axes.length > 0 ? ', vue()' : ''}]`,
 		)
 	})
 
@@ -3540,7 +3540,7 @@ describe('blueprintToScripts config projects', () => {
 		expect(root).toContain('const applications = {\n\tvue: appVue,\n}')
 		expect(root).not.toContain('\tbrowser: appBrowser,')
 		expect(root).toContain(
-			"plugins: [outputBoundary(output), environmentBoundary('app/browser'), entryBlocking(), vue()]",
+			"plugins: [outputBoundary(output), environmentBoundary('app/browser'), renderHold(), vue()]",
 		)
 	})
 
@@ -3677,7 +3677,7 @@ describe('blueprintToScripts config projects', () => {
 		const plain = blueprintToRootVite(buildBlueprint(fields))
 		for (const plugins of [
 			"plugins: [outputBoundary('dist/src/browser'), environmentBoundary('src/browser'), vue()],",
-			"plugins: [outputBoundary(output), environmentBoundary('app/browser'), entryBlocking(), vue()],",
+			"plugins: [outputBoundary(output), environmentBoundary('app/browser'), renderHold(), vue()],",
 		]) {
 			expect(vue).toContain(plugins)
 			expect(plain).toContain(plugins.replace(', vue()', ''))
@@ -4064,7 +4064,7 @@ describe('blueprintToScripts config projects', () => {
 		const root = blueprintToRootVite(application)
 		expect(root).toContain("import vue from '@vitejs/plugin-vue'")
 		expect(root).toMatch(/function setupBrowser[\s\S]*?plugins: \[vue\(\)\]/u)
-		expect(root).toContain("environmentBoundary('app/vue'), entryBlocking(), vue()")
+		expect(root).toContain("environmentBoundary('app/vue'), renderHold(), vue()")
 		expect(blueprintToDevDependencies(application)).toMatchObject({
 			'@vitejs/plugin-vue': '^6.0.8',
 			vue: '^3.5.40',
@@ -4749,7 +4749,7 @@ describe('blueprintToRootVite fixed proofs', () => {
 			"import {\n\tenforceBuildLog,\n\tenvironmentBoundary,\n\toutputBoundary,\n\tresolveExternal,\n} from './configs/helpers.js'\n",
 		)
 		expect(blueprintToRootVite(buildBlueprint({ app: ['browser'], showcase: true }))).toContain(
-			"import {\n\tenforceBuildLog,\n\tentryBlocking,\n\tenvironmentBoundary,\n\thashShowcasePolicy,\n\toutputBoundary,\n\tresolveApplication,\n\tstampPage,\n} from './configs/helpers.js'\n",
+			"import {\n\tenforceBuildLog,\n\tenvironmentBoundary,\n\thashShowcasePolicy,\n\toutputBoundary,\n\trenderHold,\n\tresolveApplication,\n\tstampPage,\n} from './configs/helpers.js'\n",
 		)
 		// The removed runtime filesystem classifier leaves the URL import directly
 		// after the imports every root configuration makes. `mergeOverride` is emitted
@@ -4849,7 +4849,7 @@ describe('blueprintToRootVite fixed proofs', () => {
 		const showcase = blueprintToRootVite(buildBlueprint({ app: ['browser'], showcase: true }))
 		for (const content of [browser, showcase]) {
 			expect(content).toContain(
-				"\t\tplugins: [outputBoundary(output), environmentBoundary('app/browser'), entryBlocking()],\n",
+				"\t\tplugins: [outputBoundary(output), environmentBoundary('app/browser'), renderHold()],\n",
 			)
 		}
 		// The showcase plugin array carries a call the width cannot hold and an inline
@@ -5014,7 +5014,7 @@ function isNamedPlugin(plugin: PluginOption): plugin is { name: string } {
 	const project: UserConfig = {
 		resolve,
 		optimizeDeps,
-		plugins: [outputBoundary(output), environmentBoundary('app/browser'), entryBlocking()],
+		plugins: [outputBoundary(output), environmentBoundary('app/browser'), renderHold()],
 		root: resolveWorkspacePath('app/browser'),
 		publicDir: false,
 		build: {

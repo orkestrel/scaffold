@@ -1843,10 +1843,10 @@ ${projects.map((project) => `\t\t\t${project},`).join('\n')}
 	const body = `${factories.join('\n')}\n`
 	const helpers = [
 		'enforceBuildLog',
-		'entryBlocking',
 		'environmentBoundary',
 		'hashShowcasePolicy',
 		'outputBoundary',
+		'renderHold',
 		'resolveApplication',
 		'resolveExternal',
 		'stampPage',

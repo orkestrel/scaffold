@@ -6711,8 +6711,8 @@ describe('configuration helpers', () => {
 		],
 	])('carries render blocking from an authored page with %s', (_name, source, expected) => {
 		const page = '<script type="module" crossorigin src="/main.js"></script>'
-		expect(configHelpers.applyEntryBlocking(source, page)).toBe(expected)
-		expect(configHelpers.applyEntryBlocking(source, expected)).toBe(expected)
+		expect(configHelpers.applyRenderHold(source, page)).toBe(expected)
+		expect(configHelpers.applyRenderHold(source, expected)).toBe(expected)
 	})
 
 	it('hashes inline executable scripts and styles into head Content-Security-Policy meta tags idempotently', () => {

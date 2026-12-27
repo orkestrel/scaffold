@@ -1102,7 +1102,7 @@
 			"storage": "configs/helpers.ts",
 			"destination": "configs/helpers.ts",
 			"executable": false,
-			"digest": "5c00474c4c3ea8a8782fa2b49aaa2a5f79b930b1af71cc02e04d23ce52b54cb5"
+			"digest": "fcf67f489e73c2e030e35cfef0f5dccef9c917575ae06c221127c5bec1beac76"
 		},
 		{
 			"storage": "configs/policy.ts",
@@ -1522,7 +1522,7 @@
 			"storage": "guides/scaffold.md",
 			"destination": "guides/scaffold.md",
 			"executable": false,
-			"digest": "99c3f10f5bbb1d4f2c1122c0a60e30340e102c9235e7b47dd9d4d52ddfbe39fc"
+			"digest": "23a2b39320fd465042e3404233f9d3ae69b56bfc0d37ef4380bc26a04896c012"
 		},
 		{
 			"storage": "guides/sea.md",
@@ -1666,7 +1666,7 @@
 			"storage": "tests/config.test.ts",
 			"destination": "tests/config.test.ts",
 			"executable": false,
-			"digest": "df790b384ee9e6f282c41ad160c5497438228bd5492b9892c2e4591cd69ff390"
+			"digest": "538c1d7fe54587f09a3d23cccf8499f31870e4270215a2021619b71960330e0f"
 		},
 		{
 			"storage": "tests/policy.test.ts",
@@ -1755,5 +1755,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "edc72f4e7b3870ffc3b91a0297ad6ea3381587f6f303a0f30c729d4add270a28"
+	"digest": "bc916827df737cc2189bb513cfdbf7ba5208b071292ac4c8ee24491a55120106"
 }
