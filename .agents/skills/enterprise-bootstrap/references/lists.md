@@ -10,7 +10,7 @@ Resolve every set before its markup. Never write a list, a table, or a row of ca
 2. Read each fact from the task and the data by the `from` cell of its row under [Axes](#axes). Leave out a fact that neither states.
 3. Run the script with this file and one `--fact NAME=VALUE` for each fact that you read. Take its flags and its exit codes from [SKILL.md](../SKILL.md).
 4. When the script names an absent fact and a person can answer, ask one question that names every absent fact and its values. When nobody can answer, pass the value that the data supports best and list that fact in the report as assumed. Never pass a value without listing it. Run the script again.
-5. When the script prints `list`, open the heading of that word under [The catalog](#the-catalog). Write the markup of that heading, and copy each `assumed:` line into the report.
+5. When the script prints `list`, take the section that follows its `recipe:` line: the heading of that word under [The catalog](#the-catalog), printed whole. Read the rules that stand under The catalog before its first heading one time for each screen. Write the markup of that section, and copy each `assumed:` line into the report.
 6. When the script prints `refused` as the list, write no list and follow the printed `why`.
 7. When the script refuses a fact or finds no row, correct the facts that the message names and run it again.
 
