@@ -22,7 +22,13 @@ import { pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { CLI } from '../src/bin/CLI.js'
 import { isObject, isString } from '@orkestrel/contract'
-import { createRecorder, createTeardown, requireValue, waitForCondition } from '@orkestrel/test'
+import {
+	createRecorder,
+	createTeardown,
+	parseMatrix,
+	requireValue,
+	waitForCondition,
+} from '@orkestrel/test'
 import {
 	createLoopback,
 	createScratch,
@@ -85,6 +91,7 @@ import {
 	buildInterleaveSide,
 	buildKeptReport,
 	buildLiveFiles,
+	buildInputsSubjects,
 	buildInstalledHostReplies,
 	buildInventory,
 	buildHostManifestEntry,
@@ -178,6 +185,8 @@ import {
 	writeDistributionHarness,
 	writeDistributionFixture,
 	buildDistributionObservation,
+	extractInputsCatalog,
+	extractInputsDefaults,
 	FILESYSTEM_PATH_CASES,
 	findRefusals,
 	findSeedDrift,
@@ -191,6 +200,14 @@ import {
 	HOST_DIRECTORY_PATHS,
 	HOSTILE_ARGUMENT,
 	HOSTILE_BYTES,
+	INPUTS_ANSWERS,
+	INPUTS_CHOICE_COUNTS,
+	INPUTS_CHOICE_LENGTHS,
+	INPUTS_MATRIX_ROOT,
+	INPUTS_NO_AUTOCOMPLETE_ANSWERS,
+	INPUTS_PLACES,
+	INPUTS_RESOLVE_SCRIPT,
+	INPUTS_UNLISTED_VALUES,
 	installPackedScaffold,
 	copyScratch,
 	copySwapSession,
@@ -275,6 +292,10 @@ import {
 	runScriptFile,
 	runSkillScript,
 	scanCopyNaming,
+	scanInputsCatalog,
+	scanInputsCoverage,
+	scanInputsDefaults,
+	scanInputsScriptParity,
 	SCRATCH_PREFIX,
 	selectHostManifestEntry,
 	selectSeededNames,
@@ -4207,6 +4228,138 @@ describe('remaining server setup exports', () => {
 		expect(observeWriteTransactionCases().lifecycle.length).toBeGreaterThan(0)
 		expect((await observeGitQueryCases()).lifecycle.length).toBeGreaterThan(0)
 	}, 120_000)
+
+	it('exports inputs matrix catalogs, subject builders, and catalog, default, and script-parity scanners', () => {
+		expect(existsSync(join(INPUTS_MATRIX_ROOT, 'inputs.md'))).toBe(true)
+		expect(existsSync(join(WORKSPACE_ROOT, INPUTS_RESOLVE_SCRIPT))).toBe(true)
+		expect(INPUTS_ANSWERS).toHaveLength(18)
+		expect(INPUTS_UNLISTED_VALUES).toStrictEqual(['refused', 'stated', 'free'])
+		expect(INPUTS_PLACES).toStrictEqual(['form', 'bar', 'cell'])
+		expect(INPUTS_CHOICE_COUNTS).toStrictEqual([0, 1, 2, 3, 4, 5, 7, 8, 14, 15])
+		expect(INPUTS_CHOICE_LENGTHS).toStrictEqual([5, 6, 8, 9, 15, 16, 18, 19])
+		expect(INPUTS_NO_AUTOCOMPLETE_ANSWERS).toStrictEqual(['formatted', 'files', 'flag'])
+
+		const subjects = buildInputsSubjects()
+		expect(subjects.some((subject) => subject.answer === 'choice' && subject.count === 15)).toBe(
+			true,
+		)
+		expect(subjects.some((subject) => subject.answer === 'secret' && subject.fresh === true)).toBe(
+			true,
+		)
+
+		const sampleMarkdown = [
+			'# Sample',
+			'',
+			'Picks one control for a sample question.',
+			'',
+			'## Reading',
+			'',
+			'- Each row is one rule.',
+			'',
+			'## Axes',
+			'',
+			'| column       | part      | from                            |',
+			'| ------------ | --------- | ------------------------------- |',
+			'| answer       | condition | text, flag, or choice           |',
+			'| count        | condition | whole number                    |',
+			'| mode         | condition | strict or loose                 |',
+			'| control      | outcome   | text, checkbox, alias, refused  |',
+			'| build        | outcome   | shipped                         |',
+			'| group        | outcome   | label                           |',
+			'| type         | outcome   | text or checkbox                |',
+			'| autocomplete | outcome   | off                             |',
+			'',
+			'## Defaults',
+			'',
+			'| column | default |',
+			'| ------ | ------- |',
+			'| mode   | strict  |',
+			'',
+			'## Controls',
+			'',
+			'| id       | answer | count | mode   | control  | build   | group | type     | autocomplete | why             | state | today |',
+			'| -------- | ------ | ----- | ------ | -------- | ------- | ----- | -------- | ------------ | --------------- | ----- | ----- |',
+			'| sample-1 | text   |       |        | text     | shipped | label | text     | off          | Text field.     | holds |       |',
+			'| sample-2 | flag   |       |        | checkbox | shipped | label | checkbox |              | Flag field.     | holds |       |',
+			'| sample-3 | choice | >= 2  | loose  | alias    | shipped | label | text     | off          | Alias control.  | holds |       |',
+			'| sample-4 | choice | < 2   |        | refused  |         |       |          | off          | Too few.        | holds |       |',
+			'',
+			'## The catalog',
+			'',
+			'### Text',
+			'',
+			'```html',
+			'<input type="text" />',
+			'```',
+			'',
+			'### Checkbox',
+			'',
+			'```html',
+			'<input type="checkbox" />',
+			'```',
+			'',
+			'### Alias',
+			'',
+			'- Reuse [Text](#text).',
+			'',
+		].join('\n')
+
+		const sampleMatrix = parseMatrix('sample', sampleMarkdown)
+		const sampleCatalog = extractInputsCatalog(sampleMarkdown)
+		const sampleDefaults = extractInputsDefaults(sampleMarkdown)
+		const sampleSubjects = [
+			{ answer: 'text', mode: 'strict' },
+			{ answer: 'flag', mode: 'strict' },
+			{ answer: 'choice', count: 2, mode: 'loose' },
+			{ answer: 'choice', count: 1, mode: 'strict' },
+		]
+
+		expect(sampleCatalog.map((entry) => entry.control)).toStrictEqual(['text', 'checkbox', 'alias'])
+		expect(sampleCatalog[2]?.delegate).toBe('text')
+		expect(sampleDefaults).toStrictEqual([{ column: 'mode', raw: 'strict', value: 'strict' }])
+		expect(scanInputsCoverage(sampleMatrix, sampleSubjects)).toStrictEqual([])
+		expect(scanInputsCatalog(sampleMatrix, sampleCatalog)).toStrictEqual([])
+		expect(scanInputsDefaults(sampleMatrix, sampleDefaults)).toStrictEqual([])
+		expect(scanInputsScriptParity(sampleMatrix, sampleMarkdown, sampleSubjects)).toStrictEqual([])
+
+		// Negative controls over each scanner.
+		expect(
+			scanInputsCoverage(sampleMatrix, [{ answer: 'choice', count: 2, mode: 'strict' }]).length,
+		).toBeGreaterThan(0)
+		expect(
+			scanInputsCatalog(sampleMatrix, [
+				...sampleCatalog,
+				{
+					heading: 'Stray',
+					control: 'stray',
+					fence: undefined,
+					types: [],
+					delegate: undefined,
+				},
+			]).some((finding) => finding.includes('stray')),
+		).toBe(true)
+		expect(
+			scanInputsCatalog(
+				sampleMatrix,
+				sampleCatalog.map((entry) =>
+					entry.control === 'text' ? { ...entry, types: ['date'] } : entry,
+				),
+			).some((finding) => finding.includes('Text')),
+		).toBe(true)
+		expect(
+			scanInputsDefaults(sampleMatrix, [{ column: 'ghost', raw: 'a', value: 'a' }]).some(
+				(finding) => finding.includes('ghost'),
+			),
+		).toBe(true)
+		expect(
+			scanInputsDefaults(sampleMatrix, [{ column: 'mode', raw: 'bogus', value: 'bogus' }]).some(
+				(finding) => finding.includes('bogus'),
+			),
+		).toBe(true)
+		expect(
+			scanInputsScriptParity(sampleMatrix, sampleMarkdown, [{ answer: 'choice', count: 2 }]).length,
+		).toBeGreaterThan(0)
+	})
 })
 
 describe('readSpawnLimit the child-process batch size', () => {

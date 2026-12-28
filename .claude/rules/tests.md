@@ -66,6 +66,7 @@ Rank cases by cheapest signal: case register, joined report, kept history, mutat
 - Put `tests/setupBrowser.test.ts` and `tests/setupStyles.test.ts` in `setup:browser` and all other root `tests/setup*.test.ts` in Node `setup`, testing only exported test infrastructure.
 - Put unvendored real-tree assertions in `tests/tree.test.ts` calling exported `tests/setup*.ts` helpers (tested over fixtures in `tests/setup*.test.ts`).
 - Store implicit state machines and decision matrices in `tests/fixtures/matrices/<scope>.md` per `.agents/skills/orkestrel-matrix/SKILL.md`.
+- Apply the skill-reference exception in `.agents/skills/orkestrel-matrix/SKILL.md` § Layout and grammar where an agent executes a matrix from a skill.
 - Prove `scanMatrix`, `scanMatrixTransitions`, `scanMatrixUnlisted`, `scanMatrixIdle`, `scanMatrixCases`, and `scanMatrixSilent` in `tests/tree.test.ts` (runtime parity in `integration.test.ts`).
 - Feed `scanMatrixUnlisted` and `scanMatrixTransitions` from owning `*/constants.ts` (or `tests/setup*.ts` for hot-path test-only matrices), pairing with `StateTransition`/`StateScenario` for sequential doors.
 - Store async interleaving models flat at `tests/fixtures/tla/<scope>.tla.ts` (camelCase stem) per `.agents/skills/orkestrel-tla/SKILL.md`.

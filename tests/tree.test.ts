@@ -12,6 +12,7 @@ import {
 	filterMatrixRows,
 	replaceMatrixOutcome,
 	replaceMatrixWhy,
+	resolveMatrix,
 	scanMatrix,
 	scanMatrixCases,
 	scanMatrixIdle,
@@ -31,6 +32,11 @@ import {
 } from '../.agents/skills/orkestrel-parallel/scripts/lane.ts'
 import { MODES } from '../.agents/skills/orkestrel-publish/scripts/swap.ts'
 import {
+	INPUTS_ANSWERS,
+	INPUTS_MATRIX_ROOT,
+	INPUTS_NO_AUTOCOMPLETE_ANSWERS,
+	INPUTS_PLACES,
+	INPUTS_RESOLVE_SCRIPT,
 	LANE_CLASSIFICATION_LANES,
 	LANE_FOOTPRINTS,
 	LANE_SEEDS,
@@ -47,8 +53,11 @@ import {
 	WORKSPACE_ROOT,
 	WRITE_PATH_OPERATIONS,
 	WRITE_TRANSACTION_EVENTS,
+	buildInputsSubjects,
 	buildWriteTransactionScenarios,
 	createWriteTransactionScenarioBuilder,
+	extractInputsCatalog,
+	extractInputsDefaults,
 	observeCliOverwriteCases,
 	observeGitQueryCases,
 	observeLaneClassificationCases,
@@ -56,6 +65,11 @@ import {
 	observeSkillsCases,
 	observeWaveCases,
 	observeWriteTransactionCases,
+	runSkillScript,
+	scanInputsCatalog,
+	scanInputsCoverage,
+	scanInputsDefaults,
+	scanInputsScriptParity,
 } from './setupServer.js'
 
 describe('decision matrices under tests/fixtures/matrices', () => {
@@ -67,6 +81,141 @@ describe('decision matrices under tests/fixtures/matrices', () => {
 			expect(scanMatrix(matrix)).toStrictEqual([])
 		},
 	)
+
+	it('reads the enterprise-bootstrap inputs reference with zero structural, conflict, or unlisted findings', () => {
+		const matrix = readMatrix(INPUTS_MATRIX_ROOT, 'inputs')
+		expect(matrix.rows.length).toBeGreaterThan(0)
+		expect(scanMatrix(matrix)).toStrictEqual([])
+		expect(scanMatrixUnlisted(matrix, 'answer', INPUTS_ANSWERS)).toStrictEqual([])
+		expect(scanMatrixUnlisted(matrix, 'multiple', [true, false])).toStrictEqual([])
+		// `refused` is covered by `not free` cells and verified through `## Defaults` and `## Axes`.
+		expect(scanMatrixUnlisted(matrix, 'unlisted', ['stated', 'free'])).toStrictEqual([])
+		expect(scanMatrixUnlisted(matrix, 'fetched', [true, false])).toStrictEqual([])
+		expect(scanMatrixUnlisted(matrix, 'place', INPUTS_PLACES)).toStrictEqual([])
+		expect(scanMatrixUnlisted(matrix, 'instant', [true, false])).toStrictEqual([])
+		expect(scanMatrixUnlisted(matrix, 'rough', [true, false])).toStrictEqual([])
+		expect(scanMatrixUnlisted(matrix, 'paired', [true, false])).toStrictEqual([])
+		expect(scanMatrixUnlisted(matrix, 'own', [true, false])).toStrictEqual([])
+		expect(scanMatrixUnlisted(matrix, 'fresh', [true, false])).toStrictEqual([])
+	})
+
+	it('proves inputs.md covers every fact combination, autocomplete rule, and active row without conflict', () => {
+		const matrix = readMatrix(INPUTS_MATRIX_ROOT, 'inputs')
+		const subjects = buildInputsSubjects()
+		const nonRefused = subjects.filter(
+			(subject) => resolveMatrix(matrix, subject, 'ruled').control !== 'refused',
+		)
+		const withAutocomplete = subjects.filter(
+			(subject) =>
+				typeof subject.answer === 'string' &&
+				!INPUTS_NO_AUTOCOMPLETE_ANSWERS.some((value) => value === subject.answer),
+		)
+
+		expect(scanMatrixSilent(matrix, subjects, 'control', 'today')).toStrictEqual([])
+		expect(scanMatrixSilent(matrix, nonRefused, 'build', 'today')).toStrictEqual([])
+		expect(scanMatrixSilent(matrix, nonRefused, 'group', 'today')).toStrictEqual([])
+		expect(scanMatrixSilent(matrix, withAutocomplete, 'autocomplete', 'today')).toStrictEqual([])
+		expect(scanInputsCoverage(matrix, subjects)).toStrictEqual([])
+		expect(scanMatrixIdle(matrix, subjects, 'today')).toStrictEqual([])
+	})
+
+	it('matches inputs.md controls to catalog headings in order, verifies fence types, and validates defaults', () => {
+		const matrix = readMatrix(INPUTS_MATRIX_ROOT, 'inputs')
+		const markdown = readFileSync(join(INPUTS_MATRIX_ROOT, 'inputs.md'), 'utf8')
+		const catalog = extractInputsCatalog(markdown)
+		const defaults = extractInputsDefaults(markdown)
+
+		expect(catalog.length).toBeGreaterThan(0)
+		expect(defaults.length).toBeGreaterThan(0)
+		expect(scanInputsCatalog(matrix, catalog)).toStrictEqual([])
+		expect(scanInputsDefaults(matrix, defaults)).toStrictEqual([])
+	})
+
+	it('proves resolve.ts agrees with resolveMatrix on every inputs.md subject and in a child process', () => {
+		const matrix = readMatrix(INPUTS_MATRIX_ROOT, 'inputs')
+		const markdown = readFileSync(join(INPUTS_MATRIX_ROOT, 'inputs.md'), 'utf8')
+		const subjects = buildInputsSubjects()
+
+		expect(scanInputsScriptParity(matrix, markdown, subjects)).toStrictEqual([])
+
+		const child = runSkillScript(
+			INPUTS_RESOLVE_SCRIPT,
+			[
+				'.agents/skills/enterprise-bootstrap/references/inputs.md',
+				'--fact',
+				'answer=choice',
+				'--fact',
+				'count=3',
+				'--fact',
+				'longest=9',
+				'--fact',
+				'multiple=false',
+				'--fact',
+				'own=false',
+				'--json',
+			],
+			{ cwd: WORKSPACE_ROOT },
+		)
+		expect(child.status).toBe(0)
+		expect(child.stderr).toBe('')
+		const childOutcomes = Array.isArray(child.json?.outcomes)
+			? Object.fromEntries(
+					child.json.outcomes.flatMap((entry: unknown) =>
+						typeof entry === 'object' &&
+						entry !== null &&
+						'name' in entry &&
+						'value' in entry &&
+						typeof entry.name === 'string'
+							? [[entry.name, entry.value]]
+							: [],
+					),
+				)
+			: {}
+		expect(childOutcomes).toStrictEqual(
+			resolveMatrix(
+				matrix,
+				{
+					answer: 'choice',
+					count: 3,
+					longest: 9,
+					multiple: false,
+					unlisted: 'refused',
+					fetched: false,
+					place: 'form',
+					own: false,
+				},
+				'ruled',
+			),
+		)
+	})
+
+	it('catches planted faults on inputs.md for a dropped row, a conflict, and an unnamed catalog heading', () => {
+		const matrix = readMatrix(INPUTS_MATRIX_ROOT, 'inputs')
+		const markdown = readFileSync(join(INPUTS_MATRIX_ROOT, 'inputs.md'), 'utf8')
+		const subjects = buildInputsSubjects()
+		const catalog = extractInputsCatalog(markdown)
+
+		expect(
+			scanMatrixSilent(dropMatrixRow(matrix, 'inputs-25'), subjects, 'control', 'today').length,
+		).toBeGreaterThan(0)
+		expect(
+			scanMatrix(appendMatrixConflict(matrix, 'inputs-25', 'control', 'radios', 'inputs-999')).some(
+				(finding) => finding.rule === 'conflict',
+			),
+		).toBe(true)
+		expect(
+			scanInputsCatalog(matrix, [
+				...catalog,
+				{
+					heading: 'Phantom',
+					control: 'phantom',
+					fence: undefined,
+					types: [],
+					delegate: undefined,
+				},
+			]).some((finding) => finding.includes('phantom')),
+		).toBe(true)
+	})
 
 	it('proves transaction.md transitions, form admissions, and live statechart scenarios', async () => {
 		const matrix = readMatrix(MATRIX_ROOT, 'transaction')

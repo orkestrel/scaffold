@@ -64,7 +64,7 @@
 			"storage": "agents/skills/enterprise-bootstrap/SKILL.md",
 			"destination": ".agents/skills/enterprise-bootstrap/SKILL.md",
 			"executable": false,
-			"digest": "218bef993d855613598a63302523c18b5498e9f1e6e9c2462156f556a6f0a1da"
+			"digest": "deb3ca4a8410f8e44cd6c3176baf5730ecafc13b522e4647f843e448c357ea08"
 		},
 		{
 			"storage": "agents/skills/enterprise-bootstrap/agents/openai.yaml",
@@ -100,7 +100,7 @@
 			"storage": "agents/skills/enterprise-bootstrap/references/inputs.md",
 			"destination": ".agents/skills/enterprise-bootstrap/references/inputs.md",
 			"executable": false,
-			"digest": "ec68bd122f83b186aaeebcfeea80ee745c143aeefde2f4d7e1b72d710b48dd61"
+			"digest": "08cd620db8f7d0a7530929069cd92d363281b19849e9d38129addc6c8e4bb393"
 		},
 		{
 			"storage": "agents/skills/enterprise-bootstrap/references/inspection.md",
@@ -125,6 +125,12 @@
 			"destination": ".agents/skills/enterprise-bootstrap/references/utilities.md",
 			"executable": false,
 			"digest": "84a7c3eec5d280ba67b103418a69b4643434b9fa9fe39ee8c1b305f1ba4f94c0"
+		},
+		{
+			"storage": "agents/skills/enterprise-bootstrap/scripts/resolve.ts",
+			"destination": ".agents/skills/enterprise-bootstrap/scripts/resolve.ts",
+			"executable": false,
+			"digest": "b456cb0ce5cb04f348f35809b7e4693d3ef7431372e3f9f35485b7451f21df18"
 		},
 		{
 			"storage": "agents/skills/orkestrel-align/SKILL.md",
@@ -490,7 +496,7 @@
 			"storage": "agents/skills/orkestrel-matrix/SKILL.md",
 			"destination": ".agents/skills/orkestrel-matrix/SKILL.md",
 			"executable": false,
-			"digest": "f5fffc711bfbe54f49406ed3d4efefa8881e7c35506464eebb9fde704be0c829"
+			"digest": "66f81f1c915b30a5a4334033f2dace1fc5605bd2e7ddc951928db11df2266125"
 		},
 		{
 			"storage": "agents/skills/orkestrel-matrix/agents/openai.yaml",
@@ -892,7 +898,7 @@
 			"storage": "claude/rules/tests.md",
 			"destination": ".claude/rules/tests.md",
 			"executable": false,
-			"digest": "8596535157cdc935e6c39d69d3a0ce9ac89c1389b9f671c041d6f7f22591ba90"
+			"digest": "94e96e020fd5cc17f9c044fa08000e91d72f83e4ec97eea051a843f7ae4d0b8d"
 		},
 		{
 			"storage": "claude/rules/typescript.md",
@@ -1688,6 +1694,7 @@
 		".agents/skills/enterprise-bootstrap",
 		".agents/skills/enterprise-bootstrap/agents",
 		".agents/skills/enterprise-bootstrap/references",
+		".agents/skills/enterprise-bootstrap/scripts",
 		".agents/skills/orkestrel-align",
 		".agents/skills/orkestrel-align/agents",
 		".agents/skills/orkestrel-align/references",
@@ -1755,5 +1762,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "aa4fec08c6b65ed812d51f121d8035fb7cb13d71e37bdc0934d33419ba0b8c95"
+	"digest": "e7f5872e002aeb0d5c635a84d22993ceb940116b718884944cedf14bce4bea1f"
 }

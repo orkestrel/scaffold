@@ -30,7 +30,8 @@ import type {
 	Arguments as WaveArguments,
 	Visit as WaveVisit,
 } from '../.agents/skills/orkestrel-publish/scripts/wave.ts'
-import type { MatrixCase, StateScenario } from '@orkestrel/test'
+import type { BlockNode } from '@orkestrel/markdown'
+import type { Matrix, MatrixCase, MatrixSubject, MatrixValue, StateScenario } from '@orkestrel/test'
 import type { ScratchInterface, ScratchOptions } from '@orkestrel/test/server'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
@@ -92,7 +93,7 @@ import {
 	resolveExecutable,
 } from '@orkestrel/process/server'
 import { parseSync } from 'vite'
-import { createMarkdown, flattenText, isTableNode } from '@orkestrel/markdown'
+import { createMarkdown, flattenText, isTableNode, walkMarkdownNodes } from '@orkestrel/markdown'
 import {
 	APP_SERVER_DEV_DEPENDENCIES,
 	BASE_DEV_DEPENDENCIES,
@@ -195,10 +196,21 @@ import {
 	runVisit,
 } from '../.agents/skills/orkestrel-publish/scripts/wave.ts'
 import {
+	collectDomains,
+	parseMatrixText,
+	resolveMatrixChain,
+} from '../.agents/skills/enterprise-bootstrap/scripts/resolve.ts'
+import {
+	buildMatrixSubjects,
 	captureError,
+	collectMatrixOutcomes,
+	collectMatrixValues,
 	createRecorder,
+	parseMatrixValue,
 	requireValue,
+	resolveMatrix,
 	resolveRoot,
+	traceMatrix,
 	waitForCondition,
 } from '@orkestrel/test'
 import { createLoopback, createScratch, destroyScratch, supportsCase } from '@orkestrel/test/server'
@@ -9680,6 +9692,414 @@ describe('distribution suite lifecycle', () => {
 
 /** Holds the directory containing Markdown decision matrices under `tests/fixtures/matrices`. */
 export const MATRIX_ROOT = join(WORKSPACE_ROOT, 'tests', 'fixtures', 'matrices')
+
+/** Holds the directory containing the `enterprise-bootstrap` skill references. */
+export const INPUTS_MATRIX_ROOT = join(
+	WORKSPACE_ROOT,
+	'.agents',
+	'skills',
+	'enterprise-bootstrap',
+	'references',
+)
+
+/** Holds the workspace-relative path of the `enterprise-bootstrap` matrix resolver script. */
+export const INPUTS_RESOLVE_SCRIPT = '.agents/skills/enterprise-bootstrap/scripts/resolve.ts'
+
+/** Lists every closed `answer` value declared by the `inputs` matrix. */
+export const INPUTS_ANSWERS = Object.freeze([
+	'text',
+	'email',
+	'phone',
+	'url',
+	'search',
+	'digits',
+	'code',
+	'prose',
+	'formatted',
+	'secret',
+	'number',
+	'date',
+	'time',
+	'datetime',
+	'color',
+	'files',
+	'flag',
+	'choice',
+] as const)
+
+/** Lists every closed `unlisted` value declared by the `inputs` matrix. */
+export const INPUTS_UNLISTED_VALUES = Object.freeze(['refused', 'stated', 'free'] as const)
+
+/** Lists every closed `place` value declared by the `inputs` matrix. */
+export const INPUTS_PLACES = Object.freeze(['form', 'bar', 'cell'] as const)
+
+/** Lists the boundary `count` values evaluated for `choice` subjects in the `inputs` matrix. */
+export const INPUTS_CHOICE_COUNTS = Object.freeze([0, 1, 2, 3, 4, 5, 7, 8, 14, 15] as const)
+
+/** Lists the boundary `longest` label lengths evaluated for `choice` subjects in the `inputs` matrix. */
+export const INPUTS_CHOICE_LENGTHS = Object.freeze([5, 6, 8, 9, 15, 16, 18, 19] as const)
+
+/** Lists the `answer` values for which the `inputs` matrix concludes no `autocomplete` value. */
+export const INPUTS_NO_AUTOCOMPLETE_ANSWERS = Object.freeze(['formatted', 'files', 'flag'] as const)
+
+/** Describes one level-three catalog heading, its first markup fence, its HTML input types, and any catalog anchor delegate. */
+export interface InputsCatalogEntry {
+	readonly heading: string
+	readonly control: string
+	readonly fence: string | undefined
+	/** Lists the HTML `type` attribute values declared on `<input>` elements in the first markup fence. */
+	readonly types: readonly string[]
+	readonly delegate: string | undefined
+}
+
+/** Describes one row declared in the `## Defaults` table of an inputs reference. */
+export interface InputsDefaultEntry {
+	readonly column: string
+	readonly raw: string
+	readonly value: MatrixValue | undefined
+}
+
+/**
+ * Builds every realizable fact combination for the `enterprise-bootstrap` inputs matrix in answer
+ * groups.
+ *
+ * @returns Every non-choice answer paired with the conditions its rows read, followed by the full
+ * choice grid across counts, label lengths, multiplicity, unlisted modes, fetched state, place,
+ * and autofill ownership.
+ */
+export function buildInputsSubjects(): readonly MatrixSubject[] {
+	return [
+		...buildMatrixSubjects({
+			answer: ['text', 'email', 'phone', 'url', 'digits'],
+			own: [true, false],
+		}),
+		...buildMatrixSubjects({
+			answer: ['search', 'code', 'prose', 'formatted', 'color', 'files'],
+		}),
+		...buildMatrixSubjects({
+			answer: ['secret'],
+			own: [true, false],
+			fresh: [true, false],
+		}),
+		...buildMatrixSubjects({
+			answer: ['number'],
+			rough: [true, false],
+			paired: [true, false],
+		}),
+		...buildMatrixSubjects({
+			answer: ['date'],
+			paired: [true, false],
+			own: [true, false],
+		}),
+		...buildMatrixSubjects({
+			answer: ['time', 'datetime'],
+			paired: [true, false],
+		}),
+		...buildMatrixSubjects({
+			answer: ['flag'],
+			instant: [true, false],
+		}),
+		...buildMatrixSubjects({
+			answer: ['choice'],
+			count: INPUTS_CHOICE_COUNTS,
+			longest: INPUTS_CHOICE_LENGTHS,
+			multiple: [true, false],
+			unlisted: INPUTS_UNLISTED_VALUES,
+			fetched: [true, false],
+			place: INPUTS_PLACES,
+			own: [true, false],
+		}),
+	]
+}
+
+/**
+ * Verifies that every subject concludes one `control`, one `build` and one `group` unless refused,
+ * and `autocomplete` for every answer outside {@link INPUTS_NO_AUTOCOMPLETE_ANSWERS}.
+ *
+ * @param matrix - The parsed inputs matrix.
+ * @param subjects - The subjects to check.
+ * @returns Diagnostic strings describing every missing, extra, or conflicting outcome; empty when
+ * clean.
+ */
+export function scanInputsCoverage(
+	matrix: Matrix,
+	subjects: readonly MatrixSubject[],
+): readonly string[] {
+	return subjects.flatMap((subject) => {
+		const trace = traceMatrix(matrix, subject, 'ruled')
+		const label = JSON.stringify(subject)
+		const control = trace.outcomes.control
+		const build = trace.outcomes.build
+		const group = trace.outcomes.group
+		const autocomplete = trace.outcomes.autocomplete
+		const answer = typeof subject.answer === 'string' ? subject.answer : ''
+		const expectsAutocomplete = !INPUTS_NO_AUTOCOMPLETE_ANSWERS.some((value) => value === answer)
+		return [
+			...trace.conflicts.map(
+				(conflict) =>
+					`${label}: conflict on ${conflict.key} (${conflict.entries.map((entry) => `${entry.id}=${String(entry.value)}`).join(', ')})`,
+			),
+			...(control === undefined ? [`${label}: concludes no control`] : []),
+			...(control === 'refused' && build !== undefined
+				? [`${label}: refused control carries build=${String(build)}`]
+				: []),
+			...(control === 'refused' && group !== undefined
+				? [`${label}: refused control carries group=${String(group)}`]
+				: []),
+			...(control !== undefined && control !== 'refused' && build === undefined
+				? [`${label}: control=${String(control)} concludes no build`]
+				: []),
+			...(control !== undefined && control !== 'refused' && group === undefined
+				? [`${label}: control=${String(control)} concludes no group`]
+				: []),
+			...(expectsAutocomplete && autocomplete === undefined
+				? [`${label}: concludes no autocomplete`]
+				: []),
+			...(!expectsAutocomplete && autocomplete !== undefined
+				? [`${label}: unexpected autocomplete=${String(autocomplete)}`]
+				: []),
+		]
+	})
+}
+
+function extractInputTypes(html: string): readonly string[] {
+	return [
+		...new Set(
+			[...html.matchAll(/<input\b[^>]*\btype="([^"]+)"/gu)]
+				.map((match) => match[1])
+				.filter((value): value is string => value !== undefined),
+		),
+	]
+}
+
+function extractCatalogDelegate(blocks: readonly BlockNode[]): string | undefined {
+	for (const block of blocks) {
+		for (const node of walkMarkdownNodes(block)) {
+			if (node.element === 'link' && node.href.startsWith('#')) {
+				return node.href.slice(1).toLowerCase()
+			}
+		}
+	}
+	return undefined
+}
+
+function sliceLevelTwoSection(blocks: readonly BlockNode[], title: string): readonly BlockNode[] {
+	const start = blocks.findIndex(
+		(block) =>
+			block.element === 'heading' && block.level === 2 && flattenText(block).trim() === title,
+	)
+	if (start < 0) return []
+	const after = blocks.slice(start + 1)
+	const end = after.findIndex((block) => block.element === 'heading' && block.level === 2)
+	return end < 0 ? after : after.slice(0, end)
+}
+
+/**
+ * Extracts every level-three heading under `## The catalog` with its first markup fence, HTML
+ * input `type` attribute values, and optional local anchor delegate.
+ *
+ * @param markdown - Raw Markdown source of an inputs reference.
+ * @returns Catalog entries in document order.
+ */
+export function extractInputsCatalog(markdown: string): readonly InputsCatalogEntry[] {
+	const section = sliceLevelTwoSection(createMarkdown(markdown).document.children, 'The catalog')
+	const headingIndices = section.flatMap((block, index) =>
+		block.element === 'heading' && block.level === 3 ? [index] : [],
+	)
+	return headingIndices.map((start, position) => {
+		const next = headingIndices[position + 1]
+		const headingBlock = section[start]
+		const heading = headingBlock === undefined ? '' : flattenText(headingBlock).trim()
+		const body = section.slice(start + 1, next)
+		const firstFence = body.find((block) => block.element === 'fence')
+		const fence = firstFence?.element === 'fence' ? firstFence.code : undefined
+		return {
+			heading,
+			control: heading.toLowerCase(),
+			fence,
+			types: fence === undefined ? [] : extractInputTypes(fence),
+			delegate: fence === undefined ? extractCatalogDelegate(body) : undefined,
+		}
+	})
+}
+
+/**
+ * Checks that the non-refused `control` values of a matrix match the catalog's level-three
+ * headings in one order, and that each control's first markup fence carries a `type` named by one
+ * of its rows.
+ *
+ * @param matrix - The parsed inputs matrix.
+ * @param catalog - Catalog entries extracted by {@link extractInputsCatalog}.
+ * @returns Diagnostic strings for every mismatch; empty when clean.
+ */
+export function scanInputsCatalog(
+	matrix: Matrix,
+	catalog: readonly InputsCatalogEntry[],
+): readonly string[] {
+	const matrixControls = [
+		...new Set(
+			matrix.rows.flatMap((row) =>
+				collectMatrixOutcomes(row, 'ruled')
+					.filter((outcome) => outcome.key === 'control' && outcome.value !== 'refused')
+					.map((outcome) => String(outcome.value)),
+			),
+		),
+	]
+	const catalogControls = catalog.map((entry) => entry.control)
+	const duplicates = catalogControls.filter(
+		(control, index) => catalogControls.indexOf(control) !== index,
+	)
+	const missingFromCatalog = matrixControls.filter((control) => !catalogControls.includes(control))
+	const unnamedByRows = catalogControls.filter((control) => !matrixControls.includes(control))
+	const orderMismatch =
+		duplicates.length === 0 &&
+		missingFromCatalog.length === 0 &&
+		unnamedByRows.length === 0 &&
+		catalogControls.some((control, index) => matrixControls[index] !== control)
+	const typeFindings = catalog.flatMap((entry) => {
+		if (!matrixControls.includes(entry.control)) return []
+		const rowTypes = [
+			...new Set(
+				matrix.rows
+					.filter((row) =>
+						collectMatrixOutcomes(row, 'ruled').some(
+							(outcome) => outcome.key === 'control' && String(outcome.value) === entry.control,
+						),
+					)
+					.flatMap((row) =>
+						collectMatrixOutcomes(row, 'ruled')
+							.filter((outcome) => outcome.key === 'type')
+							.map((outcome) => String(outcome.value)),
+					),
+			),
+		]
+		if (rowTypes.length === 0) return []
+		const effective =
+			entry.fence !== undefined
+				? entry
+				: catalog.find((candidate) => candidate.control === entry.delegate)
+		if (effective?.fence === undefined) {
+			return [`${entry.heading}: missing markup fence for control types [${rowTypes.join(', ')}]`]
+		}
+		return effective.types.some((value) => rowTypes.includes(value))
+			? []
+			: [
+					`${entry.heading}: first markup fence input types [${effective.types.join(', ')}] match none of [${rowTypes.join(', ')}]`,
+				]
+	})
+	return [
+		...duplicates.map((control) => `catalog repeats heading ${control}`),
+		...missingFromCatalog.map((control) => `catalog omits control ${control}`),
+		...unnamedByRows.map((control) => `catalog heading ${control} is named by no row`),
+		...(orderMismatch
+			? [
+					`catalog heading order [${catalogControls.join(', ')}] differs from controls [${matrixControls.join(', ')}]`,
+				]
+			: []),
+		...typeFindings,
+	]
+}
+
+/**
+ * Extracts every `column | default` row declared under `## Defaults` in an inputs reference.
+ *
+ * @param markdown - Raw Markdown source of an inputs reference.
+ * @returns Default entries in document order.
+ */
+export function extractInputsDefaults(markdown: string): readonly InputsDefaultEntry[] {
+	const section = sliceLevelTwoSection(createMarkdown(markdown).document.children, 'Defaults')
+	return section.flatMap((block) => {
+		if (!isTableNode(block)) return []
+		const header = block.header.map((cell) =>
+			flattenText({ element: 'paragraph', children: cell }).trim(),
+		)
+		if (header.length !== 2 || header[0] !== 'column' || header[1] !== 'default') return []
+		return block.rows.map((row) => {
+			const column = flattenText({ element: 'paragraph', children: row[0] ?? [] }).trim()
+			const raw = flattenText({ element: 'paragraph', children: row[1] ?? [] }).trim()
+			return { column, raw, value: parseMatrixValue(raw) }
+		})
+	})
+}
+
+function matchesAxisStatedValue(source: string, value: MatrixValue): boolean {
+	if (typeof value === 'boolean') return /\bboolean\b/iu.test(source)
+	if (typeof value === 'number') {
+		return Number.isInteger(value) && value >= 0 && /\bwhole number\b/iu.test(source)
+	}
+	const escaped = value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
+	return new RegExp(`\\b${escaped}\\b`, 'u').test(source)
+}
+
+/**
+ * Verifies that every `## Defaults` entry names a declared condition and carries a value named by
+ * a condition cell or stated by that condition's axis description.
+ *
+ * @param matrix - The parsed inputs matrix.
+ * @param defaults - Default entries extracted by {@link extractInputsDefaults}.
+ * @returns Diagnostic strings for every invalid default; empty when clean.
+ */
+export function scanInputsDefaults(
+	matrix: Matrix,
+	defaults: readonly InputsDefaultEntry[],
+): readonly string[] {
+	return defaults.flatMap((entry) => {
+		const axis = matrix.axes.find(
+			(candidate) => candidate.column === entry.column && candidate.part === 'condition',
+		)
+		if (axis === undefined) {
+			return [`${entry.column}: default names no declared condition`]
+		}
+		if (entry.value === undefined) {
+			return [`${entry.column}: invalid default value ${JSON.stringify(entry.raw)}`]
+		}
+		const cellNamed = collectMatrixValues(matrix, entry.column).includes(entry.value)
+		const axisStated = matchesAxisStatedValue(axis.source, entry.value)
+		return cellNamed || axisStated
+			? []
+			: [`${entry.column}: default ${String(entry.value)} is named by neither a cell nor its axis`]
+	})
+}
+
+/**
+ * Verifies that the exported functions of `resolve.ts` agree with `resolveMatrix` on every subject.
+ *
+ * @param matrix - The parsed `@orkestrel/test` matrix.
+ * @param markdown - Raw Markdown source of the matrix file.
+ * @param subjects - Subjects evaluated through both evaluators.
+ * @returns Diagnostic strings for any parse failure, non-zero exit, or outcome disagreement; empty
+ * when clean.
+ */
+export function scanInputsScriptParity(
+	matrix: Matrix,
+	markdown: string,
+	subjects: readonly MatrixSubject[],
+): readonly string[] {
+	const parsed = parseMatrixText('inputs.md', markdown)
+	if (!parsed.success) return [parsed.error]
+	const collected = collectDomains([parsed.value])
+	if (!collected.success) return [collected.error]
+	return subjects.flatMap((subject) => {
+		const expected = resolveMatrix(matrix, subject, 'ruled')
+		const actual = resolveMatrixChain([parsed.value], subject, collected.value)
+		if (actual.exit !== 0) {
+			return [`${JSON.stringify(subject)}: resolveMatrixChain exited ${String(actual.exit)}`]
+		}
+		const concluded = Object.fromEntries(actual.outcomes.map(({ name, value }) => [name, value]))
+		const expectedKeys = Object.keys(expected).toSorted()
+		const actualKeys = Object.keys(concluded).toSorted()
+		const equal =
+			expectedKeys.length === actualKeys.length &&
+			expectedKeys.every(
+				(key, index) => key === actualKeys[index] && concluded[key] === expected[key],
+			)
+		return equal
+			? []
+			: [
+					`${JSON.stringify(subject)}: resolve.ts concluded ${JSON.stringify(concluded)}, matrix concluded ${JSON.stringify(expected)}`,
+				]
+	})
+}
 
 /** Lists every decision-matrix scope proved under {@link MATRIX_ROOT}. */
 export const MATRIX_SCOPES = Object.freeze([

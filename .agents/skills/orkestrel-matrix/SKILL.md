@@ -53,6 +53,8 @@ Store one scope per file at `tests/fixtures/matrices/<scope>.md`:
 4. **`## Rulings`** _(optional)_: Provenance table mapping policy rulings to briefs or commits.
 5. **Rule tables:** `id`, declared `condition` columns, declared `outcome` columns, optional qualifiers (`effect`, `scope`, `message`), then `why`, `state`, and `today`.
 
+Where an agent executes a matrix from a skill, keep it at the head of that skill's reference, with the same grammar and the same proofs, and keep no copy under `tests/`.
+
 ### Cell operators and row semantics
 
 - **Row ids:** `<scope>-<n>` with unique safe integers never reused after removal.

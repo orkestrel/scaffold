@@ -126,54 +126,25 @@ const PARITY_SHARED_MATRIX = [
 	'',
 	'| column | part      | from                                  |',
 	'| ------ | --------- | ------------------------------------- |',
-	'| mode   | condition | direct, bulk, or draft                |',
+	'| mode   | condition | direct, bulk, draft, or batch         |',
 	'| flag   | condition | true or false                         |',
 	'| count  | condition | whole number                          |',
 	'| answer | outcome   | alpha, beta, gamma, delta, eps, omega |',
 	'',
 	'## Rules',
 	'',
-	'| id       | mode           | flag  | count | answer | why                                | state | today |',
-	'| -------- | -------------- | ----- | ----- | ------ | ---------------------------------- | ----- | ----- |',
-	'| parity-1 | `direct`       | true  | <= 1  | alpha  | Direct flagged low count.          | holds |       |',
-	'| parity-2 | `direct`       | true  | 2..5  | beta   | Direct flagged middle range.       | holds |       |',
-	'| parity-3 | `direct`       | true  | > 5   | gamma  | Direct flagged high count.         | holds |       |',
-	'| parity-4 | `direct`       | false | < 3   | delta  | Direct unflagged under three.      | holds |       |',
-	'| parity-5 | `direct`       | false | >= 3  | eps    | Direct unflagged three or more.    | holds |       |',
-	'| parity-6 | bulk \\| draft | true  |       | beta   | Bulk or draft flagged.             | holds |       |',
-	'| parity-7 | not direct     | false |       | omega  | Non-direct unflagged.              | holds |       |',
+	'| id       | mode                         | flag  | count | answer | why                                | state | today |',
+	'| -------- | ---------------------------- | ----- | ----- | ------ | ---------------------------------- | ----- | ----- |',
+	'| parity-1 | `direct`                     | true  | <= 1  | alpha  | Direct flagged low count.          | holds |       |',
+	'| parity-2 | `direct`                     | true  | 2..5  | beta   | Direct flagged middle range.       | holds |       |',
+	'| parity-3 | `direct`                     | true  | > 5   | gamma  | Direct flagged high count.         | holds |       |',
+	'| parity-4 | `direct`                     | false | < 3   | delta  | Direct unflagged under three.      | holds |       |',
+	'| parity-5 | `direct`                     | false | >= 3  | eps    | Direct unflagged three or more.    | holds |       |',
+	'| parity-6 | bulk \\| draft                | true  |       | beta   | Bulk or draft flagged.             | holds |       |',
+	'| parity-7 | none direct \\| bulk \\| draft | true  |       | omega  | Batch flagged through negated list.| holds |       |',
+	'| parity-8 | not direct                   | false |       | omega  | Non-direct unflagged.              | holds |       |',
 	'',
 ].join('\n')
-
-const PARITY_NEGATED_LIST_SCRIPT = [
-	'# Negated list',
-	'',
-	'Exercises not a | b beside a | b.',
-	'',
-	'## Reading',
-	'',
-	'- Each row is one rule.',
-	'',
-	'## Axes',
-	'',
-	'| column | part      | from                       |',
-	'| ------ | --------- | -------------------------- |',
-	'| tier   | condition | gold, silver, bronze, iron |',
-	'| lane   | outcome   | fast or slow               |',
-	'',
-	'## Rules',
-	'',
-	'| id      | tier               | lane | why                         | state | today |',
-	'| ------- | ------------------ | ---- | --------------------------- | ----- | ----- |',
-	'| tiers-1 | gold \\| silver     | fast | Top tiers take fast lane.   | holds |       |',
-	'| tiers-2 | not gold \\| silver | slow | Other tiers take slow lane. | holds |       |',
-	'',
-].join('\n')
-
-const PARITY_NEGATED_LIST_TEST = PARITY_NEGATED_LIST_SCRIPT.replace(
-	'not gold \\| silver',
-	'none gold \\| silver',
-)
 
 const ESCAPED_PIPE_AXES_MATRIX = [
 	'# Escaped pipe prose',
@@ -765,12 +736,14 @@ describe('resolve.ts', () => {
 		try {
 			const badCells = [
 				'outside 1..5',
-				'none a \\| b',
+				'not a \\| b',
+				'none a',
 				'== 5',
 				'>= abc',
 				'5..2',
 				'a \\| ',
 				'not',
+				'none',
 				'1 \\| two',
 				'``',
 				'a, b',
@@ -836,35 +809,14 @@ describe('resolve.ts', () => {
 		expect(collected.success).toBe(true)
 		const domains = requireValue(collected.success ? collected.value : undefined)
 		const subjects = buildMatrixSubjects({
-			mode: ['direct', 'bulk', 'draft'],
+			mode: ['direct', 'bulk', 'draft', 'batch'],
 			flag: [true, false],
 			count: [0, 1, 2, 3, 5, 6, 10],
 		})
-		expect(subjects.length).toBe(42)
+		expect(subjects.length).toBe(56)
 		for (const subject of subjects) {
 			const expected = resolveMatrix(reference, subject, 'ruled')
 			const actual = resolveMatrixChain([matrix], subject, domains)
-			expect({ subject, exit: actual.exit }).toEqual({ subject, exit: 0 })
-			const concluded = Object.fromEntries(
-				actual.exit === 0 ? actual.outcomes.map(({ name, value }) => [name, value]) : [],
-			)
-			expect({ subject, concluded }).toEqual({ subject, concluded: expected })
-		}
-
-		const negatedRef = parseMatrix('tiers', PARITY_NEGATED_LIST_TEST)
-		expect(scanMatrix(negatedRef)).toEqual([])
-		const negatedParsed = parseMatrixText('tiers.md', PARITY_NEGATED_LIST_SCRIPT)
-		expect(negatedParsed.success).toBe(true)
-		const negatedMatrix = requireValue(negatedParsed.success ? negatedParsed.value : undefined)
-		const negatedDomainsResult = collectDomains([negatedMatrix])
-		expect(negatedDomainsResult.success).toBe(true)
-		const negatedDomains = requireValue(
-			negatedDomainsResult.success ? negatedDomainsResult.value : undefined,
-		)
-		const tierSubjects = buildMatrixSubjects({ tier: ['gold', 'silver', 'bronze', 'iron'] })
-		for (const subject of tierSubjects) {
-			const expected = resolveMatrix(negatedRef, subject, 'ruled')
-			const actual = resolveMatrixChain([negatedMatrix], subject, negatedDomains)
 			expect({ subject, exit: actual.exit }).toEqual({ subject, exit: 0 })
 			const concluded = Object.fromEntries(
 				actual.exit === 0 ? actual.outcomes.map(({ name, value }) => [name, value]) : [],
@@ -889,11 +841,12 @@ describe('resolve.ts', () => {
 			expect(parseRange('2..5')).toEqual([2, 5])
 			expect(parseRange('5..2')).toBeUndefined()
 			expect(parseCheck('n', '>= 3')).toEqual({ field: 'n', comparison: 'from', value: 3 })
-			expect(parseCheck('n', 'not a | b')).toEqual({
+			expect(parseCheck('n', 'none a | b')).toEqual({
 				field: 'n',
 				comparison: 'none',
 				value: ['a', 'b'],
 			})
+			expect(parseCheck('n', 'not a | b')).toBeUndefined()
 			expect(parseCheck('n', '`not a`')).toEqual({
 				field: 'n',
 				comparison: 'equals',

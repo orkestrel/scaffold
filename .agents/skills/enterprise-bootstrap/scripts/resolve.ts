@@ -463,13 +463,12 @@ export function parseCheck(field: string, raw: string): CellCheck | undefined {
 			: undefined
 	}
 	if (text.startsWith('not ')) {
-		const rest = text.slice(4).trim()
-		if (rest.includes('|')) {
-			const values = parseList(rest)
-			return values === undefined ? undefined : { field, comparison: 'none', value: values }
-		}
-		const value = parseScalar(rest)
+		const value = parseScalar(text.slice(4).trim())
 		return value === undefined ? undefined : { field, comparison: 'not', value }
+	}
+	if (text.startsWith('none ')) {
+		const values = parseList(text.slice(5).trim())
+		return values === undefined ? undefined : { field, comparison: 'none', value: values }
 	}
 	if (text.includes('..')) {
 		const bounds = parseRange(text)
