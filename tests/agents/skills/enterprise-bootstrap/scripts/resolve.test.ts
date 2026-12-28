@@ -1035,6 +1035,15 @@ describe('resolve.ts', () => {
 				},
 			])
 			expect(filterSectionByTokens(fencedOnly, ['resize-none'])).toEqual({ rows: 0, body: '' })
+			const tables = [
+				['| Class | Pair with |', '| --- | --- |', '| `resize-none` | `gap` |', '| `gap` | None |'],
+				['| Name | Pair with |', '| --- | --- |', '| `keycap` | `gap` |'],
+			].map((lines) => lines.join('\n'))
+			// A name in a later cell selects no row, and a table that gives no row leaves no header.
+			expect(filterSectionByTokens(tables.join('\n\n'), ['gap'])).toEqual({
+				rows: 1,
+				body: ['| Class | Pair with |', '| --- | --- |', '| `gap` | None |'].join('\n'),
+			})
 		})
 	})
 
