@@ -64,7 +64,7 @@
 			"storage": "agents/skills/enterprise-bootstrap/SKILL.md",
 			"destination": ".agents/skills/enterprise-bootstrap/SKILL.md",
 			"executable": false,
-			"digest": "ff5051c9057d98b1e6ccadd90436fb2df87c1f763339e819c593ae68fb37f5ae"
+			"digest": "7a0acd243730ba9306d582f099e2476733a8ccddd40c8fbbbb692d7ad9bc9ddb"
 		},
 		{
 			"storage": "agents/skills/enterprise-bootstrap/agents/openai.yaml",
@@ -1786,5 +1786,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "4ae2c43169bd685389f61d3394c78aa00c57d1160d3620b2af55fd8a19159564"
+	"digest": "9e444d394c4fe19fed851eb437b5d2d5fbb91cb5c5e2e24b54d71df52f47d9e4"
 }

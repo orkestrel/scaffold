@@ -85,7 +85,8 @@ node .agents/skills/enterprise-bootstrap/scripts/resolve.ts MATRIX [MATRIX...] [
 Pass one or more decision matrix files in chain order, repeat `--fact NAME=VALUE` for each known fact, and pass `--json` for single-line structured output (`outcomes`, `defaults`, `absent`), which holds no recipe.
 
 - On exit `0`, use the printed outcome, rationale, and assumed defaults; an outcome of `refused` ends the chain and requires a different flow rather than markup.
-- After those lines, write from each section that follows a `recipe: FILE § HEADING` line: the script prints it whole, from the catalog of the matrix, or from a section that the `selection.md` beside a chained matrix names for the printed `task`. Open no heading that a `recipe:` line names.
+- After those lines, write from each section that follows a `recipe: FILE § HEADING` line, and open no heading that such a line names: the script prints the section whole.
+- Where a `selection.md` stands beside a chained matrix, take the printed sections from the row that it holds for the printed `task`; otherwise take them from the catalog of the matrix.
 - Open each section that an `open: NAME § HEADING` line names, and find in it each part that the `take:` line names.
 - On exit `3`, gather each printed absent fact from its closed set and `from` text, then run the script again.
 - On exit `1`, stop and report the unmatched subject, the two conflicting rows, or the heading or the task row that the script names as absent; do not guess a control.
