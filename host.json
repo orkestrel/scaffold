@@ -790,7 +790,7 @@
 			"storage": "claude/agents/orkestrel.md",
 			"destination": ".claude/agents/orkestrel.md",
 			"executable": false,
-			"digest": "76aae2c43399eb3ceda6efd2bb0bb8560ec876527c0f2107627d1d083aab3a74"
+			"digest": "8fce630996c04d95bb53c0275c8d8d8d5871c67aafba27ef0f37612716abd13c"
 		},
 		{
 			"storage": "claude/agents/planner.md",
@@ -1354,7 +1354,7 @@
 			"storage": "guides/form.md",
 			"destination": "guides/form.md",
 			"executable": false,
-			"digest": "805f60d0e2332428dfe72f8d99a3d579a23696f452dc1d34e69e616b0e325a4f"
+			"digest": "f792da1f886f21bd5965f1060ca84c549c0b346c0d4138590cbc0dc97a289960"
 		},
 		{
 			"storage": "guides/foundry.md",
@@ -1762,5 +1762,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "e7f5872e002aeb0d5c635a84d22993ceb940116b718884944cedf14bce4bea1f"
+	"digest": "b0ac389a0b8cc2ee8c2959419ea906878e79db8eee8126f755eb4c87eda1c6ec"
 }

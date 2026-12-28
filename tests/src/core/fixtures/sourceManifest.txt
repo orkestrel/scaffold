@@ -65,7 +65,7 @@
 		"@orkestrel/contract": "^0.0.33",
 		"@orkestrel/guide": "^0.0.46",
 		"@orkestrel/probe": "^0.0.42",
-		"@orkestrel/scaffold": "^0.0.179",
+		"@orkestrel/scaffold": "^0.0.180",
 		"@orkestrel/test": "^0.0.71",
 		"@types/node": "^24.19.5",
 		"oxfmt": "^0.84.0",
