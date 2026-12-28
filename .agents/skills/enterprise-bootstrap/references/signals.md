@@ -40,7 +40,7 @@ node .agents/skills/enterprise-bootstrap/scripts/resolve.ts .agents/skills/enter
 | vacant       | condition | boolean: the region or the page shows no content of its own while the message stands: no record is there, no record matches, or its first load has not ended                                                                                                                                                                                                                                        |
 | late         | condition | boolean: the message appears, or its words change, after the page loaded; false where it stands in the page as the page loads and stays as it is                                                                                                                                                                                                                                                    |
 | signal       | outcome   | the heading to open under The catalog                                                                                                                                                                                                                                                                                                                                                               |
-| announcement | outcome   | how a screen reader hears the message: status is a live region that waits for a pause, `role="status"`; alert is a live region that interrupts the screen reader, `role="alert"`; none is no live region                                                                                                                                                                                            |
+| announcement | outcome   | how a screen reader hears the message: status is a live region that waits for a pause, `role="status"`; alert is a live region that interrupts the screen reader, `role="alert"`; silent is no live region                                                                                                                                                                                          |
 
 ## Defaults
 
@@ -55,14 +55,14 @@ node .agents/skills/enterprise-bootstrap/scripts/resolve.ts .agents/skills/enter
 | signals-1  | result   |                | true  |       |        |       | alert       | alert        | A toast leaves by itself, so a result that owes an act stays in the page and interrupts.             | holds |       |
 | signals-2  | result   | one \| region  | false |       |        |       | line        | status       | The control or the region that changed is in view, so one line there says the result.                | holds |       |
 | signals-3  | result   | page           | false |       |        |       | toast       | status       | The place of the result left the page, so the result shows over the page and leaves by itself.       | holds |       |
-| signals-4  | state    |                |       | true  |        |       | meter       | `none`       | `meter` carries a value with its lowest and its highest bound.                                       | holds |       |
-| signals-5  | state    | one            |       | false |        | false | badge       | `none`       | A word or a count on the record says its state, and a part that stands at the load is read in order. | holds |       |
+| signals-4  | state    |                |       | true  |        |       | meter       | silent       | `meter` carries a value with its lowest and its highest bound.                                       | holds |       |
+| signals-5  | state    | one            |       | false |        | false | badge       | silent       | A word or a count on the record says its state, and a part that stands at the load is read in order. | holds |       |
 | signals-6  | state    | one            |       | false |        | true  | badge       | status       | A screen reader speaks a change after the load from a live region alone.                             | holds |       |
-| signals-7  | state    | region \| page |       | false | true   |       | empty       | `none`       | A place with no content says what belongs there and offers the action that fills it.                 | holds |       |
-| signals-8  | state    | region \| page |       | false | false  | false | alert       | `none`       | An alert holds a condition that lasts, and a part that stands at the load is read in order.          | holds |       |
+| signals-7  | state    | region \| page |       | false | true   |       | empty       | silent       | A place with no content says what belongs there and offers the action that fills it.                 | holds |       |
+| signals-8  | state    | region \| page |       | false | false  | false | alert       | silent       | An alert holds a condition that lasts, and a part that stands at the load is read in order.          | holds |       |
 | signals-9  | state    | region \| page | false | false | false  | true  | alert       | status       | A condition that arrives after the load is spoken, and it waits for a pause where no act is owed.    | holds |       |
 | signals-10 | state    | region \| page | true  | false | false  | true  | alert       | alert        | A condition that arrives after the load and owes an act interrupts.                                  | holds |       |
-| signals-11 | progress |                |       | true  |        |       | progress    | `none`       | `role="progressbar"` carries the share that is done, and the end of the work is a result of its own. | holds |       |
+| signals-11 | progress |                |       | true  |        |       | progress    | silent       | `role="progressbar"` carries the share that is done, and the end of the work is a result of its own. | holds |       |
 | signals-12 | progress | one            |       | false |        |       | spinner     | status       | Work with no known end turns a spinner at its control or its record, and words say what runs.        | holds |       |
 | signals-13 | progress | region \| page |       | false | true   |       | placeholder | status       | Placeholders hold the layout of content that has not arrived, and words say the wait.                | holds |       |
 | signals-14 | progress | region \| page |       | false | false  |       | spinner     | status       | The content stays in view while the work runs, so a spinner with words stands beside it.             | holds |       |
@@ -72,7 +72,7 @@ node .agents/skills/enterprise-bootstrap/scripts/resolve.ts .agents/skills/enter
 Each heading gives the markup of one part and its **Looks** (ways to draw that one part).
 
 - Tell each event one time, in one part. Refuse a second part for the same message, such as a spinner beside a placeholder or a toast beside a line.
-- Write the `role` that the printed `announcement` names: `role="status"` for `status`, `role="alert"` for `alert`, and no live region for `none`. Refuse a role that the styling of a part suggests.
+- Write the `role` that the printed `announcement` names: `role="status"` for `status`, `role="alert"` for `alert`, and no live region for `silent`. Refuse a role that the styling of a part suggests.
 - Keep each live region in the page before its words change. A region that arrives with its words can stay unspoken.
 - Say each message in words. Carry a state by an icon, a color, and a word together, never by a color or a mark alone.
 - Keep the verb of the control in the words of its result: the button `Publish` reports `Published.`
@@ -142,7 +142,7 @@ Each heading gives the markup of one part and its **Looks** (ways to draw that o
 </div>
 ```
 
-- For `status` or `alert`, write a wrapper with that role in the first markup of the page, and put the `alert` in it when the message arrives. For `none`, write the `alert` with no wrapper and no role.
+- For `status` or `alert`, write a wrapper with that role in the first markup of the page, and put the `alert` in it when the message arrives. For `silent`, write the `alert` with no wrapper and no role.
 - Put the alert where the work stopped: over the first field of a form that did not save, and in the region of a load that failed, with the heading and the toolbar of the region kept. For a message about the page, put it first in `main`, and show one such alert at a time.
 - Write what failed, what stands, and the following step. Put the button that recovers in the alert.
 - Pick the key by the message: `alert-danger` for a fault, `alert-warning` for a risk, `alert-success` for work that is done, and `alert-info` or `alert-secondary` for a condition.

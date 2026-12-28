@@ -9759,6 +9759,21 @@ export const OVERLAYS_LOSSES = Object.freeze(['safe', 'undone', 'final'] as cons
 /** Lists the boundary `count` values evaluated for `actions` subjects in the `overlays` matrix. */
 export const OVERLAYS_ACTION_COUNTS = Object.freeze([0, 1, 2, 3, 4, 5, 6] as const)
 
+/** Lists every closed `tells` value declared by the `signals` matrix. */
+export const SIGNALS_TELLS_VALUES = Object.freeze(['result', 'state', 'progress'] as const)
+
+/** Lists every closed `about` value declared by the `signals` matrix. */
+export const SIGNALS_ABOUT_VALUES = Object.freeze(['one', 'region', 'page'] as const)
+
+/** Lists every closed `member` value declared by the `lists` matrix. */
+export const LISTS_MEMBERS = Object.freeze(['pair', 'point', 'record', 'option', 'action'] as const)
+
+/** Lists every closed `holds` value declared by the `lists` matrix. */
+export const LISTS_HOLDS_VALUES = Object.freeze(['fields', 'picture', 'body', 'values'] as const)
+
+/** Lists the boundary `depth` values evaluated for `record` subjects in the `lists` matrix. */
+export const LISTS_DEPTHS = Object.freeze([0, 1, 2] as const)
+
 /** Describes one level-three catalog heading, its first markup fence, its HTML input types, and any catalog anchor delegate. */
 export interface SkillCatalogEntry {
 	readonly heading: string
@@ -9868,6 +9883,58 @@ export function buildOverlaysSubjects(): readonly MatrixSubject[] {
 		...buildMatrixSubjects({
 			content: ['question'],
 			loss: OVERLAYS_LOSSES,
+		}),
+	]
+}
+
+/**
+ * Builds every realizable fact combination for the `enterprise-bootstrap` signals matrix in
+ * message groups, leaving out the facts that no row of each message branch reads.
+ *
+ * @returns Every `tells` value paired with the conditions its rows read.
+ */
+export function buildSignalsSubjects(): readonly MatrixSubject[] {
+	return [
+		...buildMatrixSubjects({
+			tells: ['result'],
+			about: SIGNALS_ABOUT_VALUES,
+			owed: [true, false],
+		}),
+		...buildMatrixSubjects({
+			tells: ['state'],
+			about: SIGNALS_ABOUT_VALUES,
+			owed: [true, false],
+			known: [true, false],
+			vacant: [true, false],
+			late: [true, false],
+		}),
+		...buildMatrixSubjects({
+			tells: ['progress'],
+			about: SIGNALS_ABOUT_VALUES,
+			known: [true, false],
+			vacant: [true, false],
+		}),
+	]
+}
+
+/**
+ * Builds every realizable fact combination for the `enterprise-bootstrap` lists matrix in member
+ * groups, leaving out the facts that no row of each member branch reads.
+ *
+ * @returns Every `member` value paired with the conditions its rows read, with `depth` at each
+ * boundary of the `depth` cells and one past each of them.
+ */
+export function buildListsSubjects(): readonly MatrixSubject[] {
+	return [
+		...buildMatrixSubjects({
+			member: ['pair', 'point', 'option', 'action'],
+		}),
+		...buildMatrixSubjects({
+			member: ['record'],
+			depth: LISTS_DEPTHS,
+			holds: LISTS_HOLDS_VALUES,
+			asked: [true, false],
+			compared: [true, false],
 		}),
 	]
 }

@@ -92,7 +92,9 @@ import {
 	buildKeptReport,
 	buildLiveFiles,
 	buildInputsSubjects,
+	buildListsSubjects,
 	buildOverlaysSubjects,
+	buildSignalsSubjects,
 	buildInstalledHostReplies,
 	buildInventory,
 	buildHostManifestEntry,
@@ -219,6 +221,9 @@ import {
 	installSwapFixture,
 	isProcessRunning,
 	LAUNCH_SCRIPT,
+	LISTS_DEPTHS,
+	LISTS_HOLDS_VALUES,
+	LISTS_MEMBERS,
 	linkPackage,
 	listExecutablePaths,
 	locateClaimStart,
@@ -306,6 +311,8 @@ import {
 	SKILL_CANON_FILES,
 	SKILL_MATRIX_ROOT,
 	SKILL_RESOLVE_SCRIPT,
+	SIGNALS_ABOUT_VALUES,
+	SIGNALS_TELLS_VALUES,
 	spawnNpm,
 	spawnSkillScript,
 	STAGED_PATHS,
@@ -4236,6 +4243,8 @@ describe('remaining server setup exports', () => {
 	it('exports skill matrix catalogs, subject builders, and catalog, default, and script-parity scanners', () => {
 		expect(existsSync(join(SKILL_MATRIX_ROOT, 'inputs.md'))).toBe(true)
 		expect(existsSync(join(SKILL_MATRIX_ROOT, 'overlays.md'))).toBe(true)
+		expect(existsSync(join(SKILL_MATRIX_ROOT, 'signals.md'))).toBe(true)
+		expect(existsSync(join(SKILL_MATRIX_ROOT, 'lists.md'))).toBe(true)
 		expect(existsSync(join(WORKSPACE_ROOT, SKILL_RESOLVE_SCRIPT))).toBe(true)
 		expect(INPUTS_ANSWERS).toHaveLength(18)
 		expect(INPUTS_UNLISTED_VALUES).toStrictEqual(['refused', 'stated', 'free'])
@@ -4254,6 +4263,11 @@ describe('remaining server setup exports', () => {
 		])
 		expect(OVERLAYS_LOSSES).toStrictEqual(['safe', 'undone', 'final'])
 		expect(OVERLAYS_ACTION_COUNTS).toStrictEqual([0, 1, 2, 3, 4, 5, 6])
+		expect(SIGNALS_TELLS_VALUES).toStrictEqual(['result', 'state', 'progress'])
+		expect(SIGNALS_ABOUT_VALUES).toStrictEqual(['one', 'region', 'page'])
+		expect(LISTS_MEMBERS).toStrictEqual(['pair', 'point', 'record', 'option', 'action'])
+		expect(LISTS_HOLDS_VALUES).toStrictEqual(['fields', 'picture', 'body', 'values'])
+		expect(LISTS_DEPTHS).toStrictEqual([0, 1, 2])
 
 		const subjects = buildInputsSubjects()
 		expect(subjects.some((subject) => subject.answer === 'choice' && subject.count === 15)).toBe(
@@ -4291,6 +4305,59 @@ describe('remaining server setup exports', () => {
 				.filter((subject) => subject.content === 'question')
 				.map((subject) => subject.loss),
 		).toStrictEqual(['safe', 'undone', 'final'])
+
+		const signalSubjects = buildSignalsSubjects()
+		expect(
+			signalSubjects.some(
+				(subject) =>
+					subject.tells === 'result' &&
+					subject.about === 'one' &&
+					subject.owed === false &&
+					!('known' in subject) &&
+					!('vacant' in subject) &&
+					!('late' in subject),
+			),
+		).toBe(true)
+		expect(
+			signalSubjects.some(
+				(subject) =>
+					subject.tells === 'state' &&
+					subject.about === 'region' &&
+					subject.owed === true &&
+					subject.known === false &&
+					subject.vacant === false &&
+					subject.late === true,
+			),
+		).toBe(true)
+		expect(
+			signalSubjects.some(
+				(subject) =>
+					subject.tells === 'progress' &&
+					subject.about === 'page' &&
+					subject.known === false &&
+					subject.vacant === true &&
+					!('owed' in subject) &&
+					!('late' in subject),
+			),
+		).toBe(true)
+
+		const listSubjects = buildListsSubjects()
+		expect(listSubjects.filter((subject) => subject.member !== 'record')).toStrictEqual([
+			{ member: 'pair' },
+			{ member: 'point' },
+			{ member: 'option' },
+			{ member: 'action' },
+		])
+		expect(
+			listSubjects.some(
+				(subject) =>
+					subject.member === 'record' &&
+					subject.depth === 2 &&
+					subject.holds === 'values' &&
+					subject.asked === false &&
+					subject.compared === true,
+			),
+		).toBe(true)
 
 		const sampleMarkdown = [
 			'# Sample',
