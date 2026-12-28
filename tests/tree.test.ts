@@ -47,6 +47,7 @@ import {
 	MIRROR_OBSERVED_STATES,
 	OVERLAYS_CONTENTS,
 	OVERLAYS_LOSSES,
+	PLACES_PLACE_VALUES,
 	SIGNALS_ABOUT_VALUES,
 	SIGNALS_TELLS_VALUES,
 	SKILL_MATRIX_ROOT,
@@ -63,6 +64,7 @@ import {
 	buildInputsSubjects,
 	buildListsSubjects,
 	buildOverlaysSubjects,
+	buildPlacesSubjects,
 	buildSignalsSubjects,
 	buildWriteTransactionScenarios,
 	createWriteTransactionScenarioBuilder,
@@ -97,6 +99,7 @@ describe('decision matrices under tests/fixtures/matrices', () => {
 			scope: 'inputs',
 			file: 'inputs.md',
 			outcome: 'control',
+			defaulted: true,
 			unlisted: [
 				['answer', INPUTS_ANSWERS],
 				['multiple', [true, false]],
@@ -145,6 +148,7 @@ describe('decision matrices under tests/fixtures/matrices', () => {
 			scope: 'overlays',
 			file: 'overlays.md',
 			outcome: 'surface',
+			defaulted: true,
 			unlisted: [
 				['content', OVERLAYS_CONTENTS],
 				['asked', [true, false]],
@@ -181,6 +185,7 @@ describe('decision matrices under tests/fixtures/matrices', () => {
 			scope: 'signals',
 			file: 'signals.md',
 			outcome: 'signal',
+			defaulted: true,
 			unlisted: [
 				['tells', SIGNALS_TELLS_VALUES],
 				['about', SIGNALS_ABOUT_VALUES],
@@ -213,6 +218,7 @@ describe('decision matrices under tests/fixtures/matrices', () => {
 			scope: 'lists',
 			file: 'lists.md',
 			outcome: 'list',
+			defaulted: true,
 			unlisted: [
 				['member', LISTS_MEMBERS],
 				['holds', LISTS_HOLDS_VALUES],
@@ -240,9 +246,37 @@ describe('decision matrices under tests/fixtures/matrices', () => {
 				conflictId: 'lists-999',
 			},
 		},
+		{
+			scope: 'places',
+			file: 'places.md',
+			outcome: 'way',
+			defaulted: false,
+			unlisted: [
+				['place', PLACES_PLACE_VALUES],
+				['address', [true, false]],
+			] as const,
+			buildSubjects: buildPlacesSubjects,
+			example: {
+				facts: ['place=page', 'count=12'],
+				subject: {
+					place: 'page',
+					count: 12,
+				},
+				expected: { way: 'sidebar' },
+			},
+			absent: {
+				facts: ['place=view', 'count=3'],
+				mention: 'address:',
+			},
+			fault: {
+				row: 'places-8',
+				conflictValue: 'navbar',
+				conflictId: 'places-999',
+			},
+		},
 	])(
 		'enterprise-bootstrap $file',
-		({ scope, file, outcome, unlisted, buildSubjects, example, absent, fault }) => {
+		({ scope, file, outcome, defaulted, unlisted, buildSubjects, example, absent, fault }) => {
 			it('reads with zero structural, conflict, or unlisted findings', () => {
 				const matrix = readMatrix(SKILL_MATRIX_ROOT, scope)
 				expect(matrix.rows.length).toBeGreaterThan(0)
@@ -270,7 +304,7 @@ describe('decision matrices under tests/fixtures/matrices', () => {
 				const defaults = extractSkillDefaults(markdown)
 
 				expect(catalog.length).toBeGreaterThan(0)
-				expect(defaults.length).toBeGreaterThan(0)
+				expect(defaults.length > 0).toBe(defaulted)
 				expect(scanSkillCatalog(matrix, catalog, outcome)).toStrictEqual([])
 				expect(scanSkillDefaults(matrix, defaults)).toStrictEqual([])
 			})

@@ -94,6 +94,7 @@ import {
 	buildInputsSubjects,
 	buildListsSubjects,
 	buildOverlaysSubjects,
+	buildPlacesSubjects,
 	buildSignalsSubjects,
 	buildInstalledHostReplies,
 	buildInventory,
@@ -244,6 +245,8 @@ import {
 	parseOllamaOrigin,
 	parseVitestReport,
 	PINS_SCRIPT,
+	PLACES_COUNTS,
+	PLACES_PLACE_VALUES,
 	probeManifestLock,
 	probeOllama,
 	PROTECTED_PATH_CASES,
@@ -4245,6 +4248,7 @@ describe('remaining server setup exports', () => {
 		expect(existsSync(join(SKILL_MATRIX_ROOT, 'overlays.md'))).toBe(true)
 		expect(existsSync(join(SKILL_MATRIX_ROOT, 'signals.md'))).toBe(true)
 		expect(existsSync(join(SKILL_MATRIX_ROOT, 'lists.md'))).toBe(true)
+		expect(existsSync(join(SKILL_MATRIX_ROOT, 'places.md'))).toBe(true)
 		expect(existsSync(join(WORKSPACE_ROOT, SKILL_RESOLVE_SCRIPT))).toBe(true)
 		expect(INPUTS_ANSWERS).toHaveLength(18)
 		expect(INPUTS_UNLISTED_VALUES).toStrictEqual(['refused', 'stated', 'free'])
@@ -4268,6 +4272,18 @@ describe('remaining server setup exports', () => {
 		expect(LISTS_MEMBERS).toStrictEqual(['pair', 'point', 'record', 'option', 'action'])
 		expect(LISTS_HOLDS_VALUES).toStrictEqual(['fields', 'picture', 'body', 'values'])
 		expect(LISTS_DEPTHS).toStrictEqual([0, 1, 2])
+		expect(PLACES_PLACE_VALUES).toStrictEqual([
+			'view',
+			'page',
+			'section',
+			'slice',
+			'ancestor',
+			'step',
+			'record',
+			'option',
+			'action',
+		])
+		expect(PLACES_COUNTS).toStrictEqual([0, 1, 2, 3, 10, 11, 12, 13])
 
 		const subjects = buildInputsSubjects()
 		expect(subjects.some((subject) => subject.answer === 'choice' && subject.count === 15)).toBe(
@@ -4358,6 +4374,35 @@ describe('remaining server setup exports', () => {
 					subject.compared === true,
 			),
 		).toBe(true)
+
+		const placeSubjects = buildPlacesSubjects()
+		expect(
+			placeSubjects.filter(
+				(subject) =>
+					subject.place === 'slice' ||
+					subject.place === 'record' ||
+					subject.place === 'option' ||
+					subject.place === 'action',
+			),
+		).toStrictEqual([
+			{ place: 'slice' },
+			{ place: 'record' },
+			{ place: 'option' },
+			{ place: 'action' },
+		])
+		expect(
+			placeSubjects.some(
+				(subject) => subject.place === 'view' && subject.count === 13 && subject.address === true,
+			),
+		).toBe(true)
+		expect(
+			placeSubjects.some(
+				(subject) => subject.place === 'page' && subject.count === 12 && !('address' in subject),
+			),
+		).toBe(true)
+		expect(placeSubjects.some((subject) => subject.place !== 'view' && 'address' in subject)).toBe(
+			false,
+		)
 
 		const sampleMarkdown = [
 			'# Sample',

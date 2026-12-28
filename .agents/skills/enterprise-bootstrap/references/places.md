@@ -76,23 +76,6 @@ Each heading gives the markup of one way and its **Looks** (ways to draw that on
 - Hold each target to the floor of [bootstrap-reference.md](bootstrap-reference.md) → WCAG 2.2 requirements for app UI.
 - Take the colors of each part from [color-modes.md](color-modes.md) → Respect component ownership. Refuse a solid variant copied from a fence of this file.
 
-### Link
-
-```html
-<a href="/lanes">All lanes</a>
-<a class="btn btn-outline-secondary" href="/depots/kiel">Open the depot</a>
-```
-
-- Write an `a` with the `href` of the place, and word it by the name of that place.
-- In running text, write no class on the link.
-- For a press that runs a command, write a `button`, and resolve it by [overlays.md](overlays.md).
-
-**Looks.**
-
-- Take `btn` with one class of [patterns.md](patterns.md) → Hierarchy and actions for a link that is the main way out of a region.
-- Take `icon-link` for a glyph beside the words, and `stretched-link` for a card that is one link, from [utilities.md](utilities.md) → Helpers.
-- Take the color and the underline of a link from [utilities.md](utilities.md) → Link.
-
 ### Tabs
 
 ```html
@@ -189,6 +172,50 @@ Each heading gives the markup of one way and its **Looks** (ways to draw that on
 - Take `nav-underline` or `nav-pills` on the list. Keep `nav-tabs` for the heading Tabs.
 - Take `nav-fill` for links that fill the row, and `nav-justified` for links of one width.
 - Take `flex-column` for a column of links beside their page, and `flex-column flex-sm-row` for a column under `sm` alone.
+
+### Steps
+
+```html
+<ol class="list-group list-group-numbered list-group-horizontal-md" aria-label="Steps of a booking">
+	<li class="list-group-item">Sender</li>
+	<li class="list-group-item active" aria-current="step">Parcel</li>
+	<li class="list-group-item">Review</li>
+</ol>
+<form aria-labelledby="booking-step">
+	<h2 id="booking-step">Parcel, step 2 of 3</h2>
+	<!-- The fields of this step. -->
+	<button class="btn btn-outline-secondary" type="button">Back</button>
+	<button class="btn btn-primary" type="submit">Next</button>
+</form>
+```
+
+- Show one step at a time, and name it with its place and the count of the steps, such as `Parcel, step 2 of 3`.
+- Write `Back` and `Next` after the fields of the step. Leave `Back` out on the first step, and name the last button by what it does, such as `Book the parcel`.
+- Write `aria-current="step"` on the item of the step in view.
+- Take the checks of a step, the saved answers, and the review step from [bootstrap-reference.md](bootstrap-reference.md) → Wizards & multi-step forms.
+- Refuse tabs for steps: a tab lets the reader pass a step.
+
+**Looks.**
+
+- Take `list-group-numbered` on an `ol` for the names of the steps, with `list-group-horizontal-md` for a row from `md` up.
+- Leave the list out where the heading of the step names its place and the count.
+
+### Link
+
+```html
+<a href="/lanes">All lanes</a>
+<a class="btn btn-outline-secondary" href="/depots/kiel">Open the depot</a>
+```
+
+- Write an `a` with the `href` of the place, and word it by the name of that place.
+- In running text, write no class on the link.
+- For a press that runs a command, write a `button`, and resolve it by [overlays.md](overlays.md).
+
+**Looks.**
+
+- Take `btn` with one class of [patterns.md](patterns.md) → Hierarchy and actions for a link that is the main way out of a region.
+- Take `icon-link` for a glyph beside the words, and `stretched-link` for a card that is one link, from [utilities.md](utilities.md) → Helpers.
+- Take the color and the underline of a link from [utilities.md](utilities.md) → Link.
 
 ### Navbar
 
@@ -342,30 +369,3 @@ Each heading gives the markup of one way and its **Looks** (ways to draw that on
 **Looks.**
 
 - For another divider, set `--bs-breadcrumb-divider` on the `nav` in the stylesheet of the project, by the Extension rung of [SKILL.md](../SKILL.md) → Styling ladder.
-
-### Steps
-
-```html
-<ol class="list-group list-group-numbered list-group-horizontal-md" aria-label="Steps of a booking">
-	<li class="list-group-item">Sender</li>
-	<li class="list-group-item active" aria-current="step">Parcel</li>
-	<li class="list-group-item">Review</li>
-</ol>
-<form aria-labelledby="booking-step">
-	<h2 id="booking-step">Parcel, step 2 of 3</h2>
-	<!-- The fields of this step. -->
-	<button class="btn btn-outline-secondary" type="button">Back</button>
-	<button class="btn btn-primary" type="submit">Next</button>
-</form>
-```
-
-- Show one step at a time, and name it with its place and the count of the steps, such as `Parcel, step 2 of 3`.
-- Write `Back` and `Next` after the fields of the step. Leave `Back` out on the first step, and name the last button by what it does, such as `Book the parcel`.
-- Write `aria-current="step"` on the item of the step in view.
-- Take the checks of a step, the saved answers, and the review step from [bootstrap-reference.md](bootstrap-reference.md) → Wizards & multi-step forms.
-- Refuse tabs for steps: a tab lets the reader pass a step.
-
-**Looks.**
-
-- Take `list-group-numbered` on an `ol` for the names of the steps, with `list-group-horizontal-md` for a row from `md` up.
-- Leave the list out where the heading of the step names its place and the count.

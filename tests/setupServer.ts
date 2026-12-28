@@ -9774,6 +9774,22 @@ export const LISTS_HOLDS_VALUES = Object.freeze(['fields', 'picture', 'body', 'v
 /** Lists the boundary `depth` values evaluated for `record` subjects in the `lists` matrix. */
 export const LISTS_DEPTHS = Object.freeze([0, 1, 2] as const)
 
+/** Lists every closed `place` value declared by the `places` matrix. */
+export const PLACES_PLACE_VALUES = Object.freeze([
+	'view',
+	'page',
+	'section',
+	'slice',
+	'ancestor',
+	'step',
+	'record',
+	'option',
+	'action',
+] as const)
+
+/** Lists the boundary `count` values evaluated for counted `place` subjects in the `places` matrix. */
+export const PLACES_COUNTS = Object.freeze([0, 1, 2, 3, 10, 11, 12, 13] as const)
+
 /** Describes one level-three catalog heading, its first markup fence, its HTML input types, and any catalog anchor delegate. */
 export interface SkillCatalogEntry {
 	readonly heading: string
@@ -9935,6 +9951,31 @@ export function buildListsSubjects(): readonly MatrixSubject[] {
 			holds: LISTS_HOLDS_VALUES,
 			asked: [true, false],
 			compared: [true, false],
+		}),
+	]
+}
+
+/**
+ * Builds every realizable fact combination for the `enterprise-bootstrap` places matrix in place
+ * groups, leaving out the facts that no row of each place branch reads.
+ *
+ * @returns Every `place` value paired with the conditions its rows read, with `count` at each
+ * boundary of the `count` cells and one past each of them, `address` for `view` alone, and no
+ * `count` for `slice`, `record`, `option`, or `action`.
+ */
+export function buildPlacesSubjects(): readonly MatrixSubject[] {
+	return [
+		...buildMatrixSubjects({
+			place: ['slice', 'record', 'option', 'action'],
+		}),
+		...buildMatrixSubjects({
+			place: ['view'],
+			count: PLACES_COUNTS,
+			address: [true, false],
+		}),
+		...buildMatrixSubjects({
+			place: ['page', 'section', 'ancestor', 'step'],
+			count: PLACES_COUNTS,
 		}),
 	]
 }
