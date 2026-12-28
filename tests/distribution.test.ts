@@ -427,6 +427,7 @@ describe('installed package consumer', () => {
 			'.agents/skills/enterprise-bootstrap/references/patterns.md',
 			'.agents/skills/enterprise-bootstrap/references/responsive-layout.md',
 			'.agents/skills/enterprise-bootstrap/references/utilities.md',
+			'.agents/skills/enterprise-bootstrap/scripts/resolve.ts',
 			'.agents/skills/orkestrel-align/SKILL.md',
 			'.agents/skills/orkestrel-align/agents/openai.yaml',
 			'.agents/skills/orkestrel-align/references/fleet.md',

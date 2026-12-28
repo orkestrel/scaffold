@@ -29,7 +29,7 @@ Open the owning reference before writing markup. Pick component structure from [
 | Patterns       | [patterns.md](references/patterns.md)                       | Action rank, surface rules, density, states, forms, a11y, checklist |
 | Design craft   | [frontend-design.md](references/frontend-design.md)         | Hierarchy, spacing, type, color, depth, imagery, signature, copy    |
 | Components     | [components.md](references/components.md)                   | Bootstrap markup and enterprise selection notes                     |
-| Inputs         | [inputs.md](references/inputs.md)                           | Affordance, alternates, styling rung, and states per category       |
+| Inputs         | [inputs.md](references/inputs.md)                           | Matrix that picks a control from facts, its markup, and its states  |
 | Responsive     | [responsive-layout.md](references/responsive-layout.md)     | Narrow-first layout, task parity, containers, overlays, proof       |
 | Color modes    | [color-modes.md](references/color-modes.md)                 | Inheritance, surface ownership, nested modes, component exceptions  |
 | Utilities      | [utilities.md](references/utilities.md)                     | Class index, helpers, composition                                   |
@@ -69,6 +69,21 @@ Keep exploratory drafts private; deliver the chosen direction, changes, and evid
 **Rendered proof.** Capture declared viewports, themes, states, and an accessibility snapshot; use captures for visual claims, source for mechanisms, and interaction tests for behavior (`.agents/orchestration.md` where present). Name coverage and unverified states; without a render-capable host, report visual checks as open.
 
 **Mechanical proof.** Run applicable instruments in [inspection.md](references/inspection.md) with negative controls, reporting population, reading, control result, and coverage (`.claude/rules/quality.md` where present). A missed control invalidates the run, an unexpected empty population fails, and absent features are marked not applicable with a reason.
+
+## Resolve form controls
+
+Before the markup of each question that a person answers, follow [inputs.md](references/inputs.md) → Resolve each question, which runs the following script:
+
+```bash
+node .agents/skills/enterprise-bootstrap/scripts/resolve.ts MATRIX [MATRIX...] [--fact NAME=VALUE ...] [--json]
+```
+
+Pass one or more decision matrix files in chain order, repeat `--fact NAME=VALUE` for each known fact, and pass `--json` for single-line structured output (`outcomes`, `defaults`, `absent`).
+
+- On exit `0`, use the printed outcome, rationale, and assumed defaults; an outcome of `refused` ends the chain and requires a different flow rather than markup.
+- On exit `3`, gather each printed absent fact from its closed set and `from` text, then run the script again.
+- On exit `1`, stop and report the unmatched subject or the two conflicting rows; do not guess a control.
+- On exit `64`, fix the command usage, malformed matrix, or refused fact value reported on standard error, then run the script again.
 
 ## Bootstrap operating principles
 
