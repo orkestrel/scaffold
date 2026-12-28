@@ -911,7 +911,7 @@ describe('resolve.ts', () => {
 				'',
 				'#### Sub',
 				'',
-				'Body line.',
+				'Body line, beside [Second](#second).',
 				'',
 				'### Second',
 				'',
@@ -927,8 +927,20 @@ describe('resolve.ts', () => {
 				[3, 'Second'],
 			])
 			expect(extractSectionBody(doc, headings, requireValue(headings[2]))).toBe(
-				['```md', '### Fenced', '```', '', '#### Sub', '', 'Body line.'].join('\n'),
+				[
+					'```md',
+					'### Fenced',
+					'```',
+					'',
+					'#### Sub',
+					'',
+					'Body line, beside [Second](#second).',
+				].join('\n'),
 			)
+			// A section that holds its own markup prints alone, whatever it links to.
+			expect(extractCatalogSections('doc.md', doc, 'first')).toMatchObject({
+				value: [{ heading: 'First' }],
+			})
 			expect(extractCatalogSections('doc.md', doc, 'second')).toEqual({
 				success: true,
 				value: [
@@ -936,7 +948,15 @@ describe('resolve.ts', () => {
 					{
 						path: 'doc.md',
 						heading: 'First',
-						body: ['```md', '### Fenced', '```', '', '#### Sub', '', 'Body line.'].join('\n'),
+						body: [
+							'```md',
+							'### Fenced',
+							'```',
+							'',
+							'#### Sub',
+							'',
+							'Body line, beside [Second](#second).',
+						].join('\n'),
 					},
 				],
 			})
