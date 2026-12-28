@@ -13,12 +13,16 @@ import {
 	buildSiblingPath,
 	collectDomains,
 	extractCatalogSections,
+	extractCodeTokens,
 	extractHeadings,
 	extractOpenReferences,
 	extractRouteRows,
 	extractSectionBody,
+	extractSectionParts,
 	extractTableCells,
 	extractTables,
+	filterSectionByTokens,
+	matchesWholeToken,
 	parseArguments,
 	parseCheck,
 	parseFact,
@@ -1001,6 +1005,36 @@ describe('resolve.ts', () => {
 				'recipe: base.md § Text',
 				'Markup.',
 			])
+			expect(extractCodeTokens('`field-sizing-content resize-none`, `resize-none`')).toEqual([
+				'field-sizing-content',
+				'resize-none',
+			])
+			expect(matchesWholeToken('class="gap"', 'gap')).toBe(true)
+			expect(matchesWholeToken('class="gap-2"', 'gap')).toBe(false)
+			expect(matchesWholeToken('class="row-gap"', 'gap')).toBe(false)
+			expect(matchesWholeToken('class="gap_1"', 'gap')).toBe(false)
+			expect(matchesWholeToken('class="gap2"', 'gap')).toBe(false)
+			const fencedOnly = [
+				'```markdown',
+				'| Class | Purpose |',
+				'| --- | --- |',
+				'| `resize-none` | Inside fence |',
+				'```',
+			].join('\n')
+			expect(extractSectionParts(fencedOnly)).toEqual([
+				{
+					shape: 'fence',
+					lines: [
+						'```markdown',
+						'| Class | Purpose |',
+						'| --- | --- |',
+						'| `resize-none` | Inside fence |',
+						'```',
+					],
+					inner: ['| Class | Purpose |', '| --- | --- |', '| `resize-none` | Inside fence |'],
+				},
+			])
+			expect(filterSectionByTokens(fencedOnly, ['resize-none'])).toEqual({ rows: 0, body: '' })
 		})
 	})
 
@@ -1378,9 +1412,21 @@ describe('resolve.ts', () => {
 					'| Take choice with radios | `field-sizing-content`, `resize-none` | class | `classes.md` § Utilities; Question control § Ignored, § AlsoIgnored; Question control § Repeated |',
 					'',
 				].join('\n')
+				const classesFile = [
+					'# Classes',
+					'',
+					'## Utilities',
+					'',
+					'| Class | Purpose |',
+					'| --- | --- |',
+					'| `field-sizing-content` | Grows with content |',
+					'| `overflow-auto` | Scrolls overflow |',
+					'',
+				].join('\n')
 				scratch.write('base/choice.md', baseMatrix)
 				scratch.write('refs/fields.md', fieldsMatrix)
 				scratch.write('refs/selection.md', selectionFile)
+				scratch.write('refs/classes.md', classesFile)
 				const run = runSkillScript(
 					RESOLVE_SCRIPT,
 					['base/choice.md', 'refs/fields.md', '--fact', 'choices=3'],
@@ -1397,7 +1443,11 @@ describe('resolve.ts', () => {
 						'assumed: shape=choice',
 						'assumed: density=room',
 						'take: `field-sizing-content`, `resize-none`',
-						'open: classes.md § Utilities',
+						'',
+						'recipe: refs/classes.md § Utilities',
+						'| Class | Purpose |',
+						'| --- | --- |',
+						'| `field-sizing-content` | Grows with content |',
 						'',
 						'recipe: base/choice.md § Radios',
 						'Radios catalog body.',
@@ -1556,6 +1606,440 @@ describe('resolve.ts', () => {
 				expect(catalogRun.status).toBe(0)
 				expect(catalogRun.stdout).toBe(plainRun.stdout)
 				expect(catalogRun.stderr).toBe('')
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('prints matching rows from two tables sharing a header and the matching fence in document order', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-resolve-class-tables-' })
+			try {
+				const fieldsMatrix = [
+					'# Fields',
+					'',
+					'## Axes',
+					'',
+					'| column | part      | from        |',
+					'| ------ | --------- | ----------- |',
+					'| mode   | condition | prose       |',
+					'| task   | outcome   | route task  |',
+					'',
+					'## Rules',
+					'',
+					'| id       | mode  | task                       | why                   | state |',
+					'| -------- | ----- | -------------------------- | --------------------- | ----- |',
+					'| fields-1 | prose | `Take text over many lines` | Auto-grow textarea.   | holds |',
+					'',
+				].join('\n')
+				const selectionFile = [
+					'# Selection',
+					'',
+					'| Task | Take | Layer | Open |',
+					'| ---- | ---- | ----- | ---- |',
+					'| Take text over many lines | `field-sizing-content resize-none` | class | `classes.md` § Utilities |',
+					'',
+				].join('\n')
+				const classesFile = [
+					'# Classes',
+					'',
+					'## Utilities',
+					'',
+					'Intro prose outside tables.',
+					'',
+					'| Class | Purpose |',
+					'| ----- | ------- |',
+					'| `field-sizing-content` | Size to content |',
+					'| `field-sizing-fixed`   | Fixed box       |',
+					'',
+					'```html',
+					'<textarea class="form-control field-sizing-content"></textarea>',
+					'```',
+					'',
+					'```html',
+					'<textarea class="form-control overflow-auto"></textarea>',
+					'```',
+					'',
+					'| Class | Purpose |',
+					'| ----- | ------- |',
+					'| `resize-none` | Disable handle |',
+					'| `resize-y`    | Vertical only  |',
+					'',
+				].join('\n')
+				scratch.write('refs/fields.md', fieldsMatrix)
+				scratch.write('refs/selection.md', selectionFile)
+				scratch.write('refs/classes.md', classesFile)
+				const run = runSkillScript(RESOLVE_SCRIPT, ['refs/fields.md', '--fact', 'mode=prose'], {
+					cwd: scratch.path,
+				})
+				expect(run.status).toBe(0)
+				expect(run.stderr).toBe('')
+				expect(run.stdout).toBe(
+					[
+						'task: Take text over many lines (fields-1)',
+						'why (fields-1): Auto-grow textarea.',
+						'take: `field-sizing-content resize-none`',
+						'',
+						'recipe: refs/classes.md § Utilities',
+						'| Class | Purpose |',
+						'| ----- | ------- |',
+						'| `field-sizing-content` | Size to content |',
+						'',
+						'```html',
+						'<textarea class="form-control field-sizing-content"></textarea>',
+						'```',
+						'',
+						'| Class | Purpose |',
+						'| ----- | ------- |',
+						'| `resize-none` | Disable handle |',
+						'',
+					].join('\n'),
+				)
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('selects no row and no fence when a token is only part of a longer class name', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-resolve-token-boundary-' })
+			try {
+				const fieldsMatrix = [
+					'# Fields',
+					'',
+					'## Axes',
+					'',
+					'| column | part      | from             |',
+					'| ------ | --------- | ---------------- |',
+					'| mode   | condition | partial or exact |',
+					'| task   | outcome   | route task       |',
+					'',
+					'## Rules',
+					'',
+					'| id       | mode    | task          | why                   | state |',
+					'| -------- | ------- | ------------- | --------------------- | ----- |',
+					'| fields-1 | partial | `Short token` | Partial name check.   | holds |',
+					'| fields-2 | exact   | `Exact token` | Whole fence boundary. | holds |',
+					'',
+				].join('\n')
+				const selectionFile = [
+					'# Selection',
+					'',
+					'| Task | Take | Layer | Open |',
+					'| ---- | ---- | ----- | ---- |',
+					'| Short token | `gap` | bootstrap | `classes.md` § Spacing |',
+					'| Exact token | `btn` | bootstrap | `classes.md` § Buttons |',
+					'',
+				].join('\n')
+				const classesFile = [
+					'# Classes',
+					'',
+					'## Spacing',
+					'',
+					'| Class | Purpose |',
+					'| --- | --- |',
+					'| `gap-2` | Hyphen suffix |',
+					'| `row-gap` | Hyphen prefix |',
+					'| `gap_1` | Underscore suffix |',
+					'| `gap2` | Digit suffix |',
+					'',
+					'```html',
+					'<div class="gap-2 row-gap gap_1 gap2"></div>',
+					'```',
+					'',
+					'## Buttons',
+					'',
+					'| Class | Purpose |',
+					'| --- | --- |',
+					'| `btn` | Base button |',
+					'| `btn-primary` | Primary variant |',
+					'',
+					'```html',
+					'<button class="btn-primary">Longer name only</button>',
+					'```',
+					'',
+					'```html',
+					'<button class="btn">Whole token match</button>',
+					'```',
+					'',
+				].join('\n')
+				scratch.write('refs/fields.md', fieldsMatrix)
+				scratch.write('refs/selection.md', selectionFile)
+				scratch.write('refs/classes.md', classesFile)
+				const partialRun = runSkillScript(
+					RESOLVE_SCRIPT,
+					['refs/fields.md', '--fact', 'mode=partial'],
+					{ cwd: scratch.path },
+				)
+				expect(partialRun.status).toBe(0)
+				expect(partialRun.stderr).toBe('')
+				expect(partialRun.stdout).toBe(
+					[
+						'task: Short token (fields-1)',
+						'why (fields-1): Partial name check.',
+						'take: `gap`',
+						'open: classes.md § Spacing',
+						'',
+					].join('\n'),
+				)
+				const exactRun = runSkillScript(
+					RESOLVE_SCRIPT,
+					['refs/fields.md', '--fact', 'mode=exact'],
+					{ cwd: scratch.path },
+				)
+				expect(exactRun.status).toBe(0)
+				expect(exactRun.stderr).toBe('')
+				expect(exactRun.stdout).toBe(
+					[
+						'task: Exact token (fields-2)',
+						'why (fields-2): Whole fence boundary.',
+						'take: `btn`',
+						'',
+						'recipe: refs/classes.md § Buttons',
+						'| Class | Purpose |',
+						'| --- | --- |',
+						'| `btn` | Base button |',
+						'',
+						'```html',
+						'<button class="btn">Whole token match</button>',
+						'```',
+						'',
+					].join('\n'),
+				)
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('ignores table lines inside fences when collecting rows for a section', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-resolve-fenced-table-' })
+			try {
+				const fieldsMatrix = [
+					'# Fields',
+					'',
+					'## Axes',
+					'',
+					'| column | part      | from       |',
+					'| ------ | --------- | ---------- |',
+					'| mode   | condition | fenced     |',
+					'| task   | outcome   | route task |',
+					'',
+					'## Rules',
+					'',
+					'| id       | mode   | task           | why                    | state |',
+					'| -------- | ------ | -------------- | ---------------------- | ----- |',
+					'| fields-1 | fenced | `Fenced table` | Table lives in fence.  | holds |',
+					'',
+				].join('\n')
+				const selectionFile = [
+					'# Selection',
+					'',
+					'| Task | Take | Layer | Open |',
+					'| ---- | ---- | ----- | ---- |',
+					'| Fenced table | `resize-none` | bootstrap | `classes.md` § Examples |',
+					'',
+				].join('\n')
+				const classesFile = [
+					'# Classes',
+					'',
+					'## Examples',
+					'',
+					'```markdown',
+					'| Class | Purpose |',
+					'| --- | --- |',
+					'| `resize-none` | Inside a fence |',
+					'```',
+					'',
+				].join('\n')
+				scratch.write('refs/fields.md', fieldsMatrix)
+				scratch.write('refs/selection.md', selectionFile)
+				scratch.write('refs/classes.md', classesFile)
+				const run = runSkillScript(RESOLVE_SCRIPT, ['refs/fields.md', '--fact', 'mode=fenced'], {
+					cwd: scratch.path,
+				})
+				expect(run.status).toBe(0)
+				expect(run.stderr).toBe('')
+				expect(run.stdout).toBe(
+					[
+						'task: Fenced table (fields-1)',
+						'why (fields-1): Table lives in fence.',
+						'take: `resize-none`',
+						'open: classes.md § Examples',
+						'',
+					].join('\n'),
+				)
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('prints the whole section under class and element and an open line under bootstrap when no row matches', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-resolve-layer-fallback-' })
+			try {
+				const fieldsMatrix = [
+					'# Fields',
+					'',
+					'## Axes',
+					'',
+					'| column | part      | from                        |',
+					'| ------ | --------- | --------------------------- |',
+					'| layer  | condition | class, element, bootstrap   |',
+					'| task   | outcome   | route task                  |',
+					'',
+					'## Rules',
+					'',
+					'| id       | layer     | task             | why                     | state |',
+					'| -------- | --------- | ---------------- | ----------------------- | ----- |',
+					'| fields-1 | class     | `Class whole`    | Class fallback prints.  | holds |',
+					'| fields-2 | element   | `Element whole`  | Element fallback prints.| holds |',
+					'| fields-3 | bootstrap | `Bootstrap open` | Bootstrap stays open.   | holds |',
+					'',
+				].join('\n')
+				const selectionFile = [
+					'# Selection',
+					'',
+					'| Task | Take | Layer | Open |',
+					'| ---- | ---- | ----- | ---- |',
+					'| Class whole | `unmatched-token` | class | `guide.md` § Notes |',
+					'| Element whole | `unmatched-token` | element | `guide.md` § Notes |',
+					'| Bootstrap open | `unmatched-token` | bootstrap | `guide.md` § Notes |',
+					'',
+				].join('\n')
+				const guideFile = [
+					'# Guide',
+					'',
+					'## Notes',
+					'',
+					'Whole section prose with no matching table row.',
+					'',
+					'| Class | Purpose |',
+					'| --- | --- |',
+					'| `other-class` | Unrelated |',
+					'',
+				].join('\n')
+				scratch.write('refs/fields.md', fieldsMatrix)
+				scratch.write('refs/selection.md', selectionFile)
+				scratch.write('refs/guide.md', guideFile)
+				const classRun = runSkillScript(
+					RESOLVE_SCRIPT,
+					['refs/fields.md', '--fact', 'layer=class'],
+					{ cwd: scratch.path },
+				)
+				expect(classRun.status).toBe(0)
+				expect(classRun.stderr).toBe('')
+				expect(classRun.stdout).toBe(
+					[
+						'task: Class whole (fields-1)',
+						'why (fields-1): Class fallback prints.',
+						'take: `unmatched-token`',
+						'',
+						'recipe: refs/guide.md § Notes',
+						'Whole section prose with no matching table row.',
+						'',
+						'| Class | Purpose |',
+						'| --- | --- |',
+						'| `other-class` | Unrelated |',
+						'',
+					].join('\n'),
+				)
+				const elementRun = runSkillScript(
+					RESOLVE_SCRIPT,
+					['refs/fields.md', '--fact', 'layer=element'],
+					{ cwd: scratch.path },
+				)
+				expect(elementRun.status).toBe(0)
+				expect(elementRun.stderr).toBe('')
+				expect(elementRun.stdout).toBe(
+					[
+						'task: Element whole (fields-2)',
+						'why (fields-2): Element fallback prints.',
+						'take: `unmatched-token`',
+						'',
+						'recipe: refs/guide.md § Notes',
+						'Whole section prose with no matching table row.',
+						'',
+						'| Class | Purpose |',
+						'| --- | --- |',
+						'| `other-class` | Unrelated |',
+						'',
+					].join('\n'),
+				)
+				const bootstrapRun = runSkillScript(
+					RESOLVE_SCRIPT,
+					['refs/fields.md', '--fact', 'layer=bootstrap'],
+					{ cwd: scratch.path },
+				)
+				expect(bootstrapRun.status).toBe(0)
+				expect(bootstrapRun.stderr).toBe('')
+				expect(bootstrapRun.stdout).toBe(
+					[
+						'task: Bootstrap open (fields-3)',
+						'why (fields-3): Bootstrap stays open.',
+						'take: `unmatched-token`',
+						'open: guide.md § Notes',
+						'',
+					].join('\n'),
+				)
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('exits 1 when a class-layer file holds zero or several headings matching the route reference', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-resolve-class-headings-' })
+			try {
+				const fieldsMatrix = [
+					'# Fields',
+					'',
+					'## Axes',
+					'',
+					'| column | part      | from             |',
+					'| ------ | --------- | ---------------- |',
+					'| mode   | condition | zero or two      |',
+					'| task   | outcome   | task description |',
+					'',
+					'## Rules',
+					'',
+					'| id       | mode | task              | why            | state |',
+					'| -------- | ---- | ----------------- | -------------- | ----- |',
+					'| fields-1 | zero | `Absent section`  | Zero headings. | holds |',
+					'| fields-2 | two  | `Double section`  | Two headings.  | holds |',
+					'',
+				].join('\n')
+				const selectionFile = [
+					'# Selection',
+					'',
+					'| Task | Take | Layer | Open |',
+					'| ---- | ---- | ----- | ---- |',
+					'| Absent section | `resize-none` | class | `classes.md` § AbsentHeading |',
+					'| Double section | `resize-none` | class | `classes.md` § SharedHeading |',
+					'',
+				].join('\n')
+				const classesFile = [
+					'# Classes',
+					'',
+					'## SharedHeading',
+					'',
+					'First.',
+					'',
+					'### SharedHeading',
+					'',
+					'Second.',
+					'',
+				].join('\n')
+				scratch.write('refs/fields.md', fieldsMatrix)
+				scratch.write('refs/selection.md', selectionFile)
+				scratch.write('refs/classes.md', classesFile)
+				const zeroRun = runSkillScript(RESOLVE_SCRIPT, ['refs/fields.md', '--fact', 'mode=zero'], {
+					cwd: scratch.path,
+				})
+				expect(zeroRun.status).toBe(1)
+				expect(zeroRun.stdout).toBe('')
+				expect(zeroRun.stderr).toBe('resolve: refs/classes.md: 0 headings "AbsentHeading"\n')
+				const twoRun = runSkillScript(RESOLVE_SCRIPT, ['refs/fields.md', '--fact', 'mode=two'], {
+					cwd: scratch.path,
+				})
+				expect(twoRun.status).toBe(1)
+				expect(twoRun.stdout).toBe('')
+				expect(twoRun.stderr).toBe('resolve: refs/classes.md: 2 headings "SharedHeading"\n')
 			} finally {
 				scratch.destroy()
 			}
