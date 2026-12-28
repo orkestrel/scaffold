@@ -130,7 +130,7 @@
 			"storage": "agents/skills/enterprise-bootstrap/references/places.md",
 			"destination": ".agents/skills/enterprise-bootstrap/references/places.md",
 			"executable": false,
-			"digest": "d1e13cfd27aa3c98d6d3cddc03cf2709dc9c8b22310bc4eb6122cf38c7ada9e2"
+			"digest": "c418f08f8e5cb65e533821611fa177dbe5e0cae211218f6cb3df568c589d3696"
 		},
 		{
 			"storage": "agents/skills/enterprise-bootstrap/references/responsive-layout.md",
@@ -1786,5 +1786,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "c8aedc91779b35349eda28333dab30c67cc02788a1d1aed5a3160e84049670c8"
+	"digest": "1b8d5c2039f921bcb8b5523a43d64131dc186cfd0bfbb33b532e843397b9b932"
 }
