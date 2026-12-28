@@ -9694,7 +9694,7 @@ describe('distribution suite lifecycle', () => {
 export const MATRIX_ROOT = join(WORKSPACE_ROOT, 'tests', 'fixtures', 'matrices')
 
 /** Holds the directory containing the `enterprise-bootstrap` skill references. */
-export const INPUTS_MATRIX_ROOT = join(
+export const SKILL_MATRIX_ROOT = join(
 	WORKSPACE_ROOT,
 	'.agents',
 	'skills',
@@ -9703,7 +9703,7 @@ export const INPUTS_MATRIX_ROOT = join(
 )
 
 /** Holds the workspace-relative path of the `enterprise-bootstrap` matrix resolver script. */
-export const INPUTS_RESOLVE_SCRIPT = '.agents/skills/enterprise-bootstrap/scripts/resolve.ts'
+export const SKILL_RESOLVE_SCRIPT = '.agents/skills/enterprise-bootstrap/scripts/resolve.ts'
 
 /** Lists every closed `answer` value declared by the `inputs` matrix. */
 export const INPUTS_ANSWERS = Object.freeze([
@@ -9742,18 +9742,35 @@ export const INPUTS_CHOICE_LENGTHS = Object.freeze([5, 6, 8, 9, 15, 16, 18, 19] 
 /** Lists the `answer` values for which the `inputs` matrix concludes no `autocomplete` value. */
 export const INPUTS_NO_AUTOCOMPLETE_ANSWERS = Object.freeze(['formatted', 'files', 'flag'] as const)
 
+/** Lists every closed `content` value declared by the `overlays` matrix. */
+export const OVERLAYS_CONTENTS = Object.freeze([
+	'name',
+	'words',
+	'actions',
+	'form',
+	'record',
+	'media',
+	'question',
+] as const)
+
+/** Lists every closed `loss` value declared by the `overlays` matrix. */
+export const OVERLAYS_LOSSES = Object.freeze(['safe', 'undone', 'final'] as const)
+
+/** Lists the boundary `count` values evaluated for `actions` subjects in the `overlays` matrix. */
+export const OVERLAYS_ACTION_COUNTS = Object.freeze([0, 1, 2, 3, 4, 5, 6] as const)
+
 /** Describes one level-three catalog heading, its first markup fence, its HTML input types, and any catalog anchor delegate. */
-export interface InputsCatalogEntry {
+export interface SkillCatalogEntry {
 	readonly heading: string
-	readonly control: string
+	readonly outcome: string
 	readonly fence: string | undefined
 	/** Lists the HTML `type` attribute values declared on `<input>` elements in the first markup fence. */
 	readonly types: readonly string[]
 	readonly delegate: string | undefined
 }
 
-/** Describes one row declared in the `## Defaults` table of an inputs reference. */
-export interface InputsDefaultEntry {
+/** Describes one row declared in the `## Defaults` table of a skill decision-matrix reference. */
+export interface SkillDefaultEntry {
 	readonly column: string
 	readonly raw: string
 	readonly value: MatrixValue | undefined
@@ -9808,6 +9825,49 @@ export function buildInputsSubjects(): readonly MatrixSubject[] {
 			fetched: [true, false],
 			place: INPUTS_PLACES,
 			own: [true, false],
+		}),
+	]
+}
+
+/**
+ * Builds every realizable fact combination for the `enterprise-bootstrap` overlays matrix in
+ * content groups, leaving out the facts that no row of each content reads.
+ *
+ * @returns Every content value paired with the conditions its rows read, with `count` at each
+ * boundary of the `count` cells and one past each of them.
+ */
+export function buildOverlaysSubjects(): readonly MatrixSubject[] {
+	return [
+		...buildMatrixSubjects({
+			content: ['name'],
+		}),
+		...buildMatrixSubjects({
+			content: ['words'],
+			asked: [true, false],
+			long: [true, false],
+			local: [true, false],
+			beside: [true, false],
+		}),
+		...buildMatrixSubjects({
+			content: ['form'],
+			asked: [true, false],
+			long: [true, false],
+			beside: [true, false],
+			waits: [true, false],
+		}),
+		...buildMatrixSubjects({
+			content: ['record', 'media'],
+			asked: [true, false],
+			beside: [true, false],
+		}),
+		...buildMatrixSubjects({
+			content: ['actions'],
+			count: OVERLAYS_ACTION_COUNTS,
+			repeated: [true, false],
+		}),
+		...buildMatrixSubjects({
+			content: ['question'],
+			loss: OVERLAYS_LOSSES,
 		}),
 	]
 }
@@ -9898,10 +9958,10 @@ function sliceLevelTwoSection(blocks: readonly BlockNode[], title: string): read
  * Extracts every level-three heading under `## The catalog` with its first markup fence, HTML
  * input `type` attribute values, and optional local anchor delegate.
  *
- * @param markdown - Raw Markdown source of an inputs reference.
+ * @param markdown - Raw Markdown source of a skill decision-matrix reference.
  * @returns Catalog entries in document order.
  */
-export function extractInputsCatalog(markdown: string): readonly InputsCatalogEntry[] {
+export function extractSkillCatalog(markdown: string): readonly SkillCatalogEntry[] {
 	const section = sliceLevelTwoSection(createMarkdown(markdown).document.children, 'The catalog')
 	const headingIndices = section.flatMap((block, index) =>
 		block.element === 'heading' && block.level === 3 ? [index] : [],
@@ -9915,7 +9975,7 @@ export function extractInputsCatalog(markdown: string): readonly InputsCatalogEn
 		const fence = firstFence?.element === 'fence' ? firstFence.code : undefined
 		return {
 			heading,
-			control: heading.toLowerCase(),
+			outcome: heading.toLowerCase(),
 			fence,
 			types: fence === undefined ? [] : extractInputTypes(fence),
 			delegate: fence === undefined ? extractCatalogDelegate(body) : undefined,
@@ -9924,46 +9984,51 @@ export function extractInputsCatalog(markdown: string): readonly InputsCatalogEn
 }
 
 /**
- * Checks that the non-refused `control` values of a matrix match the catalog's level-three
- * headings in one order, and that each control's first markup fence carries a `type` named by one
- * of its rows.
+ * Checks that the non-refused values of an outcome column match the catalog's level-three headings
+ * one to one, in order when each outcome appears in one contiguous place and as sets when rows
+ * name one outcome in several places, and checks that each outcome with `type` rows carries a
+ * matching HTML input `type` in its first markup fence.
  *
- * @param matrix - The parsed inputs matrix.
- * @param catalog - Catalog entries extracted by {@link extractInputsCatalog}.
+ * @param matrix - The parsed skill decision matrix.
+ * @param catalog - Catalog entries extracted by {@link extractSkillCatalog}.
+ * @param key - The outcome column name that names the catalog headings.
  * @returns Diagnostic strings for every mismatch; empty when clean.
  */
-export function scanInputsCatalog(
+export function scanSkillCatalog(
 	matrix: Matrix,
-	catalog: readonly InputsCatalogEntry[],
+	catalog: readonly SkillCatalogEntry[],
+	key: string,
 ): readonly string[] {
-	const matrixControls = [
-		...new Set(
-			matrix.rows.flatMap((row) =>
-				collectMatrixOutcomes(row, 'ruled')
-					.filter((outcome) => outcome.key === 'control' && outcome.value !== 'refused')
-					.map((outcome) => String(outcome.value)),
-			),
-		),
-	]
-	const catalogControls = catalog.map((entry) => entry.control)
-	const duplicates = catalogControls.filter(
-		(control, index) => catalogControls.indexOf(control) !== index,
+	const rowOutcomes = matrix.rows.flatMap((row) =>
+		collectMatrixOutcomes(row, 'ruled')
+			.filter((outcome) => outcome.key === key && outcome.value !== 'refused')
+			.map((outcome) => String(outcome.value)),
 	)
-	const missingFromCatalog = matrixControls.filter((control) => !catalogControls.includes(control))
-	const unnamedByRows = catalogControls.filter((control) => !matrixControls.includes(control))
+	const matrixOutcomes = [...new Set(rowOutcomes)]
+	const scattered = rowOutcomes.some(
+		(outcome, index) =>
+			index > 0 && rowOutcomes[index - 1] !== outcome && rowOutcomes.indexOf(outcome) < index,
+	)
+	const catalogOutcomes = catalog.map((entry) => entry.outcome)
+	const duplicates = catalogOutcomes.filter(
+		(outcome, index) => catalogOutcomes.indexOf(outcome) !== index,
+	)
+	const absentFromCatalog = matrixOutcomes.filter((outcome) => !catalogOutcomes.includes(outcome))
+	const unnamedByRows = catalogOutcomes.filter((outcome) => !matrixOutcomes.includes(outcome))
 	const orderMismatch =
+		!scattered &&
 		duplicates.length === 0 &&
-		missingFromCatalog.length === 0 &&
+		absentFromCatalog.length === 0 &&
 		unnamedByRows.length === 0 &&
-		catalogControls.some((control, index) => matrixControls[index] !== control)
+		catalogOutcomes.some((outcome, index) => matrixOutcomes[index] !== outcome)
 	const typeFindings = catalog.flatMap((entry) => {
-		if (!matrixControls.includes(entry.control)) return []
+		if (!matrixOutcomes.includes(entry.outcome)) return []
 		const rowTypes = [
 			...new Set(
 				matrix.rows
 					.filter((row) =>
 						collectMatrixOutcomes(row, 'ruled').some(
-							(outcome) => outcome.key === 'control' && String(outcome.value) === entry.control,
+							(outcome) => outcome.key === key && String(outcome.value) === entry.outcome,
 						),
 					)
 					.flatMap((row) =>
@@ -9977,9 +10042,9 @@ export function scanInputsCatalog(
 		const effective =
 			entry.fence !== undefined
 				? entry
-				: catalog.find((candidate) => candidate.control === entry.delegate)
+				: catalog.find((candidate) => candidate.outcome === entry.delegate)
 		if (effective?.fence === undefined) {
-			return [`${entry.heading}: missing markup fence for control types [${rowTypes.join(', ')}]`]
+			return [`${entry.heading}: absent markup fence for ${key} types [${rowTypes.join(', ')}]`]
 		}
 		return effective.types.some((value) => rowTypes.includes(value))
 			? []
@@ -9988,12 +10053,12 @@ export function scanInputsCatalog(
 				]
 	})
 	return [
-		...duplicates.map((control) => `catalog repeats heading ${control}`),
-		...missingFromCatalog.map((control) => `catalog omits control ${control}`),
-		...unnamedByRows.map((control) => `catalog heading ${control} is named by no row`),
+		...duplicates.map((outcome) => `catalog repeats heading ${outcome}`),
+		...absentFromCatalog.map((outcome) => `catalog omits ${key} ${outcome}`),
+		...unnamedByRows.map((outcome) => `catalog heading ${outcome} is named by no row`),
 		...(orderMismatch
 			? [
-					`catalog heading order [${catalogControls.join(', ')}] differs from controls [${matrixControls.join(', ')}]`,
+					`catalog heading order [${catalogOutcomes.join(', ')}] differs from ${key} outcomes [${matrixOutcomes.join(', ')}]`,
 				]
 			: []),
 		...typeFindings,
@@ -10001,12 +10066,13 @@ export function scanInputsCatalog(
 }
 
 /**
- * Extracts every `column | default` row declared under `## Defaults` in an inputs reference.
+ * Extracts every `column | default` row declared under `## Defaults` in a skill decision-matrix
+ * reference.
  *
- * @param markdown - Raw Markdown source of an inputs reference.
+ * @param markdown - Raw Markdown source of a skill decision-matrix reference.
  * @returns Default entries in document order.
  */
-export function extractInputsDefaults(markdown: string): readonly InputsDefaultEntry[] {
+export function extractSkillDefaults(markdown: string): readonly SkillDefaultEntry[] {
 	const section = sliceLevelTwoSection(createMarkdown(markdown).document.children, 'Defaults')
 	return section.flatMap((block) => {
 		if (!isTableNode(block)) return []
@@ -10035,13 +10101,13 @@ function matchesAxisStatedValue(source: string, value: MatrixValue): boolean {
  * Verifies that every `## Defaults` entry names a declared condition and carries a value named by
  * a condition cell or stated by that condition's axis description.
  *
- * @param matrix - The parsed inputs matrix.
- * @param defaults - Default entries extracted by {@link extractInputsDefaults}.
+ * @param matrix - The parsed skill decision matrix.
+ * @param defaults - Default entries extracted by {@link extractSkillDefaults}.
  * @returns Diagnostic strings for every invalid default; empty when clean.
  */
-export function scanInputsDefaults(
+export function scanSkillDefaults(
 	matrix: Matrix,
-	defaults: readonly InputsDefaultEntry[],
+	defaults: readonly SkillDefaultEntry[],
 ): readonly string[] {
 	return defaults.flatMap((entry) => {
 		const axis = matrix.axes.find(
@@ -10067,15 +10133,17 @@ export function scanInputsDefaults(
  * @param matrix - The parsed `@orkestrel/test` matrix.
  * @param markdown - Raw Markdown source of the matrix file.
  * @param subjects - Subjects evaluated through both evaluators.
+ * @param file - The file name passed to `parseMatrixText` for diagnostics.
  * @returns Diagnostic strings for any parse failure, non-zero exit, or outcome disagreement; empty
  * when clean.
  */
-export function scanInputsScriptParity(
+export function scanSkillScriptParity(
 	matrix: Matrix,
 	markdown: string,
 	subjects: readonly MatrixSubject[],
+	file: string,
 ): readonly string[] {
-	const parsed = parseMatrixText('inputs.md', markdown)
+	const parsed = parseMatrixText(file, markdown)
 	if (!parsed.success) return [parsed.error]
 	const collected = collectDomains([parsed.value])
 	if (!collected.success) return [collected.error]

@@ -92,6 +92,7 @@ import {
 	buildKeptReport,
 	buildLiveFiles,
 	buildInputsSubjects,
+	buildOverlaysSubjects,
 	buildInstalledHostReplies,
 	buildInventory,
 	buildHostManifestEntry,
@@ -185,8 +186,8 @@ import {
 	writeDistributionHarness,
 	writeDistributionFixture,
 	buildDistributionObservation,
-	extractInputsCatalog,
-	extractInputsDefaults,
+	extractSkillCatalog,
+	extractSkillDefaults,
 	FILESYSTEM_PATH_CASES,
 	findRefusals,
 	findSeedDrift,
@@ -203,10 +204,8 @@ import {
 	INPUTS_ANSWERS,
 	INPUTS_CHOICE_COUNTS,
 	INPUTS_CHOICE_LENGTHS,
-	INPUTS_MATRIX_ROOT,
 	INPUTS_NO_AUTOCOMPLETE_ANSWERS,
 	INPUTS_PLACES,
-	INPUTS_RESOLVE_SCRIPT,
 	INPUTS_UNLISTED_VALUES,
 	installPackedScaffold,
 	copyScratch,
@@ -231,6 +230,9 @@ import {
 	normalizeBashPath,
 	NPM_REGISTRY,
 	OLLAMA_TOOLS,
+	OVERLAYS_ACTION_COUNTS,
+	OVERLAYS_CONTENTS,
+	OVERLAYS_LOSSES,
 	omitDependencies,
 	omitManifestScripts,
 	parseClaimVerdict,
@@ -292,16 +294,18 @@ import {
 	runScriptFile,
 	runSkillScript,
 	scanCopyNaming,
-	scanInputsCatalog,
 	scanInputsCoverage,
-	scanInputsDefaults,
-	scanInputsScriptParity,
+	scanSkillCatalog,
+	scanSkillDefaults,
+	scanSkillScriptParity,
 	SCRATCH_PREFIX,
 	selectHostManifestEntry,
 	selectSeededNames,
 	SENSITIVE_PATH_CASES,
 	serveFloorEntries,
 	SKILL_CANON_FILES,
+	SKILL_MATRIX_ROOT,
+	SKILL_RESOLVE_SCRIPT,
 	spawnNpm,
 	spawnSkillScript,
 	STAGED_PATHS,
@@ -4229,15 +4233,27 @@ describe('remaining server setup exports', () => {
 		expect((await observeGitQueryCases()).lifecycle.length).toBeGreaterThan(0)
 	}, 120_000)
 
-	it('exports inputs matrix catalogs, subject builders, and catalog, default, and script-parity scanners', () => {
-		expect(existsSync(join(INPUTS_MATRIX_ROOT, 'inputs.md'))).toBe(true)
-		expect(existsSync(join(WORKSPACE_ROOT, INPUTS_RESOLVE_SCRIPT))).toBe(true)
+	it('exports skill matrix catalogs, subject builders, and catalog, default, and script-parity scanners', () => {
+		expect(existsSync(join(SKILL_MATRIX_ROOT, 'inputs.md'))).toBe(true)
+		expect(existsSync(join(SKILL_MATRIX_ROOT, 'overlays.md'))).toBe(true)
+		expect(existsSync(join(WORKSPACE_ROOT, SKILL_RESOLVE_SCRIPT))).toBe(true)
 		expect(INPUTS_ANSWERS).toHaveLength(18)
 		expect(INPUTS_UNLISTED_VALUES).toStrictEqual(['refused', 'stated', 'free'])
 		expect(INPUTS_PLACES).toStrictEqual(['form', 'bar', 'cell'])
 		expect(INPUTS_CHOICE_COUNTS).toStrictEqual([0, 1, 2, 3, 4, 5, 7, 8, 14, 15])
 		expect(INPUTS_CHOICE_LENGTHS).toStrictEqual([5, 6, 8, 9, 15, 16, 18, 19])
 		expect(INPUTS_NO_AUTOCOMPLETE_ANSWERS).toStrictEqual(['formatted', 'files', 'flag'])
+		expect(OVERLAYS_CONTENTS).toStrictEqual([
+			'name',
+			'words',
+			'actions',
+			'form',
+			'record',
+			'media',
+			'question',
+		])
+		expect(OVERLAYS_LOSSES).toStrictEqual(['safe', 'undone', 'final'])
+		expect(OVERLAYS_ACTION_COUNTS).toStrictEqual([0, 1, 2, 3, 4, 5, 6])
 
 		const subjects = buildInputsSubjects()
 		expect(subjects.some((subject) => subject.answer === 'choice' && subject.count === 15)).toBe(
@@ -4246,6 +4262,35 @@ describe('remaining server setup exports', () => {
 		expect(subjects.some((subject) => subject.answer === 'secret' && subject.fresh === true)).toBe(
 			true,
 		)
+
+		const overlaySubjects = buildOverlaysSubjects()
+		expect(overlaySubjects.filter((subject) => subject.content === 'name')).toStrictEqual([
+			{ content: 'name' },
+		])
+		expect(
+			overlaySubjects.some(
+				(subject) =>
+					subject.content === 'actions' &&
+					subject.count === 6 &&
+					subject.repeated === true &&
+					!('asked' in subject) &&
+					!('loss' in subject),
+			),
+		).toBe(true)
+		expect(
+			overlaySubjects.some(
+				(subject) =>
+					subject.content === 'form' &&
+					subject.waits === true &&
+					!('local' in subject) &&
+					!('count' in subject),
+			),
+		).toBe(true)
+		expect(
+			overlaySubjects
+				.filter((subject) => subject.content === 'question')
+				.map((subject) => subject.loss),
+		).toStrictEqual(['safe', 'undone', 'final'])
 
 		const sampleMarkdown = [
 			'# Sample',
@@ -4305,8 +4350,8 @@ describe('remaining server setup exports', () => {
 		].join('\n')
 
 		const sampleMatrix = parseMatrix('sample', sampleMarkdown)
-		const sampleCatalog = extractInputsCatalog(sampleMarkdown)
-		const sampleDefaults = extractInputsDefaults(sampleMarkdown)
+		const sampleCatalog = extractSkillCatalog(sampleMarkdown)
+		const sampleDefaults = extractSkillDefaults(sampleMarkdown)
 		const sampleSubjects = [
 			{ answer: 'text', mode: 'strict' },
 			{ answer: 'flag', mode: 'strict' },
@@ -4314,51 +4359,112 @@ describe('remaining server setup exports', () => {
 			{ answer: 'choice', count: 1, mode: 'strict' },
 		]
 
-		expect(sampleCatalog.map((entry) => entry.control)).toStrictEqual(['text', 'checkbox', 'alias'])
+		expect(sampleCatalog.map((entry) => entry.outcome)).toStrictEqual(['text', 'checkbox', 'alias'])
 		expect(sampleCatalog[2]?.delegate).toBe('text')
 		expect(sampleDefaults).toStrictEqual([{ column: 'mode', raw: 'strict', value: 'strict' }])
 		expect(scanInputsCoverage(sampleMatrix, sampleSubjects)).toStrictEqual([])
-		expect(scanInputsCatalog(sampleMatrix, sampleCatalog)).toStrictEqual([])
-		expect(scanInputsDefaults(sampleMatrix, sampleDefaults)).toStrictEqual([])
-		expect(scanInputsScriptParity(sampleMatrix, sampleMarkdown, sampleSubjects)).toStrictEqual([])
+		expect(scanSkillCatalog(sampleMatrix, sampleCatalog, 'control')).toStrictEqual([])
+		expect(scanSkillDefaults(sampleMatrix, sampleDefaults)).toStrictEqual([])
+		expect(
+			scanSkillScriptParity(sampleMatrix, sampleMarkdown, sampleSubjects, 'sample.md'),
+		).toStrictEqual([])
 
 		// Negative controls over each scanner.
 		expect(
 			scanInputsCoverage(sampleMatrix, [{ answer: 'choice', count: 2, mode: 'strict' }]).length,
 		).toBeGreaterThan(0)
 		expect(
-			scanInputsCatalog(sampleMatrix, [
-				...sampleCatalog,
-				{
-					heading: 'Stray',
-					control: 'stray',
-					fence: undefined,
-					types: [],
-					delegate: undefined,
-				},
-			]).some((finding) => finding.includes('stray')),
-		).toBe(true)
-		expect(
-			scanInputsCatalog(
+			scanSkillCatalog(
 				sampleMatrix,
-				sampleCatalog.map((entry) =>
-					entry.control === 'text' ? { ...entry, types: ['date'] } : entry,
-				),
-			).some((finding) => finding.includes('Text')),
+				[
+					...sampleCatalog,
+					{
+						heading: 'Stray',
+						outcome: 'stray',
+						fence: undefined,
+						types: [],
+						delegate: undefined,
+					},
+				],
+				'control',
+			).some((finding) => finding.includes('stray')),
 		).toBe(true)
 		expect(
-			scanInputsDefaults(sampleMatrix, [{ column: 'ghost', raw: 'a', value: 'a' }]).some(
-				(finding) => finding.includes('ghost'),
+			scanSkillCatalog(sampleMatrix, [...sampleCatalog].reverse(), 'control').some((finding) =>
+				finding.includes('order'),
 			),
 		).toBe(true)
 		expect(
-			scanInputsDefaults(sampleMatrix, [{ column: 'mode', raw: 'bogus', value: 'bogus' }]).some(
+			scanSkillCatalog(
+				sampleMatrix,
+				sampleCatalog.map((entry) =>
+					entry.outcome === 'text' ? { ...entry, types: ['date'] } : entry,
+				),
+				'control',
+			).some((finding) => finding.includes('Text')),
+		).toBe(true)
+		expect(
+			scanSkillDefaults(sampleMatrix, [{ column: 'ghost', raw: 'a', value: 'a' }]).some((finding) =>
+				finding.includes('ghost'),
+			),
+		).toBe(true)
+		expect(
+			scanSkillDefaults(sampleMatrix, [{ column: 'mode', raw: 'bogus', value: 'bogus' }]).some(
 				(finding) => finding.includes('bogus'),
 			),
 		).toBe(true)
 		expect(
-			scanInputsScriptParity(sampleMatrix, sampleMarkdown, [{ answer: 'choice', count: 2 }]).length,
+			scanSkillScriptParity(
+				sampleMatrix,
+				sampleMarkdown,
+				[{ answer: 'choice', count: 2 }],
+				'sample.md',
+			).length,
 		).toBeGreaterThan(0)
+
+		const scatteredMarkdown = [
+			'# Scattered',
+			'',
+			'Picks one surface with no type outcome and scattered rows.',
+			'',
+			'## Reading',
+			'',
+			'- Each row is one rule.',
+			'',
+			'## Axes',
+			'',
+			'| column  | part      | from           |',
+			'| ------- | --------- | -------------- |',
+			'| content | condition | a, b, or c     |',
+			'| surface | outcome   | alpha or beta  |',
+			'',
+			'## Surfaces',
+			'',
+			'| id          | content | surface | why          | state | today |',
+			'| ----------- | ------- | ------- | ------------ | ----- | ----- |',
+			'| scattered-1 | a       | alpha   | First alpha. | holds |       |',
+			'| scattered-2 | b       | beta    | Beta.        | holds |       |',
+			'| scattered-3 | c       | alpha   | Later alpha. | holds |       |',
+			'',
+			'## The catalog',
+			'',
+			'### Beta',
+			'',
+			'```html',
+			'<div>Beta</div>',
+			'```',
+			'',
+			'### Alpha',
+			'',
+			'```html',
+			'<div>Alpha</div>',
+			'```',
+			'',
+		].join('\n')
+
+		const scatteredMatrix = parseMatrix('scattered', scatteredMarkdown)
+		const scatteredCatalog = extractSkillCatalog(scatteredMarkdown)
+		expect(scanSkillCatalog(scatteredMatrix, scatteredCatalog, 'surface')).toStrictEqual([])
 	})
 })
 

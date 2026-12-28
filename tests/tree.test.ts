@@ -20,6 +20,7 @@ import {
 	scanMatrixSpoken,
 	scanMatrixTransitions,
 	scanMatrixUnlisted,
+	traceMatrix,
 } from '@orkestrel/test'
 import { readMatrix } from '@orkestrel/test/server'
 import { ARTIFACT_DRIFTS, LOOKUPS, OWNERSHIPS } from '@src/core'
@@ -33,10 +34,8 @@ import {
 import { MODES } from '../.agents/skills/orkestrel-publish/scripts/swap.ts'
 import {
 	INPUTS_ANSWERS,
-	INPUTS_MATRIX_ROOT,
 	INPUTS_NO_AUTOCOMPLETE_ANSWERS,
 	INPUTS_PLACES,
-	INPUTS_RESOLVE_SCRIPT,
 	LANE_CLASSIFICATION_LANES,
 	LANE_FOOTPRINTS,
 	LANE_SEEDS,
@@ -44,6 +43,10 @@ import {
 	MATRIX_SCOPES,
 	MATERIALIZER_VERBS,
 	MIRROR_OBSERVED_STATES,
+	OVERLAYS_CONTENTS,
+	OVERLAYS_LOSSES,
+	SKILL_MATRIX_ROOT,
+	SKILL_RESOLVE_SCRIPT,
 	SWAP_LEDGER_STATES,
 	SWAP_MANIFEST_STATES,
 	SWAP_TARBALL_STATES,
@@ -54,10 +57,11 @@ import {
 	WRITE_PATH_OPERATIONS,
 	WRITE_TRANSACTION_EVENTS,
 	buildInputsSubjects,
+	buildOverlaysSubjects,
 	buildWriteTransactionScenarios,
 	createWriteTransactionScenarioBuilder,
-	extractInputsCatalog,
-	extractInputsDefaults,
+	extractSkillCatalog,
+	extractSkillDefaults,
 	observeCliOverwriteCases,
 	observeGitQueryCases,
 	observeLaneClassificationCases,
@@ -66,10 +70,10 @@ import {
 	observeWaveCases,
 	observeWriteTransactionCases,
 	runSkillScript,
-	scanInputsCatalog,
 	scanInputsCoverage,
-	scanInputsDefaults,
-	scanInputsScriptParity,
+	scanSkillCatalog,
+	scanSkillDefaults,
+	scanSkillScriptParity,
 } from './setupServer.js'
 
 describe('decision matrices under tests/fixtures/matrices', () => {
@@ -83,7 +87,7 @@ describe('decision matrices under tests/fixtures/matrices', () => {
 	)
 
 	it('reads the enterprise-bootstrap inputs reference with zero structural, conflict, or unlisted findings', () => {
-		const matrix = readMatrix(INPUTS_MATRIX_ROOT, 'inputs')
+		const matrix = readMatrix(SKILL_MATRIX_ROOT, 'inputs')
 		expect(matrix.rows.length).toBeGreaterThan(0)
 		expect(scanMatrix(matrix)).toStrictEqual([])
 		expect(scanMatrixUnlisted(matrix, 'answer', INPUTS_ANSWERS)).toStrictEqual([])
@@ -100,7 +104,7 @@ describe('decision matrices under tests/fixtures/matrices', () => {
 	})
 
 	it('proves inputs.md covers every fact combination, autocomplete rule, and active row without conflict', () => {
-		const matrix = readMatrix(INPUTS_MATRIX_ROOT, 'inputs')
+		const matrix = readMatrix(SKILL_MATRIX_ROOT, 'inputs')
 		const subjects = buildInputsSubjects()
 		const nonRefused = subjects.filter(
 			(subject) => resolveMatrix(matrix, subject, 'ruled').control !== 'refused',
@@ -119,27 +123,27 @@ describe('decision matrices under tests/fixtures/matrices', () => {
 		expect(scanMatrixIdle(matrix, subjects, 'today')).toStrictEqual([])
 	})
 
-	it('matches inputs.md controls to catalog headings in order, verifies fence types, and validates defaults', () => {
-		const matrix = readMatrix(INPUTS_MATRIX_ROOT, 'inputs')
-		const markdown = readFileSync(join(INPUTS_MATRIX_ROOT, 'inputs.md'), 'utf8')
-		const catalog = extractInputsCatalog(markdown)
-		const defaults = extractInputsDefaults(markdown)
+	it('matches inputs.md controls to catalog headings, verifies fence types, and validates defaults', () => {
+		const matrix = readMatrix(SKILL_MATRIX_ROOT, 'inputs')
+		const markdown = readFileSync(join(SKILL_MATRIX_ROOT, 'inputs.md'), 'utf8')
+		const catalog = extractSkillCatalog(markdown)
+		const defaults = extractSkillDefaults(markdown)
 
 		expect(catalog.length).toBeGreaterThan(0)
 		expect(defaults.length).toBeGreaterThan(0)
-		expect(scanInputsCatalog(matrix, catalog)).toStrictEqual([])
-		expect(scanInputsDefaults(matrix, defaults)).toStrictEqual([])
+		expect(scanSkillCatalog(matrix, catalog, 'control')).toStrictEqual([])
+		expect(scanSkillDefaults(matrix, defaults)).toStrictEqual([])
 	})
 
 	it('proves resolve.ts agrees with resolveMatrix on every inputs.md subject and in a child process', () => {
-		const matrix = readMatrix(INPUTS_MATRIX_ROOT, 'inputs')
-		const markdown = readFileSync(join(INPUTS_MATRIX_ROOT, 'inputs.md'), 'utf8')
+		const matrix = readMatrix(SKILL_MATRIX_ROOT, 'inputs')
+		const markdown = readFileSync(join(SKILL_MATRIX_ROOT, 'inputs.md'), 'utf8')
 		const subjects = buildInputsSubjects()
 
-		expect(scanInputsScriptParity(matrix, markdown, subjects)).toStrictEqual([])
+		expect(scanSkillScriptParity(matrix, markdown, subjects, 'inputs.md')).toStrictEqual([])
 
 		const child = runSkillScript(
-			INPUTS_RESOLVE_SCRIPT,
+			SKILL_RESOLVE_SCRIPT,
 			[
 				'.agents/skills/enterprise-bootstrap/references/inputs.md',
 				'--fact',
@@ -190,10 +194,10 @@ describe('decision matrices under tests/fixtures/matrices', () => {
 	})
 
 	it('catches planted faults on inputs.md for a dropped row, a conflict, and an unnamed catalog heading', () => {
-		const matrix = readMatrix(INPUTS_MATRIX_ROOT, 'inputs')
-		const markdown = readFileSync(join(INPUTS_MATRIX_ROOT, 'inputs.md'), 'utf8')
+		const matrix = readMatrix(SKILL_MATRIX_ROOT, 'inputs')
+		const markdown = readFileSync(join(SKILL_MATRIX_ROOT, 'inputs.md'), 'utf8')
 		const subjects = buildInputsSubjects()
-		const catalog = extractInputsCatalog(markdown)
+		const catalog = extractSkillCatalog(markdown)
 
 		expect(
 			scanMatrixSilent(dropMatrixRow(matrix, 'inputs-25'), subjects, 'control', 'today').length,
@@ -204,16 +208,152 @@ describe('decision matrices under tests/fixtures/matrices', () => {
 			),
 		).toBe(true)
 		expect(
-			scanInputsCatalog(matrix, [
-				...catalog,
+			scanSkillCatalog(
+				matrix,
+				[
+					...catalog,
+					{
+						heading: 'Phantom',
+						outcome: 'phantom',
+						fence: undefined,
+						types: [],
+						delegate: undefined,
+					},
+				],
+				'control',
+			).some((finding) => finding.includes('phantom')),
+		).toBe(true)
+	})
+
+	it('reads the enterprise-bootstrap overlays reference with zero structural, conflict, or unlisted findings', () => {
+		const matrix = readMatrix(SKILL_MATRIX_ROOT, 'overlays')
+		expect(matrix.rows.length).toBeGreaterThan(0)
+		expect(scanMatrix(matrix)).toStrictEqual([])
+		expect(scanMatrixUnlisted(matrix, 'content', OVERLAYS_CONTENTS)).toStrictEqual([])
+		expect(scanMatrixUnlisted(matrix, 'asked', [true, false])).toStrictEqual([])
+		expect(scanMatrixUnlisted(matrix, 'long', [true, false])).toStrictEqual([])
+		expect(scanMatrixUnlisted(matrix, 'local', [true, false])).toStrictEqual([])
+		expect(scanMatrixUnlisted(matrix, 'beside', [true, false])).toStrictEqual([])
+		expect(scanMatrixUnlisted(matrix, 'waits', [true, false])).toStrictEqual([])
+		expect(scanMatrixUnlisted(matrix, 'repeated', [true, false])).toStrictEqual([])
+		expect(scanMatrixUnlisted(matrix, 'loss', OVERLAYS_LOSSES)).toStrictEqual([])
+	})
+
+	it('proves overlays.md gives one surface for every subject and fires every active row', () => {
+		const matrix = readMatrix(SKILL_MATRIX_ROOT, 'overlays')
+		const subjects = buildOverlaysSubjects()
+
+		expect(scanMatrixSilent(matrix, subjects, 'surface', 'today')).toStrictEqual([])
+		expect(
+			subjects.flatMap((subject) => traceMatrix(matrix, subject, 'ruled').conflicts),
+		).toStrictEqual([])
+		expect(scanMatrixIdle(matrix, subjects, 'today')).toStrictEqual([])
+	})
+
+	it('matches overlays.md surfaces to catalog headings and validates defaults', () => {
+		const matrix = readMatrix(SKILL_MATRIX_ROOT, 'overlays')
+		const markdown = readFileSync(join(SKILL_MATRIX_ROOT, 'overlays.md'), 'utf8')
+		const catalog = extractSkillCatalog(markdown)
+		const defaults = extractSkillDefaults(markdown)
+
+		expect(catalog.length).toBeGreaterThan(0)
+		expect(defaults.length).toBeGreaterThan(0)
+		expect(scanSkillCatalog(matrix, catalog, 'surface')).toStrictEqual([])
+		expect(scanSkillDefaults(matrix, defaults)).toStrictEqual([])
+	})
+
+	it('proves resolve.ts agrees with resolveMatrix on every overlays.md subject and in a child process', () => {
+		const matrix = readMatrix(SKILL_MATRIX_ROOT, 'overlays')
+		const markdown = readFileSync(join(SKILL_MATRIX_ROOT, 'overlays.md'), 'utf8')
+		const subjects = buildOverlaysSubjects()
+
+		expect(scanSkillScriptParity(matrix, markdown, subjects, 'overlays.md')).toStrictEqual([])
+
+		const child = runSkillScript(
+			SKILL_RESOLVE_SCRIPT,
+			[
+				'.agents/skills/enterprise-bootstrap/references/overlays.md',
+				'--fact',
+				'content=form',
+				'--fact',
+				'asked=true',
+				'--fact',
+				'waits=true',
+				'--json',
+			],
+			{ cwd: WORKSPACE_ROOT },
+		)
+		expect(child.status).toBe(0)
+		expect(child.stderr).toBe('')
+		const childOutcomes = Array.isArray(child.json?.outcomes)
+			? Object.fromEntries(
+					child.json.outcomes.flatMap((entry: unknown) =>
+						typeof entry === 'object' &&
+						entry !== null &&
+						'name' in entry &&
+						'value' in entry &&
+						typeof entry.name === 'string'
+							? [[entry.name, entry.value]]
+							: [],
+					),
+				)
+			: {}
+		expect(childOutcomes).toStrictEqual({ surface: 'modal' })
+		expect(childOutcomes).toStrictEqual(
+			resolveMatrix(
+				matrix,
 				{
-					heading: 'Phantom',
-					control: 'phantom',
-					fence: undefined,
-					types: [],
-					delegate: undefined,
+					content: 'form',
+					asked: true,
+					long: false,
+					beside: false,
+					waits: true,
 				},
-			]).some((finding) => finding.includes('phantom')),
+				'ruled',
+			),
+		)
+	})
+
+	it('exits 3 from resolve.ts on overlays.md when content=form omits asked', () => {
+		const child = runSkillScript(
+			SKILL_RESOLVE_SCRIPT,
+			['.agents/skills/enterprise-bootstrap/references/overlays.md', '--fact', 'content=form'],
+			{ cwd: WORKSPACE_ROOT },
+		)
+		expect(child.status).toBe(3)
+		expect(child.stderr).toBe('')
+		expect(child.stdout).toContain('asked:')
+	})
+
+	it('catches planted faults on overlays.md for a dropped row, a conflict, and an unnamed catalog heading', () => {
+		const matrix = readMatrix(SKILL_MATRIX_ROOT, 'overlays')
+		const markdown = readFileSync(join(SKILL_MATRIX_ROOT, 'overlays.md'), 'utf8')
+		const subjects = buildOverlaysSubjects()
+		const catalog = extractSkillCatalog(markdown)
+
+		expect(
+			scanMatrixSilent(dropMatrixRow(matrix, 'overlays-9'), subjects, 'surface', 'today').length,
+		).toBeGreaterThan(0)
+		expect(
+			scanMatrix(
+				appendMatrixConflict(matrix, 'overlays-9', 'surface', 'page', 'overlays-999'),
+			).some((finding) => finding.rule === 'conflict'),
+		).toBe(true)
+		expect(
+			scanSkillCatalog(
+				matrix,
+				[
+					...catalog,
+					{
+						heading: 'Phantom',
+						outcome: 'phantom',
+						fence: undefined,
+						types: [],
+						delegate: undefined,
+					},
+				],
+				'surface',
+			).some((finding) => finding.includes('phantom')),
 		).toBe(true)
 	})
 
