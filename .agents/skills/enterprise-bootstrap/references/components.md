@@ -7,7 +7,8 @@
 ## Contents
 
 - [Component list](#complete-component-list) — layout, content, form components
-- Markup: [Breadcrumb](#breadcrumb) · [Buttons](#buttons) · [Button group](#button-group) · [Card](#card) · [Carousel](#carousel) · [Close button](#close-button) · [Navbar](#navbar) · [Navs & tabs](#navs--tabs) · [Pagination](#pagination) · [Scrollspy](#scrollspy)
+- Markup: [Buttons](#buttons) · [Button group](#button-group) · [Card](#card) · [Carousel](#carousel) · [Close button](#close-button)
+- Breadcrumb, nav, navbar, pagination, scrollspy, and tabs: [places.md](places.md) → The catalog
 - Collapse, dropdown, modal, offcanvas, popover, and tooltip: [overlays.md](overlays.md) → The catalog
 - Accordion, list group, table, and a row of cards: [lists.md](lists.md) → The catalog
 - Alert, badge, placeholder, progress, spinner, and toast: [signals.md](signals.md) → The catalog
@@ -49,20 +50,6 @@ Preserve the component's native foreground and state rules. For quiet custom sur
 and use adaptive fills; take exceptions from [color-modes.md](color-modes.md). Do not copy a solid
 variant merely because it appears in this catalog.
 
-### Breadcrumb
-
-```html
-<nav style="--bs-breadcrumb-divider: '>';" aria-label="Breadcrumb">
-	<ol class="breadcrumb">
-		<li class="breadcrumb-item"><a href="#">Home</a></li>
-		<li class="breadcrumb-item"><a href="#">Library</a></li>
-		<li class="breadcrumb-item active" aria-current="page">Data</li>
-	</ol>
-</nav>
-```
-
-The current page is `aria-current="page"` and not a link. Use breadcrumbs only for genuinely hierarchical models — in flat or tabbed apps they are noise.
-
 ### Buttons
 
 Solid variants own a fixed foreground/background pair and read the same in light and dark (primary and danger at 4.5:1, on the line). Outline variants paint a fixed label on the adaptive page surface: `btn-outline-secondary` is 4.7:1 on the light body and 3.3:1 on the dark one, `btn-outline-primary` 4.5 | 3.4. Lift the neutral once at the theme root — `.btn-outline-secondary { --bs-btn-color: var(--bs-emphasis-color); }` — and give an adaptive primary outline `--bs-btn-color`/`--bs-btn-border-color: var(--bs-link-color)`; `btn-link` adapts already. `btn-light`/`btn-dark` and `btn-outline-light`/`-dark` belong inside fixed fills of the opposite tone ([color-modes.md](color-modes.md) → Fixed and adaptive classes).
@@ -94,7 +81,7 @@ Icon-only buttons need `aria-label` and a target meeting the floor in [bootstrap
 
 The shipped sizes scale padding faster than font — `btn-sm` 4/8 px at 14 px, `btn` 6/12 at 16 px, `btn-lg` 8/16 at 20 px — so a large button reads as larger, not zoomed. Use them as shipped; do not derive another size with `em` padding. Weight is `$font-weight-normal`; `fw-semibold` on a button is a deliberate emphasis choice, not a default.
 
-Choose action rank, then a variant whose rest, hover, focus, active/checked, and disabled treatment works on its actual surface ([SKILL.md](../SKILL.md) → Hierarchy & actions). Do not override native button states with background or text utilities.
+Choose action rank, then a variant whose rest, hover, focus, active/checked, and disabled treatment works on its actual surface ([patterns.md](patterns.md) → Hierarchy and actions). Do not override native button states with background or text utilities.
 
 ### Button Group
 
@@ -211,193 +198,6 @@ For a row of cards, take [lists.md](lists.md) → Cards. Use `card` only where a
 <button type="button" class="btn-close" data-bs-theme="dark" aria-label="Close"></button>
 ```
 
-### Navbar
-
-Stock 5.3 navbars are adaptive on `bg-body-tertiary`. `navbar-light` and `navbar-dark` are deprecated: a dark brand bar is `navbar bg-dark` with `data-bs-theme="dark"` plus `text-body` on the same element — the scope re-aligns the toggler icon, links, and form controls, which resolve their own color variables, while plain text inherits the outer mode's painted color — never `bg-dark` alone with inherited text. Match `navbar-expand-{bp}` to where the full destination set fits; the toggler must remain a named `navbar-toggler` with `aria-controls` and `aria-expanded`.
-
-```html
-<nav class="navbar navbar-expand-lg bg-body-tertiary">
-	<div class="container-fluid">
-		<a class="navbar-brand" href="#">Brand</a>
-		<button
-			class="navbar-toggler"
-			type="button"
-			data-bs-toggle="collapse"
-			data-bs-target="#navbarNav"
-			aria-controls="navbarNav"
-			aria-expanded="false"
-			aria-label="Toggle navigation"
-		>
-			<span class="navbar-toggler-icon"></span>
-		</button>
-		<div class="collapse navbar-collapse" id="navbarNav">
-			<ul class="navbar-nav me-auto mb-2 mb-lg-0">
-				<li class="nav-item">
-					<a class="nav-link active" aria-current="page" href="#">Home</a>
-				</li>
-				<li class="nav-item"><a class="nav-link" href="#">Features</a></li>
-				<li class="nav-item">
-					<a class="nav-link disabled" aria-disabled="true">Disabled</a>
-				</li>
-			</ul>
-			<form class="d-flex" role="search">
-				<input class="form-control me-2" type="search" placeholder="Search" aria-label="Search" />
-				<button class="btn btn-success" type="submit">Search</button>
-			</form>
-		</div>
-	</div>
-</nav>
-
-<nav class="navbar bg-body-tertiary fixed-top">Fixed top</nav>
-<nav class="navbar bg-body-tertiary sticky-top">Sticky top</nav>
-
-<!-- Dark navbar: .navbar-dark is DEPRECATED — scope the theme instead -->
-<nav class="navbar bg-body-tertiary" data-bs-theme="dark">
-	<a class="navbar-brand" href="#">Dark-themed navbar</a>
-</nav>
-```
-
-### Navs & Tabs
-
-```html
-<ul class="nav">
-	<li class="nav-item"><a class="nav-link active" aria-current="page" href="#">Active</a></li>
-	<li class="nav-item"><a class="nav-link" href="#">Link</a></li>
-	<li class="nav-item"><a class="nav-link disabled" aria-disabled="true">Disabled</a></li>
-</ul>
-
-<ul class="nav nav-tabs">
-	…
-</ul>
-<ul class="nav nav-pills">
-	…
-</ul>
-<ul class="nav nav-underline">
-	…
-</ul>
-<!-- 5.3: understated bottom-border style -->
-<ul class="nav nav-pills nav-fill">
-	…
-</ul>
-<ul class="nav nav-pills nav-justified">
-	…
-</ul>
-<nav class="nav nav-tabs flex-column flex-sm-row">Responsive nav</nav>
-```
-
-Real switchable tab panels (JS-driven — buttons, not scroll anchors):
-
-```html
-<ul class="nav nav-tabs" id="myTab" role="tablist">
-	<li class="nav-item" role="presentation">
-		<button
-			class="nav-link active"
-			id="home-tab"
-			data-bs-toggle="tab"
-			data-bs-target="#home-pane"
-			type="button"
-			role="tab"
-			aria-controls="home-pane"
-			aria-selected="true"
-		>
-			Home
-		</button>
-	</li>
-	<li class="nav-item" role="presentation">
-		<button
-			class="nav-link"
-			id="profile-tab"
-			data-bs-toggle="tab"
-			data-bs-target="#profile-pane"
-			type="button"
-			role="tab"
-			aria-controls="profile-pane"
-			aria-selected="false"
-		>
-			Profile
-		</button>
-	</li>
-</ul>
-<div class="tab-content">
-	<div
-		class="tab-pane fade show active"
-		id="home-pane"
-		role="tabpanel"
-		aria-labelledby="home-tab"
-		tabindex="0"
-	>
-		Home content
-	</div>
-	<div
-		class="tab-pane fade"
-		id="profile-pane"
-		role="tabpanel"
-		aria-labelledby="profile-tab"
-		tabindex="0"
-	>
-		Profile content
-	</div>
-</div>
-```
-
-### Pagination
-
-On narrow screens, retain the current page and previous/next controls; reduce numbered links
-before shrinking targets. Keep pagination outside the table scroller and preserve page state
-when the presentation changes.
-
-```html
-<nav aria-label="Search results pages">
-	<ul class="pagination">
-		<li class="page-item"><a class="page-link" href="#">Previous</a></li>
-		<li class="page-item"><a class="page-link" href="#">1</a></li>
-		<li class="page-item active" aria-current="page"><a class="page-link" href="#">2</a></li>
-		<li class="page-item"><a class="page-link" href="#">3</a></li>
-		<li class="page-item"><a class="page-link" href="#">Next</a></li>
-	</ul>
-</nav>
-
-<ul class="pagination pagination-lg">
-	Large
-</ul>
-<ul class="pagination pagination-sm">
-	Small
-</ul>
-<ul class="pagination justify-content-center">
-	Centered
-</ul>
-```
-
-### Scrollspy
-
-```html
-<nav id="navbar-example2" class="navbar bg-body-tertiary px-3 mb-3">
-	<a class="navbar-brand" href="#">Navbar</a>
-	<ul class="nav nav-pills">
-		<li class="nav-item">
-			<a class="nav-link" href="#scrollspyHeading1">First</a>
-		</li>
-		<li class="nav-item">
-			<a class="nav-link" href="#scrollspyHeading2">Second</a>
-		</li>
-	</ul>
-</nav>
-<div
-	data-bs-spy="scroll"
-	data-bs-target="#navbar-example2"
-	data-bs-root-margin="0px 0px -40%"
-	data-bs-threshold="0.1"
-	tabindex="0"
->
-	<h4 id="scrollspyHeading1">First heading</h4>
-	<p>Content...</p>
-	<h4 id="scrollspyHeading2">Second heading</h4>
-	<p>Content...</p>
-</div>
-```
-
-Gotcha: the spied element must be a scroll container (height/overflow, or focusable through `tabindex="0"`), and heading IDs must match the nav `href`s exactly. Scrollspy highlights position in one long page — it is not a substitute for real tabs.
-
 ## JavaScript Initialization
 
 Data-attribute components (modal, collapse, dropdown, offcanvas, tab, alert dismiss) work from markup alone. **Tooltips and popovers do not** — they must be constructed; **toasts** stay hidden until shown:
@@ -434,7 +234,7 @@ For a textless status mark — a dot, tick, ring, or pulse — use a glyph rathe
 <span class="bi bi-circle fs-6 lh-1" role="img" aria-label="Not started"></span>
 ```
 
-- **Inherit the owning foreground.** Keep ordinary glyphs on body or component text, including selected fills. Add `text-*-emphasis` only for a deliberate semantic tint on a known, measured surface; never apply it to every mark on a subtle fill. Measure meaningful marks against the bar in [SKILL.md](../SKILL.md) → Surfaces, color, contrast, in every declared theme and reached state. Take cascade exceptions from [color-modes.md](color-modes.md).
+- **Inherit the owning foreground.** Keep ordinary glyphs on body or component text, including selected fills. Add `text-*-emphasis` only for a deliberate semantic tint on a known, measured surface; never apply it to every mark on a subtle fill. Measure meaningful marks against the bar in [SKILL.md](../SKILL.md) → Contrast bars and pattern rules, in every declared theme and reached state. Take cascade exceptions from [color-modes.md](color-modes.md).
 - **Filled and hollow say different things** — done vs pending, live vs idle — so pair glyphs that share one advance width (a filled/hollow pair from the same icon family). Mixed widths make a column of marks jitter row to row.
 - **Size with `fs-*` _and_ `lh-1`.** A glyph inherits the row's line-height, so an `fs-*` bump without `lh-1` grows the line box and pushes the row taller than its neighbors.
 - Give the mark an accessible name (`role="img"` + `aria-label`, or a `.visually-hidden` word next to an `aria-hidden` glyph) — a mark whose only meaning is its color and shape is color-only status.
@@ -447,8 +247,7 @@ For a textless status mark — a dot, tick, ring, or pulse — use a glyph rathe
 | ---------------------------------------------- | -------------------------------------------------------------------------- | ---------------------------------------------- |
 | Primary page actions                           | `btn` / `btn-group` / `btn-toolbar`                                        | Random links styled as buttons inconsistently  |
 | Full-width stacks (sidebars, empty-state CTAs) | `d-grid gap-2` + `btn`                                                     | Absolute positioning                           |
-| Switching in-page views                        | `nav-tabs` / `nav-pills` / `nav-underline` + tab panes or equivalent state | Anchor links that only scroll a long page      |
-| App sidebar navigation                         | Responsive `offcanvas-{bp}` + `nav`                                        | Hand-rolled drawer JS                          |
+| A set of places that the reader moves between  | The way that [places.md](places.md) → Resolve each set of places returns   | A way picked without a row                     |
 | Structured groups                              | `card` with `card-header` / `card-body` / `card-footer`                    | Ad-hoc bordered `div`s with mismatched padding |
 | A set of records, points, or pairs             | The list that [lists.md](lists.md) → Resolve each set returns              | A list picked without a row                    |
 | Choosing a form value                          | `form-select` (or native input)                                            | A `dropdown` menu posing as an input           |
@@ -478,7 +277,7 @@ to every selection widget.
 
 ### Navigation & overlays
 
-- Active nav items need `aria-current="page"` (or `aria-selected="true"` for tabs).
+- Take the mark of the place in view from [places.md](places.md) → The catalog.
 - Take the labels, the focus, and the disposal of a modal or an offcanvas from [overlays.md](overlays.md) → The catalog.
 - Icon-only controls always need an accessible name (`aria-label` or visually-hidden text) and a target meeting the floor in [bootstrap-reference.md](bootstrap-reference.md) → WCAG 2.2 requirements for app UI.
 

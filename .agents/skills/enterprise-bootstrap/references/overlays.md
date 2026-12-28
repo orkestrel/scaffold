@@ -318,7 +318,7 @@ Each heading gives the markup of one surface and its **Looks** (ways to draw tha
 
 - Where the panel has room in the page from a breakpoint up, write `offcanvas-sm`, `offcanvas-md`, `offcanvas-lg`, `offcanvas-xl`, or `offcanvas-xxl` in the place of `offcanvas`: the panel stands in the page from that breakpoint up and opens as a drawer under it. Match the breakpoint of the opener to the panel, and write `data-bs-target` on each close button in it.
 - Where the reader works the page while the panel is open, write `data-bs-scroll="true"` and `data-bs-backdrop="false"`.
-- For the sidebar of an application, take [bootstrap-reference.md](bootstrap-reference.md) → App shell.
+- For the sidebar of an application, take [places.md](places.md) → Sidebar.
 
 ### Page
 
@@ -327,7 +327,7 @@ Each heading gives the markup of one surface and its **Looks** (ways to draw tha
 ```
 
 - Write a link to a route of its own, and write no overlay.
-- Give the page one `h1`, and a way back to the place that the reader left, by [components.md](components.md) → Breadcrumb.
+- Give the page one `h1`, and a way back to the place that the reader left, by [places.md](places.md) → Breadcrumb.
 - Keep the filters, the sort, and the scroll of the page that the reader left.
 - For a form of several steps, take [bootstrap-reference.md](bootstrap-reference.md) → Wizards & multi-step forms.
 

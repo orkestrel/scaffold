@@ -427,6 +427,7 @@ describe('installed package consumer', () => {
 			'.agents/skills/enterprise-bootstrap/references/lists.md',
 			'.agents/skills/enterprise-bootstrap/references/overlays.md',
 			'.agents/skills/enterprise-bootstrap/references/patterns.md',
+			'.agents/skills/enterprise-bootstrap/references/places.md',
 			'.agents/skills/enterprise-bootstrap/references/responsive-layout.md',
 			'.agents/skills/enterprise-bootstrap/references/signals.md',
 			'.agents/skills/enterprise-bootstrap/references/utilities.md',

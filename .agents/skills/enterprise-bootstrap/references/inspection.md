@@ -71,7 +71,7 @@ a pass label alone.
 
 - **Property.** Authored markup carries no `style` attribute, and the surface's only `<style>`
   element is the standalone-HTML project stylesheet in `<head>` that
-  [SKILL.md](../SKILL.md) → The styling ladder permits. A component-scoped `<style>` block fails.
+  [SKILL.md](../SKILL.md) → Styling ladder permits. A component-scoped `<style>` block fails.
 - **Population.** Authored templates and the freshly mounted, undriven tree. Keep source and mounted
   readings distinct so generated framework styles are not mistaken for authored declarations.
 - **Reading.** Report inline declarations and non-permitted style elements with their source or
@@ -159,15 +159,14 @@ a pass label alone.
 
 ## Composited contrast in every declared theme
 
-- **Property.** Every measured pairing meets the bars in [SKILL.md](../SKILL.md) → Surfaces, color,
-  contrast, in each declared theme and reached state. That section owns the bars; read them there
+- **Property.** Every measured pairing meets the bars in [SKILL.md](../SKILL.md) → Contrast bars and pattern rules, in each declared theme and reached state. That section owns the bars; read them there
   rather than from a copy here.
 - **Population.** Rendered text and meaningful graphics, their actual surfaces, and all paint layers
   affecting contrast. Name exemptions for disabled controls; do not exempt readable metadata.
 - **Reading.** Composite translucent backgrounds onto the opaque base and translucent foregrounds
   onto that result before calculating contrast. Include ancestor opacity where relevant. Report the
   pairing, ratio, bar, theme, and state for each failure. Take the mechanics from
-  [bootstrap-reference.md](bootstrap-reference.md) → Measuring the bars.
+  [bootstrap-reference.md](bootstrap-reference.md) → Baseline (every screen).
 - **Negative control.** Feed an opaque pair known to fail and a translucent stack whose composited
   ratio fails although a flat read would pass. Append both through the rendered-pair extractor and
   require all failures. Include the same theme scopes and paint mechanism as the production run.
@@ -276,8 +275,7 @@ Pair each such claim with the relevant instrument or interaction test and its ac
 
 ## When an authored rule is already earned
 
-Leave the authored rung to the developer, per [SKILL.md](../SKILL.md) → When custom CSS is
-justified. Write a rule without asking only when every condition holds:
+Leave the authored rung to the developer, per [SKILL.md](../SKILL.md) → Styling ladder. Write a rule without asking only when every condition holds:
 
 - an instrument reports a vendor failure against a stated requirement, such as a focus ring below
   3:1 or information-bearing status text below 4.5:1;

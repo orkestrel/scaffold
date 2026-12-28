@@ -21,7 +21,7 @@ description: >-
 
 Start with the user's task, establish clear visual hierarchy, and build from Bootstrap 5.3 components and utilities. Settle rendered claims from what actually renders.
 
-Open the owning reference before writing markup. Pick component structure from [components.md](references/components.md), input affordances from [inputs.md](references/inputs.md), the surface of content over the page from [overlays.md](references/overlays.md), the list of a set of records from [lists.md](references/lists.md), the part that tells a result, a state, or progress from [signals.md](references/signals.md), layout utilities from [utilities.md](references/utilities.md), and narrow-first breakpoints from [responsive-layout.md](references/responsive-layout.md). Never guess a class name. Where Bootstrap ships no component (combobox, date picker, tags input, data grid, tree), follow [bootstrap-reference.md](references/bootstrap-reference.md) → When not to hand-roll.
+Open the owning reference before writing markup. Pick component structure from [components.md](references/components.md), input affordances from [inputs.md](references/inputs.md), the surface of content over the page from [overlays.md](references/overlays.md), the list of a set of records from [lists.md](references/lists.md), the way to a set of places from [places.md](references/places.md), the part that tells a result, a state, or progress from [signals.md](references/signals.md), layout utilities from [utilities.md](references/utilities.md), and narrow-first breakpoints from [responsive-layout.md](references/responsive-layout.md). Never guess a class name. Where Bootstrap ships no component (combobox, date picker, tags input, data grid, tree), follow [bootstrap-reference.md](references/bootstrap-reference.md) → When not to hand-roll.
 
 | Layer          | File                                                        | Holds                                                               |
 | -------------- | ----------------------------------------------------------- | ------------------------------------------------------------------- |
@@ -32,6 +32,7 @@ Open the owning reference before writing markup. Pick component structure from [
 | Inputs         | [inputs.md](references/inputs.md)                           | Matrix that picks a control from facts, its markup, and its states  |
 | Lists          | [lists.md](references/lists.md)                             | Matrix that picks a list from facts, and the markup of each one     |
 | Overlays       | [overlays.md](references/overlays.md)                       | Matrix that picks a surface from facts, and the markup of each one  |
+| Places         | [places.md](references/places.md)                           | Matrix that picks the way to a set of places, and its markup        |
 | Signals        | [signals.md](references/signals.md)                         | Matrix that picks the part that tells a message, and its markup     |
 | Responsive     | [responsive-layout.md](references/responsive-layout.md)     | Narrow-first layout, task parity, containers, overlays, proof       |
 | Color modes    | [color-modes.md](references/color-modes.md)                 | Inheritance, surface ownership, nested modes, component exceptions  |
@@ -55,7 +56,7 @@ Operating rules in this file override illustrative lookup examples. Adapt headin
 1. Ground visual hierarchy and character in subject, audience, and job; preserve an existing product signature and spend aesthetic risk only where the brief allows.
 2. Reach for Bootstrap components and utilities first, extend only for a genuine gap, and preserve adaptive surfaces per [color-modes.md](references/color-modes.md).
 
-Marketing pages can lead with a thesis-hero; authenticated tools lead with the work while keeping their signature in the frame ([frontend-design.md](references/frontend-design.md) → Where the signature lives).
+Marketing pages can lead with a thesis-hero; authenticated tools lead with the work while keeping their signature in the frame ([frontend-design.md](references/frontend-design.md) → Where the signature lives in product UI).
 
 ## Process
 
@@ -91,6 +92,10 @@ Pass one or more decision matrix files in chain order, repeat `--fact NAME=VALUE
 ## Resolve lists
 
 Before the markup of each set of records, of points, or of the names and values of one record, follow [lists.md](references/lists.md) → Resolve each set. It runs the script of Resolve form controls with that file, and the same flags and exit codes apply.
+
+## Resolve places
+
+Before the markup of each part that takes the reader to a place, such as a `nav`, a row of tabs, a pager, a breadcrumb, or the steps of a process, follow [places.md](references/places.md) → Resolve each set of places. It runs the script of Resolve form controls with that file, and the same flags and exit codes apply.
 
 ## Resolve surfaces
 

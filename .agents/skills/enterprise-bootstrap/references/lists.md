@@ -70,7 +70,7 @@ Each heading gives the markup of one list and its **Looks** (ways to draw that o
 - Write `ol` where the order of the members tells the reader something, and `ul` where it tells nothing.
 - Show the same parts in the same order for each member of one set.
 - Build the empty, the loading, the partial, and the failed state of each set by [bootstrap-reference.md](bootstrap-reference.md) → The data states.
-- Where the set arrives by pages, write the pager after the list by [components.md](components.md) → Pagination, outside each region that scrolls.
+- Where the set arrives by pages, write the pager that [places.md](places.md) → Resolve each set of places returns for `place=slice`.
 - Take the colors of each part from [color-modes.md](color-modes.md) → Respect component ownership. Refuse a solid variant copied from a fence of this file.
 
 ### Description

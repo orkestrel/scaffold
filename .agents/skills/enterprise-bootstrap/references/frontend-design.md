@@ -49,7 +49,7 @@ rather than the label growing — and strengthen a faint one with weight or widt
 color. On a colored fill, inherit its tested foreground first. Use a scoped opaque same-hue tier only
 when another readable tier is needed; do not import a neutral grey blindly or reduce opacity. Take the
 measured tiers from [color-modes.md](color-modes.md) → Text tiers. Keep information-bearing marks
-above the contrast bar in [SKILL.md](../SKILL.md) → Surfaces, color, contrast.
+above the contrast bar in [SKILL.md](../SKILL.md) → Contrast bars and pattern rules.
 
 Pick heading elements for document structure and size them for their visual job. A page's `h1` need
 not be its largest text; a section title usually supports the content and can be small, or present
@@ -65,8 +65,7 @@ removal to form controls or accessible names.
 Give each active task region at most one dominant action. Make secondary actions clear but quieter,
 and tertiary actions discoverable without competing. Destructive describes consequence, not rank:
 keep a row-level delete quiet; give the final destructive commit the strong danger treatment when
-[overlays.md](overlays.md) returns a question for it. Take implementations from [SKILL.md](../SKILL.md) →
-Hierarchy & actions; a readable outline is not forbidden, and a solid fill is not proof of contrast.
+[overlays.md](overlays.md) returns a question for it. Take implementations from [patterns.md](patterns.md) → Hierarchy and actions; a readable outline is not forbidden, and a solid fill is not proof of contrast.
 
 ### Space, grouping, and width
 
@@ -276,7 +275,7 @@ with any other product. Keep exploratory drafts private: show the selected direc
 behind it, and the verification limits, not every discarded variation. Never claim a rendered result
 from source inspection.
 
-Keep specificity deliberate through [SKILL.md](../SKILL.md) → The styling ladder, which owns that
+Keep specificity deliberate through [SKILL.md](../SKILL.md) → Styling ladder, which owns that
 rule.
 
 ## Restraint and self-critique
