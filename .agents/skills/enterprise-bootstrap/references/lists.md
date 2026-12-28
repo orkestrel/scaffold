@@ -193,6 +193,8 @@ Each heading gives the markup of one list and its **Looks** (ways to draw that o
 ```
 
 - Write a `caption` that names the set, a `th` with `scope="col"` over each column, and a `th` with `scope="row"` on the name of each record.
+- Give a column to the name, to each value that the reader weighs from record to record, and to the controls of the row. Write each other value of the record under its name, in a `span` with `d-block small text-body-secondary fw-normal`.
+- Write `align-middle` on a table whose rows hold a control.
 - Under the width that the columns need, take what the table does from [responsive-layout.md](responsive-layout.md) → Keep the task intact.
 - To scroll the table sideways, wrap it in `table-responsive`, or in `table-responsive-md` to scroll under `md` alone. The class sets `overflow-x: auto` and nothing more: give the wrapper `role="region"`, an `aria-label`, and `tabindex="0"`.
 - The wrapper clips each menu that opens in it: add `data-bs-popper-config='{"strategy":"fixed"}'` to each dropdown toggle in it, by [responsive-layout.md](responsive-layout.md) → Bootstrap's responsive surface.

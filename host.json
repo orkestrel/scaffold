@@ -112,7 +112,7 @@
 			"storage": "agents/skills/enterprise-bootstrap/references/lists.md",
 			"destination": ".agents/skills/enterprise-bootstrap/references/lists.md",
 			"executable": false,
-			"digest": "3a0d012219900692d1ab85130f6c14a65065f06f5ee5a219bb9d283cc6170327"
+			"digest": "6afa53f07293bad2a32c4d1c7aaeb8289f6d0cb05427976d21b37acf55131512"
 		},
 		{
 			"storage": "agents/skills/enterprise-bootstrap/references/overlays.md",
@@ -1786,5 +1786,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "9e444d394c4fe19fed851eb437b5d2d5fbb91cb5c5e2e24b54d71df52f47d9e4"
+	"digest": "e6184133be55b4ba7a8b0553c6f46cb939d7f0e402aaa0ebe9e791d24b5c82f7"
 }
