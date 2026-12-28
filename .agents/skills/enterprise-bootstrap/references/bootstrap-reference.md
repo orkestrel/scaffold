@@ -236,7 +236,7 @@ Then `rounded-circle border border-3 ring-body`.
 
 ### The CSS-variables-only path (no Sass build)
 
-When the deliverable is one self-contained HTML file, the project stylesheet is a single `<style>` block in `<head>` — tokens, declared role utilities, and extension-rung variable overrides, in that order — loaded after the Bootstrap `<link>` so equal-specificity rules win by source order. It is still one stylesheet: no `style` attribute on authored markup and no second `<style>` block beside a component ([SKILL.md](../SKILL.md) → The styling ladder owns that placement rule).
+When the deliverable is one self-contained HTML file, the project stylesheet is a single `<style>` block in `<head>` — tokens, declared role utilities, and extension-rung variable overrides, in that order — loaded after the Bootstrap `<link>` so equal-specificity rules win by source order. It is still one stylesheet: no `style` attribute on authored markup and no second `<style>` block beside a component ([SKILL.md](../SKILL.md) → Styling ladder owns that placement rule).
 
 Use native components and adaptive utilities before adding overrides. For a recurring component
 surface role, use its local variable rather than repainting the whole component. This optional
@@ -411,7 +411,7 @@ compiled output before using those classes. The font must support tabular figure
 measure is a starting width, not a character-count proof.
 
 Without a Sass build, take an existing equivalent; otherwise propose the smallest stylesheet rule
-under [SKILL.md](../SKILL.md) → When custom CSS is justified. Never ship an unresolved utility name.
+under [SKILL.md](../SKILL.md) → Styling ladder. Never ship an unresolved utility name.
 
 ## Forms in Production
 
@@ -547,7 +547,7 @@ Dropdowns, tooltips, and popovers require Popper — load `bootstrap.bundle.min.
 
 ### Baseline (every screen)
 
-Hold the baseline in [SKILL.md](../SKILL.md) → Accessibility baseline. Its Bootstrap-specific parts:
+Hold the baseline in [patterns.md](patterns.md) → Accessibility baseline. Its Bootstrap-specific parts:
 
 - Skip link: `.visually-hidden-focusable` to `<main>`. Landmarks: `nav`, `main`, `aside`. Heading order `h1 → h2 → h3` without skips.
 - Keep Bootstrap's focus rings; use the `.focus-ring` helper on custom interactive elements instead of removing outlines.
@@ -556,7 +556,7 @@ Hold the baseline in [SKILL.md](../SKILL.md) → Accessibility baseline. Its Boo
 
 **Measuring the bars:**
 
-- Hold the bars from [SKILL.md](../SKILL.md) → Surfaces, color, contrast, which owns them. WCAG 2.2 permits 3:1 for large text; this skill does not — size grants no lower tier.
+- Hold the bars from [SKILL.md](../SKILL.md) → Contrast bars and pattern rules, which owns them. WCAG 2.2 permits 3:1 for large text; this skill does not — size grants no lower tier.
 - Measure each declared theme from the compiled cascade, never from token names. A light-theme result does not establish a dark-theme result, and a skin's values are its own.
 - Focus rings and hover fills are UI graphics: they are in scope for the 3:1 bar.
 - Disabled controls are exempt from the bars by the spec. That exemption covers legibility, not meaning — see [Destructive actions](#destructive-actions) for the one disabled state that still has to change color.
@@ -615,9 +615,9 @@ Bootstrap wraps its transitions and animations (`.fade`, `.collapsing`, carousel
 
 ### App shell
 
-**Structure:** reuse the product's shell. For a new product, let implemented features and their
-navigation needs decide between a sidebar and a shallow top bar; do not design the shell first.
-Give an inline rail a content-led width and the task the remaining space. A collapsible rail can
+**Structure:** reuse the product's shell. For a product with no shell, resolve the pages by
+[places.md](places.md) → Resolve each set of places, which returns a sidebar or a navbar; do not
+design the shell first. Give an inline rail a content-led width and the task the remaining space. A collapsible rail can
 reclaim width for comparison data.
 
 The Bootstrap implementation — a responsive offcanvas that renders inline above `lg` and becomes a drawer below it, with no custom JS:
@@ -680,7 +680,7 @@ The Bootstrap implementation — a responsive offcanvas that renders inline abov
 
 **Navigation rules:**
 
-- Breadcrumbs only for genuinely hierarchical models (org → account → contact); in flat or tabbed apps they are noise. Current item: `aria-current="page"`, not a link.
+- Resolve the pages over a page by [places.md](places.md) → Resolve each set of places, which returns a breadcrumb or refuses one.
 - A command palette (Ctrl/Cmd-K) is an accelerator **on top of** visible nav, never a replacement — everything it exposes needs a discoverable UI route too.
 - Keyboard shortcuts: use conventional bindings (Ctrl/Cmd-K palette, `/` focuses search, `?` opens the shortcut cheat-sheet), surface them in tooltips, and never let single-key shortcuts fire while an input has focus.
 - Dashboard composition follows the same craft as any screen: state the screen's single job, lead with the numbers that answer it, and keep every widget to one job — a dashboard is not a place to exhibit every chart type.
@@ -745,9 +745,7 @@ Keep sticky header cells on an **opaque, mode-aware surface** such as `bg-body-s
 
 ### Wizards & multi-step forms
 
-- Show step progress: current position, total, and step name (for example, "Billing — step ⟨n⟩ of
-  ⟨total⟩", where the wizard fills in its own runtime position and total); `list-group-numbered` or
-  a simple nav renders it honestly.
+- Take the names of the steps, the place of the step in view, `Back`, and `Next` from [places.md](places.md) → Steps.
 - Validate per step before advancing; never let a step advance carrying invalid data.
 - Back never loses data. Persist partial state (save-and-resume) for a long sequence or one that crosses sessions.
 - Never re-ask what a previous step collected (Redundant Entry, 3.3.7) — carry it forward or offer "same as above".
@@ -836,7 +834,7 @@ Bootstrap has **no** combobox/autocomplete, date picker, multi-select tags input
 
 - **Use native controls:** `<input type="date">`, `<datalist>` for light autocomplete, and `<select multiple>` where suitable.
 - **Use an established accessible library** when native controls cannot meet the product's widget requirements; audit it against the APG contract.
-- **Implement a custom widget** only when native controls and an established accessible library cannot satisfy the requirements; read [Accessibility](#accessibility) → Pattern contracts and cover the required keyboard behavior.
+- **Implement a custom widget** only when native controls and an established accessible library cannot satisfy the requirements; read [Pattern contracts](#pattern-contracts-apg-compact) and cover the required keyboard behavior.
 - Never fake it: a `.dropdown-menu` posing as a select, a `<div>` grid with click handlers, or a scroll-anchor "wizard" each break keyboard and AT users in ways a demo never shows.
 
 ## Common Layout Patterns
