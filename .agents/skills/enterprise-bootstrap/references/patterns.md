@@ -39,6 +39,7 @@ Take [responsive-layout.md](responsive-layout.md) as the layout contract. Preser
 - Start gaps one step larger, render, and step down; compress where throughput or comparison demands it, holding every target to [bootstrap-reference.md](bootstrap-reference.md) → WCAG 2.2 requirements for app UI.
 - Pair compact controls together across a row (`btn-sm`, `form-control-sm`, `form-select-sm`, `input-group-sm`); never shrink body text or targets to force one-row layouts.
 - Keep inter-group gaps larger than internal gaps; bound forms, rails, and prose with content maximum widths, and reserve percentage columns for elements that scale together.
+- Resolve each set of records, of points, or of the names and values of one record by [lists.md](lists.md) → Resolve each set, and write the list that it returns.
 - Use `.card` when an independent group earns containment; try spacing and type before borders, fills, or shadows, and tie elevation to layering.
 - Stack search, controls, and action groups at the base and expand when room allows; reserve horizontal scrolling for named two-dimensional data, never ordinary toolbars.
 - Reflow before truncating task-critical text, scale headings and outer space independently of body text and controls, and swap conditional chrome in place without shifting layout.

@@ -64,7 +64,7 @@
 			"storage": "agents/skills/enterprise-bootstrap/SKILL.md",
 			"destination": ".agents/skills/enterprise-bootstrap/SKILL.md",
 			"executable": false,
-			"digest": "8ea4662b62d11ac22a2a214fd5a1875189626689c63bc90ac281dbef6b9683bd"
+			"digest": "9d47665ae8c3d15c8c816ef3ebab239ca27fa0ba32c2b5f2a7b6902d277dd04f"
 		},
 		{
 			"storage": "agents/skills/enterprise-bootstrap/agents/openai.yaml",
@@ -88,7 +88,7 @@
 			"storage": "agents/skills/enterprise-bootstrap/references/components.md",
 			"destination": ".agents/skills/enterprise-bootstrap/references/components.md",
 			"executable": false,
-			"digest": "ac82eb599677a326efb0d4327b8352115c22703ee6726a605a6ad03dc825ff50"
+			"digest": "26f2faf440bea077faed113e1c0a9eb0b93eccd51a733576872cb9a39f6e51dd"
 		},
 		{
 			"storage": "agents/skills/enterprise-bootstrap/references/frontend-design.md",
@@ -109,16 +109,22 @@
 			"digest": "d568063277115aae3e641661efe195354d4585be8314a2b27b60c5d4c0cd99e9"
 		},
 		{
+			"storage": "agents/skills/enterprise-bootstrap/references/lists.md",
+			"destination": ".agents/skills/enterprise-bootstrap/references/lists.md",
+			"executable": false,
+			"digest": "694c8cf14ad809660e7443261012c8a3ae4b10597e4001cef17c2efe24f0bab7"
+		},
+		{
 			"storage": "agents/skills/enterprise-bootstrap/references/overlays.md",
 			"destination": ".agents/skills/enterprise-bootstrap/references/overlays.md",
 			"executable": false,
-			"digest": "3f2c3f79f8418e8ef3b4344bd4e33dcda144b05498b26937770f695a79472709"
+			"digest": "9fb438175f7bb3f5a481b962663919e25055a21a0f18227ec64864fd047cf41c"
 		},
 		{
 			"storage": "agents/skills/enterprise-bootstrap/references/patterns.md",
 			"destination": ".agents/skills/enterprise-bootstrap/references/patterns.md",
 			"executable": false,
-			"digest": "70d40f2da5c2528ffbb2c9899b44f6641f2cdbf8bc5a596b4c98be62d4023b2d"
+			"digest": "a757ddf972e14fea88798d775150b4455d974b465a35133300523b616fad8ab9"
 		},
 		{
 			"storage": "agents/skills/enterprise-bootstrap/references/responsive-layout.md",
@@ -1774,5 +1780,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "a05b3d22fc7aa9d08029cb2a7bf980f3d00993889f3d596a420416e92d3502d5"
+	"digest": "d16b25b5d654afe573b80fd66276ccb655c8610a87901f6f1737d0c6c2749f58"
 }

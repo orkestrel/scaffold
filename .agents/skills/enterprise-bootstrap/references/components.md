@@ -7,8 +7,9 @@
 ## Contents
 
 - [Component list](#complete-component-list) — layout, content, form components
-- Markup: [Accordion](#accordion) · [Breadcrumb](#breadcrumb) · [Buttons](#buttons) · [Button group](#button-group) · [Card](#card) · [Carousel](#carousel) · [Close button](#close-button) · [List group](#list-group) · [Navbar](#navbar) · [Navs & tabs](#navs--tabs) · [Pagination](#pagination) · [Scrollspy](#scrollspy) · [Tables](#tables)
+- Markup: [Breadcrumb](#breadcrumb) · [Buttons](#buttons) · [Button group](#button-group) · [Card](#card) · [Carousel](#carousel) · [Close button](#close-button) · [Navbar](#navbar) · [Navs & tabs](#navs--tabs) · [Pagination](#pagination) · [Scrollspy](#scrollspy)
 - Collapse, dropdown, modal, offcanvas, popover, and tooltip: [overlays.md](overlays.md) → The catalog
+- Accordion, list group, table, and a row of cards: [lists.md](lists.md) → The catalog
 - Alert, badge, placeholder, progress, spinner, and toast: [signals.md](signals.md) → The catalog
 - [JavaScript initialization](#javascript-initialization) — which components need JS, which auto-init
 - [Icons](#icons) — icon sourcing, status glyph marks
@@ -27,7 +28,7 @@
 - Typography: `.h1`–`.h6`, `.display-1`–`.display-6`, `.lead`, `.small` (sizes, weights, and the `.small` `em` trap: [utilities.md](utilities.md) → Text)
 - Lists and quotes: `.list-unstyled`, `.list-inline`, `.blockquote`, `.blockquote-footer` — icon bullets and promoted quotes per [utilities.md](utilities.md) → Composition habits
 - Images: `.img-fluid`, `.img-thumbnail`, `.figure`
-- Tables: `.table` plus its `.table-*` tone classes — see [Tables](#tables)
+- Tables: `.table` plus its `.table-*` tone classes — see [lists.md](lists.md) → Table
 - Figures: `.figure`, `.figure-img`, `.figure-caption`
 
 ### Form Components
@@ -47,53 +48,6 @@ Full form patterns and validation JS: [bootstrap-reference.md](bootstrap-referen
 Preserve the component's native foreground and state rules. For quiet custom surfaces, inherit text
 and use adaptive fills; take exceptions from [color-modes.md](color-modes.md). Do not copy a solid
 variant merely because it appears in this catalog.
-
-### Accordion
-
-```html
-<div class="accordion" id="accordionExample">
-	<div class="accordion-item">
-		<h2 class="accordion-header">
-			<button
-				class="accordion-button"
-				type="button"
-				data-bs-toggle="collapse"
-				data-bs-target="#collapseOne"
-				aria-expanded="true"
-				aria-controls="collapseOne"
-			>
-				Item #1
-			</button>
-		</h2>
-		<div
-			id="collapseOne"
-			class="accordion-collapse collapse show"
-			data-bs-parent="#accordionExample"
-		>
-			<div class="accordion-body">Body content</div>
-		</div>
-	</div>
-	<div class="accordion-item">
-		<h2 class="accordion-header">
-			<button
-				class="accordion-button collapsed"
-				type="button"
-				data-bs-toggle="collapse"
-				data-bs-target="#collapseTwo"
-				aria-expanded="false"
-				aria-controls="collapseTwo"
-			>
-				Item #2
-			</button>
-		</h2>
-		<div id="collapseTwo" class="accordion-collapse collapse" data-bs-parent="#accordionExample">
-			<div class="accordion-body">Body content</div>
-		</div>
-	</div>
-</div>
-```
-
-Modifier classes: `.accordion-flush` (edge-to-edge, no outer borders); omit `data-bs-parent` to allow multiple items open.
 
 ### Breadcrumb
 
@@ -194,11 +148,9 @@ not make joined corners and shared borders into a coherent multiline group.
 <div class="card border-0 border-top border-4 border-primary">
 	Top accent — border-0 first, or border-4 widens every side
 </div>
-<div class="card-group">Card group</div>
-<div class="row row-cols-1 row-cols-md-3 g-4">Card grid (with h-100 on cards)</div>
 ```
 
-Use `card` only where a group earns containment; try spacing and a surface change first. Card headers and footers are a 3 % tint of the body color, so `border-0` on `card-header` often reads cleaner than the shipped rule. One accent per region ([utilities.md](utilities.md) → Borders).
+For a row of cards, take [lists.md](lists.md) → Cards. Use `card` only where a group earns containment; try spacing and a surface change first. Card headers and footers are a 3 % tint of the body color, so `border-0` on `card-header` often reads cleaner than the shipped rule. One accent per region ([utilities.md](utilities.md) → Borders).
 
 ### Carousel
 
@@ -258,52 +210,6 @@ Use `card` only where a group earns containment; try spacing and a surface chang
 <!-- On dark surfaces: .btn-close-white is DEPRECATED — scope the theme instead -->
 <button type="button" class="btn-close" data-bs-theme="dark" aria-label="Close"></button>
 ```
-
-### List Group
-
-```html
-<ul class="list-group">
-	<li class="list-group-item">Item</li>
-	<li class="list-group-item active" aria-current="true">Active</li>
-	<li class="list-group-item disabled" aria-disabled="true">Disabled</li>
-	<li class="list-group-item list-group-item-primary">Primary</li>
-</ul>
-
-<div class="list-group">
-	<a href="#" class="list-group-item list-group-item-action active" aria-current="true">
-		<div class="d-flex w-100 justify-content-between">
-			<h5 class="mb-1">Heading</h5>
-			<small>3 days ago</small>
-		</div>
-		<p class="mb-1">Content.</p>
-		<small>Footer text.</small>
-	</a>
-</div>
-
-<ul class="list-group list-group-horizontal">
-	<li class="list-group-item">Horizontal</li>
-</ul>
-<ul class="list-group list-group-numbered">
-	<li class="list-group-item">Numbered</li>
-</ul>
-<ul class="list-group list-group-flush">
-	<li class="list-group-item">Flush (edge-to-edge)</li>
-</ul>
-
-<!-- Checkboxes / radios in a list group (core pattern — form-check inside items) -->
-<ul class="list-group">
-	<li class="list-group-item">
-		<input class="form-check-input me-1" type="checkbox" id="lgCheck1" value="" />
-		<label class="form-check-label" for="lgCheck1">First checkbox</label>
-	</li>
-	<li class="list-group-item">
-		<input class="form-check-input me-1" type="radio" name="lgRadio" id="lgRadio1" value="" />
-		<label class="form-check-label" for="lgRadio1">First radio</label>
-	</li>
-</ul>
-```
-
-(The `list-group-checkable` / `list-group-item-check` classes seen in Bootstrap's _examples gallery_ are custom CSS, not core — do not ship them without their styles.)
 
 ### Navbar
 
@@ -492,51 +398,6 @@ when the presentation changes.
 
 Gotcha: the spied element must be a scroll container (height/overflow, or focusable through `tabindex="0"`), and heading IDs must match the nav `href`s exactly. Scrollspy highlights position in one long page — it is not a substitute for real tabs.
 
-### Tables
-
-`table-*` row variants are fixed pairs (`--bs-table-bg` tint with `--bs-table-color: #000`) and read as light rows inside a dark table; prefer a `bg-*-subtle` status mark in a cell. `table-responsive` is `overflow-x: auto` only — give the wrapper `role="region"`, an `aria-label`, and `tabindex="0"` so keyboard users can reach its far edge, and add `data-bs-popper-config='{"strategy":"fixed"}'` to any dropdown toggle inside it ([responsive-layout.md](responsive-layout.md) → Bootstrap's responsive surface).
-
-```html
-<table class="table">
-	<caption class="visually-hidden">
-		Monthly invoices with status and totals
-	</caption>
-	<thead>
-		<tr>
-			<th scope="col">Invoice</th>
-			<th scope="col">Status</th>
-			<th scope="col" class="text-end">Amount</th>
-		</tr>
-	</thead>
-	<tbody>
-		<tr>
-			<th scope="row">INV-1042</th>
-			<td><span class="badge bg-success-subtle text-reset">Paid</span></td>
-			<td class="text-end">$1,280.00</td>
-		</tr>
-	</tbody>
-</table>
-```
-
-Combine structural modifiers as needed; choose color variants separately:
-
-```css
-.table-sm                 /* half padding — dense screens */
-.table-striped, .table-striped-columns
-.table-hover              /* row highlight — scanning aid */
-.table-bordered, .table-borderless
-.table-active             /* highlight a row/cell */
-.table-group-divider      /* thicker rule between <tbody> groups */
-.caption-top              /* caption above the table */
-.table-primary … .table-dark   /* tone classes, on table/tr/td */
-.align-middle             /* vertical alignment, on table/tr/td */
-```
-
-- **Responsive:** wrap in `.table-responsive{-sm|-md|-lg|-xl|-xxl}` for horizontal scroll. Caveat: the wrapper clips overflowing content — dropdown menus inside a responsive table get cut off.
-- **Color modes:** let the uncolored `.table` follow the page. Use `data-bs-theme="dark"` only for an intentional local mode, not as a permanent setting on a table that must follow the toggle.
-- **Theming:** treat `.table-*` color variants as non-adaptive in stock 5.3; their CSS variables contain Sass-generated colors. The base table background uses the body background; the transparent default belongs to `--bs-table-accent-bg`. Inspect painted cells and their state overlays; see [color-modes.md](color-modes.md) → Tables and overlays.
-- **Sticky headers are NOT built in.** Bootstrap ships no sticky-header feature; the pattern needs a few lines of custom CSS. That, plus selection columns, `aria-sort` sorting, bulk-action bars, and responsive strategies: [bootstrap-reference.md](bootstrap-reference.md) → Dense data tables.
-
 ## JavaScript Initialization
 
 Data-attribute components (modal, collapse, dropdown, offcanvas, tab, alert dismiss) work from markup alone. **Tooltips and popovers do not** — they must be constructed; **toasts** stay hidden until shown:
@@ -589,9 +450,7 @@ For a textless status mark — a dot, tick, ring, or pulse — use a glyph rathe
 | Switching in-page views                        | `nav-tabs` / `nav-pills` / `nav-underline` + tab panes or equivalent state | Anchor links that only scroll a long page      |
 | App sidebar navigation                         | Responsive `offcanvas-{bp}` + `nav`                                        | Hand-rolled drawer JS                          |
 | Structured groups                              | `card` with `card-header` / `card-body` / `card-footer`                    | Ad-hoc bordered `div`s with mismatched padding |
-| Ordered instructions / schemas                 | `list-group` / `list-group-numbered`                                       | Unstyled paragraphs pretending to be steps     |
-| Long documentation in-product                  | `accordion`                                                                | One infinite tinted card stack                 |
-| Dense data                                     | `table` + `table-responsive` (+ `table-sm` when appropriate)               | Non-semantic grids of text                     |
+| A set of records, points, or pairs             | The list that [lists.md](lists.md) → Resolve each set returns              | A list picked without a row                    |
 | Choosing a form value                          | `form-select` (or native input)                                            | A `dropdown` menu posing as an input           |
 | Content over the page, or folded in it         | The surface that [overlays.md](overlays.md) → Resolve each surface returns | A surface picked without a row                 |
 | A result, a state, or progress to tell         | The part that [signals.md](signals.md) → Resolve each message returns      | A part picked without a row                    |

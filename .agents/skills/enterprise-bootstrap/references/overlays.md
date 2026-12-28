@@ -134,7 +134,7 @@ Each heading gives the markup of one surface and its **Looks** (ways to draw tha
 **Looks.**
 
 - Take `details` with `summary` where the fold holds text alone and no script reads its state.
-- Take `accordion` for several folds of one set, by [components.md](components.md) → Accordion.
+- Take `accordion` for several folds of one set, by [lists.md](lists.md) → Accordion.
 - For several parts under separate openers, write `multi-collapse` on each part and one `data-bs-target` for each opener.
 
 ### Tooltip

@@ -21,7 +21,7 @@ description: >-
 
 Start with the user's task, establish clear visual hierarchy, and build from Bootstrap 5.3 components and utilities. Settle rendered claims from what actually renders.
 
-Open the owning reference before writing markup. Pick component structure from [components.md](references/components.md), input affordances from [inputs.md](references/inputs.md), the surface of content over the page from [overlays.md](references/overlays.md), the part that tells a result, a state, or progress from [signals.md](references/signals.md), layout utilities from [utilities.md](references/utilities.md), and narrow-first breakpoints from [responsive-layout.md](references/responsive-layout.md). Never guess a class name. Where Bootstrap ships no component (combobox, date picker, tags input, data grid, tree), follow [bootstrap-reference.md](references/bootstrap-reference.md) → When not to hand-roll.
+Open the owning reference before writing markup. Pick component structure from [components.md](references/components.md), input affordances from [inputs.md](references/inputs.md), the surface of content over the page from [overlays.md](references/overlays.md), the list of a set of records from [lists.md](references/lists.md), the part that tells a result, a state, or progress from [signals.md](references/signals.md), layout utilities from [utilities.md](references/utilities.md), and narrow-first breakpoints from [responsive-layout.md](references/responsive-layout.md). Never guess a class name. Where Bootstrap ships no component (combobox, date picker, tags input, data grid, tree), follow [bootstrap-reference.md](references/bootstrap-reference.md) → When not to hand-roll.
 
 | Layer          | File                                                        | Holds                                                               |
 | -------------- | ----------------------------------------------------------- | ------------------------------------------------------------------- |
@@ -30,6 +30,7 @@ Open the owning reference before writing markup. Pick component structure from [
 | Design craft   | [frontend-design.md](references/frontend-design.md)         | Hierarchy, spacing, type, color, depth, imagery, signature, copy    |
 | Components     | [components.md](references/components.md)                   | Bootstrap markup and enterprise selection notes                     |
 | Inputs         | [inputs.md](references/inputs.md)                           | Matrix that picks a control from facts, its markup, and its states  |
+| Lists          | [lists.md](references/lists.md)                             | Matrix that picks a list from facts, and the markup of each one     |
 | Overlays       | [overlays.md](references/overlays.md)                       | Matrix that picks a surface from facts, and the markup of each one  |
 | Signals        | [signals.md](references/signals.md)                         | Matrix that picks the part that tells a message, and its markup     |
 | Responsive     | [responsive-layout.md](references/responsive-layout.md)     | Narrow-first layout, task parity, containers, overlays, proof       |
@@ -86,6 +87,10 @@ Pass one or more decision matrix files in chain order, repeat `--fact NAME=VALUE
 - On exit `3`, gather each printed absent fact from its closed set and `from` text, then run the script again.
 - On exit `1`, stop and report the unmatched subject or the two conflicting rows; do not guess a control.
 - On exit `64`, fix the command usage, malformed matrix, or refused fact value reported on standard error, then run the script again.
+
+## Resolve lists
+
+Before the markup of each set of records, of points, or of the names and values of one record, follow [lists.md](references/lists.md) → Resolve each set. It runs the script of Resolve form controls with that file, and the same flags and exit codes apply.
 
 ## Resolve surfaces
 
