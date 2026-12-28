@@ -3,9 +3,9 @@
 //   node .agents/skills/enterprise-bootstrap/scripts/resolve.ts MATRIX [MATRIX...] [--fact NAME=VALUE ...] [--json]
 // Exit: 0 when every file concludes with no absent facts or a refused outcome ends the chain;
 // 3 when an open row has absent facts; 1 when no row matches, two rows conflict, a catalog holds
-// no heading for a concluded value, a route file holds zero or several rows for a task, or an
-// engine file holds zero or several headings for a section; 64 on usage, malformed file, unreadable
-// file, or refused value.
+// no heading for a concluded value, a route file holds zero or several rows for a task, or a
+// referenced file holds zero or several headings for a section; 64 on usage, malformed file,
+// unreadable file, or refused value.
 import type { ParseArgsOptionsConfig } from 'node:util'
 import { readFileSync, realpathSync } from 'node:fs'
 import { posix } from 'node:path'
@@ -258,6 +258,55 @@ export type RouteScanState =
 			readonly siblings: Readonly<Record<string, SiblingDocument>>
 	  }
 	| { readonly exit: 1 | 64; readonly error: string }
+
+/** Describes one verbatim table or fenced code block collected from a Markdown section. */
+export type SectionPart =
+	| {
+			readonly shape: 'table'
+			readonly header: string
+			readonly separator: string
+			readonly rows: readonly string[]
+	  }
+	| {
+			readonly shape: 'fence'
+			readonly lines: readonly string[]
+			readonly inner: readonly string[]
+	  }
+
+/** Holds intermediate state while scanning a section body for verbatim tables and fences. */
+export interface SectionScanState {
+	readonly fence:
+		| {
+				readonly marker: string
+				readonly openLine: string
+				readonly inner: readonly string[]
+		  }
+		| undefined
+	readonly skipLine: number
+	readonly table:
+		| {
+				readonly header: string
+				readonly separator: string
+				readonly rows: readonly string[]
+		  }
+		| undefined
+	readonly parts: readonly SectionPart[]
+}
+
+/** Carries the rendered filtered body and matched row tally for a section token search. */
+export interface SectionMatchResult {
+	readonly rows: number
+	readonly body: string
+}
+
+/** Holds intermediate state while resolving every heading listed by one file reference. */
+export type HeadingMatchState =
+	| {
+			readonly exit: 0
+			readonly opens: readonly OpenEntry[]
+			readonly recipes: readonly RecipeSection[]
+	  }
+	| { readonly exit: 1; readonly error: string }
 
 /** Holds the usage line printed on CLI usage refusals. */
 export const USAGE = 'usage: resolve.ts MATRIX [MATRIX...] [--fact NAME=VALUE ...] [--json]'
@@ -1577,6 +1626,244 @@ export function loadSiblingDocument(
 }
 
 /**
+ * Lists every space-separated word inside code spans in order, without duplicates.
+ *
+ * @param text - The cell text to scan for inline code spans.
+ * @returns Unique non-empty words extracted from code spans in appearance order.
+ */
+export function extractCodeTokens(text: string): readonly string[] {
+	const words = [...text.matchAll(/`([^`]+)`/gu)].flatMap((match) =>
+		(match[1] ?? '')
+			.trim()
+			.split(/\s+/u)
+			.filter((word) => word !== ''),
+	)
+	return words.filter((word, index) => words.indexOf(word) === index)
+}
+
+/**
+ * Checks whether text holds a token as a whole name with no letter, digit, `_`, or `-` directly
+ * before or after it.
+ *
+ * @param text - The text to inspect.
+ * @param token - The token to locate.
+ * @returns True if `token` stands as a whole name in `text`; false otherwise.
+ */
+export function matchesWholeToken(text: string, token: string): boolean {
+	if (token === '') return false
+	const escaped = token.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
+	return new RegExp(`(?<![\\p{L}\\p{N}_-])${escaped}(?![\\p{L}\\p{N}_-])`, 'u').test(text)
+}
+
+/**
+ * Extracts every Markdown table outside fences and every fenced code block from a section body
+ * in document order, keeping source lines verbatim.
+ *
+ * @param body - The verbatim section body.
+ * @returns Verbatim table and fence parts in document order.
+ */
+export function extractSectionParts(body: string): readonly SectionPart[] {
+	const lines = body.split(/\r\n|\n/u)
+	const initial: SectionScanState = {
+		fence: undefined,
+		skipLine: -1,
+		table: undefined,
+		parts: [],
+	}
+	const scanned = lines.reduce<SectionScanState>((state, line, index) => {
+		if (state.fence !== undefined) {
+			if (matchesFenceClose(line, state.fence.marker)) {
+				const closed: SectionPart = {
+					shape: 'fence',
+					lines: [state.fence.openLine, ...state.fence.inner, line],
+					inner: state.fence.inner,
+				}
+				return { ...state, fence: undefined, parts: [...state.parts, closed] }
+			}
+			return {
+				...state,
+				fence: { ...state.fence, inner: [...state.fence.inner, line] },
+			}
+		}
+		const marker = extractFenceMarker(line)
+		if (marker !== undefined) {
+			const flushed: readonly SectionPart[] =
+				state.table === undefined
+					? state.parts
+					: [
+							...state.parts,
+							{
+								shape: 'table',
+								header: state.table.header,
+								separator: state.table.separator,
+								rows: state.table.rows,
+							},
+						]
+			return {
+				fence: { marker, openLine: line, inner: [] },
+				skipLine: -1,
+				table: undefined,
+				parts: flushed,
+			}
+		}
+		if (index === state.skipLine) return { ...state, skipLine: -1 }
+		if (state.table !== undefined) {
+			if (line.trim() !== '' && matchesTableLine(line)) {
+				return {
+					...state,
+					table: { ...state.table, rows: [...state.table.rows, line] },
+				}
+			}
+			const flushed: readonly SectionPart[] = [
+				...state.parts,
+				{
+					shape: 'table',
+					header: state.table.header,
+					separator: state.table.separator,
+					rows: state.table.rows,
+				},
+			]
+			return { fence: undefined, skipLine: -1, table: undefined, parts: flushed }
+		}
+		const nextLine = lines[index + 1]
+		if (
+			line.trim() !== '' &&
+			matchesTableLine(line) &&
+			nextLine !== undefined &&
+			matchesTableLine(nextLine)
+		) {
+			const header = extractTableCells(line)
+			const separator = extractTableCells(nextLine)
+			if (matchesSeparator(separator, header.length)) {
+				return {
+					fence: undefined,
+					skipLine: index + 1,
+					table: { header: line, separator: nextLine, rows: [] },
+					parts: state.parts,
+				}
+			}
+		}
+		return state
+	}, initial)
+	const withTable: readonly SectionPart[] =
+		scanned.table === undefined
+			? scanned.parts
+			: [
+					...scanned.parts,
+					{
+						shape: 'table',
+						header: scanned.table.header,
+						separator: scanned.table.separator,
+						rows: scanned.table.rows,
+					},
+				]
+	return scanned.fence === undefined
+		? withTable
+		: [
+				...withTable,
+				{
+					shape: 'fence',
+					lines: [scanned.fence.openLine, ...scanned.fence.inner],
+					inner: scanned.fence.inner,
+				},
+			]
+}
+
+/**
+ * Collects matched table rows and whole-token code fences from a section body in document order.
+ *
+ * @param body - The verbatim section body.
+ * @param tokens - Space-separated words extracted from code spans of the route `Take` cell.
+ * @returns The count of collected table rows and the rendered body when rows were collected.
+ */
+export function filterSectionByTokens(body: string, tokens: readonly string[]): SectionMatchResult {
+	if (tokens.length === 0) return { rows: 0, body: '' }
+	const tokenSet = new Set(tokens)
+	const parts = extractSectionParts(body)
+	const collected = parts.flatMap(
+		(part): ReadonlyArray<{ readonly rows: number; readonly text: string }> => {
+			if (part.shape === 'table') {
+				const matchedRows = part.rows.filter((rowLine) => {
+					const firstCell = extractTableCells(rowLine)[0] ?? ''
+					return extractCodeTokens(firstCell).some((word) => tokenSet.has(word))
+				})
+				if (matchedRows.length === 0) return []
+				return [
+					{
+						rows: matchedRows.length,
+						text: [part.header, part.separator, ...matchedRows].join('\n'),
+					},
+				]
+			}
+			const fenceText = part.inner.join('\n')
+			return tokens.some((token) => matchesWholeToken(fenceText, token))
+				? [{ rows: 0, text: part.lines.join('\n') }]
+				: []
+		},
+	)
+	const rowCount = collected.reduce((sum, entry) => sum + entry.rows, 0)
+	return {
+		rows: rowCount,
+		body: rowCount === 0 ? '' : collected.map((entry) => entry.text).join('\n\n'),
+	}
+}
+
+/**
+ * Resolves every listed heading of one file reference against a loaded sibling Markdown document.
+ *
+ * @param siblingPath - The display path printed in `recipe:` headers and diagnostics.
+ * @param reference - The parsed file reference from the route `Open` cell.
+ * @param siblingDoc - The loaded sibling document with its headings outside fences.
+ * @param layer - The normalized `Layer` cell of the matched route row.
+ * @param tokens - Space-separated words extracted from code spans of the route `Take` cell.
+ * @returns Collected `open:` and `recipe:` entries in heading order, or an exit `1` error.
+ */
+export function resolveFileReference(
+	siblingPath: string,
+	reference: OpenReference,
+	siblingDoc: SiblingDocument,
+	layer: string,
+	tokens: readonly string[],
+): HeadingMatchState {
+	const initial: HeadingMatchState = { exit: 0, opens: [], recipes: [] }
+	return reference.headings.reduce<HeadingMatchState>((acc, headingName) => {
+		if (acc.exit !== 0) return acc
+		const found = siblingDoc.headings.filter((heading) => heading.text === headingName)
+		const target = found[0]
+		if (found.length !== 1 || target === undefined) {
+			return {
+				exit: 1,
+				error: `${siblingPath}: ${String(found.length)} headings "${headingName}"`,
+			}
+		}
+		const sectionBody = extractSectionBody(siblingDoc.content, siblingDoc.headings, target)
+		if (layer === 'engine') {
+			return {
+				...acc,
+				recipes: [...acc.recipes, { path: siblingPath, heading: target.text, body: sectionBody }],
+			}
+		}
+		const matched = filterSectionByTokens(sectionBody, tokens)
+		if (matched.rows > 0) {
+			return {
+				...acc,
+				recipes: [...acc.recipes, { path: siblingPath, heading: target.text, body: matched.body }],
+			}
+		}
+		if (layer === 'class' || layer === 'element') {
+			return {
+				...acc,
+				recipes: [...acc.recipes, { path: siblingPath, heading: target.text, body: sectionBody }],
+			}
+		}
+		return {
+			...acc,
+			opens: [...acc.opens, { name: reference.name, heading: headingName }],
+		}
+	}, initial)
+}
+
+/**
  * Resolves the `take:`, `open:`, and `recipe:` entries for a concluded text-mode chain.
  *
  * @param documents - The parsed matrix documents in chain order.
@@ -1648,6 +1935,7 @@ export function resolveRecipes(
 		return title === undefined ? [] : [{ document, title }]
 	})
 
+	const tokens = extractCodeTokens(routeRow.take)
 	const initialRoute: RouteScanState = {
 		exit: 0,
 		opens: [],
@@ -1658,33 +1946,7 @@ export function resolveRecipes(
 	const settled = extractOpenReferences(routeRow.open).reduce<RouteScanState>(
 		(state, reference) => {
 			if (state.exit !== 0) return state
-			if (!reference.file) {
-				const catalogEntry = catalogs.find((entry) => entry.title === reference.name)
-				if (catalogEntry !== undefined) {
-					if (state.printed.includes(catalogEntry.document)) return state
-					const catalogColumn = catalogEntry.document.matrix.axes.find(
-						(axis) => axis.part === 'outcome',
-					)?.column
-					const concluded =
-						catalogColumn === undefined
-							? undefined
-							: result.outcomes.find((outcome) => outcome.name === catalogColumn)?.value
-					const sections = extractCatalogSections(
-						catalogEntry.document.file,
-						catalogEntry.document.content,
-						concluded,
-					)
-					if (!sections.success) {
-						return { exit: 1, error: sections.error }
-					}
-					return {
-						...state,
-						recipes: [...state.recipes, ...sections.value],
-						printed: [...state.printed, catalogEntry.document],
-					}
-				}
-			}
-			if (reference.file && routeRow.layer === 'engine') {
+			if (reference.file) {
 				const siblingPath = buildSiblingPath(taskDocument.file, reference.name)
 				const loadedSibling = loadSiblingDocument(siblingPath, state.siblings, readSibling)
 				if (!loadedSibling.success) {
@@ -1697,38 +1959,43 @@ export function resolveRecipes(
 				)
 					? state.siblings
 					: { ...state.siblings, [siblingPath]: siblingDoc }
-				const sectionResult = reference.headings.reduce<ParseResult<readonly RecipeSection[]>>(
-					(acc, headingName) => {
-						if (!acc.success) return acc
-						const found = siblingDoc.headings.filter((heading) => heading.text === headingName)
-						const target = found[0]
-						if (found.length !== 1 || target === undefined) {
-							return {
-								success: false,
-								error: `${siblingPath}: ${String(found.length)} headings "${headingName}"`,
-							}
-						}
-						return {
-							success: true,
-							value: [
-								...acc.value,
-								{
-									path: siblingPath,
-									heading: target.text,
-									body: extractSectionBody(siblingDoc.content, siblingDoc.headings, target),
-								},
-							],
-						}
-					},
-					{ success: true, value: [] },
+				const resolved = resolveFileReference(
+					siblingPath,
+					reference,
+					siblingDoc,
+					routeRow.layer,
+					tokens,
 				)
-				if (!sectionResult.success) {
-					return { exit: 1, error: sectionResult.error }
+				if (resolved.exit !== 0) return resolved
+				return {
+					...state,
+					opens: [...state.opens, ...resolved.opens],
+					recipes: [...state.recipes, ...resolved.recipes],
+					siblings: nextSiblings,
+				}
+			}
+			const catalogEntry = catalogs.find((entry) => entry.title === reference.name)
+			if (catalogEntry !== undefined) {
+				if (state.printed.includes(catalogEntry.document)) return state
+				const catalogColumn = catalogEntry.document.matrix.axes.find(
+					(axis) => axis.part === 'outcome',
+				)?.column
+				const concluded =
+					catalogColumn === undefined
+						? undefined
+						: result.outcomes.find((outcome) => outcome.name === catalogColumn)?.value
+				const sections = extractCatalogSections(
+					catalogEntry.document.file,
+					catalogEntry.document.content,
+					concluded,
+				)
+				if (!sections.success) {
+					return { exit: 1, error: sections.error }
 				}
 				return {
 					...state,
-					recipes: [...state.recipes, ...sectionResult.value],
-					siblings: nextSiblings,
+					recipes: [...state.recipes, ...sections.value],
+					printed: [...state.printed, catalogEntry.document],
 				}
 			}
 			return {
@@ -1848,8 +2115,8 @@ export function readMatrixFile(file: string): ParseResult<ParsedMatrix> {
  *
  * @param argv - The arguments after the script path. Default: `process.argv.slice(2)`.
  * @returns The exit code: `0` when concluded, `3` when facts are absent, `1` on no match,
- * outcome conflict, absent catalog heading, ambiguous route row, or ambiguous engine heading, or
- * `64` on usage, file, or value refusal.
+ * outcome conflict, absent catalog heading, ambiguous route row, or ambiguous referenced heading,
+ * or `64` on usage, file, or value refusal.
  */
 export function main(argv: readonly string[] = process.argv.slice(2)): number {
 	const parsed = parseArguments(argv)
