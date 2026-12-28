@@ -333,7 +333,7 @@ Each heading gives the markup of one control, its **Looks** (ways to draw that o
 
 ```html
 <fieldset>
-	<legend class="form-label fs-6 float-none">Rate per pallet in EUR</legend>
+	<legend class="form-label fs-6">Rate per pallet in EUR</legend>
 	<div class="input-group">
 		<input
 			type="number"
@@ -402,7 +402,7 @@ Each heading gives the markup of one control, its **Looks** (ways to draw that o
 
 ```html
 <fieldset>
-	<legend class="form-label fs-6 float-none">Berth window</legend>
+	<legend class="form-label fs-6 mb-0">Berth window</legend>
 	<div class="row g-2">
 		<div class="col-sm-6">
 			<label for="window-start" class="form-label">Start</label>
@@ -513,7 +513,7 @@ Each heading gives the markup of one control, its **Looks** (ways to draw that o
 
 ```html
 <fieldset>
-	<legend class="form-label fs-6 float-none">Billing cycle</legend>
+	<legend class="form-label fs-6">Billing cycle</legend>
 	<div class="form-check">
 		<input class="form-check-input" type="radio" name="cycle" id="cycle-monthly" value="monthly" />
 		<label class="form-check-label" for="cycle-monthly">Monthly</label>
@@ -525,7 +525,8 @@ Each heading gives the markup of one control, its **Looks** (ways to draw that o
 </fieldset>
 ```
 
-- Give each `legend` `form-label fs-6 float-none`, and each `span` that labels a group `form-label d-block`. Bootstrap floats a bare `legend` and draws it at heading size, and gives an inline `span` no margin.
+- Give each `legend` `form-label fs-6`, and add `mb-0` where a `row` with `g-2` or more follows it: the gutter is the gap. Refuse `float-none` on it, which puts the title on the border of its `fieldset`.
+- Give each `span` that labels a group `form-label d-block`: an inline `span` has no margin.
 - Put the sentence that an option carries under its label, inside the `form-check`.
 
 **Looks.**
@@ -622,7 +623,7 @@ Each heading gives the markup of one control, its **Looks** (ways to draw that o
 
 ```html
 <fieldset>
-	<legend class="form-label fs-6 float-none">Notify me about</legend>
+	<legend class="form-label fs-6">Notify me about</legend>
 	<div class="form-check">
 		<input
 			class="form-check-input"
