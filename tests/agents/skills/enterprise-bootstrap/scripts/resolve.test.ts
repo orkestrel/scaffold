@@ -10,7 +10,13 @@ import { createScratch } from '@orkestrel/test/server'
 import { runFlagRefusals, runSkillScript } from '../../../../setupServer.js'
 import {
 	OPTIONS,
+	buildSiblingPath,
 	collectDomains,
+	extractCatalogSections,
+	extractHeadings,
+	extractOpenReferences,
+	extractRouteRows,
+	extractSectionBody,
 	extractTableCells,
 	extractTables,
 	parseArguments,
@@ -23,6 +29,7 @@ import {
 	parseScalar,
 	readCheckVerdict,
 	readRowVerdict,
+	renderRecipeLines,
 	resolveMatrixChain,
 } from '../../../../../.agents/skills/enterprise-bootstrap/scripts/resolve.ts'
 
@@ -889,11 +896,649 @@ describe('resolve.ts', () => {
 				value: { choices: 3, shape: 'choice' },
 			})
 		})
+
+		it('extracts headings, section bodies, catalog delegates, route rows, open references, sibling paths, and recipe lines', () => {
+			const doc = [
+				'# Title',
+				'',
+				'## The catalog',
+				'',
+				'### First',
+				'',
+				'```md',
+				'### Fenced',
+				'```',
+				'',
+				'#### Sub',
+				'',
+				'Body line.',
+				'',
+				'### Second',
+				'',
+				'Link to [First](#first).',
+				'',
+			].join('\n')
+			const headings = extractHeadings(doc)
+			expect(headings.map(({ level, text }) => [level, text])).toEqual([
+				[1, 'Title'],
+				[2, 'The catalog'],
+				[3, 'First'],
+				[4, 'Sub'],
+				[3, 'Second'],
+			])
+			expect(extractSectionBody(doc, headings, requireValue(headings[2]))).toBe(
+				['```md', '### Fenced', '```', '', '#### Sub', '', 'Body line.'].join('\n'),
+			)
+			expect(extractCatalogSections('doc.md', doc, 'second')).toEqual({
+				success: true,
+				value: [
+					{ path: 'doc.md', heading: 'Second', body: 'Link to [First](#first).' },
+					{
+						path: 'doc.md',
+						heading: 'First',
+						body: ['```md', '### Fenced', '```', '', '#### Sub', '', 'Body line.'].join('\n'),
+					},
+				],
+			})
+			expect(
+				extractRouteRows(
+					[
+						'| Note | Value |',
+						'| --- | --- |',
+						'| ignored | row |',
+						'',
+						'| Open | Layer | Take | Task |',
+						'| --- | --- | --- | --- |',
+						'| `a.md` § One, § Two; Title § X | engine | `fnA` \\| `fnB` | Run task |',
+					].join('\n'),
+				),
+			).toEqual([
+				{
+					task: 'Run task',
+					take: '`fnA` | `fnB`',
+					layer: 'engine',
+					open: '`a.md` § One, § Two; Title § X',
+				},
+			])
+			expect(extractOpenReferences('`a.md` § One, § Two; Title § X; plain.md § Y')).toEqual([
+				{ name: 'a.md', file: true, headings: ['One', 'Two'] },
+				{ name: 'Title', file: false, headings: ['X'] },
+				{ name: 'plain.md', file: false, headings: ['Y'] },
+			])
+			expect(buildSiblingPath('fields.md', 'selection.md')).toBe('selection.md')
+			expect(buildSiblingPath('refs/fields.md', 'engines.md')).toBe('refs/engines.md')
+			expect(buildSiblingPath('refs\\fields.md', 'engines.md')).toBe('refs/engines.md')
+			expect(
+				renderRecipeLines({
+					take: '`a`',
+					opens: [{ name: 'classes.md', heading: 'Utilities' }],
+					recipes: [{ path: 'base.md', heading: 'Text', body: 'Markup.' }],
+				}),
+			).toEqual([
+				'take: `a`',
+				'open: classes.md § Utilities',
+				'',
+				'recipe: base.md § Text',
+				'Markup.',
+			])
+		})
 	})
 
 	describe('the parseArgs refusals', () => {
 		it('names the flag parseArgs refuses through the source and a linked directory, and leaves the directory untouched', () => {
 			expect(runFlagRefusals(RESOLVE_SCRIPT, OPTIONS)).toStrictEqual([])
+		})
+	})
+
+	describe('the recipe and route output', () => {
+		it('prints the catalog section for a concluded outcome after assumed lines', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-resolve-catalog-' })
+			try {
+				const catalogMatrix = [
+					CHOICE_MATRIX.trimEnd(),
+					'',
+					'## The catalog',
+					'',
+					'Read these catalog rules once.',
+					'',
+					'### Radios',
+					'',
+					'',
+					'```html',
+					'<fieldset><legend>Choice</legend></fieldset>',
+					'```',
+					'',
+					'- Keep every option visible.',
+					'',
+					'',
+					'### Select',
+					'',
+					'<select class="form-select"></select>',
+					'',
+				].join('\n')
+				scratch.write('choice.md', catalogMatrix)
+				const run = runSkillScript(RESOLVE_SCRIPT, ['choice.md', '--fact', 'choices=3'], {
+					cwd: scratch.path,
+				})
+				expect(run.status).toBe(0)
+				expect(run.stderr).toBe('')
+				expect(run.stdout).toBe(
+					[
+						'control: radios (choice-1)',
+						'why (choice-1): Few visible options fit as radios.',
+						'assumed: shape=choice',
+						'assumed: density=room',
+						'',
+						'recipe: choice.md § Radios',
+						'```html',
+						'<fieldset><legend>Choice</legend></fieldset>',
+						'```',
+						'',
+						'- Keep every option visible.',
+						'',
+					].join('\n'),
+				)
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('keeps headings inside backtick and tilde fences inside the printed section', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-resolve-fenced-heading-' })
+			try {
+				const fencedCatalog = [
+					CHOICE_MATRIX.trimEnd(),
+					'',
+					'## The catalog',
+					'',
+					'### Radios',
+					'',
+					'```markdown',
+					'### Not a heading boundary',
+					'## Also inside backticks',
+					'```',
+					'',
+					'~~~markdown',
+					'### Not a boundary in tildes',
+					'~~~',
+					'',
+					'- Line after both fences.',
+					'',
+					'### Select',
+					'',
+					'Select body stays separate.',
+					'',
+				].join('\n')
+				scratch.write('choice.md', fencedCatalog)
+				const run = runSkillScript(RESOLVE_SCRIPT, ['choice.md', '--fact', 'choices=3'], {
+					cwd: scratch.path,
+				})
+				expect(run.status).toBe(0)
+				expect(run.stderr).toBe('')
+				expect(run.stdout).toContain('### Not a heading boundary')
+				expect(run.stdout).toContain('### Not a boundary in tildes')
+				expect(run.stdout).toContain('- Line after both fences.')
+				expect(run.stdout).not.toContain('Select body stays separate.')
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('keeps deeper headings inside the printed section until the next same-level or higher heading', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-resolve-deeper-' })
+			try {
+				const deepCatalog = [
+					CHOICE_MATRIX.trimEnd(),
+					'',
+					'## The catalog',
+					'',
+					'### Radios',
+					'',
+					'Intro line.',
+					'',
+					'#### States',
+					'',
+					'Deeper body stays in Radios.',
+					'',
+					'## After catalog',
+					'',
+					'Higher heading stops the section.',
+					'',
+				].join('\n')
+				scratch.write('choice.md', deepCatalog)
+				const run = runSkillScript(RESOLVE_SCRIPT, ['choice.md', '--fact', 'choices=3'], {
+					cwd: scratch.path,
+				})
+				expect(run.status).toBe(0)
+				expect(run.stderr).toBe('')
+				expect(run.stdout).toContain('#### States\n\nDeeper body stays in Radios.')
+				expect(run.stdout).not.toContain('Higher heading stops the section.')
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('prints one delegate recipe after a fence-free catalog section and stops after one level', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-resolve-delegate-' })
+			try {
+				const delegateCatalog = [
+					CHOICE_MATRIX.trimEnd(),
+					'',
+					'## The catalog',
+					'',
+					'### Radios',
+					'',
+					'- See [Outside](#the-fixed-state-set) and [Select](#select) or [Input](#input).',
+					'',
+					'### Select',
+					'',
+					'- Delegates onward to [Input](#input) with no fence.',
+					'',
+					'### Input',
+					'',
+					'```html',
+					'<input type="text" class="form-control" />',
+					'```',
+					'',
+				].join('\n')
+				scratch.write('choice.md', delegateCatalog)
+				const run = runSkillScript(RESOLVE_SCRIPT, ['choice.md', '--fact', 'choices=3'], {
+					cwd: scratch.path,
+				})
+				expect(run.status).toBe(0)
+				expect(run.stderr).toBe('')
+				expect(run.stdout).toBe(
+					[
+						'control: radios (choice-1)',
+						'why (choice-1): Few visible options fit as radios.',
+						'assumed: shape=choice',
+						'assumed: density=room',
+						'',
+						'recipe: choice.md § Radios',
+						'- See [Outside](#the-fixed-state-set) and [Select](#select) or [Input](#input).',
+						'',
+						'recipe: choice.md § Select',
+						'- Delegates onward to [Input](#input) with no fence.',
+						'',
+					].join('\n'),
+				)
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('omits catalog recipes when the catalog outcome concludes refused', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-resolve-catalog-refused-' })
+			try {
+				const catalogMatrix = [
+					CHOICE_MATRIX.trimEnd(),
+					'',
+					'## The catalog',
+					'',
+					'### Radios',
+					'',
+					'```html',
+					'<fieldset></fieldset>',
+					'```',
+					'',
+				].join('\n')
+				scratch.write('choice.md', catalogMatrix)
+				const run = runSkillScript(RESOLVE_SCRIPT, ['choice.md', '--fact', 'shape=secret'], {
+					cwd: scratch.path,
+				})
+				expect(run.status).toBe(0)
+				expect(run.stderr).toBe('')
+				expect(run.stdout).toBe(
+					[
+						'control: refused (choice-6)',
+						'why (choice-6): Secret questions are refused here.',
+						'',
+					].join('\n'),
+				)
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('exits 1 when a catalog holds no heading for the concluded outcome', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-resolve-no-heading-' })
+			try {
+				const catalogMatrix = [
+					CHOICE_MATRIX.trimEnd(),
+					'',
+					'## The catalog',
+					'',
+					'### Select',
+					'',
+					'Only Select stands here.',
+					'',
+				].join('\n')
+				scratch.write('choice.md', catalogMatrix)
+				const run = runSkillScript(RESOLVE_SCRIPT, ['choice.md', '--fact', 'choices=3'], {
+					cwd: scratch.path,
+				})
+				expect(run.status).toBe(1)
+				expect(run.stdout).toBe('')
+				expect(run.stderr).toBe('resolve: choice.md: The catalog holds no heading "radios"\n')
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('prints take, open, and engine recipe sections in Open cell order when a route matches', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-resolve-route-engine-' })
+			try {
+				const baseMatrix = [
+					CHOICE_MATRIX.trimEnd(),
+					'',
+					'## The catalog',
+					'',
+					'### Select',
+					'',
+					'Bootstrap select recipe must not print when omitted from Open.',
+					'',
+				].join('\n')
+				const fieldsMatrix = [
+					'# Fields',
+					'',
+					'## Axes',
+					'',
+					'| column  | part      | from                      |',
+					'| ------- | --------- | ------------------------- |',
+					'| control | condition | radios, select, or input  |',
+					'| task    | outcome   | route task name           |',
+					'',
+					'## Rules',
+					'',
+					'| id       | control | task                       | why                  | state |',
+					'| -------- | ------- | -------------------------- | -------------------- | ----- |',
+					'| fields-1 | select  | `Choose one of a long list` | Long list uses card. | holds |',
+					'',
+				].join('\n')
+				const selectionFile = [
+					'# Selection',
+					'',
+					'| Task | Take | Layer | Open |',
+					'| ---- | ---- | ----- | ---- |',
+					'| Choose one of a long list | `createCombobox` \\| `createList` | engine | External Guide § Rules; `engines-lists.md` § VeneerCombobox, § VeneerOption; Other Guide § Notes |',
+					'',
+				].join('\n')
+				const engineCards = [
+					'# Engine cards',
+					'',
+					'## VeneerCombobox',
+					'',
+					'```ts',
+					'createCombobox()',
+					'```',
+					'',
+					'## Option cards',
+					'',
+					'### VeneerOption',
+					'',
+					'Option card body.',
+					'',
+				].join('\n')
+				scratch.write('base/choice.md', baseMatrix)
+				scratch.write('refs/fields.md', fieldsMatrix)
+				scratch.write('refs/selection.md', selectionFile)
+				scratch.write('refs/engines-lists.md', engineCards)
+				const run = runSkillScript(
+					RESOLVE_SCRIPT,
+					['base/choice.md', 'refs/fields.md', '--fact', 'choices=7'],
+					{ cwd: scratch.path },
+				)
+				expect(run.status).toBe(0)
+				expect(run.stderr).toBe('')
+				expect(run.stdout).toBe(
+					[
+						'control: select (choice-3)',
+						'task: Choose one of a long list (fields-1)',
+						'why (choice-3): Six or more options collapse into select.',
+						'why (fields-1): Long list uses card.',
+						'assumed: shape=choice',
+						'take: `createCombobox` | `createList`',
+						'open: External Guide § Rules',
+						'open: Other Guide § Notes',
+						'',
+						'recipe: refs/engines-lists.md § VeneerCombobox',
+						'```ts',
+						'createCombobox()',
+						'```',
+						'',
+						'recipe: refs/engines-lists.md § VeneerOption',
+						'Option card body.',
+						'',
+					].join('\n'),
+				)
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('prints a chained catalog file section once by its concluded value when Open names its title', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-resolve-route-chain-' })
+			try {
+				const baseMatrix = [
+					CHOICE_MATRIX.trimEnd(),
+					'',
+					'## The catalog',
+					'',
+					'### Radios',
+					'',
+					'Radios catalog body.',
+					'',
+					'### Select',
+					'',
+					'Select catalog body.',
+					'',
+				].join('\n')
+				const fieldsMatrix = [
+					'# Fields',
+					'',
+					'## Axes',
+					'',
+					'| column  | part      | from                     |',
+					'| ------- | --------- | ------------------------ |',
+					'| control | condition | radios, select, or input |',
+					'| task    | outcome   | route task name          |',
+					'',
+					'## Rules',
+					'',
+					'| id       | control | task                      | why                      | state |',
+					'| -------- | ------- | ------------------------- | ------------------------ | ----- |',
+					'| fields-1 | radios  | `Take choice with radios` | Radios use class helpers | holds |',
+					'',
+				].join('\n')
+				const selectionFile = [
+					'# Selection',
+					'',
+					'| Task | Take | Layer | Open |',
+					'| ---- | ---- | ----- | ---- |',
+					'| Take choice with radios | `field-sizing-content`, `resize-none` | class | `classes.md` § Utilities; Question control § Ignored, § AlsoIgnored; Question control § Repeated |',
+					'',
+				].join('\n')
+				scratch.write('base/choice.md', baseMatrix)
+				scratch.write('refs/fields.md', fieldsMatrix)
+				scratch.write('refs/selection.md', selectionFile)
+				const run = runSkillScript(
+					RESOLVE_SCRIPT,
+					['base/choice.md', 'refs/fields.md', '--fact', 'choices=3'],
+					{ cwd: scratch.path },
+				)
+				expect(run.status).toBe(0)
+				expect(run.stderr).toBe('')
+				expect(run.stdout).toBe(
+					[
+						'control: radios (choice-1)',
+						'task: Take choice with radios (fields-1)',
+						'why (choice-1): Few visible options fit as radios.',
+						'why (fields-1): Radios use class helpers',
+						'assumed: shape=choice',
+						'assumed: density=room',
+						'take: `field-sizing-content`, `resize-none`',
+						'open: classes.md § Utilities',
+						'',
+						'recipe: base/choice.md § Radios',
+						'Radios catalog body.',
+						'',
+					].join('\n'),
+				)
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('exits 1 when the route file holds zero or several rows for the concluded task', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-resolve-route-rows-' })
+			try {
+				const fieldsMatrix = [
+					'# Fields',
+					'',
+					'## Axes',
+					'',
+					'| column | part      | from             |',
+					'| ------ | --------- | ---------------- |',
+					'| mode   | condition | zero or two      |',
+					'| task   | outcome   | task description |',
+					'',
+					'## Rules',
+					'',
+					'| id       | mode | task          | why         | state |',
+					'| -------- | ---- | ------------- | ----------- | ----- |',
+					'| fields-1 | zero | `Absent task` | Zero rows.  | holds |',
+					'| fields-2 | two  | `Double task` | Two rows.   | holds |',
+					'',
+				].join('\n')
+				const selectionFile = [
+					'# Selection',
+					'',
+					'| Task | Take | Layer | Open |',
+					'| ---- | ---- | ----- | ---- |',
+					'| Double task | `first` | class | `classes.md` § A |',
+					'',
+					'## More',
+					'',
+					'| Task | Take | Layer | Open |',
+					'| ---- | ---- | ----- | ---- |',
+					'| Double task | `second` | class | `classes.md` § B |',
+					'',
+				].join('\n')
+				scratch.write('refs/fields.md', fieldsMatrix)
+				scratch.write('refs/selection.md', selectionFile)
+				const zeroRun = runSkillScript(RESOLVE_SCRIPT, ['refs/fields.md', '--fact', 'mode=zero'], {
+					cwd: scratch.path,
+				})
+				expect(zeroRun.status).toBe(1)
+				expect(zeroRun.stdout).toBe('')
+				expect(zeroRun.stderr).toBe('resolve: refs/selection.md: 0 rows for task "Absent task"\n')
+				const twoRun = runSkillScript(RESOLVE_SCRIPT, ['refs/fields.md', '--fact', 'mode=two'], {
+					cwd: scratch.path,
+				})
+				expect(twoRun.status).toBe(1)
+				expect(twoRun.stdout).toBe('')
+				expect(twoRun.stderr).toBe('resolve: refs/selection.md: 2 rows for task "Double task"\n')
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('exits 1 when an engine file holds zero or several headings matching the route reference', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-resolve-engine-headings-' })
+			try {
+				const fieldsMatrix = [
+					'# Fields',
+					'',
+					'## Axes',
+					'',
+					'| column | part      | from             |',
+					'| ------ | --------- | ---------------- |',
+					'| mode   | condition | zero or two      |',
+					'| task   | outcome   | task description |',
+					'',
+					'## Rules',
+					'',
+					'| id       | mode | task            | why             | state |',
+					'| -------- | ---- | --------------- | --------------- | ----- |',
+					'| fields-1 | zero | `Absent card`   | Zero headings.  | holds |',
+					'| fields-2 | two  | `Repeated card` | Two headings.   | holds |',
+					'',
+				].join('\n')
+				const selectionFile = [
+					'# Selection',
+					'',
+					'| Task | Take | Layer | Open |',
+					'| ---- | ---- | ----- | ---- |',
+					'| Absent card | `createAbsent` | engine | `engines.md` § MissingCard |',
+					'| Repeated card | `createRepeated` | engine | `engines.md` § DuplicateCard |',
+					'',
+				].join('\n')
+				const enginesFile = [
+					'# Engines',
+					'',
+					'## DuplicateCard',
+					'',
+					'First body.',
+					'',
+					'### DuplicateCard',
+					'',
+					'Second body.',
+					'',
+				].join('\n')
+				scratch.write('refs/fields.md', fieldsMatrix)
+				scratch.write('refs/selection.md', selectionFile)
+				scratch.write('refs/engines.md', enginesFile)
+				const zeroRun = runSkillScript(RESOLVE_SCRIPT, ['refs/fields.md', '--fact', 'mode=zero'], {
+					cwd: scratch.path,
+				})
+				expect(zeroRun.status).toBe(1)
+				expect(zeroRun.stdout).toBe('')
+				expect(zeroRun.stderr).toBe('resolve: refs/engines.md: 0 headings "MissingCard"\n')
+				const twoRun = runSkillScript(RESOLVE_SCRIPT, ['refs/fields.md', '--fact', 'mode=two'], {
+					cwd: scratch.path,
+				})
+				expect(twoRun.status).toBe(1)
+				expect(twoRun.stdout).toBe('')
+				expect(twoRun.stderr).toBe('resolve: refs/engines.md: 2 headings "DuplicateCard"\n')
+			} finally {
+				scratch.destroy()
+			}
+		})
+
+		it('prints identical JSON output with and without a catalog or route', () => {
+			const scratch = createScratch({ prefix: 'orkestrel-resolve-json-parity-' })
+			try {
+				const withCatalog = [
+					CHOICE_MATRIX.trimEnd(),
+					'',
+					'## The catalog',
+					'',
+					'### Radios',
+					'',
+					'```html',
+					'<fieldset></fieldset>',
+					'```',
+					'',
+				].join('\n')
+				scratch.write('plain.md', CHOICE_MATRIX)
+				scratch.write('catalog.md', withCatalog)
+				const plainRun = runSkillScript(
+					RESOLVE_SCRIPT,
+					['plain.md', '--fact', 'choices=3', '--json'],
+					{ cwd: scratch.path },
+				)
+				const catalogRun = runSkillScript(
+					RESOLVE_SCRIPT,
+					['catalog.md', '--fact', 'choices=3', '--json'],
+					{ cwd: scratch.path },
+				)
+				expect(plainRun.status).toBe(0)
+				expect(catalogRun.status).toBe(0)
+				expect(catalogRun.stdout).toBe(plainRun.stdout)
+				expect(catalogRun.stderr).toBe('')
+			} finally {
+				scratch.destroy()
+			}
 		})
 	})
 })

@@ -2,10 +2,13 @@
 // Run from the checkout root:
 //   node .agents/skills/enterprise-bootstrap/scripts/resolve.ts MATRIX [MATRIX...] [--fact NAME=VALUE ...] [--json]
 // Exit: 0 when every file concludes with no absent facts or a refused outcome ends the chain;
-// 3 when an open row has absent facts; 1 when no row matches or two rows conflict; 64 on usage,
-// malformed file, unreadable file, or refused value.
+// 3 when an open row has absent facts; 1 when no row matches, two rows conflict, a catalog holds
+// no heading for a concluded value, a route file holds zero or several rows for a task, or an
+// engine file holds zero or several headings for a section; 64 on usage, malformed file, unreadable
+// file, or refused value.
 import type { ParseArgsOptionsConfig } from 'node:util'
 import { readFileSync, realpathSync } from 'node:fs'
+import { posix } from 'node:path'
 import { parseArgs } from 'node:util'
 
 /** Represents one scalar value a matrix cell, default, or fact holds. */
@@ -172,6 +175,89 @@ export interface Arguments {
 	>
 	readonly positionals: readonly string[]
 }
+
+/** Describes one Markdown ATX heading located outside fenced code blocks. */
+export interface MarkdownHeading {
+	readonly level: number
+	readonly text: string
+	readonly line: number
+}
+
+/** Holds intermediate state while scanning lines for Markdown headings outside fences. */
+export interface HeadingScanState {
+	readonly fence: string | undefined
+	readonly headings: readonly MarkdownHeading[]
+}
+
+/** Describes one resolved Markdown section printed under a `recipe:` header. */
+export interface RecipeSection {
+	readonly path: string
+	readonly heading: string
+	readonly body: string
+}
+
+/** Describes one parsed row from a route table holding `Task`, `Take`, `Layer`, and `Open` cells. */
+export interface RouteRow {
+	readonly task: string
+	readonly take: string
+	readonly layer: string
+	readonly open: string
+}
+
+/** Describes one parsed entry from a route table `Open` cell. */
+export interface OpenReference {
+	readonly name: string
+	readonly file: boolean
+	readonly headings: readonly string[]
+}
+
+/** Describes one unresolved reference printed as an `open:` line. */
+export interface OpenEntry {
+	readonly name: string
+	readonly heading: string
+}
+
+/** Describes the optional `take:`, `open:`, and `recipe:` entries appended to a text report. */
+export interface RecipeBlock {
+	readonly take: string | undefined
+	readonly opens: readonly OpenEntry[]
+	readonly recipes: readonly RecipeSection[]
+}
+
+/** Pairs one parsed matrix file with its raw Markdown source text. */
+export interface MatrixDocument {
+	readonly file: string
+	readonly content: string
+	readonly matrix: ParsedMatrix
+}
+
+/** Describes one sibling Markdown document cached with its headings outside fences. */
+export interface SiblingDocument {
+	readonly content: string
+	readonly headings: readonly MarkdownHeading[]
+}
+
+/** Pairs one catalog matrix document with its level-one heading title. */
+export interface CatalogTitleEntry {
+	readonly document: MatrixDocument
+	readonly title: string
+}
+
+/** Describes the outcome of resolving route and recipe sections for a concluded text report. */
+export type RecipeResolution =
+	| { readonly exit: 0; readonly block: RecipeBlock }
+	| { readonly exit: 1 | 64; readonly error: string }
+
+/** Holds intermediate state while resolving ordered `Open` cell references for one route row. */
+export type RouteScanState =
+	| {
+			readonly exit: 0
+			readonly opens: readonly OpenEntry[]
+			readonly recipes: readonly RecipeSection[]
+			readonly printed: readonly MatrixDocument[]
+			readonly siblings: Readonly<Record<string, SiblingDocument>>
+	  }
+	| { readonly exit: 1 | 64; readonly error: string }
 
 /** Holds the usage line printed on CLI usage refusals. */
 export const USAGE = 'usage: resolve.ts MATRIX [MATRIX...] [--fact NAME=VALUE ...] [--json]'
@@ -1245,12 +1331,435 @@ export function describeAbsentLine(fact: AbsentFact): string {
 }
 
 /**
+ * Lists every Markdown ATX heading outside fenced code blocks in document order.
+ *
+ * @param content - The raw Markdown file content.
+ * @returns Headings outside code fences with their level, trimmed text, and zero-based line index.
+ */
+export function extractHeadings(content: string): readonly MarkdownHeading[] {
+	const lines = content.split(/\r\n|\n/u)
+	const initial: HeadingScanState = { fence: undefined, headings: [] }
+	const scanned = lines.reduce<HeadingScanState>((state, line, index) => {
+		if (state.fence !== undefined) {
+			return matchesFenceClose(line, state.fence) ? { ...state, fence: undefined } : state
+		}
+		const marker = extractFenceMarker(line)
+		if (marker !== undefined) {
+			return { ...state, fence: marker }
+		}
+		const match = /^ {0,3}(#{1,6})[ \t]+(.+?)[ \t]*$/u.exec(line)
+		if (match?.[1] === undefined || match[2] === undefined) return state
+		const text = match[2].replace(/[ \t]+#+$/u, '').trim()
+		if (text === '') return state
+		return {
+			...state,
+			headings: [...state.headings, { level: match[1].length, text, line: index }],
+		}
+	}, initial)
+	return scanned.headings
+}
+
+/**
+ * Extracts the verbatim body of one Markdown section up to the next heading of the same or a
+ * higher level, dropping leading and trailing empty lines.
+ *
+ * @param content - The raw Markdown file content.
+ * @param headings - Headings outside code fences returned by {@link extractHeadings}.
+ * @param target - The heading whose section body to extract.
+ * @returns The section body joined with `\n`, or `''` when the section holds no non-empty lines.
+ */
+export function extractSectionBody(
+	content: string,
+	headings: readonly MarkdownHeading[],
+	target: MarkdownHeading,
+): string {
+	const lines = content.split(/\r\n|\n/u)
+	const boundary = headings.find(
+		(candidate) => candidate.line > target.line && candidate.level <= target.level,
+	)
+	const rawLines = lines.slice(target.line + 1, boundary?.line ?? lines.length)
+	const first = rawLines.findIndex((line) => line.trim() !== '')
+	if (first < 0) return ''
+	const last = rawLines.findLastIndex((line) => line.trim() !== '')
+	return rawLines.slice(first, last + 1).join('\n')
+}
+
+/**
+ * Finds the catalog section and optional one-level delegate for a concluded outcome value.
+ *
+ * @param path - The matrix path printed in `recipe:` headers and diagnostics.
+ * @param content - The raw Markdown file content.
+ * @param value - The concluded value of the catalog column, or `undefined` when not concluded.
+ * @returns Zero, one, or two sections, or an error when a non-refused value matches no catalog
+ * heading.
+ */
+export function extractCatalogSections(
+	path: string,
+	content: string,
+	value: ScalarValue | undefined,
+): ParseResult<readonly RecipeSection[]> {
+	const headings = extractHeadings(content)
+	const catalogIndex = headings.findIndex(
+		(heading) => heading.level === 2 && heading.text === 'The catalog',
+	)
+	if (catalogIndex < 0 || value === undefined || value === 'refused') {
+		return { success: true, value: [] }
+	}
+	const afterCatalog = headings.slice(catalogIndex + 1)
+	const nextTop = afterCatalog.findIndex((heading) => heading.level <= 2)
+	const catalogScope = nextTop < 0 ? afterCatalog : afterCatalog.slice(0, nextTop)
+	const levelThree = catalogScope.filter((heading) => heading.level === 3)
+	const valueText = String(value)
+	const primary = levelThree.find(
+		(heading) => heading.text.toLowerCase() === valueText.toLowerCase(),
+	)
+	if (primary === undefined) {
+		return {
+			success: false,
+			error: `${path}: The catalog holds no heading "${valueText}"`,
+		}
+	}
+	const primaryBody = extractSectionBody(content, headings, primary)
+	const primarySection: RecipeSection = { path, heading: primary.text, body: primaryBody }
+	const hasFence = primaryBody.split('\n').some((line) => extractFenceMarker(line) !== undefined)
+	if (hasFence) {
+		return { success: true, value: [primarySection] }
+	}
+	const anchors = [...primaryBody.replace(/`[^`]*`/gu, '').matchAll(/\]\(#([^)\s]+)\)/gu)]
+		.map((match) => match[1]?.toLowerCase())
+		.filter((anchor): anchor is string => anchor !== undefined)
+	const delegate = anchors
+		.map((anchor) =>
+			levelThree.find(
+				(candidate) =>
+					candidate.line !== primary.line &&
+					candidate.text.toLowerCase().replaceAll(' ', '-') === anchor,
+			),
+		)
+		.find((candidate): candidate is MarkdownHeading => candidate !== undefined)
+	if (delegate === undefined) {
+		return { success: true, value: [primarySection] }
+	}
+	return {
+		success: true,
+		value: [
+			primarySection,
+			{ path, heading: delegate.text, body: extractSectionBody(content, headings, delegate) },
+		],
+	}
+}
+
+/**
+ * Parses every Markdown table whose header holds `Task`, `Take`, `Layer`, and `Open` cells.
+ *
+ * @param content - The raw Markdown content of a route file.
+ * @returns Every route row across matching tables in document order.
+ */
+export function extractRouteRows(content: string): readonly RouteRow[] {
+	return extractTables(content).flatMap((table) => {
+		const taskIndex = table.header.indexOf('Task')
+		const takeIndex = table.header.indexOf('Take')
+		const layerIndex = table.header.indexOf('Layer')
+		const openIndex = table.header.indexOf('Open')
+		if (taskIndex < 0 || takeIndex < 0 || layerIndex < 0 || openIndex < 0) return []
+		return table.rows.map((cells) => ({
+			task: (cells[taskIndex] ?? '').trim(),
+			take: (cells[takeIndex] ?? '').trim(),
+			layer: normalizeToken(cells[layerIndex] ?? ''),
+			open: (cells[openIndex] ?? '').trim(),
+		}))
+	})
+}
+
+/**
+ * Splits a route table `Open` cell into ordered references with their file flag and headings.
+ *
+ * @param cell - The raw `Open` cell text.
+ * @returns Parsed references in cell order.
+ */
+export function extractOpenReferences(cell: string): readonly OpenReference[] {
+	return cell
+		.split(';')
+		.map((part) => part.trim())
+		.filter((part) => part !== '')
+		.flatMap((part) => {
+			const marker = part.indexOf('§')
+			if (marker < 0) return []
+			const rawName = part.slice(0, marker).trim()
+			const rawHeadings = part.slice(marker + 1).trim()
+			if (rawName === '' || rawHeadings === '') return []
+			const fileMatch = /^`([^`]+\.md)`$/u.exec(rawName)
+			const file = fileMatch !== null
+			const name = fileMatch?.[1] === undefined ? normalizeToken(rawName) : fileMatch[1].trim()
+			const headings = rawHeadings
+				.split(/,\s*§\s*/u)
+				.map((heading) => heading.trim())
+				.filter((heading) => heading !== '')
+			return headings.length === 0 ? [] : [{ name, file, headings }]
+		})
+}
+
+/**
+ * Joins the directory of a matrix path to a sibling file name with `/` separators.
+ *
+ * @param matrixPath - The matrix path as passed on the command line.
+ * @param fileName - The sibling file name.
+ * @returns The sibling path with `/` separators.
+ */
+export function buildSiblingPath(matrixPath: string, fileName: string): string {
+	const directory = posix.dirname(matrixPath.replaceAll('\\', '/'))
+	if (directory === '.' || directory === '') return fileName
+	return directory.endsWith('/') ? `${directory}${fileName}` : `${directory}/${fileName}`
+}
+
+/**
+ * Renders the `take:`, `open:`, and `recipe:` lines appended to a concluded text report.
+ *
+ * @param block - The resolved route and recipe payload.
+ * @returns Formatted lines in contract order, ready to append after `assumed:` lines.
+ */
+export function renderRecipeLines(block: RecipeBlock): readonly string[] {
+	const takeLines = block.take !== undefined && block.take !== '' ? [`take: ${block.take}`] : []
+	const openLines = block.opens.map((entry) => `open: ${entry.name} § ${entry.heading}`)
+	const recipeLines = block.recipes.flatMap((section) =>
+		section.body === ''
+			? ['', `recipe: ${section.path} § ${section.heading}`]
+			: ['', `recipe: ${section.path} § ${section.heading}`, section.body],
+	)
+	return [...takeLines, ...openLines, ...recipeLines]
+}
+
+/**
+ * Reads an optional UTF-8 sibling file from disk, returning `undefined` when it does not exist.
+ *
+ * @param path - The sibling file path to read.
+ * @returns The file text, `undefined` when absent (`ENOENT`), or an error on read failure.
+ */
+export function readOptionalFile(path: string): ParseResult<string | undefined> {
+	try {
+		return { success: true, value: readFileSync(path, 'utf8') }
+	} catch (error) {
+		if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT') {
+			return { success: true, value: undefined }
+		}
+		const message = error instanceof Error ? error.message : String(error)
+		return { success: false, error: `cannot read ${JSON.stringify(path)}: ${message}` }
+	}
+}
+
+/**
+ * Loads one sibling Markdown document from cache or disk and lists its headings outside fences.
+ *
+ * @param path - The sibling path to load.
+ * @param cache - Previously loaded sibling documents keyed by path.
+ * @param readSibling - Reader for optional sibling files.
+ * @returns The sibling document with its headings, or an error when absent or unreadable.
+ */
+export function loadSiblingDocument(
+	path: string,
+	cache: Readonly<Record<string, SiblingDocument>>,
+	readSibling: (target: string) => ParseResult<string | undefined>,
+): ParseResult<SiblingDocument> {
+	const cached = Object.hasOwn(cache, path) ? cache[path] : undefined
+	if (cached !== undefined) return { success: true, value: cached }
+	const siblingRead = readSibling(path)
+	if (!siblingRead.success) return siblingRead
+	if (siblingRead.value === undefined) {
+		return { success: false, error: `cannot read ${JSON.stringify(path)}: file not found` }
+	}
+	return {
+		success: true,
+		value: {
+			content: siblingRead.value,
+			headings: extractHeadings(siblingRead.value),
+		},
+	}
+}
+
+/**
+ * Resolves the `take:`, `open:`, and `recipe:` entries for a concluded text-mode chain.
+ *
+ * @param documents - The parsed matrix documents in chain order.
+ * @param result - The concluded exit `0` resolution report.
+ * @param readSibling - Reader for optional sibling files. Default: {@link readOptionalFile}.
+ * @returns The resolved recipe block, or an exit `1` or `64` error diagnostic.
+ */
+export function resolveRecipes(
+	documents: readonly MatrixDocument[],
+	result: ResolvedReport,
+	readSibling: (path: string) => ParseResult<string | undefined> = readOptionalFile,
+): RecipeResolution {
+	const taskOutcome = result.outcomes.find((outcome) => outcome.name === 'task')
+	const taskDocument =
+		taskOutcome === undefined
+			? undefined
+			: documents.find((document) =>
+					document.matrix.rows.some(
+						(row) =>
+							row.id === taskOutcome.row &&
+							row.outcomes.some(
+								(outcome) => outcome.key === 'task' && outcome.value === taskOutcome.value,
+							),
+					),
+				)
+	const routePath =
+		taskDocument === undefined ? undefined : buildSiblingPath(taskDocument.file, 'selection.md')
+	const routeRead: ParseResult<string | undefined> =
+		routePath === undefined ? { success: true, value: undefined } : readSibling(routePath)
+	if (!routeRead.success) {
+		return { exit: 64, error: routeRead.error }
+	}
+	if (taskOutcome === undefined || taskDocument === undefined || routeRead.value === undefined) {
+		const initial: ParseResult<readonly RecipeSection[]> = { success: true, value: [] }
+		const collected = documents.reduce<ParseResult<readonly RecipeSection[]>>((acc, document) => {
+			if (!acc.success) return acc
+			const catalogColumn = document.matrix.axes.find((axis) => axis.part === 'outcome')?.column
+			const concluded =
+				catalogColumn === undefined
+					? undefined
+					: result.outcomes.find((outcome) => outcome.name === catalogColumn)?.value
+			const sections = extractCatalogSections(document.file, document.content, concluded)
+			return sections.success
+				? { success: true, value: [...acc.value, ...sections.value] }
+				: sections
+		}, initial)
+		if (!collected.success) {
+			return { exit: 1, error: collected.error }
+		}
+		return { exit: 0, block: { take: undefined, opens: [], recipes: collected.value } }
+	}
+
+	const taskValue = String(taskOutcome.value)
+	const matchedRows = extractRouteRows(routeRead.value).filter((row) => row.task === taskValue)
+	const routeRow = matchedRows[0]
+	if (matchedRows.length !== 1 || routeRow === undefined) {
+		return {
+			exit: 1,
+			error: `${routePath ?? 'selection.md'}: ${String(matchedRows.length)} rows for task "${taskValue}"`,
+		}
+	}
+
+	const catalogs: readonly CatalogTitleEntry[] = documents.flatMap((document) => {
+		const headings = extractHeadings(document.content)
+		if (!headings.some((heading) => heading.level === 2 && heading.text === 'The catalog')) {
+			return []
+		}
+		const title = headings.find((heading) => heading.level === 1)?.text
+		return title === undefined ? [] : [{ document, title }]
+	})
+
+	const initialRoute: RouteScanState = {
+		exit: 0,
+		opens: [],
+		recipes: [],
+		printed: [],
+		siblings: {},
+	}
+	const settled = extractOpenReferences(routeRow.open).reduce<RouteScanState>(
+		(state, reference) => {
+			if (state.exit !== 0) return state
+			if (!reference.file) {
+				const catalogEntry = catalogs.find((entry) => entry.title === reference.name)
+				if (catalogEntry !== undefined) {
+					if (state.printed.includes(catalogEntry.document)) return state
+					const catalogColumn = catalogEntry.document.matrix.axes.find(
+						(axis) => axis.part === 'outcome',
+					)?.column
+					const concluded =
+						catalogColumn === undefined
+							? undefined
+							: result.outcomes.find((outcome) => outcome.name === catalogColumn)?.value
+					const sections = extractCatalogSections(
+						catalogEntry.document.file,
+						catalogEntry.document.content,
+						concluded,
+					)
+					if (!sections.success) {
+						return { exit: 1, error: sections.error }
+					}
+					return {
+						...state,
+						recipes: [...state.recipes, ...sections.value],
+						printed: [...state.printed, catalogEntry.document],
+					}
+				}
+			}
+			if (reference.file && routeRow.layer === 'engine') {
+				const siblingPath = buildSiblingPath(taskDocument.file, reference.name)
+				const loadedSibling = loadSiblingDocument(siblingPath, state.siblings, readSibling)
+				if (!loadedSibling.success) {
+					return { exit: 64, error: loadedSibling.error }
+				}
+				const siblingDoc = loadedSibling.value
+				const nextSiblings: Readonly<Record<string, SiblingDocument>> = Object.hasOwn(
+					state.siblings,
+					siblingPath,
+				)
+					? state.siblings
+					: { ...state.siblings, [siblingPath]: siblingDoc }
+				const sectionResult = reference.headings.reduce<ParseResult<readonly RecipeSection[]>>(
+					(acc, headingName) => {
+						if (!acc.success) return acc
+						const found = siblingDoc.headings.filter((heading) => heading.text === headingName)
+						const target = found[0]
+						if (found.length !== 1 || target === undefined) {
+							return {
+								success: false,
+								error: `${siblingPath}: ${String(found.length)} headings "${headingName}"`,
+							}
+						}
+						return {
+							success: true,
+							value: [
+								...acc.value,
+								{
+									path: siblingPath,
+									heading: target.text,
+									body: extractSectionBody(siblingDoc.content, siblingDoc.headings, target),
+								},
+							],
+						}
+					},
+					{ success: true, value: [] },
+				)
+				if (!sectionResult.success) {
+					return { exit: 1, error: sectionResult.error }
+				}
+				return {
+					...state,
+					recipes: [...state.recipes, ...sectionResult.value],
+					siblings: nextSiblings,
+				}
+			}
+			return {
+				...state,
+				opens: [
+					...state.opens,
+					...reference.headings.map((heading) => ({ name: reference.name, heading })),
+				],
+			}
+		},
+		initialRoute,
+	)
+	if (settled.exit !== 0) return settled
+	return {
+		exit: 0,
+		block: {
+			take: routeRow.take,
+			opens: settled.opens,
+			recipes: settled.recipes,
+		},
+	}
+}
+
+/**
  * Renders plain terminal output for a concluded or absent-fact chain resolution.
  *
  * @param result - The exit `0` or exit `3` chain resolution.
+ * @param recipe - Optional route and recipe entries appended after `assumed:` lines on exit `0`.
  * @returns The lines joined with `\n`.
  */
-export function renderTextReport(result: ResolvedReport): string {
+export function renderTextReport(result: ResolvedReport, recipe?: RecipeBlock): string {
 	const assumedLines = Object.entries(result.defaults).map(
 		([name, value]) => `assumed: ${name}=${String(value)}`,
 	)
@@ -1266,7 +1775,8 @@ export function renderTextReport(result: ResolvedReport): string {
 	const whyLines = seenRows.flatMap((outcome) =>
 		outcome.why === '' ? [] : [`why (${outcome.row}): ${outcome.why}`],
 	)
-	return [...outcomeLines, ...whyLines, ...assumedLines].join('\n')
+	const extraLines = recipe === undefined ? [] : renderRecipeLines(recipe)
+	return [...outcomeLines, ...whyLines, ...assumedLines, ...extraLines].join('\n')
 }
 
 /**
@@ -1304,15 +1814,18 @@ export function parseArguments(argv: readonly string[]): ParseResult<Arguments> 
 }
 
 /**
- * Reads one Markdown decision matrix file from disk and parses it.
+ * Reads one Markdown decision matrix file from disk, retaining both raw text and parsed structure.
  *
  * @param file - The file path to read.
- * @returns The parsed matrix, or an error naming the unreadable or malformed file.
+ * @returns The loaded document, or an error naming the unreadable or malformed file.
  */
-export function readMatrixFile(file: string): ParseResult<ParsedMatrix> {
+export function readMatrixDocument(file: string): ParseResult<MatrixDocument> {
 	try {
 		const content = readFileSync(file, 'utf8')
-		return parseMatrixText(file, content)
+		const parsed = parseMatrixText(file, content)
+		return parsed.success
+			? { success: true, value: { file, content, matrix: parsed.value } }
+			: parsed
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error)
 		return { success: false, error: `cannot read ${JSON.stringify(file)}: ${message}` }
@@ -1320,11 +1833,23 @@ export function readMatrixFile(file: string): ParseResult<ParsedMatrix> {
 }
 
 /**
+ * Reads one Markdown decision matrix file from disk and parses it.
+ *
+ * @param file - The file path to read.
+ * @returns The parsed matrix, or an error naming the unreadable or malformed file.
+ */
+export function readMatrixFile(file: string): ParseResult<ParsedMatrix> {
+	const document = readMatrixDocument(file)
+	return document.success ? { success: true, value: document.value.matrix } : document
+}
+
+/**
  * Runs the script on its arguments.
  *
  * @param argv - The arguments after the script path. Default: `process.argv.slice(2)`.
- * @returns The exit code: `0` when concluded, `3` when facts are absent, `1` on no match or
- * outcome conflict, or `64` on usage, file, or value refusal.
+ * @returns The exit code: `0` when concluded, `3` when facts are absent, `1` on no match,
+ * outcome conflict, absent catalog heading, ambiguous route row, or ambiguous engine heading, or
+ * `64` on usage, file, or value refusal.
  */
 export function main(argv: readonly string[] = process.argv.slice(2)): number {
 	const parsed = parseArguments(argv)
@@ -1342,10 +1867,10 @@ export function main(argv: readonly string[] = process.argv.slice(2)): number {
 		? values.fact.filter((entry): entry is string => typeof entry === 'string')
 		: []
 
-	const loaded = positionals.reduce<ParseResult<readonly ParsedMatrix[]>>(
+	const loaded = positionals.reduce<ParseResult<readonly MatrixDocument[]>>(
 		(acc, file) => {
 			if (!acc.success) return acc
-			const read = readMatrixFile(file)
+			const read = readMatrixDocument(file)
 			return read.success ? { success: true, value: [...acc.value, read.value] } : read
 		},
 		{ success: true, value: [] },
@@ -1354,8 +1879,9 @@ export function main(argv: readonly string[] = process.argv.slice(2)): number {
 		console.error(`resolve: ${loaded.error}`)
 		return 64
 	}
+	const matrices = loaded.value.map((document) => document.matrix)
 
-	const domains = collectDomains(loaded.value)
+	const domains = collectDomains(matrices)
 	if (!domains.success) {
 		console.error(`resolve: ${domains.error}`)
 		return 64
@@ -1367,13 +1893,22 @@ export function main(argv: readonly string[] = process.argv.slice(2)): number {
 		return 64
 	}
 
-	const result = resolveMatrixChain(loaded.value, facts.value, domains.value)
+	const result = resolveMatrixChain(matrices, facts.value, domains.value)
 	if (result.exit === 1 || result.exit === 64) {
 		console.error(`resolve: ${result.error}`)
 		return result.exit
 	}
-	console.log(json ? renderJSONReport(result) : renderTextReport(result))
-	return result.exit
+	if (json || result.exit === 3) {
+		console.log(json ? renderJSONReport(result) : renderTextReport(result))
+		return result.exit
+	}
+	const recipes = resolveRecipes(loaded.value, result)
+	if (recipes.exit !== 0) {
+		console.error(`resolve: ${recipes.error}`)
+		return recipes.exit
+	}
+	console.log(renderTextReport(result, recipes.block))
+	return 0
 }
 
 if (process.argv[1] !== undefined && realpathSync(process.argv[1]) === import.meta.filename) {

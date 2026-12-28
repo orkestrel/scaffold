@@ -32,6 +32,7 @@ import {
 	LANE_TICKET_STATES,
 } from '../.agents/skills/orkestrel-parallel/scripts/lane.ts'
 import { MODES } from '../.agents/skills/orkestrel-publish/scripts/swap.ts'
+import { extractCatalogSections } from '../.agents/skills/enterprise-bootstrap/scripts/resolve.ts'
 import {
 	INPUTS_ANSWERS,
 	INPUTS_NO_AUTOCOMPLETE_ANSWERS,
@@ -356,6 +357,77 @@ describe('decision matrices under tests/fixtures/matrices', () => {
 				expect(child.status).toBe(3)
 				expect(child.stderr).toBe('')
 				expect(child.stdout).toContain(absent.mention)
+			})
+
+			it('prints one recipe section for the example outcome with its markup fence', () => {
+				const markdown = readFileSync(join(SKILL_MATRIX_ROOT, file), 'utf8')
+				const catalog = extractSkillCatalog(markdown)
+				const path = `.agents/skills/enterprise-bootstrap/references/${file}`
+				const child = runSkillScript(
+					SKILL_RESOLVE_SCRIPT,
+					[path, ...example.facts.flatMap((fact) => ['--fact', fact])],
+					{ cwd: WORKSPACE_ROOT },
+				)
+				expect(child.status).toBe(0)
+				expect(child.stderr).toBe('')
+				const recipeLines = child.stdout.split('\n').filter((line) => line.startsWith('recipe: '))
+				const expectedOutcome = String(
+					Object.entries(example.expected).find(([key]) => key === outcome)?.[1] ?? '',
+				)
+				const catalogEntry = catalog.find((entry) => entry.outcome === expectedOutcome)
+				expect(catalogEntry).toBeDefined()
+				const headingLine = `recipe: ${path} § ${catalogEntry?.heading ?? ''}`
+				expect(recipeLines).toStrictEqual([headingLine])
+				const body = child.stdout.slice(
+					child.stdout.indexOf(`${headingLine}\n`) + headingLine.length + 1,
+				)
+				expect(catalogEntry?.fence === undefined || body.includes(catalogEntry.fence.trim())).toBe(
+					true,
+				)
+			})
+
+			it('resolves every non-refused outcome to a catalog section with at most one delegate step', () => {
+				const matrix = readMatrix(SKILL_MATRIX_ROOT, scope)
+				const markdown = readFileSync(join(SKILL_MATRIX_ROOT, file), 'utf8')
+				const path = `.agents/skills/enterprise-bootstrap/references/${file}`
+				const outcomes = [
+					...new Set(
+						matrix.rows.flatMap((row) =>
+							row.outcomes
+								.filter((entry) => entry.key === outcome && entry.value !== 'refused')
+								.map((entry) => String(entry.value)),
+						),
+					),
+				]
+				const resolved = outcomes.map((value) => ({
+					value,
+					result: extractCatalogSections(path, markdown, value),
+				}))
+				expect(resolved.every(({ result }) => result.success && result.value.length >= 1)).toBe(
+					true,
+				)
+				const chainedDelegates = resolved.flatMap(({ value, result }) => {
+					const delegate = result.success ? result.value[1] : undefined
+					const second =
+						delegate === undefined
+							? undefined
+							: extractCatalogSections(path, markdown, delegate.heading)
+					return delegate !== undefined &&
+						second !== undefined &&
+						second.success &&
+						second.value.length > 1
+						? [`${value} -> ${delegate.heading} -> ${second.value[1]?.heading ?? ''}`]
+						: []
+				})
+				expect(chainedDelegates).toStrictEqual([])
+				const oneStepDelegates = resolved.flatMap(({ value, result }) =>
+					result.success && result.value.length > 1
+						? [`${value} -> ${result.value[1]?.heading ?? ''}`]
+						: [],
+				)
+				expect(oneStepDelegates).toStrictEqual(
+					scope === 'inputs' ? ['autocomplete -> Combobox'] : [],
+				)
 			})
 
 			it('catches planted faults for a dropped row, a conflict, and an unnamed catalog heading', () => {

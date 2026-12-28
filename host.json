@@ -154,7 +154,7 @@
 			"storage": "agents/skills/enterprise-bootstrap/scripts/resolve.ts",
 			"destination": ".agents/skills/enterprise-bootstrap/scripts/resolve.ts",
 			"executable": false,
-			"digest": "b456cb0ce5cb04f348f35809b7e4693d3ef7431372e3f9f35485b7451f21df18"
+			"digest": "09ad8d17ce069fc41125dce57c058dad79d22502a0c883dd88f10ed56e8475d3"
 		},
 		{
 			"storage": "agents/skills/orkestrel-align/SKILL.md",
@@ -1786,5 +1786,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "51e4c8810fe4a437553ab62029a7528ac865e06867a1d073e2aeccebd3efc403"
+	"digest": "4ae2c43169bd685389f61d3394c78aa00c57d1160d3620b2af55fd8a19159564"
 }
