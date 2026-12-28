@@ -14,7 +14,7 @@
 - [Forms in production](#forms-in-production)
 - [JavaScript lifecycle](#javascript-lifecycle)
 - [Accessibility](#accessibility)
-- [Enterprise patterns](#enterprise-patterns) — [App shell](#app-shell) · [Dense data tables](#dense-data-tables) · [Filter & search bars](#filter--search-bars) · [Wizards & multi-step forms](#wizards--multi-step-forms) · [The data states](#the-data-states) · [Refused capabilities](#refused-capabilities) · [Feedback discipline](#feedback-discipline) · [Destructive actions](#destructive-actions)
+- [Enterprise patterns](#enterprise-patterns) — [App shell](#app-shell) · [Dense data tables](#dense-data-tables) · [Filter & search bars](#filter--search-bars) · [Wizards & multi-step forms](#wizards--multi-step-forms) · [The data states](#the-data-states) · [Refused capabilities](#refused-capabilities) · [Destructive actions](#destructive-actions)
 - [RTL](#rtl)
 - [Print](#print)
 - [Performance](#performance)
@@ -734,7 +734,7 @@ Keep sticky header cells on an **opaque, mode-aware surface** such as `bg-body-s
 - **Selection & bulk actions:** header checkbox with indeterminate state for partial selection; per-row checkboxes with `aria-label` naming the row ("Select INV-1042"). When selection > 0, swap the toolbar's content in place for a contextual bar — "3 selected", the batch actions, and a clear-selection escape — never push the layout down (layout-shifting chrome is an anti-pattern). Announce the count through a polite live region.
 - **Pagination vs scrolling:** paginate when users need position, totals, deep links, and "go to page N" — most enterprise CRUD. Virtualize (windowed rendering) for long uniform lists where scrolling is natural. True infinite scroll is for exploratory feeds only — never where users need a footer or a findable end.
 - **Responsive, by task:** use a compact record list for record work, a locally scrollable semantic table for essential comparison, or priority columns with an operable detail path. Preserve identity, decision fields, and actions. Choose expansion from available container width, not `md` by habit. Keep one state model across variants; take the contract from [Keep the task intact](responsive-layout.md#keep-the-task-intact).
-- **Table states:** loading → **skeleton rows** matching the real column count/widths (a centered spinner collapses the layout); empty → distinguish _no data yet_ (invite the first action) from _no results for these filters_ (offer "Clear filters"); error → inline retry inside the table region, header and toolbar preserved.
+- **Table states:** take the part of the load, of the empty table, and of the fault from [signals.md](signals.md) → Resolve each message, with the table as the region.
 
 ### Filter & search bars
 
@@ -757,7 +757,7 @@ Keep sticky header cells on an **opaque, mode-aware surface** such as `bg-body-s
 
 Design **every one** for every data surface: ideal (populated), empty, loading, partial, error. A component is not done until all of them exist.
 
-- **Skeleton vs spinner:** skeleton (`placeholder` + `placeholder-glow`) when you know the content's shape and it fills a region — tables, cards, detail panes — because it holds layout and shortens perceived wait. Spinner for short, indeterminate, or in-control waits (inside a button, a small inline fetch).
+- **Which part tells a state:** resolve the message of each state by [signals.md](signals.md) → Resolve each message. The following bullets state what each state owes, whatever part tells it.
 - **Wait feedback:** acknowledge the action promptly, avoid flashing a loader for trivial waits, and keep the known layout stable. For longer work, show actual steps or measured progress when available; otherwise state that work continues and offer cancellation where supported. Never invent a percentage.
 - **Optimistic vs pessimistic:** apply UI immediately and reconcile (rolling back loudly on failure) for reversible high-frequency actions — toggles, stars, reorders. Await confirmation for money, audited records, and anything a rollback would confuse.
 - **First-use empty:** name what belongs here and the useful create/import action. Drop tabs or
@@ -789,20 +789,8 @@ requires of every other state.
 - **Say nothing about a refusal the person does not experience.** A preference that paints and does
   not survive the session earns no failure sentence and no retry control: the action succeeded, and
   a retry writes the same value to the same refusing store. Where the refusal does cost the person
-  something they asked for, carry it on the channel [Feedback discipline](#feedback-discipline)
-  names for its scope — inline alert for a refusal tied to one control, banner for a capability the
-  whole surface needs.
-
-### Feedback discipline
-
-| Channel                       | Use for                                                                                       | Never for                                          |
-| ----------------------------- | --------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| **Toast**                     | Transient confirmation of an action that finished a moment ago; auto-dismiss; `role="status"` | Errors needing action; anything the user must read |
-| **Inline alert**              | Feedback tied to a specific field/section/action; persists in context                         | App-wide conditions                                |
-| **Banner** (page-level alert) | Persistent page/app conditions — outage, trial expiring, permissions                          | Action confirmations                               |
-| **Modal / alertdialog**       | Blocking decisions the user must resolve now                                                  | FYIs, success messages                             |
-
-Blocking errors are never toasts. Keep the acting verb consistent across the flow: the "Publish" button confirms with "Published".
+  something they asked for, resolve its message as a state of the control or of the page, by
+  [signals.md](signals.md) → Resolve each message.
 
 ### Destructive actions
 

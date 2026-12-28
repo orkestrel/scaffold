@@ -21,7 +21,7 @@ description: >-
 
 Start with the user's task, establish clear visual hierarchy, and build from Bootstrap 5.3 components and utilities. Settle rendered claims from what actually renders.
 
-Open the owning reference before writing markup. Pick component structure from [components.md](references/components.md), input affordances from [inputs.md](references/inputs.md), the surface of content over the page from [overlays.md](references/overlays.md), layout utilities from [utilities.md](references/utilities.md), and narrow-first breakpoints from [responsive-layout.md](references/responsive-layout.md). Never guess a class name. Where Bootstrap ships no component (combobox, date picker, tags input, data grid, tree), follow [bootstrap-reference.md](references/bootstrap-reference.md) → When not to hand-roll.
+Open the owning reference before writing markup. Pick component structure from [components.md](references/components.md), input affordances from [inputs.md](references/inputs.md), the surface of content over the page from [overlays.md](references/overlays.md), the part that tells a result, a state, or progress from [signals.md](references/signals.md), layout utilities from [utilities.md](references/utilities.md), and narrow-first breakpoints from [responsive-layout.md](references/responsive-layout.md). Never guess a class name. Where Bootstrap ships no component (combobox, date picker, tags input, data grid, tree), follow [bootstrap-reference.md](references/bootstrap-reference.md) → When not to hand-roll.
 
 | Layer          | File                                                        | Holds                                                               |
 | -------------- | ----------------------------------------------------------- | ------------------------------------------------------------------- |
@@ -31,6 +31,7 @@ Open the owning reference before writing markup. Pick component structure from [
 | Components     | [components.md](references/components.md)                   | Bootstrap markup and enterprise selection notes                     |
 | Inputs         | [inputs.md](references/inputs.md)                           | Matrix that picks a control from facts, its markup, and its states  |
 | Overlays       | [overlays.md](references/overlays.md)                       | Matrix that picks a surface from facts, and the markup of each one  |
+| Signals        | [signals.md](references/signals.md)                         | Matrix that picks the part that tells a message, and its markup     |
 | Responsive     | [responsive-layout.md](references/responsive-layout.md)     | Narrow-first layout, task parity, containers, overlays, proof       |
 | Color modes    | [color-modes.md](references/color-modes.md)                 | Inheritance, surface ownership, nested modes, component exceptions  |
 | Utilities      | [utilities.md](references/utilities.md)                     | Class index, helpers, composition                                   |
@@ -89,6 +90,10 @@ Pass one or more decision matrix files in chain order, repeat `--fact NAME=VALUE
 ## Resolve surfaces
 
 Before the markup of each content that opens over the page, folds in it, or asks before an action, follow [overlays.md](references/overlays.md) → Resolve each surface. It runs the script of Resolve form controls with that file, and the same flags and exit codes apply.
+
+## Resolve signals
+
+Before the markup of each part that tells a result, a state, or progress, follow [signals.md](references/signals.md) → Resolve each message. It runs the script of Resolve form controls with that file, and the same flags and exit codes apply.
 
 ## Bootstrap operating principles
 

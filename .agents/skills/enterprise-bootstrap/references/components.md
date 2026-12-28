@@ -7,8 +7,9 @@
 ## Contents
 
 - [Component list](#complete-component-list) — layout, content, form components
-- Markup: [Accordion](#accordion) · [Alerts](#alerts) · [Badge](#badge) · [Breadcrumb](#breadcrumb) · [Buttons](#buttons) · [Button group](#button-group) · [Card](#card) · [Carousel](#carousel) · [Close button](#close-button) · [List group](#list-group) · [Navbar](#navbar) · [Navs & tabs](#navs--tabs) · [Pagination](#pagination) · [Placeholder](#placeholder-skeletons) · [Progress](#progress) · [Scrollspy](#scrollspy) · [Spinners](#spinners) · [Tables](#tables) · [Toasts](#toasts)
+- Markup: [Accordion](#accordion) · [Breadcrumb](#breadcrumb) · [Buttons](#buttons) · [Button group](#button-group) · [Card](#card) · [Carousel](#carousel) · [Close button](#close-button) · [List group](#list-group) · [Navbar](#navbar) · [Navs & tabs](#navs--tabs) · [Pagination](#pagination) · [Scrollspy](#scrollspy) · [Tables](#tables)
 - Collapse, dropdown, modal, offcanvas, popover, and tooltip: [overlays.md](overlays.md) → The catalog
+- Alert, badge, placeholder, progress, spinner, and toast: [signals.md](signals.md) → The catalog
 - [JavaScript initialization](#javascript-initialization) — which components need JS, which auto-init
 - [Icons](#icons) — icon sourcing, status glyph marks
 - [Enterprise notes](#enterprise-notes-components) — choosing components, forms, selection fills, navigation, theming
@@ -93,77 +94,6 @@ variant merely because it appears in this catalog.
 ```
 
 Modifier classes: `.accordion-flush` (edge-to-edge, no outer borders); omit `data-bs-parent` to allow multiple items open.
-
-### Alerts
-
-```html
-<div class="alert alert-primary" role="status">Sync complete</div>
-<div class="alert alert-success" role="status">Changes saved</div>
-<div class="alert alert-danger" role="alert">Danger alert</div>
-<div class="alert alert-warning" role="alert">Warning alert</div>
-
-<div class="alert alert-primary d-flex align-items-center" role="status">
-	<svg class="bi flex-shrink-0 me-2" role="img" aria-label="Info:">...</svg>
-	<div>Alert with icon</div>
-</div>
-
-<div class="alert alert-success alert-dismissible fade show" role="status">
-	<h4 class="alert-heading">Well done!</h4>
-	<p>Content here.</p>
-	<hr />
-	<p class="mb-0">Additional info.</p>
-	<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-</div>
-```
-
-Choose the announcement by urgency: `role="status"` for routine asynchronous results, `role="alert"` for urgent failures. Do not make every warning assertive or infer urgency from `.alert` styling. A static advisory does not require a live region merely because it has alert chrome. Take channel selection from [bootstrap-reference.md](bootstrap-reference.md) → Feedback discipline.
-
-Keep the native `.alert-*` foreground, subtle background, and `.alert-link` states. Do not add blanket `text-reset` or text-color utilities to alerts. Measure their children on the actual fill; see [color-modes.md](color-modes.md) → Alerts, buttons, and selection.
-
-A side accent is an accessory, one per region: `alert alert-warning border-0 border-start border-4 border-warning`. Zero the alert's own border first — `border-4` alone widens all four sides — and check the fixed `border-warning` against the dark `bg-warning-subtle` ([utilities.md](utilities.md) → Borders).
-
-### Badge
-
-Start quiet status with inherited text on a subtle fill. Use a plain span to avoid the badge's
-built-in white foreground; when retaining `.badge`, use `text-reset` to restore inheritance:
-
-```html
-<span class="d-inline-flex rounded-pill bg-success-subtle px-2 py-1 small fw-semibold">Paid</span>
-<span class="badge bg-success-subtle text-reset">Paid</span>
-```
-
-Reserve the solid variants for intentional prominence or a counter with its own paired surface:
-
-```html
-<span class="badge text-bg-primary">Primary</span>
-<span class="badge text-bg-secondary">Secondary</span>
-<span class="badge text-bg-success">Success</span>
-<span class="badge text-bg-danger">Danger</span>
-<span class="badge text-bg-warning">Warning</span>
-<span class="badge text-bg-info">Info</span>
-<span class="badge text-bg-light">Light</span>
-<span class="badge text-bg-dark">Dark</span>
-
-<span class="badge rounded-pill text-bg-primary">Pill badge</span>
-
-<!-- Notification counter positioned on a control -->
-<button type="button" class="btn btn-primary position-relative">
-	Inbox
-	<span
-		class="position-absolute top-0 start-100 translate-middle badge rounded-pill text-bg-danger"
-	>
-		9<span class="visually-hidden">unread messages</span>
-	</span>
-</button>
-```
-
-For an intentional solid badge, use a measured `text-bg-*` pair rather than a solid background alone. Its foreground is selected at Sass build time, not recalculated on a runtime theme change. Never make color the only carrier of meaning; keep visible text or an accessible label.
-
-**A badge is never a textless mark.** Stock Bootstrap ships `.badge:empty { display: none }`, so an empty `<span class="badge">` used as a status dot renders nothing. Draw a textless status mark as an **icon glyph** (see [Icons](#icons) → Status glyph marks), never as a stripped badge, and confirm the mark in a capture — source review cannot see the missing paint.
-
-State a badge's intended fill and inspect the skin. For a quiet badge use `bg-*-subtle text-reset`; for an unfilled badge use `bg-transparent text-reset`. Verify the inherited foreground on that actual surface in every declared theme. A fill-only utility does not remove `.badge`'s white text; see [color-modes.md](color-modes.md) → Badges and removable tags.
-
-A badge reporting an in-flight request is a live region: `role="status"` on the badge (or on the small wrapper that holds it) announces the settled state politely without stealing focus. Reserve `role="alert"` for urgent results ([Alerts](#alerts)).
 
 ### Breadcrumb
 
@@ -532,104 +462,6 @@ when the presentation changes.
 </ul>
 ```
 
-### Placeholder (skeletons)
-
-```html
-<p aria-hidden="true">
-	<span class="placeholder col-6"></span>
-	<span class="placeholder w-75"></span>
-	<span class="placeholder w-25"></span>
-</p>
-
-<span class="placeholder col-12 placeholder-lg">Large</span>
-<span class="placeholder col-12 placeholder-sm">Small</span>
-<span class="placeholder col-12 placeholder-xs">Extra small</span>
-
-<p class="placeholder-glow"><span class="placeholder col-12"></span></p>
-<p class="placeholder-wave"><span class="placeholder col-12"></span></p>
-
-<button class="btn btn-primary disabled placeholder col-4" aria-hidden="true"></button>
-```
-
-Always wrap skeletons in `aria-hidden="true"` — they are visual scaffolding, not content. Size a placeholder with `col-*` or a shipped width utility; a skeleton width is a layout decision, not a runtime value, so it never takes a `style` attribute. Skeleton-vs-spinner decision rules: [bootstrap-reference.md](bootstrap-reference.md) → The data states.
-
-### Progress
-
-For dynamic progress, have the host script set `width` on `.progress-bar` in a standalone `.progress`, or on each `.progress` segment in `.progress-stacked`. Derive the painted width and the matching `aria-valuenow` from the same progress value. Record that script by name and purpose under [inspection.md](inspection.md) → Style escapes. Exempt only those elements' producer-written `width` declarations. Keep all other widths in shipped utilities or the project stylesheet.
-
-5.3 markup — `role="progressbar"` and the `aria-value*` attributes go on the **outer `.progress`**, not the inner bar:
-
-```html
-<div
-	class="progress"
-	role="progressbar"
-	aria-label="Basic example"
-	aria-valuenow="25"
-	aria-valuemin="0"
-	aria-valuemax="100"
->
-	<div class="progress-bar" style="width: 25%">25%</div>
-</div>
-
-<div
-	class="progress"
-	role="progressbar"
-	aria-label="Success"
-	aria-valuenow="25"
-	aria-valuemin="0"
-	aria-valuemax="100"
->
-	<div class="progress-bar bg-success" style="width: 25%"></div>
-</div>
-
-<div
-	class="progress"
-	role="progressbar"
-	aria-label="Striped"
-	aria-valuenow="10"
-	aria-valuemin="0"
-	aria-valuemax="100"
->
-	<div class="progress-bar progress-bar-striped" style="width: 10%"></div>
-</div>
-
-<div
-	class="progress"
-	role="progressbar"
-	aria-label="Animated"
-	aria-valuenow="75"
-	aria-valuemin="0"
-	aria-valuemax="100"
->
-	<div class="progress-bar progress-bar-striped progress-bar-animated" style="width: 75%"></div>
-</div>
-
-<div class="progress-stacked">
-	<div
-		class="progress"
-		role="progressbar"
-		aria-label="Segment one"
-		aria-valuenow="30"
-		aria-valuemin="0"
-		aria-valuemax="100"
-		style="width: 30%"
-	>
-		<div class="progress-bar"></div>
-	</div>
-	<div
-		class="progress"
-		role="progressbar"
-		aria-label="Segment two"
-		aria-valuenow="20"
-		aria-valuemin="0"
-		aria-valuemax="100"
-		style="width: 20%"
-	>
-		<div class="progress-bar bg-success"></div>
-	</div>
-</div>
-```
-
 ### Scrollspy
 
 ```html
@@ -659,26 +491,6 @@ For dynamic progress, have the host script set `width` on `.progress-bar` in a s
 ```
 
 Gotcha: the spied element must be a scroll container (height/overflow, or focusable through `tabindex="0"`), and heading IDs must match the nav `href`s exactly. Scrollspy highlights position in one long page — it is not a substitute for real tabs.
-
-### Spinners
-
-```html
-<div class="spinner-border" role="status">
-	<span class="visually-hidden">Loading...</span>
-</div>
-
-<div class="spinner-grow" role="status">
-	<span class="visually-hidden">Loading...</span>
-</div>
-
-<div class="spinner-border spinner-border-sm" role="status"></div>
-<div class="spinner-grow spinner-grow-sm" role="status"></div>
-
-<button class="btn btn-primary" type="button" disabled>
-	<span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
-	<span role="status">Loading...</span>
-</button>
-```
 
 ### Tables
 
@@ -725,39 +537,6 @@ Combine structural modifiers as needed; choose color variants separately:
 - **Theming:** treat `.table-*` color variants as non-adaptive in stock 5.3; their CSS variables contain Sass-generated colors. The base table background uses the body background; the transparent default belongs to `--bs-table-accent-bg`. Inspect painted cells and their state overlays; see [color-modes.md](color-modes.md) → Tables and overlays.
 - **Sticky headers are NOT built in.** Bootstrap ships no sticky-header feature; the pattern needs a few lines of custom CSS. That, plus selection columns, `aria-sort` sorting, bulk-action bars, and responsive strategies: [bootstrap-reference.md](bootstrap-reference.md) → Dense data tables.
 
-### Toasts
-
-```html
-<div class="toast" role="status" aria-live="polite" aria-atomic="true">
-	<div class="toast-header">
-		<strong class="me-auto">Deployment</strong>
-		<small>11 mins ago</small>
-		<button type="button" class="btn-close" data-bs-dismiss="toast" aria-label="Close"></button>
-	</div>
-	<div class="toast-body">Changes published.</div>
-</div>
-
-<div class="toast align-items-center bg-primary-subtle border-0" role="status" aria-live="polite">
-	<div class="d-flex">
-		<div class="toast-body">Color tone</div>
-		<button
-			type="button"
-			class="btn-close me-2 m-auto"
-			data-bs-dismiss="toast"
-			aria-label="Close"
-		></button>
-	</div>
-</div>
-
-<!-- One fixed container stacks all toasts (flex column) -->
-<div class="toast-container position-fixed top-0 end-0 p-3">
-	<div class="toast" role="status" aria-live="polite" aria-atomic="true">…</div>
-	<div class="toast" role="status" aria-live="polite" aria-atomic="true">…</div>
-</div>
-```
-
-Toasts are **opt-in** — hidden until `.show()` is called (or shown through a trigger). Keep the container in the DOM before showing so the live region announces. Use `role="status"`/`aria-live="polite"` for confirmations; reserve `role="alert"`/`assertive` for urgent messages. Errors requiring action are never toasts — see [bootstrap-reference.md](bootstrap-reference.md) → Feedback discipline.
-
 ## JavaScript Initialization
 
 Data-attribute components (modal, collapse, dropdown, offcanvas, tab, alert dismiss) work from markup alone. **Tooltips and popovers do not** — they must be constructed; **toasts** stay hidden until shown:
@@ -787,7 +566,7 @@ Bootstrap's core CSS ships **no icons**. The `.bi` SVGs in examples come from th
 
 ### Status glyph marks
 
-For a textless status mark — a dot, tick, ring, or pulse — use a glyph rather than a badge ([Badge](#badge)). Apply the following composition rules to inline SVG and icon fonts:
+For a textless status mark — a dot, tick, ring, or pulse — use a glyph rather than a badge ([signals.md](signals.md) → Badge). Apply the following composition rules to inline SVG and icon fonts:
 
 ```html
 <span class="bi bi-circle-fill fs-6 lh-1" role="img" aria-label="Healthy"></span>
@@ -815,8 +594,7 @@ For a textless status mark — a dot, tick, ring, or pulse — use a glyph rathe
 | Dense data                                     | `table` + `table-responsive` (+ `table-sm` when appropriate)               | Non-semantic grids of text                     |
 | Choosing a form value                          | `form-select` (or native input)                                            | A `dropdown` menu posing as an input           |
 | Content over the page, or folded in it         | The surface that [overlays.md](overlays.md) → Resolve each surface returns | A surface picked without a row                 |
-| Transient success feedback                     | `toast`                                                                    | `alert()`; toasts for errors                   |
-| Loading a known layout                         | `placeholder` skeleton                                                     | Layout-collapsing centered spinner             |
+| A result, a state, or progress to tell         | The part that [signals.md](signals.md) → Resolve each message returns      | A part picked without a row                    |
 
 ### Forms
 

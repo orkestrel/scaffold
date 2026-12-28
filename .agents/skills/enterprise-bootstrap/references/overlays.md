@@ -351,4 +351,4 @@ Each heading gives the markup of one surface and its **Looks** (ways to draw tha
 - Ask no question. Run the action at the press, and show one toast that names what changed, with an `Undo` button.
 - On `Undo`, put the thing back in its place and return the focus to it.
 - After a removal, move the focus to the following row, or else to the row before it.
-- Take the toast container and its live region from [components.md](components.md) → Toasts.
+- Take the toast container and its live region from [signals.md](signals.md) → Toast.

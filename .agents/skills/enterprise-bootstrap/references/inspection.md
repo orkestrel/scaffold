@@ -79,7 +79,7 @@ a pass label alone.
   blanket component exemption, and never a producer that writes a property outside its purpose.
   Bootstrap overlay positioning and conditional-visibility directives write runtime styles. The host
   script for progress owns the `width` declaration on the elements specified in
-  [components.md](components.md) → Progress.
+  [signals.md](signals.md) → Progress.
 - **Negative control.** Feed an element with an inline declaration, then append an inline-styled
   element and a component-scoped `<style>` element to the harness tree. Every non-exempt fixture
   must be reported. Add a permitted fixture the reader must leave alone — the project stylesheet's

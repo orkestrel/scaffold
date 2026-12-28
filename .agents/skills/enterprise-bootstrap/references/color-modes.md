@@ -286,8 +286,8 @@ font must not shrink the control below the target floor in
 ### Alerts, buttons, and selection
 
 Leave `.alert-*` on its native foreground, subtle background, border, and `.alert-link` treatment.
-Do not add `text-reset` to an alert merely to enforce inheritance. Choose its announcement role
-by urgency, not by the color or visual component.
+Do not add `text-reset` to an alert merely to enforce inheritance. Take its announcement role
+from [signals.md](signals.md) → Resolve each message, not from the color or visual component.
 
 Choose button rank before color. Keep `.btn-*` state rules; do not add `bg-*-subtle` to a button
 and override its hover/active backgrounds with a utility's `!important`. For a custom variant,

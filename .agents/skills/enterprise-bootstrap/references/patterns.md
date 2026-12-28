@@ -10,11 +10,11 @@ Detailed action hierarchy, surface contrast, layout density, state feedback, for
 | Secondary       | `btn-outline-secondary` with `--bs-btn-color: var(--bs-emphasis-color)` set at the theme root (the stock label is 3.3:1 on the dark body), or `btn-secondary` |
 | Tertiary        | `btn btn-link` for an action; a real link for navigation                                                                                                      |
 | Destructive     | Rank first; strong `btn-danger` for the final destructive commit                                                                                              |
-| Status          | Quiet badge or alert treatment; icon plus color plus word                                                                                                     |
+| Status          | The part that [signals.md](signals.md) → Resolve each message returns; icon plus color plus word                                                              |
 
 - Choose action rank before hue; do not make every action solid or every destructive action dominant.
 - Use outline or link-style controls only when text, boundary or state cue, and focus clear contrast bars on actual surfaces; switch to a measured solid variant when quieter treatments fail.
-- Never use an inert button as decoration; draw a textless status mark as an icon glyph rather than an empty badge ([components.md](components.md) → Badge).
+- Never use an inert button as decoration; draw a textless status mark as an icon glyph rather than an empty badge ([signals.md](signals.md) → Badge).
 - Re-measure fills under opacity, overlays, or skins, and keep the rules of a destructive question from [bootstrap-reference.md](bootstrap-reference.md) → Destructive actions.
 
 ## Surfaces, color, and contrast
@@ -46,7 +46,8 @@ Take [responsive-layout.md](responsive-layout.md) as the layout contract. Preser
 
 ## States and feedback
 
-- Ship ideal, empty, loading, partial, and error states on every data surface inside the feature cycle ([bootstrap-reference.md](bootstrap-reference.md) → The data states, Feedback discipline).
+- Ship ideal, empty, loading, partial, and error states on every data surface inside the feature cycle ([bootstrap-reference.md](bootstrap-reference.md) → The data states).
+- Resolve each message that tells a result, a state, or progress by [signals.md](signals.md) → Resolve each message, and write the part and the announcement that it returns.
 - Separate first-use empty (create or import action, no inert chrome) from filtered-empty (preserve active filters and clear path); keep context on errors with recovery and never fabricate progress.
 - Resolve each content that opens over the page, folds in it, or asks before an action by [overlays.md](overlays.md) → Resolve each surface, and write the surface that it returns.
 - Word a question by [bootstrap-reference.md](bootstrap-reference.md) → Destructive actions.
@@ -65,7 +66,7 @@ Take [responsive-layout.md](responsive-layout.md) as the layout contract. Preser
 - Name icon-only controls, preserve visible labels inside accessible names, and meet target-size floors in [bootstrap-reference.md](bootstrap-reference.md) → WCAG 2.2 requirements for app UI.
 - Use `aria-current` for active navigation, `aria-selected` for selectable tabs, and native checked state for checkboxes and radios.
 - Wire disclosures with `aria-expanded` and `aria-controls`, help and errors with `aria-describedby`, and invalid fields with `aria-invalid`.
-- Match live-region urgency to impact (polite status for routine async results, alerts for urgent failures) rather than inferring urgency from visual styling.
+- Take the live region of each message from the `announcement` that [signals.md](signals.md) → Resolve each message returns, never from the styling of a part.
 - Associate forms with visible titles through `aria-labelledby` where helpful while keeping each field's visible label.
 - Preserve visible focus clear of sticky chrome; manage focus on SPA route change, failed submit, and row deletion, and use platform or existing dialog focus restoration.
 - Never encode meaning by color alone; preserve content and operation under enlarged text and narrow reflow without hiding essential controls.

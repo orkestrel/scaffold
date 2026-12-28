@@ -724,4 +724,4 @@ Before any row of the following table, work the ladder in [bootstrap-reference.m
 | File, as a dropzone                                    | The visible input as the path that needs no drag |
 | A data grid or a tree                                  | APG grid, APG tree view                          |
 
-Take skeletons from [components.md](components.md) → Placeholder (skeletons): Bootstrap ships them.
+Take skeletons from [signals.md](signals.md) → Placeholder: Bootstrap ships them.
