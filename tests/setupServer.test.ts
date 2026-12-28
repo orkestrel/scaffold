@@ -4250,7 +4250,7 @@ describe('remaining server setup exports', () => {
 		expect(existsSync(join(SKILL_MATRIX_ROOT, 'lists.md'))).toBe(true)
 		expect(existsSync(join(SKILL_MATRIX_ROOT, 'places.md'))).toBe(true)
 		expect(existsSync(join(WORKSPACE_ROOT, SKILL_RESOLVE_SCRIPT))).toBe(true)
-		expect(INPUTS_ANSWERS).toHaveLength(18)
+		expect(INPUTS_ANSWERS).toHaveLength(19)
 		expect(INPUTS_UNLISTED_VALUES).toStrictEqual(['refused', 'stated', 'free'])
 		expect(INPUTS_PLACES).toStrictEqual(['form', 'bar', 'cell'])
 		expect(INPUTS_CHOICE_COUNTS).toStrictEqual([0, 1, 2, 3, 4, 5, 7, 8, 14, 15])

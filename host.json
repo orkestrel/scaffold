@@ -100,7 +100,7 @@
 			"storage": "agents/skills/enterprise-bootstrap/references/inputs.md",
 			"destination": ".agents/skills/enterprise-bootstrap/references/inputs.md",
 			"executable": false,
-			"digest": "61ce87b59ed0fac874b1e87ad43b96ada63730e824b8544b54fac3877c682908"
+			"digest": "6e0c32210779d3d0a37cafc683ba17e8c6464d18b4c7d63bc85060a96e4d9f1c"
 		},
 		{
 			"storage": "agents/skills/enterprise-bootstrap/references/inspection.md",
@@ -1786,5 +1786,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "1b8d5c2039f921bcb8b5523a43d64131dc186cfd0bfbb33b532e843397b9b932"
+	"digest": "efa083ece5c6c2c055f1e3208df6f827e4f0041b5b4060a287d20e97f2841141"
 }

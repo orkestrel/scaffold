@@ -9709,6 +9709,7 @@ export const SKILL_RESOLVE_SCRIPT = '.agents/skills/enterprise-bootstrap/scripts
 export const INPUTS_ANSWERS = Object.freeze([
 	'text',
 	'email',
+	'emails',
 	'phone',
 	'url',
 	'search',
@@ -9818,11 +9819,16 @@ export interface SkillDefaultEntry {
 export function buildInputsSubjects(): readonly MatrixSubject[] {
 	return [
 		...buildMatrixSubjects({
-			answer: ['text', 'email', 'phone', 'url', 'digits'],
+			answer: ['text', 'email', 'digits'],
+			own: [true, false],
+			account: [true, false],
+		}),
+		...buildMatrixSubjects({
+			answer: ['phone', 'url'],
 			own: [true, false],
 		}),
 		...buildMatrixSubjects({
-			answer: ['search', 'code', 'prose', 'formatted', 'color', 'files'],
+			answer: ['emails', 'search', 'code', 'prose', 'formatted', 'color', 'files'],
 		}),
 		...buildMatrixSubjects({
 			answer: ['secret'],
