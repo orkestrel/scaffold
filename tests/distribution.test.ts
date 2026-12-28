@@ -424,6 +424,7 @@ describe('installed package consumer', () => {
 			'.agents/skills/enterprise-bootstrap/references/frontend-design.md',
 			'.agents/skills/enterprise-bootstrap/references/inputs.md',
 			'.agents/skills/enterprise-bootstrap/references/inspection.md',
+			'.agents/skills/enterprise-bootstrap/references/overlays.md',
 			'.agents/skills/enterprise-bootstrap/references/patterns.md',
 			'.agents/skills/enterprise-bootstrap/references/responsive-layout.md',
 			'.agents/skills/enterprise-bootstrap/references/utilities.md',

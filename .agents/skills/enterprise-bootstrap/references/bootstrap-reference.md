@@ -806,17 +806,19 @@ Blocking errors are never toasts. Keep the acting verb consistent across the flo
 
 ### Destructive actions
 
-Match friction to reversibility × blast radius:
+Take the surface of the question from [overlays.md](overlays.md) → Resolve each surface: an undo, a modal, or no question. Where it returns a modal, follow these rules:
 
-1. **Undo** (soft-delete + toast with Undo) for reversible, low-stakes, frequent actions. Prefer making actions undoable over interrupting them.
-2. **Confirm dialog** for irreversible-but-scoped operations. Restate the specific consequence ("This permanently deletes 3 invoices"), verb-labeled buttons ("Delete invoices" / "Cancel" — never Yes/No), destructive action visually separated from safe; `alertdialog` semantics; focus lands on the safe action for a compact confirmation, or a static top heading when focusing an action would scroll the consequences out of view.
-3. **Type-to-confirm** (type the entity name) only for high-blast-radius irreversible operations — delete an org, drop a dataset.
+- Restate the specific consequence ("This permanently deletes 3 invoices").
+- Label each button with its verb ("Delete invoices" and "Cancel"). Refuse "Yes" and "No".
+- Separate the destructive action from the safe one, and write `alertdialog` semantics.
+- Put the focus on the safe action. Where that focus scrolls the consequence out of view, put it on a static top heading.
+- Require the reader to type the name of the entity only where the loss reaches past one record, such as the delete of an organization or of a dataset.
 
 Keep action rank separate from consequence. A row-level destructive action can use a measured
-quiet treatment; emphasize the final destructive commit where the ladder makes it the decision.
+quiet treatment; emphasize the final destructive commit where the reader decides it.
 Do not make every row's delete button compete with the page's primary action.
 
-Do not type-gate a single-row delete; do not one-tap a tenant wipe. Confirm only where this ladder calls for it — a confirmation on every action gets clicked through.
+Refuse the typed name on the delete of one row. Refuse one press for the delete of a tenant.
 
 **Neutralize a disabled destructive control.** `btn-danger` at full saturation reads as armed whatever the `disabled` attribute says, and the contrast exemption for disabled controls does not excuse it. While the action is unavailable, drop to the neutral or outline `btn-*` class (or let the disabled state mute the fill) so the color stops promising an action, and say _why_ it is unavailable in text the assistive layer reaches: `aria-describedby` pointing at the reason, with `title` only as the pointer-user convenience on top. Never use `title` alone — it never reaches a keyboard or screen-reader user, and it disappears on touch.
 

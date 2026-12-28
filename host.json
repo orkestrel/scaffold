@@ -64,7 +64,7 @@
 			"storage": "agents/skills/enterprise-bootstrap/SKILL.md",
 			"destination": ".agents/skills/enterprise-bootstrap/SKILL.md",
 			"executable": false,
-			"digest": "deb3ca4a8410f8e44cd6c3176baf5730ecafc13b522e4647f843e448c357ea08"
+			"digest": "e7c1d97b86cdc891904e82010fd302be518ade80adb18d74e34f05c2d2e4b76a"
 		},
 		{
 			"storage": "agents/skills/enterprise-bootstrap/agents/openai.yaml",
@@ -76,7 +76,7 @@
 			"storage": "agents/skills/enterprise-bootstrap/references/bootstrap-reference.md",
 			"destination": ".agents/skills/enterprise-bootstrap/references/bootstrap-reference.md",
 			"executable": false,
-			"digest": "5fe9a1fc675fa566e44816cedf0a8421f387a5276409000ea20c98c876e3ac80"
+			"digest": "42c81e45bce8bb268e82753f94a6008656d7fed5bba2c36716caa0cc313dd10f"
 		},
 		{
 			"storage": "agents/skills/enterprise-bootstrap/references/color-modes.md",
@@ -88,13 +88,13 @@
 			"storage": "agents/skills/enterprise-bootstrap/references/components.md",
 			"destination": ".agents/skills/enterprise-bootstrap/references/components.md",
 			"executable": false,
-			"digest": "44df5197ebc46b824d252532e2893288d73cd860cca944dfaa51b7561c521236"
+			"digest": "fe595b9667f896ca1a40d3cb6a6a489d73ec4a640bf3a0226e09bbad91d37a20"
 		},
 		{
 			"storage": "agents/skills/enterprise-bootstrap/references/frontend-design.md",
 			"destination": ".agents/skills/enterprise-bootstrap/references/frontend-design.md",
 			"executable": false,
-			"digest": "758a87d744e632d0789f6b7175f5eb7496961640dc80886eaa70e28e7e4f2bca"
+			"digest": "1593ff63dc05c296d77ab84f443634c637924f2a0c357e39bf59a7d8724e33d0"
 		},
 		{
 			"storage": "agents/skills/enterprise-bootstrap/references/inputs.md",
@@ -109,10 +109,16 @@
 			"digest": "c732c1bd52090b9aef12787d4cc594fa9392005b90ad355489577679687d8e3a"
 		},
 		{
+			"storage": "agents/skills/enterprise-bootstrap/references/overlays.md",
+			"destination": ".agents/skills/enterprise-bootstrap/references/overlays.md",
+			"executable": false,
+			"digest": "24d4512d077c763879a89b3625392aa1b222ede5db5b5c27514427e44559962a"
+		},
+		{
 			"storage": "agents/skills/enterprise-bootstrap/references/patterns.md",
 			"destination": ".agents/skills/enterprise-bootstrap/references/patterns.md",
 			"executable": false,
-			"digest": "f11731b95bb3549bc718470c78f3d6bcc17328a35f60cfbf6cacdac88adf483e"
+			"digest": "a8c363f1f03c6092e86115add0ad72816d5cbb2d6befaad15ee6532503d273eb"
 		},
 		{
 			"storage": "agents/skills/enterprise-bootstrap/references/responsive-layout.md",
@@ -1762,5 +1768,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "b0ac389a0b8cc2ee8c2959419ea906878e79db8eee8126f755eb4c87eda1c6ec"
+	"digest": "2cfdc94581bbdfc38306b0e715cff1751730a8e495a381017a2a0e2d8e4ec77e"
 }

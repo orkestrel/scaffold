@@ -15,7 +15,7 @@ Detailed action hierarchy, surface contrast, layout density, state feedback, for
 - Choose action rank before hue; do not make every action solid or every destructive action dominant.
 - Use outline or link-style controls only when text, boundary or state cue, and focus clear contrast bars on actual surfaces; switch to a measured solid variant when quieter treatments fail.
 - Never use an inert button as decoration; draw a textless status mark as an icon glyph rather than an empty badge ([components.md](components.md) → Badge).
-- Re-measure fills under opacity, overlays, or skins, and keep the destructive confirmation ladder from [bootstrap-reference.md](bootstrap-reference.md) → Destructive actions.
+- Re-measure fills under opacity, overlays, or skins, and keep the rules of a destructive question from [bootstrap-reference.md](bootstrap-reference.md) → Destructive actions.
 
 ## Surfaces, color, and contrast
 
@@ -48,8 +48,8 @@ Take [responsive-layout.md](responsive-layout.md) as the layout contract. Preser
 
 - Ship ideal, empty, loading, partial, and error states on every data surface inside the feature cycle ([bootstrap-reference.md](bootstrap-reference.md) → The data states, Feedback discipline).
 - Separate first-use empty (create or import action, no inert chrome) from filtered-empty (preserve active filters and clear path); keep context on errors with recovery and never fabricate progress.
-- Build blocking decisions on native `<dialog>` unless the workspace already uses Bootstrap modals, dressing the interior with Bootstrap components ([components.md](components.md) → Modal).
-- Prefer undo for reversible actions; apply interruption and confirmation friction from [bootstrap-reference.md](bootstrap-reference.md) → Destructive actions.
+- Resolve each content that opens over the page, folds in it, or asks before an action by [overlays.md](overlays.md) → Resolve each surface, and write the surface that it returns.
+- Word a question by [bootstrap-reference.md](bootstrap-reference.md) → Destructive actions.
 
 ## Forms
 

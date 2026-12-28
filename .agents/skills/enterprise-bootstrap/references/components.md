@@ -7,7 +7,8 @@
 ## Contents
 
 - [Component list](#complete-component-list) — layout, content, form components
-- Markup: [Accordion](#accordion) · [Alerts](#alerts) · [Badge](#badge) · [Breadcrumb](#breadcrumb) · [Buttons](#buttons) · [Button group](#button-group) · [Card](#card) · [Carousel](#carousel) · [Close button](#close-button) · [Collapse](#collapse) · [Dropdown](#dropdown) · [List group](#list-group) · [Modal](#modal) · [Navbar](#navbar) · [Navs & tabs](#navs--tabs) · [Offcanvas](#offcanvas) · [Pagination](#pagination) · [Placeholder](#placeholder-skeletons) · [Popover](#popover-requires-popperjs) · [Progress](#progress) · [Scrollspy](#scrollspy) · [Spinners](#spinners) · [Tables](#tables) · [Toasts](#toasts) · [Tooltip](#tooltip-requires-popperjs)
+- Markup: [Accordion](#accordion) · [Alerts](#alerts) · [Badge](#badge) · [Breadcrumb](#breadcrumb) · [Buttons](#buttons) · [Button group](#button-group) · [Card](#card) · [Carousel](#carousel) · [Close button](#close-button) · [List group](#list-group) · [Navbar](#navbar) · [Navs & tabs](#navs--tabs) · [Pagination](#pagination) · [Placeholder](#placeholder-skeletons) · [Progress](#progress) · [Scrollspy](#scrollspy) · [Spinners](#spinners) · [Tables](#tables) · [Toasts](#toasts)
+- Collapse, dropdown, modal, offcanvas, popover, and tooltip: [overlays.md](overlays.md) → The catalog
 - [JavaScript initialization](#javascript-initialization) — which components need JS, which auto-init
 - [Icons](#icons) — icon sourcing, status glyph marks
 - [Enterprise notes](#enterprise-notes-components) — choosing components, forms, selection fills, navigation, theming
@@ -328,69 +329,6 @@ Use `card` only where a group earns containment; try spacing and a surface chang
 <button type="button" class="btn-close" data-bs-theme="dark" aria-label="Close"></button>
 ```
 
-### Collapse
-
-```html
-<p>
-	<button
-		class="btn btn-primary"
-		type="button"
-		data-bs-toggle="collapse"
-		data-bs-target="#collapseExample"
-		aria-expanded="false"
-		aria-controls="collapseExample"
-	>
-		Toggle
-	</button>
-</p>
-<div class="collapse" id="collapseExample">
-	<div class="card card-body">Content here.</div>
-</div>
-```
-
-Multiple targets: give each panel `.multi-collapse` and point separate triggers at each id (or one trigger at a shared selector). The trigger button IS the disclosure pattern: `aria-expanded` + `aria-controls`, Enter/Space toggles — nothing more needed.
-
-### Dropdown
-
-```html
-<div class="dropdown">
-	<button
-		class="btn btn-secondary dropdown-toggle"
-		type="button"
-		data-bs-toggle="dropdown"
-		aria-expanded="false"
-	>
-		Dropdown button
-	</button>
-	<ul class="dropdown-menu">
-		<li><a class="dropdown-item" href="#">Action</a></li>
-		<li><a class="dropdown-item" href="#">Another action</a></li>
-		<li><hr class="dropdown-divider" /></li>
-		<li><a class="dropdown-item" href="#">Something else</a></li>
-	</ul>
-</div>
-
-<!-- Directions: wrap in .btn-group with .dropup / .dropend / .dropstart -->
-
-<ul class="dropdown-menu dropdown-menu-end">
-	Right-aligned
-</ul>
-<ul class="dropdown-menu">
-	<li><h6 class="dropdown-header">Header</h6></li>
-	<li><span class="dropdown-item-text">Text</span></li>
-	<li><a class="dropdown-item active" aria-current="true" href="#">Active</a></li>
-	<li><a class="dropdown-item disabled" aria-disabled="true">Disabled</a></li>
-</ul>
-
-<div class="dropdown-menu p-4">
-	<form>Form content</form>
-</div>
-```
-
-`.dropdown-menu-dark` is deprecated — use `data-bs-theme="dark"` on the menu or an ancestor. Dropdowns have full keyboard support (arrows, Esc) built in. A dropdown is a **command menu** — for choosing a form value use `.form-select`, never a styled dropdown pretending to be an input.
-
-A menu is a floating surface, not only a list of links: give it `dropdown-header` sections, a `dropdown-divider`, an icon, and a `small text-body-secondary` line under a `fw-semibold` label inside each `dropdown-item`, or a `row` of columns in a `p-3` menu, while keeping `dropdown-item` semantics on every choice.
-
 ### List Group
 
 ```html
@@ -436,73 +374,6 @@ A menu is a floating surface, not only a list of links: give it `dropdown-header
 ```
 
 (The `list-group-checkable` / `list-group-item-check` classes seen in Bootstrap's _examples gallery_ are custom CSS, not core — do not ship them without their styles.)
-
-### Modal
-
-Keep width bounded and all actions vertically reachable on short viewports and enlarged text.
-Use `modal-fullscreen-*-down` only with Bootstrap modal markup; a native `<dialog>` needs its own
-measured sizing contract. Keep row-action dialogs outside table overflow ancestors.
-
-**Build a blocking dialog on the native `<dialog>`.** `showModal()` brings focus containment, Esc, an inert background, and top-layer stacking from the platform — nothing to construct, nothing to dispose when the view unmounts, and no JS instance for a virtual-DOM framework to fight with over the same nodes. Leave the element itself unpainted and put Bootstrap chrome inside it:
-
-```html
-<dialog class="p-0 border-0 bg-transparent" role="alertdialog" aria-labelledby="confirmHeading">
-	<div class="card shadow">
-		<div class="card-header">
-			<h2 id="confirmHeading" class="h5 mb-0">Delete invoice</h2>
-		</div>
-		<div class="card-body">
-			<p class="card-text mb-0">This permanently deletes INV-1042.</p>
-		</div>
-		<div class="card-footer d-flex flex-wrap justify-content-end gap-2">
-			<button type="button" class="btn btn-secondary">Keep</button>
-			<button type="button" class="btn btn-danger">Delete invoice</button>
-		</div>
-	</div>
-</dialog>
-```
-
-`role="alertdialog"` for a destructive confirm, `role="dialog"` otherwise; `aria-labelledby` points at the heading. The element's own `close` event is where the host clears the state that opened it, so Esc and the buttons all close by one path. The scrim is the UA's `::backdrop`, which no Bootstrap class touches — restyling it requires the custom-CSS tier.
-
-Bootstrap's `.modal` is the answer when the project already drives its dialogs through Bootstrap's JS:
-
-```html
-<div
-	class="modal fade"
-	id="exampleModal"
-	tabindex="-1"
-	aria-labelledby="exampleModalLabel"
-	aria-hidden="true"
->
-	<div class="modal-dialog">
-		<div class="modal-content">
-			<div class="modal-header">
-				<h1 class="modal-title fs-5" id="exampleModalLabel">Title</h1>
-				<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-			</div>
-			<div class="modal-body">Body</div>
-			<div class="modal-footer">
-				<button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-				<button type="button" class="btn btn-primary">Save changes</button>
-			</div>
-		</div>
-	</div>
-</div>
-
-<div class="modal-dialog modal-dialog-scrollable">Scrollable body</div>
-<div class="modal-dialog modal-dialog-centered">Centered vertically</div>
-<div class="modal-dialog modal-sm">Small</div>
-<div class="modal-dialog modal-lg">Large</div>
-<div class="modal-dialog modal-xl">Extra large</div>
-<div class="modal-dialog modal-fullscreen">Fullscreen</div>
-<div class="modal-dialog modal-fullscreen-sm-down">Fullscreen below sm</div>
-
-<div class="modal" data-bs-backdrop="static" data-bs-keyboard="false">
-	Static backdrop (blocks click-outside / Esc dismiss)
-</div>
-```
-
-Bootstrap's modal enforces focus, adds `role="dialog"`/`aria-modal="true"`, closes on Esc, and returns focus to the trigger. One modal at a time — nesting is unsupported; if a flow needs a second layer, redesign it. In SPAs, `dispose()` the instance on unmount ([bootstrap-reference.md](bootstrap-reference.md) → JavaScript lifecycle).
 
 ### Navbar
 
@@ -633,47 +504,6 @@ Real switchable tab panels (JS-driven — buttons, not scroll anchors):
 </div>
 ```
 
-### Offcanvas
-
-Take narrow/inline thresholds, trigger parity, and open-resize-close tests from
-[responsive-layout.md](responsive-layout.md#handle-navigation-and-overlays). Match trigger and panel
-breakpoints; do not leave a hidden focus trap or scroll lock after expansion.
-
-```html
-<button
-	class="btn btn-primary"
-	type="button"
-	data-bs-toggle="offcanvas"
-	data-bs-target="#offcanvasExample"
->
-	Launch
-</button>
-
-<div
-	class="offcanvas offcanvas-start"
-	tabindex="-1"
-	id="offcanvasExample"
-	aria-labelledby="offcanvasExampleLabel"
->
-	<div class="offcanvas-header">
-		<h5 class="offcanvas-title" id="offcanvasExampleLabel">Offcanvas</h5>
-		<button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
-	</div>
-	<div class="offcanvas-body">Body content</div>
-</div>
-
-<div class="offcanvas offcanvas-top">Top</div>
-<div class="offcanvas offcanvas-bottom">Bottom</div>
-<div class="offcanvas offcanvas-start">Left/start</div>
-<div class="offcanvas offcanvas-end">Right/end</div>
-
-<div class="offcanvas offcanvas-start" data-bs-scroll="true" data-bs-backdrop="false">
-	No backdrop, body still scrolls
-</div>
-```
-
-**Responsive offcanvas** — the canonical sidebar-that-becomes-a-drawer: replace `.offcanvas` with `.offcanvas-{sm|md|lg|xl|xxl}`. Content renders **inline above** that breakpoint and as an **offcanvas below** it. Close buttons inside a responsive offcanvas need an explicit `data-bs-target`. Always set `aria-labelledby` (it is conceptually a dialog; `role="dialog"` is added by JS). Width/height through `--bs-offcanvas-width` (400px) / `--bs-offcanvas-height` (30vh). Full app-shell pattern: [bootstrap-reference.md](bootstrap-reference.md) → App shell.
-
 ### Pagination
 
 On narrow screens, retain the current page and previous/next controls; reduce numbered links
@@ -722,33 +552,6 @@ when the presentation changes.
 ```
 
 Always wrap skeletons in `aria-hidden="true"` — they are visual scaffolding, not content. Size a placeholder with `col-*` or a shipped width utility; a skeleton width is a layout decision, not a runtime value, so it never takes a `style` attribute. Skeleton-vs-spinner decision rules: [bootstrap-reference.md](bootstrap-reference.md) → The data states.
-
-### Popover (Requires Popper.js)
-
-```html
-<button
-	type="button"
-	class="btn btn-lg btn-danger"
-	data-bs-toggle="popover"
-	data-bs-title="Popover title"
-	data-bs-content="And here's some amazing content."
->
-	Click to toggle popover
-</button>
-
-<button
-	type="button"
-	class="btn btn-secondary"
-	data-bs-container="body"
-	data-bs-toggle="popover"
-	data-bs-placement="top"
-	data-bs-content="Top popover"
->
-	Popover on top
-</button>
-```
-
-Popovers are **opt-in**: they do nothing until initialized in JS (see [JavaScript initialization](#javascript-initialization)). Only attach them to focusable elements; wrap disabled elements in a `<span tabindex="0">`. `data-bs-html="true"` renders untrusted content as unescaped HTML.
 
 ### Progress
 
@@ -955,33 +758,6 @@ Combine structural modifiers as needed; choose color variants separately:
 
 Toasts are **opt-in** — hidden until `.show()` is called (or shown through a trigger). Keep the container in the DOM before showing so the live region announces. Use `role="status"`/`aria-live="polite"` for confirmations; reserve `role="alert"`/`assertive` for urgent messages. Errors requiring action are never toasts — see [bootstrap-reference.md](bootstrap-reference.md) → Feedback discipline.
 
-### Tooltip (Requires Popper.js)
-
-```html
-<button
-	type="button"
-	class="btn btn-secondary"
-	data-bs-toggle="tooltip"
-	data-bs-placement="top"
-	data-bs-title="Tooltip on top"
->
-	Tooltip on top
-</button>
-<!-- data-bs-placement: top | right | bottom | left (auto-flipped in RTL) -->
-
-<button
-	type="button"
-	class="btn btn-secondary"
-	data-bs-toggle="tooltip"
-	data-bs-html="true"
-	data-bs-title="<em>Tooltip</em> <u>with</u> <b>HTML</b>"
->
-	Tooltip with HTML
-</button>
-```
-
-Tooltips are **opt-in** (JS init required; see [JavaScript initialization](#javascript-initialization)). Only attach to focusable elements so keyboard users can trigger them; never put essential information _only_ in a tooltip, and never report form errors through a tooltip. `data-bs-html` renders untrusted content as unescaped HTML.
-
 ## JavaScript Initialization
 
 Data-attribute components (modal, collapse, dropdown, offcanvas, tab, alert dismiss) work from markup alone. **Tooltips and popovers do not** — they must be constructed; **toasts** stay hidden until shown:
@@ -1035,11 +811,10 @@ For a textless status mark — a dot, tick, ring, or pulse — use a glyph rathe
 | App sidebar navigation                         | Responsive `offcanvas-{bp}` + `nav`                                        | Hand-rolled drawer JS                          |
 | Structured groups                              | `card` with `card-header` / `card-body` / `card-footer`                    | Ad-hoc bordered `div`s with mismatched padding |
 | Ordered instructions / schemas                 | `list-group` / `list-group-numbered`                                       | Unstyled paragraphs pretending to be steps     |
-| Long documentation in-product                  | `accordion` or scrollable `modal`                                          | One infinite tinted card stack                 |
+| Long documentation in-product                  | `accordion`                                                                | One infinite tinted card stack                 |
 | Dense data                                     | `table` + `table-responsive` (+ `table-sm` when appropriate)               | Non-semantic grids of text                     |
 | Choosing a form value                          | `form-select` (or native input)                                            | A `dropdown` menu posing as an input           |
-| Confirmations / focused tasks                  | native `<dialog>` with header, body, footer actions                        | Nested modals                                  |
-| Secondary filters on small screens             | `offcanvas`                                                                | Permanent wide sidebars that crush content     |
+| Content over the page, or folded in it         | The surface that [overlays.md](overlays.md) → Resolve each surface returns | A surface picked without a row                 |
 | Transient success feedback                     | `toast`                                                                    | `alert()`; toasts for errors                   |
 | Loading a known layout                         | `placeholder` skeleton                                                     | Layout-collapsing centered spinner             |
 
@@ -1067,7 +842,7 @@ to every selection widget.
 ### Navigation & overlays
 
 - Active nav items need `aria-current="page"` (or `aria-selected="true"` for tabs).
-- Modals and offcanvas: set `aria-labelledby`; Bootstrap traps focus and restores it on close — do not fight it; `dispose()` instances when the host unmounts in SPAs.
+- Take the labels, the focus, and the disposal of a modal or an offcanvas from [overlays.md](overlays.md) → The catalog.
 - Icon-only controls always need an accessible name (`aria-label` or visually-hidden text) and a target meeting the floor in [bootstrap-reference.md](bootstrap-reference.md) → WCAG 2.2 requirements for app UI.
 
 ### Theming

@@ -65,7 +65,7 @@ removal to form controls or accessible names.
 Give each active task region at most one dominant action. Make secondary actions clear but quieter,
 and tertiary actions discoverable without competing. Destructive describes consequence, not rank:
 keep a row-level delete quiet; give the final destructive commit the strong danger treatment when
-the confirmation ladder calls for one. Take implementations from [SKILL.md](../SKILL.md) →
+[overlays.md](overlays.md) returns a question for it. Take implementations from [SKILL.md](../SKILL.md) →
 Hierarchy & actions; a readable outline is not forbidden, and a solid fill is not proof of contrast.
 
 ### Space, grouping, and width
