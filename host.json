@@ -100,7 +100,7 @@
 			"storage": "agents/skills/enterprise-bootstrap/references/inputs.md",
 			"destination": ".agents/skills/enterprise-bootstrap/references/inputs.md",
 			"executable": false,
-			"digest": "e4557b53e740befd06b37eeb3ff26d06562165b9d75e731b896b650286655fcb"
+			"digest": "5542338b73e9d3cd394c13799b46a69817587c1f743b6441463a662eef4533f9"
 		},
 		{
 			"storage": "agents/skills/enterprise-bootstrap/references/inspection.md",
@@ -112,13 +112,13 @@
 			"storage": "agents/skills/enterprise-bootstrap/references/lists.md",
 			"destination": ".agents/skills/enterprise-bootstrap/references/lists.md",
 			"executable": false,
-			"digest": "6afa53f07293bad2a32c4d1c7aaeb8289f6d0cb05427976d21b37acf55131512"
+			"digest": "8ed6d59557c5229488dea3ac2f9b4970acbebd57daf7b200462a9774d1414927"
 		},
 		{
 			"storage": "agents/skills/enterprise-bootstrap/references/overlays.md",
 			"destination": ".agents/skills/enterprise-bootstrap/references/overlays.md",
 			"executable": false,
-			"digest": "a8fa10743d065436ed52f14ff4bb53aa7d09beb574767d25816e2ef051ad800e"
+			"digest": "f230659d23cab09c49ff3513ca5a8d2699cd11bac637368a6330ed91e934ec7b"
 		},
 		{
 			"storage": "agents/skills/enterprise-bootstrap/references/patterns.md",
@@ -1786,5 +1786,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "e6184133be55b4ba7a8b0553c6f46cb939d7f0e402aaa0ebe9e791d24b5c82f7"
+	"digest": "bb2d02174f3acf7ffd4f5e3cd5990db32656380affc82f61939321b6ca47ccae"
 }

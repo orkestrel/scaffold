@@ -6,7 +6,7 @@ Which part shows this content over, or in place in, the page, given the facts of
 
 Resolve every content before its markup. Never open a part over the page without a row.
 
-1. Split a content of several kinds into one content for each kind, such as a record and the actions on it. Where the task asks for a question before an action and for a way to take the same action back, resolve two questions: one with `loss=final` for the question, and one with `loss=undone` for the way back.
+1. Split a content of several kinds into one content for each kind, such as a record and the actions on it. Where the task asks that one slip runs no action and also that the same action can be taken back, resolve two questions, and write both parts: one with `loss=final` for the question, and one with `loss=undone` for the way back.
 2. Read each fact from the task by the `from` cell of its row under [Axes](#axes). Leave out a fact that the task does not state.
 3. Run the script with this file and one `--fact NAME=VALUE` for each fact that you read. Take its flags and its exit codes from [SKILL.md](../SKILL.md).
 4. When the script names an absent fact and a person can answer, ask one question that names every absent fact and its values. When nobody can answer, pass the value that the task supports best and list that fact in the report as assumed. Never pass a value without listing it. Run the script again.

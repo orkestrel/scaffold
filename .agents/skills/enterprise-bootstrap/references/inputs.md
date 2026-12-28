@@ -232,7 +232,7 @@ Each heading gives the markup of one control, its **Looks** (ways to draw that o
 ### Editor
 
 ```html
-<span class="form-label" id="reply-label">Reply</span>
+<span class="form-label d-block" id="reply-label">Reply</span>
 <div class="card" role="group" aria-labelledby="reply-label">
 	<div
 		class="card-header d-flex gap-1 p-1"
@@ -333,7 +333,7 @@ Each heading gives the markup of one control, its **Looks** (ways to draw that o
 
 ```html
 <fieldset>
-	<legend class="form-label fs-6">Rate per pallet in EUR</legend>
+	<legend class="form-label fs-6 float-none">Rate per pallet in EUR</legend>
 	<div class="input-group">
 		<input
 			type="number"
@@ -402,7 +402,7 @@ Each heading gives the markup of one control, its **Looks** (ways to draw that o
 
 ```html
 <fieldset>
-	<legend class="form-label fs-6">Berth window</legend>
+	<legend class="form-label fs-6 float-none">Berth window</legend>
 	<div class="row g-2">
 		<div class="col-sm-6">
 			<label for="window-start" class="form-label">Start</label>
@@ -486,12 +486,14 @@ Each heading gives the markup of one control, its **Looks** (ways to draw that o
 </div>
 ```
 
+- In a table cell, keep `form-check form-switch mb-0` around the input, and write an `aria-label` that names the record in the place of the `label`. An input outside `form-switch` draws as a checkbox.
+
 **States.** `busy` while the change is in flight. Revert the switch visibly when the change fails.
 
 ### Segmented
 
 ```html
-<span class="form-label" id="service-label">Service level</span>
+<span class="form-label d-block" id="service-label">Service level</span>
 <div class="d-flex flex-wrap gap-2" role="radiogroup" aria-labelledby="service-label">
 	<input type="radio" class="btn-check" name="service" id="service-standard" value="standard" />
 	<label class="btn btn-outline-secondary flex-fill" for="service-standard">Standard</label>
@@ -511,7 +513,7 @@ Each heading gives the markup of one control, its **Looks** (ways to draw that o
 
 ```html
 <fieldset>
-	<legend class="form-label fs-6">Billing cycle</legend>
+	<legend class="form-label fs-6 float-none">Billing cycle</legend>
 	<div class="form-check">
 		<input class="form-check-input" type="radio" name="cycle" id="cycle-monthly" value="monthly" />
 		<label class="form-check-label" for="cycle-monthly">Monthly</label>
@@ -523,7 +525,7 @@ Each heading gives the markup of one control, its **Looks** (ways to draw that o
 </fieldset>
 ```
 
-- Give each `legend` `form-label fs-6`. Bootstrap draws a bare `legend` at heading size, beside field labels at text size.
+- Give each `legend` `form-label fs-6 float-none`, and each `span` that labels a group `form-label d-block`. Bootstrap floats a bare `legend` and draws it at heading size, and gives an inline `span` no margin.
 - Put the sentence that an option carries under its label, inside the `form-check`.
 
 **Looks.**
@@ -620,7 +622,7 @@ Each heading gives the markup of one control, its **Looks** (ways to draw that o
 
 ```html
 <fieldset>
-	<legend class="form-label fs-6">Notify me about</legend>
+	<legend class="form-label fs-6 float-none">Notify me about</legend>
 	<div class="form-check">
 		<input
 			class="form-check-input"
