@@ -136,7 +136,7 @@
 			"storage": "agents/skills/enterprise-bootstrap/references/signals.md",
 			"destination": ".agents/skills/enterprise-bootstrap/references/signals.md",
 			"executable": false,
-			"digest": "50b294d9a94b60a7173d1a1dfe77a9eeab34db18067a19efc8b625fe99ada95c"
+			"digest": "22f4664836c5e12a49b3e237d1cbcd3abecabbd87267c3f977bc35cbc1a68089"
 		},
 		{
 			"storage": "agents/skills/enterprise-bootstrap/references/utilities.md",
@@ -1780,5 +1780,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "d16b25b5d654afe573b80fd66276ccb655c8610a87901f6f1737d0c6c2749f58"
+	"digest": "f7d743c856ebdf6de9ba8dab8a6ceeadf61d4772515abb707a516f28f3ec3ff7"
 }
