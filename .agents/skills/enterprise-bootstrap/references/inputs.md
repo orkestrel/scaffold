@@ -14,10 +14,10 @@ Resolve every question before its markup. Never pick a control without a row.
 6. When the script prints `refused` as the control, write no control and follow the printed `why`.
 7. When the script refuses a fact or finds no row, correct the facts that the message names and run it again.
 
-The following command resolves a choice among 3 listed service levels of a shipment record.
+The following command resolves a choice among 3 listed service levels of short names of a shipment record.
 
 ```sh
-node .agents/skills/enterprise-bootstrap/scripts/resolve.ts .agents/skills/enterprise-bootstrap/references/inputs.md --fact answer=choice --fact count=3 --fact longest=9 --fact multiple=false --fact own=false
+node .agents/skills/enterprise-bootstrap/scripts/resolve.ts .agents/skills/enterprise-bootstrap/references/inputs.md --fact answer=choice --fact count=3 --fact longest=6 --fact multiple=false --fact own=false
 ```
 
 ## Reading
@@ -94,8 +94,10 @@ node .agents/skills/enterprise-bootstrap/scripts/resolve.ts .agents/skills/enter
 | inputs-22 | files     |       |         |          |          |         |       |         |       |        | file         | shipped    | label  | file           |           | The file field is the path that needs no drag.                                                                                                | holds |       |
 | inputs-23 | flag      |       |         |          |          |         |       | false   |       |        | checkbox     | shipped    | label  | checkbox       |           | A statement that waits for the submit takes a checkbox.                                                                                       | holds |       |
 | inputs-24 | flag      |       |         |          |          |         |       | true    |       |        | switch       | shipped    | label  | checkbox       |           | A change that applies at the press takes the switch role.                                                                                     | holds |       |
-| inputs-25 | choice    | 2..3  | <= 18   | false    | not free | false   | form  |         |       |        | segmented    | composed   | named  | radio          |           | 2 or 3 short options stand in view as buttons that wrap (ruling of 2026-12-28).                                                               | holds |       |
-| inputs-26 | choice    | 2..3  | > 18    | false    | not free | false   | form  |         |       |        | radios       | shipped    | legend | radio          |           | A label over 18 characters, or one that carries a sentence, needs the width of a row.                                                         | holds |       |
+| inputs-25 | choice    | 2     | <= 11   | false    | not free | false   | form  |         |       |        | segmented    | composed   | named  | radio          |           | One row of a form in a card at 320 px holds 2 buttons with labels of up to 11 characters (Chromium, Bootstrap 5.3.8, 2026-12-28).             | holds |       |
+| inputs-67 | choice    | 3     | <= 6    | false    | not free | false   | form  |         |       |        | segmented    | composed   | named  | radio          |           | One row of a form in a card at 320 px holds 3 buttons with labels of up to 6 characters (Chromium, Bootstrap 5.3.8, 2026-12-28).              | holds |       |
+| inputs-26 | choice    | 2     | > 11    | false    | not free | false   | form  |         |       |        | radios       | shipped    | legend | radio          |           | A button of a longer label, or one that carries a sentence, takes a row of its own.                                                           | holds |       |
+| inputs-68 | choice    | 3     | > 6     | false    | not free | false   | form  |         |       |        | radios       | shipped    | legend | radio          |           | Three longer labels break the buttons into uneven rows.                                                                                       | holds |       |
 | inputs-27 | choice    | 4..7  |         | false    | not free | false   | form  |         |       |        | radios       | shipped    | legend | radio          |           | A legend, 7 radios, and one error line stand 245 px in a view of 320 by 256 CSS px, and 8 stand 271 px (Chromium, 2026-12-28).                | holds |       |
 | inputs-28 | choice    | 2     | <= 15   | false    | not free | false   | bar   |         |       |        | segmented    | composed   | named  | radio          |           | One row of a `btn-group` at 320 px holds 2 labels of up to 15 characters (Chromium, Bootstrap 5.3.8, 2026-12-28).                             | holds |       |
 | inputs-29 | choice    | 3     | <= 8    | false    | not free | false   | bar   |         |       |        | segmented    | composed   | named  | radio          |           | One row of a `btn-group` at 320 px holds 3 labels of up to 8 characters (Chromium, Bootstrap 5.3.8, 2026-12-28).                              | holds |       |
@@ -330,7 +332,7 @@ Each heading gives the markup of one control, its **Looks** (ways to draw that o
 
 ```html
 <fieldset>
-	<legend class="form-label">Rate per pallet in EUR</legend>
+	<legend class="form-label fs-6">Rate per pallet in EUR</legend>
 	<div class="input-group">
 		<input
 			type="number"
@@ -399,7 +401,7 @@ Each heading gives the markup of one control, its **Looks** (ways to draw that o
 
 ```html
 <fieldset>
-	<legend class="form-label">Berth window</legend>
+	<legend class="form-label fs-6">Berth window</legend>
 	<div class="row g-2">
 		<div class="col-sm-6">
 			<label for="window-start" class="form-label">Start</label>
@@ -508,7 +510,7 @@ Each heading gives the markup of one control, its **Looks** (ways to draw that o
 
 ```html
 <fieldset>
-	<legend class="form-label">Billing cycle</legend>
+	<legend class="form-label fs-6">Billing cycle</legend>
 	<div class="form-check">
 		<input class="form-check-input" type="radio" name="cycle" id="cycle-monthly" value="monthly" />
 		<label class="form-check-label" for="cycle-monthly">Monthly</label>
@@ -520,6 +522,7 @@ Each heading gives the markup of one control, its **Looks** (ways to draw that o
 </fieldset>
 ```
 
+- Give each `legend` `form-label fs-6`. Bootstrap draws a bare `legend` at heading size, beside field labels at text size.
 - Put the sentence that an option carries under its label, inside the `form-check`.
 
 **Looks.**
@@ -616,7 +619,7 @@ Each heading gives the markup of one control, its **Looks** (ways to draw that o
 
 ```html
 <fieldset>
-	<legend class="form-label">Notify me about</legend>
+	<legend class="form-label fs-6">Notify me about</legend>
 	<div class="form-check">
 		<input
 			class="form-check-input"

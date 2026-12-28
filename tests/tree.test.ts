@@ -115,11 +115,11 @@ describe('decision matrices under tests/fixtures/matrices', () => {
 			] as const,
 			buildSubjects: buildInputsSubjects,
 			example: {
-				facts: ['answer=choice', 'count=3', 'longest=9', 'multiple=false', 'own=false'],
+				facts: ['answer=choice', 'count=3', 'longest=6', 'multiple=false', 'own=false'],
 				subject: {
 					answer: 'choice',
 					count: 3,
-					longest: 9,
+					longest: 6,
 					multiple: false,
 					unlisted: 'refused',
 					fetched: false,

@@ -9738,7 +9738,7 @@ export const INPUTS_PLACES = Object.freeze(['form', 'bar', 'cell'] as const)
 export const INPUTS_CHOICE_COUNTS = Object.freeze([0, 1, 2, 3, 4, 5, 7, 8, 14, 15] as const)
 
 /** Lists the boundary `longest` label lengths evaluated for `choice` subjects in the `inputs` matrix. */
-export const INPUTS_CHOICE_LENGTHS = Object.freeze([5, 6, 8, 9, 15, 16, 18, 19] as const)
+export const INPUTS_CHOICE_LENGTHS = Object.freeze([5, 6, 7, 8, 9, 11, 12, 15, 16] as const)
 
 /** Lists the `answer` values for which the `inputs` matrix concludes no `autocomplete` value. */
 export const INPUTS_NO_AUTOCOMPLETE_ANSWERS = Object.freeze(['formatted', 'files', 'flag'] as const)

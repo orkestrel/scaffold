@@ -4254,7 +4254,7 @@ describe('remaining server setup exports', () => {
 		expect(INPUTS_UNLISTED_VALUES).toStrictEqual(['refused', 'stated', 'free'])
 		expect(INPUTS_PLACES).toStrictEqual(['form', 'bar', 'cell'])
 		expect(INPUTS_CHOICE_COUNTS).toStrictEqual([0, 1, 2, 3, 4, 5, 7, 8, 14, 15])
-		expect(INPUTS_CHOICE_LENGTHS).toStrictEqual([5, 6, 8, 9, 15, 16, 18, 19])
+		expect(INPUTS_CHOICE_LENGTHS).toStrictEqual([5, 6, 7, 8, 9, 11, 12, 15, 16])
 		expect(INPUTS_NO_AUTOCOMPLETE_ANSWERS).toStrictEqual(['formatted', 'files', 'flag'])
 		expect(OVERLAYS_CONTENTS).toStrictEqual([
 			'name',
