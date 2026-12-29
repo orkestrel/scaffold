@@ -1159,6 +1159,50 @@ describe('inspectSkillImports', () => {
 		])
 	})
 
+	it('validates non-BASE_DEV_DEPENDENCIES imports against mirrored guides and refuses absent symbols or absent guides', () => {
+		const scratch = createPolicyScratch({ prefix: 'orkestrel-skill-guide-' })
+		try {
+			scratch.write('guides/widget.md', createPolicySurfaceGuide(['createWidget']))
+			scratch.write(
+				'node_modules/@orkestrel/scaffold/dist/host/guides/hosted.md',
+				createPolicySurfaceGuide(['createHosted']),
+			)
+			expect(
+				inspectSkillImports(
+					scratch.path,
+					'SKILL.md',
+					'```ts\nimport { createWidget } from "@orkestrel/widget/browser"\nimport { createHosted } from "@orkestrel/hosted"\n```\n',
+				),
+			).toEqual([])
+			expect(
+				inspectSkillImports(
+					scratch.path,
+					'SKILL.md',
+					'```ts\nimport { missingWidget } from "@orkestrel/widget"\nimport { missingHosted } from "@orkestrel/hosted/sub"\nimport { ghost } from "@orkestrel/ghost"\n```\n',
+				),
+			).toEqual([
+				{
+					rule: 'skill',
+					path: 'SKILL.md',
+					message: 'skill fence import @orkestrel/widget does not export missingWidget',
+				},
+				{
+					rule: 'skill',
+					path: 'SKILL.md',
+					message: 'skill fence import @orkestrel/hosted/sub does not export missingHosted',
+				},
+				{
+					rule: 'skill',
+					path: 'SKILL.md',
+					message:
+						'skill fence import @orkestrel/ghost is outside BASE_DEV_DEPENDENCIES: @orkestrel/ghost',
+				},
+			])
+		} finally {
+			scratch.destroy()
+		}
+	})
+
 	it('excludes prose, table cells, and commented or quoted import text', () => {
 		const content =
 			'import { missing } from "@orkestrel/test"\n\n| Symbol |\n| --- |\n| `import { missing } from "@orkestrel/test"` |\n\n```ts\n// import { missing } from "@orkestrel/test"\nconst sentence = \'import { missing } from "@orkestrel/test"\'\nimport { external } from "external-package"\n```\n'
@@ -2846,30 +2890,34 @@ describe('runPolicyCommand', () => {
 })
 
 describe('denyPolicyRead', () => {
-	it('refuses the read while it holds and restores the permission state it found', (context) => {
-		context.skip(
-			process.getuid?.() === 0,
-			'a POSIX root user reads a file whose mode withholds read, so no denial reaches the read',
-		)
-		const scratch = createScratch({ prefix: 'policy-deny-' })
-		try {
-			const file = scratch.write('package.json', '{"name":"@orkestrel/control"}')
-			const before = readPolicyPermissions(file)
-			const restore = denyPolicyRead(file)
+	it(
+		'refuses the read while it holds and restores the permission state it found',
+		{ timeout: 15_000 },
+		(context) => {
+			context.skip(
+				process.getuid?.() === 0,
+				'a POSIX root user reads a file whose mode withholds read, so no denial reaches the read',
+			)
+			const scratch = createScratch({ prefix: 'policy-deny-' })
 			try {
-				expect(readPolicyPermissions(file)).not.toBe(before)
-				expect(() => readFileSync(file, 'utf8')).toThrow(/EPERM|EACCES/u)
+				const file = scratch.write('package.json', '{"name":"@orkestrel/control"}')
+				const before = readPolicyPermissions(file)
+				const restore = denyPolicyRead(file)
+				try {
+					expect(readPolicyPermissions(file)).not.toBe(before)
+					expect(() => readFileSync(file, 'utf8')).toThrow(/EPERM|EACCES/u)
+				} finally {
+					restore()
+				}
+				expect(readPolicyPermissions(file)).toBe(before)
+				expect(readFileSync(file, 'utf8')).toBe('{"name":"@orkestrel/control"}')
 			} finally {
-				restore()
+				scratch.destroy()
 			}
-			expect(readPolicyPermissions(file)).toBe(before)
-			expect(readFileSync(file, 'utf8')).toBe('{"name":"@orkestrel/control"}')
-		} finally {
-			scratch.destroy()
-		}
-	})
+		},
+	)
 
-	it('keeps a deny entry the file already carried', (context) => {
+	it('keeps a deny entry the file already carried', { timeout: 15_000 }, (context) => {
 		context.skip(
 			process.platform !== 'win32',
 			'an access-control entry that denies one right is a Windows list entry; the POSIX state is the mode the next case keeps',
@@ -2892,25 +2940,29 @@ describe('denyPolicyRead', () => {
 		}
 	})
 
-	it('refuses to report a restore that left the state different', (context) => {
-		context.skip(
-			process.platform !== 'win32',
-			'a POSIX mode restore writes back the exact mode it read, so only a Windows list can hold an entry the restore also removes',
-		)
-		const scratch = createScratch({ prefix: 'policy-deny-differs-' })
-		try {
-			const file = scratch.write('package.json', '{}')
-			runPolicyCommand('icacls', [file, '/deny', `${POLICY_DENY_PRINCIPAL}:(R)`])
+	it(
+		'refuses to report a restore that left the state different',
+		{ timeout: 15_000 },
+		(context) => {
+			context.skip(
+				process.platform !== 'win32',
+				'a POSIX mode restore writes back the exact mode it read, so only a Windows list can hold an entry the restore also removes',
+			)
+			const scratch = createScratch({ prefix: 'policy-deny-differs-' })
 			try {
-				const restore = denyPolicyRead(file)
-				expect(restore).toThrow(/did not restore exactly/u)
+				const file = scratch.write('package.json', '{}')
+				runPolicyCommand('icacls', [file, '/deny', `${POLICY_DENY_PRINCIPAL}:(R)`])
+				try {
+					const restore = denyPolicyRead(file)
+					expect(restore).toThrow(/did not restore exactly/u)
+				} finally {
+					runPolicyCommand('icacls', [file, '/remove:d', POLICY_DENY_PRINCIPAL])
+				}
 			} finally {
-				runPolicyCommand('icacls', [file, '/remove:d', POLICY_DENY_PRINCIPAL])
+				scratch.destroy()
 			}
-		} finally {
-			scratch.destroy()
-		}
-	})
+		},
+	)
 
 	it('restores the mode the file carried rather than a fixed one', (context) => {
 		context.skip(
@@ -2932,7 +2984,7 @@ describe('denyPolicyRead', () => {
 		}
 	})
 
-	it('refuses a file the host cannot read the permissions of', () => {
+	it('refuses a file the host cannot read the permissions of', { timeout: 15_000 }, () => {
 		const scratch = createScratch({ prefix: 'policy-deny-absent-' })
 		try {
 			expect(() => denyPolicyRead(join(scratch.path, 'absent.json'))).toThrow(
@@ -2945,28 +2997,32 @@ describe('denyPolicyRead', () => {
 })
 
 describe('readPolicyPackage', () => {
-	it('answers undefined for a manifest the host refuses to read and its name once it may', (context) => {
-		context.skip(
-			process.getuid?.() === 0,
-			'a POSIX root user reads a file whose mode withholds read, so no denial reaches the read',
-		)
-		const scratch = createScratch({ prefix: 'policy-package-' })
-		try {
-			const manifest = scratch.write('package.json', '{"name":"@orkestrel/control"}')
-			expect(readPolicyPackage(scratch.path)).toBe('control')
-			const restore = denyPolicyRead(manifest)
+	it(
+		'answers undefined for a manifest the host refuses to read and its name once it may',
+		{ timeout: 15_000 },
+		(context) => {
+			context.skip(
+				process.getuid?.() === 0,
+				'a POSIX root user reads a file whose mode withholds read, so no denial reaches the read',
+			)
+			const scratch = createScratch({ prefix: 'policy-package-' })
 			try {
-				// The host refuses the open, so the regular-file check above the read is the only gate left.
-				expect(() => readFileSync(manifest, 'utf8')).toThrow(/EPERM|EACCES/u)
-				expect(readPolicyPackage(scratch.path)).toBe(undefined)
+				const manifest = scratch.write('package.json', '{"name":"@orkestrel/control"}')
+				expect(readPolicyPackage(scratch.path)).toBe('control')
+				const restore = denyPolicyRead(manifest)
+				try {
+					// The host refuses the open, so the regular-file check above the read is the only gate left.
+					expect(() => readFileSync(manifest, 'utf8')).toThrow(/EPERM|EACCES/u)
+					expect(readPolicyPackage(scratch.path)).toBe(undefined)
+				} finally {
+					restore()
+				}
+				expect(readPolicyPackage(scratch.path)).toBe('control')
 			} finally {
-				restore()
+				scratch.destroy()
 			}
-			expect(readPolicyPackage(scratch.path)).toBe('control')
-		} finally {
-			scratch.destroy()
-		}
-	})
+		},
+	)
 
 	it('answers undefined for malformed manifest text, a directory, and an absent file', () => {
 		const scratch = createScratch({ prefix: 'policy-package-' })

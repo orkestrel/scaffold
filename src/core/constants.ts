@@ -490,6 +490,7 @@ export const CATALOG_END_MARKER = '<!-- /orkestrel:catalog -->'
  */
 export const TARGET_SKILL_NAMES: readonly string[] = Object.freeze([
 	'enterprise-bootstrap',
+	'enterprise-veneer',
 	'orkestrel-align',
 	'orkestrel-build',
 	'orkestrel-debrief',
@@ -877,11 +878,11 @@ export const BROWSE_DEV_DEPENDENCIES: Readonly<Record<string, string>> = Object.
  * ```ts
  * import { CAPTURE_DEV_DEPENDENCIES } from '@orkestrel/scaffold'
  *
- * CAPTURE_DEV_DEPENDENCIES['@orkestrel/capture'] // '^0.0.36'
+ * CAPTURE_DEV_DEPENDENCIES['@orkestrel/capture'] // '^0.0.37'
  * ```
  */
 export const CAPTURE_DEV_DEPENDENCIES: Readonly<Record<string, string>> = Object.freeze({
-	'@orkestrel/capture': '^0.0.36',
+	'@orkestrel/capture': '^0.0.37',
 })
 
 /**
@@ -913,6 +914,7 @@ export const BROWSER_ENTRIES: readonly string[] = Object.freeze([
 	'@orkestrel/table',
 	'@orkestrel/test',
 	'@orkestrel/train',
+	'@orkestrel/veneer',
 	'@orkestrel/worker',
 	'@orkestrel/workflow',
 ])
@@ -943,6 +945,7 @@ export const CAPTURE_UPSTREAM: readonly string[] = Object.freeze([
 	'@orkestrel/emitter',
 	'@orkestrel/html',
 	'@orkestrel/image',
+	'@orkestrel/intake',
 	'@orkestrel/markdown',
 	'@orkestrel/ndjson',
 	'@orkestrel/process',
@@ -966,6 +969,7 @@ export const BROWSE_UPSTREAM: readonly string[] = Object.freeze([
 	'@orkestrel/csv',
 	'@orkestrel/emitter',
 	'@orkestrel/html',
+	'@orkestrel/intake',
 	'@orkestrel/jsonrpc',
 	'@orkestrel/markdown',
 	'@orkestrel/mcp',
@@ -1012,7 +1016,7 @@ export const SHOWCASE_OVERRIDES: Readonly<Record<string, Readonly<Record<string,
 /** Lists the development dependencies a private server application adds. */
 export const APP_SERVER_DEV_DEPENDENCIES: Readonly<Record<string, string>> = Object.freeze({
 	'@orkestrel/emitter': manifest.dependencies['@orkestrel/emitter'],
-	'@orkestrel/middleware': '^0.0.48',
-	'@orkestrel/router': '^0.0.33',
-	'@orkestrel/server': '^0.0.39',
+	'@orkestrel/middleware': '^0.0.49',
+	'@orkestrel/router': '^0.0.34',
+	'@orkestrel/server': '^0.0.40',
 })

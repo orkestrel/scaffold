@@ -98,6 +98,7 @@ describe('Compiler artifacts', () => {
 				'.claude/agents/orkestrel.md',
 				...[
 					'enterprise-bootstrap',
+					'enterprise-veneer',
 					'orkestrel-align',
 					'orkestrel-build',
 					'orkestrel-debrief',
@@ -165,6 +166,7 @@ describe('Compiler artifacts', () => {
 		expect(skills.map(({ path }) => path)).toStrictEqual(
 			[
 				'enterprise-bootstrap',
+				'enterprise-veneer',
 				'orkestrel-align',
 				'orkestrel-build',
 				'orkestrel-debrief',

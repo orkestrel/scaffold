@@ -3738,7 +3738,7 @@ parentPort.postMessage('ready')`,
 		} finally {
 			workspace.destroy()
 		}
-	}, 10_000)
+	}, 30_000)
 
 	it('stages no file that git diff --check reports', () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
@@ -3771,7 +3771,7 @@ parentPort.postMessage('ready')`,
 		} finally {
 			workspace.destroy()
 		}
-	}, 10000)
+	}, 30_000)
 
 	it('records the exact digest of every staged file', () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })

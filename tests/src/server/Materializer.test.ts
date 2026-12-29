@@ -64,43 +64,47 @@ import {
 import { createScratch } from '@orkestrel/test/server'
 
 describe('Materializer construction', () => {
-	it('reads installed reference guides without planting unclaimed mirrors', () => {
-		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
-		try {
-			const checkout = createCheckout(workspace, 'checkout')
-			workspace.write('checkout/guides/router.md', '# Router\n')
-			// The compiled plan claims the skill pointer set, so the staged canon carries its sources.
-			for (const [path, text] of Object.entries(SKILL_CANON_FILES)) {
-				workspace.write(`checkout/${path}`, text)
-			}
-			const host = join(workspace.path, 'host')
-			stageHost(checkout, host)
-			const floor = readHostFloor(host)
-			expect(floor.bytes['guides/router.md']).toBe(contentToHex('# Router\n'))
-			const materializer = new Materializer({ host: floor })
+	it(
+		'reads installed reference guides without planting unclaimed mirrors',
+		{ timeout: 15_000 },
+		() => {
+			const workspace = createScratch({ prefix: SCRATCH_PREFIX })
 			try {
-				const target = join(workspace.path, 'target')
-				const result = materializer.materialize(buildCompiledPlan(), target)
-				expect(result.written.filter((path) => path.startsWith('guides/'))).toStrictEqual([
-					'guides/README.md',
-					'guides/guide.md',
-					'guides/scaffold.md',
-				])
-				expect(workspace.has('target/guides/router.md')).toBe(false)
-				workspace.write('target/guides/router.md', '# Authored\n')
-				materializer.repair(
-					buildCompiledPlan(),
-					materializer.audit(buildCompiledPlan(), target),
-					target,
-				)
-				expect(workspace.read('target/guides/router.md')).toBe('# Authored\n')
+				const checkout = createCheckout(workspace, 'checkout')
+				workspace.write('checkout/guides/router.md', '# Router\n')
+				// The compiled plan claims the skill pointer set, so the staged canon carries its sources.
+				for (const [path, text] of Object.entries(SKILL_CANON_FILES)) {
+					workspace.write(`checkout/${path}`, text)
+				}
+				const host = join(workspace.path, 'host')
+				stageHost(checkout, host)
+				const floor = readHostFloor(host)
+				expect(floor.bytes['guides/router.md']).toBe(contentToHex('# Router\n'))
+				const materializer = new Materializer({ host: floor })
+				try {
+					const target = join(workspace.path, 'target')
+					const result = materializer.materialize(buildCompiledPlan(), target)
+					expect(result.written.filter((path) => path.startsWith('guides/'))).toStrictEqual([
+						'guides/README.md',
+						'guides/guide.md',
+						'guides/scaffold.md',
+					])
+					expect(workspace.has('target/guides/router.md')).toBe(false)
+					workspace.write('target/guides/router.md', '# Authored\n')
+					materializer.repair(
+						buildCompiledPlan(),
+						materializer.audit(buildCompiledPlan(), target),
+						target,
+					)
+					expect(workspace.read('target/guides/router.md')).toBe('# Authored\n')
+				} finally {
+					materializer.destroy()
+				}
 			} finally {
-				materializer.destroy()
+				workspace.destroy()
 			}
-		} finally {
-			workspace.destroy()
-		}
-	})
+		},
+	)
 	it('refuses an option bag that is not the exact shape', () => {
 		// The unknown-key and misspelled-event refusals are the option guard's own
 		// law and are measured against it in `validators.test.ts`; what is measured

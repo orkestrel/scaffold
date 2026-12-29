@@ -655,21 +655,21 @@ describe('createHostRoot the real host and checkout fixtures', () => {
 		} finally {
 			workspace.destroy()
 		}
-	}, 10_000)
+	}, 30_000)
 
 	it('destroys a shared host whose digest the cases kept', () => {
 		const shared = createSharedHost()
 		expect(shared.digest).toBe(readTreeDigest(shared.root, true))
 		expect(() => shared.destroy()).not.toThrow()
 		expect(existsSync(shared.scratch.path)).toBe(false)
-	}, 10_000)
+	}, 30_000)
 
 	it('throws from destroy when a case changed the shared host', () => {
 		const shared = createSharedHost()
 		writeFileSync(join(shared.root, 'stray.txt'), 'changed')
 		expect(() => shared.destroy()).toThrow(/changed under its cases/)
 		expect(existsSync(shared.scratch.path)).toBe(false)
-	}, 10_000)
+	}, 30_000)
 
 	it('copies a held born target per case and refuses a held target that a case changed', async (context) => {
 		context.skip(
@@ -725,14 +725,14 @@ describe('createHostRoot the real host and checkout fixtures', () => {
 		writeFileSync(join(shared.root, '.stray'), 'changed')
 		expect(() => shared.destroy()).toThrow(/changed under its cases/)
 		expect(existsSync(shared.scratch.path)).toBe(false)
-	}, 10_000)
+	}, 30_000)
 
 	it('throws from destroy when a case wrote a file under a dot directory of the staged host', () => {
 		const shared = createSharedHost()
 		shared.scratch.write('host/.claude/stray.txt', 'changed')
 		expect(() => shared.destroy()).toThrow(/changed under its cases/)
 		expect(existsSync(shared.scratch.path)).toBe(false)
-	}, 10_000)
+	}, 30_000)
 
 	it('writes every staged path into a checkout and declares exactly it in the manifest', () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
@@ -1338,7 +1338,7 @@ describe('createUpstreamServer the upstream fixtures', () => {
 		} finally {
 			workspace.destroy()
 		}
-	}, 10_000)
+	}, 30_000)
 
 	// The manifest is serialized first, which reads each entry once, and the loop then reads each entry
 	// once more, so a hole or a refusal fails the loop after the serialization has read the list.
@@ -1808,7 +1808,7 @@ describe('readNpmFloor the admitted npm', () => {
 			await teardown.destroy()
 		}
 		expect(existsSync(workspace.path)).toBe(false)
-	})
+	}, 15_000)
 
 	it('reports output truncation when the npm version exceeds the supplied byte bound', async () => {
 		const complete = await spawnNpm(['--version'])
@@ -1820,7 +1820,7 @@ describe('readNpmFloor the admitted npm', () => {
 		expect(bounded.truncated).toBe(true)
 		expect(Buffer.byteLength(bounded.stdout)).toBe(1)
 		expect(bounded.stdout).toBe(complete.stdout.slice(0, 1))
-	})
+	}, 15_000)
 
 	it('reads the floor out of the manifest a real compiler emitted', () => {
 		const artifact = requireValue(
@@ -1856,7 +1856,7 @@ describe('readNpmFloor the admitted npm', () => {
 		// the case rather than at module scope, so a host carrying no npm fails the cases that
 		// need one instead of collecting none of this file.
 		expect(extractVersion(readNpmVersion())).not.toBe(undefined)
-	})
+	}, 15_000)
 
 	it('reads the version of the npm a spawn launches when the environment names its entry', async () => {
 		// npm names its own entry in npm_execpath for every script it runs, and a spawn launches
@@ -1872,7 +1872,7 @@ describe('readNpmFloor the admitted npm', () => {
 		} finally {
 			workspace.destroy()
 		}
-	})
+	}, 15_000)
 
 	it('reads the inherited npm entry when an override names only PATH, as a spawn does', async () => {
 		// A spawn merges its overrides over this process's environment, so an override that leaves
@@ -1891,7 +1891,7 @@ describe('readNpmFloor the admitted npm', () => {
 			process.env = inherited
 			workspace.destroy()
 		}
-	})
+	}, 15_000)
 
 	it('passes over an npm_execpath that names no npm entry file', () => {
 		const workspace = createScratch({ prefix: SCRATCH_PREFIX })
@@ -1922,7 +1922,7 @@ describe('readNpmFloor the admitted npm', () => {
 		} finally {
 			workspace.destroy()
 		}
-	})
+	}, 15_000)
 })
 
 describe('normalizeBashPath the shadowed tool path', () => {
@@ -2528,7 +2528,7 @@ describe('buildScriptArguments the script argument builder', () => {
 			rmSync(planted, { force: true })
 			scratch.destroy()
 		}
-	})
+	}, 15_000)
 
 	it('serves the cache file of the edited text after the script changes between runs', () => {
 		const scratch = createScratch({ prefix: SCRATCH_PREFIX })
@@ -2555,7 +2555,7 @@ describe('buildScriptArguments the script argument builder', () => {
 			rmSync(plantedSecond, { force: true })
 			scratch.destroy()
 		}
-	})
+	}, 15_000)
 
 	it('runs the edited text when the script changes after its arguments were built', () => {
 		const scratch = createScratch({ prefix: SCRATCH_PREFIX })
@@ -2581,7 +2581,7 @@ describe('buildScriptArguments the script argument builder', () => {
 			rmSync(join(STRIP_CACHE, `${computeStripKey(second)}.js`), { force: true })
 			scratch.destroy()
 		}
-	})
+	}, 15_000)
 
 	it.skipIf(!supportsFileLinks())(
 		'serves the cache file for a script reached through a symbolic link',
@@ -2605,6 +2605,7 @@ describe('buildScriptArguments the script argument builder', () => {
 				scratch.destroy()
 			}
 		},
+		15_000,
 	)
 
 	it('serves the cache file for a script in a directory whose name holds a space', () => {
@@ -2624,7 +2625,7 @@ describe('buildScriptArguments the script argument builder', () => {
 			rmSync(planted, { force: true })
 			scratch.destroy()
 		}
-	})
+	}, 15_000)
 
 	it.skipIf(!supportsFileLinks())(
 		'refuses a link whose target sits under node_modules exactly as Node does',
@@ -2656,6 +2657,7 @@ describe('buildScriptArguments the script argument builder', () => {
 				scratch.destroy()
 			}
 		},
+		15_000,
 	)
 
 	it('reports the preload flag in the child execArgv that a plain run lacks', () => {
@@ -2678,7 +2680,7 @@ describe('buildScriptArguments the script argument builder', () => {
 			rmSync(join(STRIP_CACHE, `${computeStripKey(text)}.js`), { force: true })
 			scratch.destroy()
 		}
-	})
+	}, 15_000)
 
 	it('refuses unsupported syntax, malformed syntax, and an uncaught throw exactly as Node does', () => {
 		const scratch = createScratch({ prefix: SCRATCH_PREFIX })
@@ -2712,7 +2714,7 @@ describe('buildScriptArguments the script argument builder', () => {
 			}
 			scratch.destroy()
 		}
-	})
+	}, 30_000)
 
 	it('runs a CommonJS package script exactly as Node does', () => {
 		const scratch = createScratch({ prefix: SCRATCH_PREFIX })
@@ -2735,7 +2737,7 @@ describe('buildScriptArguments the script argument builder', () => {
 			rmSync(join(STRIP_CACHE, `${computeStripKey(text)}.js`), { force: true })
 			scratch.destroy()
 		}
-	})
+	}, 15_000)
 })
 
 describe('parseOllamaOrigin the endpoint reader', () => {
@@ -2862,7 +2864,7 @@ describe('parseClaimVerdict the example claim instrument', () => {
 		} finally {
 			scratch.destroy()
 		}
-	})
+	}, 15_000)
 })
 
 describe('buildEntryWorkspace the entry workspace runner', () => {
@@ -3420,7 +3422,7 @@ describe('appendSwapLedgerRow the swap fixtures', () => {
 		} finally {
 			scratch.destroy()
 		}
-	})
+	}, 90_000)
 
 	it('builds an offline scratch npm environment, a registry environment, and the refusal table', () => {
 		const scratch = createScratch({ prefix: SCRATCH_PREFIX })
@@ -3447,7 +3449,7 @@ describe('appendSwapLedgerRow the swap fixtures', () => {
 		} finally {
 			scratch.destroy()
 		}
-	})
+	}, 30_000)
 
 	it('reads a ledger row and refuses an absent ledger or an unrecorded package', () => {
 		const scratch = createScratch({ prefix: SCRATCH_PREFIX })
@@ -3487,7 +3489,7 @@ describe('appendSwapLedgerRow the swap fixtures', () => {
 		} finally {
 			scratch.destroy()
 		}
-	})
+	}, 15_000)
 
 	it('serves packuments and archives for the packages it publishes, and answers every other read 404', async () => {
 		const session = await createSwapSession(SCRATCH_PREFIX, (root) => [

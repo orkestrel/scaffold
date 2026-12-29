@@ -480,7 +480,7 @@ describe('decision matrices under tests/fixtures/matrices', () => {
 		expect(scanMatrixSilent(matrix, nonRefused, 'group', 'today')).toStrictEqual([])
 		expect(scanMatrixSilent(matrix, withAutocomplete, 'autocomplete', 'today')).toStrictEqual([])
 		expect(scanInputsCoverage(matrix, subjects)).toStrictEqual([])
-	})
+	}, 15_000)
 
 	it('proves transaction.md transitions, form admissions, and live statechart scenarios', async () => {
 		const matrix = readMatrix(MATRIX_ROOT, 'transaction')

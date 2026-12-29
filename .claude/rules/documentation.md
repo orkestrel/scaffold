@@ -64,7 +64,7 @@ Behavioral interfaces and classes:
 ## Workflow skills
 
 - Skills prescribe reusable process without copying coding, naming, placement, syntax, lifecycle, or test laws from `AGENTS.md` and rules; use role and lane terms from `.agents/orchestration.md` § Roles.
-- Name skill directories `orkestrel-<word>` (prefix plus one word); drop the prefix only for portable framework skills binding none of this repo's rules (`enterprise-bootstrap` is the sole exception).
+- Name skill directories `orkestrel-<word>` (prefix plus one word); drop the prefix only for portable framework skills binding none of this repo's rules (`enterprise-bootstrap` and `enterprise-veneer` are exceptions).
 - Keep `SKILL.md` concise and route conditional detail to one-level `references/`; cite another skill's reference by skill and title, never as a bare `references/<name>.md` path.
 - Name every `references/*.md` and `scripts/*.ts` file from `SKILL.md`, delete unreferenced references, and leave no template TODOs.
 - Limit each skill directory to `SKILL.md`, `agents/openai.yaml`, named `references/*.md`, and named `scripts/*.ts`.
