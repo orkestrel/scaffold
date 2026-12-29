@@ -1,12 +1,12 @@
 # Ways
 
-Which `Task` row of `selection.md` delivers, in Veneer, the way that the Places matrix of `enterprise-bootstrap` returned for a set of places? A set of places is the places of one sort that one part leads to: the views of one record, the pages of the product, the sections of one long page, the numbered pages of one set of records, the pages over this page, or the steps of one process.
+Which `Task` row of `selection.md` delivers, in Veneer, the way that the Places matrix of `enterprise-bootstrap` returned for a set of places? Take as one set the places of one sort that one part leads to, such as the views of one record, the pages of the product, the sections of one long page, the numbered pages of one set of records, the pages over this page, or the steps of one process.
 
 ## Resolve each set of places
 
 Resolve every set of places before its markup. Never take a row of `selection.md` for tabs, a `nav`, a sidebar, a pager, a breadcrumb, or the steps of a form without a `task` of this file.
 
-1. Find `enterprise-bootstrap` by `SKILL.md` § Load, and take `BASE` (its Places matrix) and `SCRIPT` from the row of the following table that names where its `SKILL.md` stands. `WAYS` is the path of this file.
+1. Find `enterprise-bootstrap` by `SKILL.md` § Load, and take `BASE` (its Places matrix) and `SCRIPT` from the first row of the following table whose files exist. Take the path of this file as `WAYS`.
 
 | Stands under               | `BASE`                                                                                               | `SCRIPT`                                                                                      |
 | -------------------------- | ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
@@ -17,11 +17,11 @@ Resolve every set of places before its markup. Never take a row of `selection.md
 3. Run `SCRIPT` with `BASE`, then `WAYS`, then one `--fact NAME=VALUE` for each fact that you read. Take its flags and its exit codes from `enterprise-bootstrap` § Resolve form controls.
 4. When the script names an absent fact, a fact of this file included, follow the step of `BASE` for an absent fact: ask where a person can answer, and otherwise pass the value that the routes support best and list the fact in the report as assumed. Run the script again.
 5. When the script prints `refused` as the way, refuses a fact, or finds no row, follow the step of `BASE` for that case. A `refused` way ends the chain, and no `task` follows.
-6. When the script prints `task`, read what it prints after the `assumed:` lines, from the row of `selection.md` whose `Task` cell equals the `task`: `take:` holds the `Take` cell, each `recipe:` line heads one section that the `Open` cell names, printed whole, or as the table rows and the fences of it that hold a name of the `Take` cell, and each `open:` line names a section that the script did not print. Open each section that an `open:` line names, and no section that a `recipe:` line heads. Where no script ran, take that row by hand and open each section that its `Open` cell names.
-7. Where that section is a heading of Places, write its markup. Where it is a section of this skill, keep each part that its fence writes, and open the heading of Places that the printed `way` names, and take from it the rules that the section leaves open.
+6. When the script prints `task`, read what it prints after the `assumed:` lines, from the row of `selection.md` whose `Task` cell equals the `task`: `take:` holds the `Take` cell, each `recipe:` line heads one section that the `Open` cell names, printed whole, or as the rows and the fences of the names in the `Take` cell, and each `open:` line names a section that the script did not print. Open each section that an `open:` line names, and no section that a `recipe:` line heads. Where no script ran, take that row by hand and open each section that its `Open` cell names.
+7. Where that section is a heading of Places, write its markup. Where it is a section of this skill, keep each part that its fence writes, and open the heading of Places that the printed `way` names, and take from it the rules that the section leaves open. Before the first markup of a screen, read the rules under The catalog of `BASE` that precede its first heading, and follow this skill where the two differ.
 8. Hold the frame, its sidebar, and its links to `screen.md` § Build the frame.
 9. Copy each `assumed:` line into the report.
-10. Take each of the following rows of `selection.md` beside the `task`, by its own row and never in the place of the `task`: `Go to a page of the product from the keyboard` where a reader knows the name of a page and types it; `Fold a sidebar to give the page room`; and `Hold one height as views switch`.
+10. Add the following rows of `selection.md` to the `task`, and never take one in its place. Take `Go to a page of the product from the keyboard` where a reader knows the name of a page and types it. Take `Fold a sidebar to give the page room` where the task asks for that. Take `Hold one height as views switch` where `layout.md` § Hold panes at one height orders `level`.
 
 The following command resolves the five parts of one lane, where a press changes the part and the URL stays.
 

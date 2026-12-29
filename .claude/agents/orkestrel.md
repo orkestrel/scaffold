@@ -78,7 +78,7 @@ Use the catalog strictly for release layer order (`.agents/skills/orkestrel-publ
 | `@orkestrel/tool`       | `0.0.34`  | L2    |
 | `@orkestrel/toolbox`    | `0.0.49`  | L6    |
 | `@orkestrel/train`      | `0.0.20`  | L7    |
-| `@orkestrel/veneer`     | `0.0.1`   | L3    |
+| `@orkestrel/veneer`     | `0.0.2`   | L3    |
 | `@orkestrel/websocket`  | `0.0.30`  | L2    |
 | `@orkestrel/wgsl`       | `0.0.16`  | L1    |
 | `@orkestrel/worker`     | `0.0.39`  | L4    |

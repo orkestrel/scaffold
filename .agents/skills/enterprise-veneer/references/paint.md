@@ -19,17 +19,18 @@
 | --------------- | ----------------------------------------------------------------------- | --------------------------------- |
 | none            | Bootstrap's look                                                        | None                              |
 | `onehalf`       | The One Half palette, light and dark                                    | `@orkestrel/veneer/onehalf`       |
-| `highcontrast`  | Words at 7:1 and edges at 3:1 on a plain surface, light and dark        | `@orkestrel/veneer/highcontrast`  |
+| `highcontrast`  | Body words at 7:1 and edges at 3:1 on a plain surface, light and dark   | `@orkestrel/veneer/highcontrast`  |
 | `default`       | Bootstrap's look again, on a part of a `onehalf` or `highcontrast` page | `@orkestrel/veneer/styles/themes` |
 
-- Import the sheet of each value that the page uses, after the sheets of `scope.md` § Load the sheets, and no other.
+- Import the sheet of each value that the page uses, after the sheets of `screen.md` § Load and boot, and no other.
 - Take `highcontrast` where the task asks for words at 7:1, or for an edge of `border` at 3:1, on `bg-body`, `bg-body-tertiary`, `bg-body-secondary`, and `bg-page`. Take `onehalf` where the task names that palette. Where the task asks for neither, take no pack.
-- Under `highcontrast`, refuse `text-body-tertiary` for words that must read 7:1, and in `dark` refuse a label on `btn-KEY` or `text-bg-KEY` for them: the pack holds each at 4.5:1.
-- Refuse two names in one `data-vn-theme`: each sheet matches the whole value.
-- Pick the pack and the mode apart: `data-vn-theme` holds the pack, and `data-bs-theme` holds `light` or `dark`.
-- Write the pack on `html`. To change it at a press, set or remove `data-vn-theme` there, and leave the mode as it stands.
-- On a part, write `data-bs-theme` beside `data-vn-theme`: without it, the part shows the light map on a dark page.
-- On a part that carries either attribute, write `bg-body text-body`: the attribute alone paints nothing.
+- Under `highcontrast`, refuse `text-body-tertiary` for words that must read 7:1, and in `dark` refuse words on a solid `primary`, `secondary`, `success`, or `danger` fill (`btn-KEY`, `text-bg-KEY`, hovered or pressed `btn-outline-KEY`, `progress-bar` without `contrast-progress`, or an active `list-group-item`, `dropdown-item`, `page-link`, `calendar-day`, or listbox option).
+- For a current link that must read 7:1 under `highcontrast` in `dark`, take `nav-underline` in the place of `nav-pills`.
+- Refuse two names in one `data-vn-theme`: no pack matches a part with two.
+- Pick the pack by `data-vn-theme`, and the mode, `light` or `dark`, by `data-bs-theme`.
+- Write the pack on `html`. At a press that changes the pack, set or remove `data-vn-theme` there, and leave the mode as it stands.
+- On a part, write `data-bs-theme` beside `data-vn-theme`: a part with a pack and no mode shows the light map on a dark page.
+- On a part that carries either attribute, write `bg-body text-body`: the attribute alone changes neither the surface nor the ink.
 - Let the reader choose the mode by `engines-platform.md` § VeneerMode, and the pack by `patterns.md` § Offer a theme choice.
 - Refuse a `data-vn-theme` value of your own, and a token map of your own beside a pack.
 
@@ -59,17 +60,17 @@
 - Write the rule in your application's own stylesheet, after its imports and outside every `@layer`.
 - Name the scope by a `data-*` attribute of your own, or by a class that the application has.
 - Point a color at another token of the palette, as in `var(--bs-tertiary-bg)`.
-- For a value that differs by mode, write a second rule under `[data-bs-theme='dark'] [data-depot]`.
-- For a part of the scope with a mode of its own, write the color again under `[data-depot] [data-bs-theme]`: the part takes the colors of its mode afresh.
-- For the fill and the buttons of a role, set together `--bs-KEY`, `--bs-KEY-rgb`, `--vn-btn-KEY-hover-bg`, `--vn-btn-KEY-hover-border`, `--vn-btn-KEY-active-bg`, `--vn-btn-KEY-active-border`, `--vn-btn-KEY-focus-rgb`, `--vn-btn-outline-KEY-ink`, and `--vn-btn-outline-KEY-focus-rgb`. Pick a fill that holds the ink of `text-bg-KEY`, which stays.
+- For a value that differs by mode, write a second rule under `[data-bs-theme='dark'][data-depot], [data-bs-theme='dark'] [data-depot]`.
+- For a part of the scope with a mode of its own, repeat a `var(--bs-*)` color under `[data-depot] [data-bs-theme]`, and a literal value under `[data-depot] [data-bs-theme='light']` and `[data-depot] [data-bs-theme='dark']`.
+- For the fill and the buttons of a role, set together `--bs-KEY`, `--bs-KEY-rgb`, `--vn-btn-KEY-hover-bg`, `--vn-btn-KEY-hover-border`, `--vn-btn-KEY-active-bg`, `--vn-btn-KEY-active-border`, `--vn-btn-KEY-focus-rgb`, `--vn-btn-outline-KEY-ink`, and `--vn-btn-outline-KEY-focus-rgb`. Pick a fill that holds the ink of `text-bg-KEY` at 4.5:1: the ink stays.
 - Refuse a write of a token that `classes.md` § Tokens a class reads gives to an engine.
 
-| To change                  | Set                                                                                                                        | On                                                                        |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| The corners                | `--bs-border-radius`, `--bs-border-radius-sm`, `--bs-border-radius-lg`                                                     | The scope                                                                 |
-| The look of a Veneer class | Its token, from `classes.md` § Tokens a class reads                                                                        | The scope that the `Set on` cell of its row names                         |
-| One component              | Its own tokens, as `--bs-card-bg` and `--bs-btn-padding-x`                                                                 | The element that wears the class: a value on its parent does not reach it |
-| A palette color            | The token and its `-rgb` twin, as `--bs-tertiary-bg` and `--bs-tertiary-bg-rgb`: `bg-*`, `text-*`, and links read the twin | The scope                                                                 |
+| To change                  | Set                                                                                                                                                       |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The corners                | `--bs-border-radius`, `--bs-border-radius-sm`, and `--bs-border-radius-lg`, on the scope                                                                  |
+| The look of a Veneer class | Its token, on the scope that its `Set on` cell names: `classes.md` § Tokens a class reads                                                                 |
+| One component              | Its own tokens, as `--bs-card-bg` and `--bs-btn-padding-x`, on the element that wears the class: a value on its parent does not reach it                  |
+| A palette color            | The token and its `-rgb` twin, as `--bs-tertiary-bg` and `--bs-tertiary-bg-rgb`, on the scope: `bg-KEY`, `text-KEY`, `bg-body-*`, and links read the twin |
 
 Write a token from a script only for a value that is known at run time:
 
@@ -90,20 +91,20 @@ Take the bars from `enterprise-bootstrap` § Contrast bars and pattern rules, an
 ></body>
 ```
 
-| Class               | Lifts                                                                                                                           |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `contrast-check`    | The edge of a check box, a radio, and a switch at rest                                                                          |
-| `contrast-field`    | The edge of `form-control`, `form-select`, `input-group-text`, and `btn-body`, at rest and with the focus                       |
-| `contrast-outline`  | The ink and the edge of `btn-outline-primary`, `btn-outline-secondary`, `btn-outline-success`, and `btn-outline-danger`         |
-| `contrast-disabled` | The words of a disabled button, check label, floating label, and menu item, and of a listbox option with `aria-disabled="true"` |
-| `contrast-progress` | The fill of a `progress-bar` and of a native `progress` in dark                                                                 |
-| `contrast-none`     | Nothing: it keeps a part out of every class of this table                                                                       |
+| Class               | Lifts                                                                                                                                                                                                                                                |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `contrast-check`    | The edge of a check box, a radio, and a switch at rest; an empty box keeps the lift under the focus                                                                                                                                                  |
+| `contrast-field`    | The edge of a `form-control`, a `form-select`, and an `input-group-text` at rest; the edge of a field with the focus; `form-control-flush` keeps the edge of its own; the edge of a `btn-body`; the words of `valid-feedback` and `invalid-feedback` |
+| `contrast-outline`  | The ink and the edge of `btn-outline-primary`, `btn-outline-secondary`, `btn-outline-success`, and `btn-outline-danger`                                                                                                                              |
+| `contrast-disabled` | The words of a disabled button, check label, floating label, and menu item, and of a listbox option with `aria-disabled="true"`                                                                                                                      |
+| `contrast-progress` | In dark, the fill of a native `progress`, and the fill and label ink of a `progress-bar` with no `bg-*` fill utility                                                                                                                                 |
+| `contrast-none`     | Nothing: it keeps a part out of every class of this table                                                                                                                                                                                            |
 
-- To hold the bars on each control of the page, write every lifting class on the `body`. To hold them on one part alone, write them on that part.
-- Where the reader's device asks for more contrast, expect every lift with no class, but for the controls that stand on a fixed fill, such as `bg-primary`. Refuse a `prefers-contrast` rule of your own.
+- For the bars on each control of the page, write every lifting class on the `body`, and `contrast-none` on a part whose fill does not suit the mode (such as `bg-primary`, `bg-dark` in light, or `bg-light` in dark). For one part alone, write them on that part.
+- Refuse a `prefers-contrast` rule of your own: where the reader's device asks for more contrast, every lift applies with no class. There, a control keeps Bootstrap's paint on a fill that does not suit the mode, such as `bg-primary` in both, `bg-dark` in light, or `bg-light` in dark.
 - Refuse the `--bs-btn-color` repair of `btn-outline-secondary` that `enterprise-bootstrap` gives: take `btn-body`, or `contrast-outline`.
 - Write a word that tells a state in `text-KEY-emphasis`, and a quiet word in `text-body-secondary`. Refuse `text-KEY` for a word.
-- On a link or a `btn-link` that stands on `bg-page` or `bg-body-tertiary`, write `link-body-emphasis`.
+- On a link or a `btn-link` that stands on `bg-page`, `bg-body-tertiary`, or `bg-body-secondary`, write `link-body-emphasis`.
 - On a `blockquote-footer`, write `text-body-secondary`.
 - Put a validated field on a `card`, not on `bg-page`.
 - On a `carousel` whose slides wear `bg-body` or `bg-body-tertiary`, write `carousel-body-emphasis`.
@@ -120,7 +121,7 @@ Take the bars from `enterprise-bootstrap` § Contrast bars and pattern rules, an
 <span role="status">Matching</span>
 ```
 
-- Keep the `status-dot` and its word in one `span`, as the first line does: in a `d-flex` row, a dot that is a child of the row stands over the line of its word.
+- Keep the `status-dot` and its word in one `span`, in a `d-flex` row too.
 
 | Class                  | Draws                               | Take for             |
 | ---------------------- | ----------------------------------- | -------------------- |
@@ -135,19 +136,19 @@ Take the bars from `enterprise-bootstrap` § Contrast bars and pattern rules, an
 | `status-dot-live`      | A disc in a ring that pulses        | In progress          |
 | `status-dot-sm`        | A plain disc of half the size       | The color of a label |
 
-- Write `status-dot-live` or `status-dot-sm` beside `status-dot` and `status-dot-KEY`. Neither draws the sign of the key, so write a word beside it.
-- Refuse a `spinner-grow` for a thing that stays in progress: take `status-dot-live`, whose ring stops within 5 seconds.
+- Write `status-dot-live` or `status-dot-sm` beside `status-dot` and `status-dot-KEY`. Neither draws the sign of the key: write a word beside it.
+- Refuse a `spinner-grow` for a thing that stays in progress: take `status-dot-live`.
 - Refuse `status-dot-sm` with `info` or `warning` on a light surface: take a key that reads over 3:1.
 
-| Mark                                                       | Ink                                                                                                 |
-| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| A state on a page, a `card`, a `toast`, or a `callout`     | `status-dot status-dot-KEY`, which wears the bright fill and the ink of a badge                     |
-| A state in an `alert` or on `bg-KEY-subtle`                | The same classes, which take the ink of the words there                                             |
-| A state on `text-bg-KEY` or on an active item              | The same classes; `status-dot` alone in the place of `primary`, `light`, and `dark`                 |
-| A figure or a glyph of the icon set as a mark              | `badge text-bg-KEY` around it                                                                       |
-| The label of a `callout`                                   | `text-KEY-emphasis` on the words; the mark beside them stays bright                                 |
-| A `spinner-border`, a `spinner-grow`, or a `progress-ring` | `text-KEY` on a plain surface, no class on a tint; the word or the figure beside it tells the state |
-| A thing that no role describes                             | `bg-purple-subtle text-purple-emphasis`, with `border border-purple-subtle` for an edge             |
+| Mark                                                       | Take                                                                                                                                                            |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A state on a page, a `card`, a `toast`, or a `callout`     | `status-dot status-dot-KEY`                                                                                                                                     |
+| A state in an `alert` or on `bg-KEY-subtle`                | `status-dot status-dot-KEY`                                                                                                                                     |
+| A state on `text-bg-KEY` or on an active item              | `status-dot status-dot-KEY`; `status-dot` alone on `text-bg-KEY` of the same key, or in the place of `primary`, `light`, and `dark` on an active item           |
+| A figure or a glyph of the icon set as a mark              | `badge text-bg-KEY` around it                                                                                                                                   |
+| The label of a `callout`                                   | `text-KEY-emphasis` on the words, and not on the mark                                                                                                           |
+| A `spinner-border`, a `spinner-grow`, or a `progress-ring` | `text-KEY` on a plain surface, but not `info`, `warning`, or `light` on a light one, nor `dark` on a dark one; no class on a tint; a word or a figure beside it |
+| A thing that no role describes                             | `bg-purple-subtle text-purple-emphasis`, with `border border-purple-subtle` for an edge                                                                         |
 
 - Beside each mark, write a word, and `aria-hidden="true"` on the mark. On a mark that stands alone, write `role="img"` and an `aria-label`.
 - Change a state by its `status-dot-KEY` class and its word together.
@@ -162,20 +163,20 @@ Take the bars from `enterprise-bootstrap` § Contrast bars and pattern rules, an
 </ul>
 ```
 
-- Leave the focus ring to the pack: it draws one on every element that the keyboard reaches. Refuse `outline: none` and a ring of your own.
+- Leave the focus ring to the pack. Refuse `outline: none` and a ring of your own.
 - Give each `btn` a variant class, `btn-body` for a neutral one: a bare `btn` draws no ring.
 - Refuse `shadow`, `shadow-sm`, `shadow-lg`, and `shadow-none` on a control: each one hides its ring.
-- To change every ring together, set `--bs-focus-ring-width` on a scope. Leave its color to the pack.
+- For another ring width in a part, set `--bs-focus-ring-width` on its scope. Leave the color to the pack.
 - Mark the one current item by the current rule of `classes.md` § Composables.
 - Refuse a tint, an edge mark, and a font weight of your own for a current item.
 - Take `text-body-secondary` and `text-KEY-emphasis` off the words inside an active item.
-- Mark a checked item among many by the check of its own control. Where the whole item answers the press, add `border-primary bg-primary-subtle` to its `card` or its tile.
+- Mark a checked item among many by the check of its own control. Where the whole item answers the press, write `tile` on its `label` by `classes.md` § Modifiers. Refuse `border-primary` and `bg-primary-subtle` for it.
 - Mark a selected table row by `table-active` beside its checked box.
 
 ## Paint a floating surface
 
-- On a `toast`, write `bg-body`: Bootstrap's own fill lets the page show through. Leave it off the `template` of an alert, which takes the danger tint.
-- On a `fixed-top` bar, write `bg-body border-bottom`, and on a `fixed-bottom` bar, `bg-body border-top`: a `navbar` has no fill.
-- On a `modal-content`, and on an `offcanvas` that covers the page, write `shadow-lg`. Refuse it on `offcanvas-BREAKPOINT`, which stands in the page from that width.
+- On a `toast`, write `bg-body`: with no pack and in `default`, the fill of a `toast` lets the page show through. Leave `bg-body` off the `template` of a toast that you push with `severity: 'alert'`.
+- Paint a bar at an edge of the screen by `layout.md` § Place a bar at an edge.
+- On a `modal-content`, and on an `offcanvas` that covers the page, write `shadow-lg`. Refuse it on `offcanvas-BREAKPOINT`.
 - Leave `dropdown-menu`, `popover`, and `tooltip` their own fill. Tell a state by `popover-KEY` or `tooltip-KEY` in `data-bs-custom-class`; refuse `bg-*` and `text-*` on the panel.
-- In a part that carries `data-bs-theme` or `data-vn-theme`, pass `container`, the part, to the factory of a Popover or a Tooltip: without it, the panel stands in the `body` and takes the look of the page.
+- In a part that carries `data-bs-theme` or `data-vn-theme`, pass `container`, the part, to the factory of a Popover or a Tooltip.

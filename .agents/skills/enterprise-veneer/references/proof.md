@@ -60,7 +60,11 @@ export function readPage() {
 	const lists = {
 		overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
 		classes: parts.flatMap((part) => [...part.classList].filter((name) => !names.has(`.${name}`))),
-		fields: shown.filter((part) => part.matches(`:is(${field}):not([type=file], [autocomplete])`)),
+		fields: shown.filter((part) =>
+			part.matches(
+				`:is(${field}):not([type=file], [type=button], [type=submit], [type=reset], [type=image], [autocomplete])`,
+			),
+		),
 		scrollers,
 		nested: scrollers.filter((part) => scrollers.some((one) => one !== part && one.contains(part))),
 		faint,
@@ -72,70 +76,72 @@ export function readPage() {
 ```
 
 - Open the built page, with every sheet on its own origin, in a browser that `SKILL.md` § Install admits and that reports `prefers-reduced-motion: reduce`. In each state that a rule of this file reaches, call `readPage()` in the page.
-- Before you trust a list, plant its fault in the page, read it in the list, and remove it: a class that no sheet holds, an `input` with no `autocomplete`, a `div` wider than the page, a region that scrolls inside another, and a pale word.
-- Open the page in a tab of its own. Refuse a preview frame whose `sandbox` lacks `allow-forms`: the browser drops each submission in it, and Save does nothing.
+- Before you trust a list, plant its fault in the page, read it in the list, and remove it. Plant a class that no sheet holds, an `input` with no `autocomplete`, a `div` wider than the page, a region that scrolls inside another, and a pale word.
+- Open the page in a tab of its own. Refuse a preview frame whose `sandbox` lacks `allow-forms`.
 - Act by real presses, taps, and keys. Refuse `click()`, `dispatchEvent()`, and a method of the engine in their place.
+- Ahead of every script, listen for `error` and `unhandledrejection` on `window`. Refuse a page that sends one before the last check.
+- Read the accessibility tree of the browser. Give each control a role and a name, and refuse one name on two buttons of a region.
+- Do the task, and read one message of its result by `patterns.md` § Report a result. Load the page again, and read each value and each place that you set.
+- Hold each state of a save to its row of `patterns.md` § Save a form.
 
-| Check   | Do                                                                             | Passes when                                                                                             |
-| ------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
-| Start   | Listen for `error` and `unhandledrejection` on `window`, ahead of every script | Neither fires, from the load to the last check                                                          |
-| Lists   | Read `classes` and `fields`                                                    | `classes` holds `hide`, `slide`, `modal-open`, and icon names alone; `fields` is empty                  |
-| Names   | Read the accessibility tree of the browser                                     | Each control has a role and a name, and no two buttons of a region share a name                         |
-| Result  | Do the task, then load the page again                                          | The stored value is the one you entered, and the page said so one time: `patterns.md` § Report a result |
-| Refusal | Send the form with a required field empty, then press another button of it     | Nothing is sent, the refused field takes the focus, and its message shows; then one press acts          |
-| Save    | Save, edit while the save runs, then make a save fail                          | Each state shows its row of `patterns.md` § Save a form, and the later edit and the refused values stay |
-| Loss    | Press a `data-vn-confirm` button one time, then Escape                         | `data-vn-armed` comes and goes, and nothing is lost                                                     |
-| Choice  | Pick an option by one press, and by one tap on a touch screen                  | The `FormData` of the form holds the value, the list is closed, and the focus is in the field           |
-| Rows    | Select rows, then sort, filter, and change the page                            | The same records stay selected                                                                          |
-| Move    | Move an item, then one with `aria-disabled="true"`, then load the page again   | The first keeps its place, and the second never leaves its own                                          |
+| Check   | Do                                                                         | Passes when                                                                                                                                   |
+| ------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Lists   | Read `fields`, and `classes` but for the names of your icons               | `fields` is empty, and `classes` holds no name but `hide`, `slide`, and `modal-open`                                                          |
+| Refusal | Send the form with a required field empty, then press another button of it | The form sends nothing, the refused field takes the focus, its message shows, and the other button acts on one press                          |
+| Save    | Save, edit before the answer, then make a save fail                        | The later edit stays, and the values of the failed save stay                                                                                  |
+| Loss    | Press a `data-vn-confirm` button one time, then press Escape               | The press writes `data-vn-armed`, Escape removes it, and the action never runs                                                                |
+| Choice  | Pick an option by one press, and by one tap on a touch screen              | The `FormData` of the form holds the value, the focus is in the field, and the list of a `VeneerAutocomplete` or a `VeneerCombobox` is closed |
+| Rows    | Select rows, then sort, filter, and change the page                        | The same records stay selected                                                                                                                |
+| Move    | Drag an item with `aria-disabled="true"`, then press its keys              | The item stays in its place                                                                                                                   |
 
 ## Read the widths
 
 - Read the page at 320, 390, and 1280 pixels, and at each breakpoint that the page uses and one pixel under it, as 991 and 992 for `lg`.
-- Look at a screenshot of each state at 390 and at 1280: each rule of `screen.md` holds, no word is cut, no part covers another, and the main button shows.
+- At each width, read `overflow`, `nested`, and `scrollers`. Refuse an `overflow` over `0`, and a part in `nested`. Hold each part of `scrollers` to `layout.md` § Own one scroll region, but for an open panel or list.
+- Look at a screenshot of each state at 390 and at 1280. Hold it to each rule of `screen.md`. Refuse a cut word, a part that covers another, and a main button out of sight.
+- Open each menu, list, and tip at the end of its region, and over an open modal. Refuse a box that crosses the edge of the window. Read `document.elementFromPoint()` at the center of each box, and refuse a part from outside the box.
+- Scroll a region of an `svh-lg-N` part down, then change its folder, filter, sort, or page. Read its `scrollTop` as `0`.
 
-| Check  | Do                                                                                                                      | Passes when                                                                                                                                |
-| ------ | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Lists  | Read `overflow`, `nested`, and `scrollers`                                                                              | `overflow` is `0`, `nested` is empty, and each of `scrollers` is a region of `layout.md` § Own one scroll region, or an open panel or list |
-| Window | Scroll a region of an `svh-lg-N` part down, then change its folder, filter, sort, or page, to none, one, and many items | The height of the part stays from `lg`, and the `scrollTop` of the region reads `0`                                                        |
-| Drawer | Open an `offcanvas-lg` panel at 991, then widen to 992                                                                  | The panel stands in the page, and no `offcanvas-backdrop` stays                                                                            |
-| Popup  | Open each menu, list, and tip at the end of its region, and over an open modal                                          | Its box is inside the window, and `document.elementFromPoint()` at its center returns a part of it                                         |
-| Banner | Follow each `#` link                                                                                                    | The top of the target is at or under the foot of the `fixed-top` bar                                                                       |
+| Check  | Do                                                               | Passes when                                                     |
+| ------ | ---------------------------------------------------------------- | --------------------------------------------------------------- |
+| Window | Fill an `svh-lg-N` part with no item, with one, and with many    | From `lg`, the part keeps one height                            |
+| Drawer | Open an `offcanvas-lg` panel at 991, then widen to 992           | The panel stands in the page, and no `offcanvas-backdrop` stays |
+| Banner | Follow each `#` link under a `fixed-top` bar of a `VeneerSticky` | The top of a `sticky-target` is at or under the foot of the bar |
 
 ## Read both modes and each pack
 
 - Put the page in `light` and in `dark`, with no `data-vn-theme` and with each one that the page offers, and read every state in each pair.
-- Reach the states that the page has: a typed value, a placeholder, a refused field, a checked and an empty box, an active item, an open menu, an open modal, a toast, and an `alert`.
-- Pass where `faint` is empty. Correct what it lists by `paint.md` § Hold the contrast bars, and read each word over a picture or a gradient in a screenshot: `faint` reads fills alone.
+- Reach the states that the page has, such as a typed value, a placeholder, a refused field, a checked and an empty box, an active item, an open menu, an open modal, a toast, and an `alert`.
+- Pass where `faint` is empty. Correct what it lists by `paint.md` § Hold the contrast bars. Read each word over a picture or a gradient in a screenshot.
 - Pass a mark of state where a word or an `aria-label` tells the same state: `paint.md` § Ink a mark.
-- Change the pack, then the mode: each leaves the other as it was, and both hold after a load.
+- Change the pack, then the mode, then load the page. Read both as you set them.
 
 ## Drive by keyboard
 
 - Leave the pointer alone, and do the whole task from the top of the page.
+- Press Tab through the page, then Shift+Tab. Refuse a control out of the reading order, a stop on a hidden part, and a part that holds the focus, but for an open `modal` or `offcanvas`.
+- In each pack, read the focused element, its frame, its label, its `::-webkit-slider-thumb` or `::after`, or its `image-compare-grip`. Take an `outline-style` of `solid`, or a `box-shadow` other than `none`, on one of them. Refuse `auto`.
 
-| Part                                                     | Press                                      | Passes when                                                                                                                      |
-| -------------------------------------------------------- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
-| Every control                                            | Tab, then Shift+Tab                        | The focus meets each control in reading order, stops on nothing hidden, and leaves every part but an open `modal` or `offcanvas` |
-| The focused element                                      | Tab, in each pack                          | It, its frame, or its label has an `outline-style` of `solid` or a `box-shadow`; `auto` fails                                    |
-| `modal`, `offcanvas`                                     | Enter on the opener, Escape                | The focus moves in, then returns to the opener                                                                                   |
-| `dropdown`                                               | ArrowDown on the toggle, Escape            | The focus moves to the first item, then returns to the toggle                                                                    |
-| `VeneerAutocomplete`, `VeneerCombobox`, `VeneerTagger`   | Letters, ArrowDown, Enter; letters, Escape | Enter writes the value, Escape closes the list and leaves a `modal` around it open, and the focus stays in the field             |
-| `nav-tabs`, `VeneerRove`, `VeneerTree`, `VeneerCalendar` | Tab, then an arrow key                     | The row, the tree, or the grid of days takes one Tab stop, and the arrow moves inside it                                         |
-| `VeneerSplitter`, `VeneerResizer`                        | An arrow key on the separator              | `aria-valuenow` changes                                                                                                          |
-| `VeneerDrag`                                             | Alt with an arrow key on the grip          | The item moves, the grip keeps the focus, and the `output` after the list tells the place                                        |
+| Part                                                                                   | Press                                                              | Passes when                                                                                                                         |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `modal`, `offcanvas` (but for `data-bs-scroll="true"` with `data-bs-backdrop="false"`) | Enter on the opener, Escape                                        | The focus moves in, then returns to the opener                                                                                      |
+| `dropdown`                                                                             | ArrowDown on the toggle, Escape                                    | The focus moves to the first item, then returns to the toggle                                                                       |
+| `VeneerAutocomplete`, `VeneerCombobox`, `VeneerTagger`                                 | Letters, ArrowDown, Enter; letters, Escape                         | Enter writes the value, Escape closes the list and leaves a `modal` around it open, and the focus stays in the field                |
+| `nav-tabs`, `VeneerRove`, `VeneerTree`, `VeneerCalendar`                               | Tab, then an arrow key                                             | The row, the tree, or the grid of days takes one Tab stop, and the arrow moves inside it                                            |
+| `VeneerSplitter`, `VeneerResizer`                                                      | An arrow key on the separator                                      | `aria-valuenow` changes                                                                                                             |
+| `VeneerDrag`                                                                           | Alt with an arrow key on the grip, or on the row of a `VeneerTree` | The item moves, the focus stays, and the `output` after the list tells the place; on a `tbody`, read the `output` after its `table` |
 
 ## Read the teardown
 
 - Ahead of the factory call, take `const before = host.cloneNode(true)`. End the engine by `scope.md` § Tear down, remove each empty `class` and `style`, and pass where `host.isEqualNode(before)` is `true`, or where the card names the difference beside `destroy()`.
-- Read `destroyed` of a Veneer engine, or `isDisposed()` of a Bootstrap replacement, as `true`. Where no plugin of the scope serves the host, press it: nothing happens, and no `error` fires.
-- Construct again on the same host, or leave the view and return: no `REGISTRY_CONFLICT`, one event for each press, and one toast stack.
-- Destroy the scope with a `modal` open: no `modal-backdrop`, no `modal-open`, and no `overflow` in the `style` of the `body`.
-- Destroy a list engine while a query runs: its `signal.aborted` reads `true`, and the late answer changes nothing.
+- Read `destroyed` of a Veneer engine, or `isDisposed()` of a Bootstrap replacement, as `true`. Where no plugin serves the host, press it, and refuse an effect or an `error`.
+- Construct again on the same host, or leave the view and return. Refuse a `REGISTRY_CONFLICT`, two events for one press, and a second toast stack.
+- Destroy the scope with a scope-owned `modal` open: the page keeps no `modal-backdrop`, and the `body` keeps no `modal-open` and no `overflow` in its `style`. Call `dispose()` on a modal made by `createBootstrapModal` first.
+- Destroy a list engine before its query ends: the `signal.aborted` of the query reads `true`, and the late answer changes nothing.
 
 ## Report
 
 - Correct each check that fails, then run it again with every check that the change reaches.
 - List each check with what you read, and the browser, the widths, the modes, and the packs that you read it in.
 - List each check that you left out, with its cause, and each gap by `SKILL.md` § Report a gap. Never report either as passed.
-- Where a desktop browser stood in for a phone, tell that no phone was read: its toolbar changes the height of an `svh-lg-N` part, and its keyboard covers a list.
+- Where a desktop browser stood in for a phone, tell that no phone was read.

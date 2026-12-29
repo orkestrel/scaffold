@@ -160,7 +160,7 @@
 			"storage": "agents/skills/enterprise-veneer/SKILL.md",
 			"destination": ".agents/skills/enterprise-veneer/SKILL.md",
 			"executable": false,
-			"digest": "4431b9e4ff4aa7ae8408ca9bbaf03a0cff5516168a2aa892da7bdc37c30c966c"
+			"digest": "f88562aa458d6f16a89e709311649eec4d79cc21072057343f9ec9f89112c214"
 		},
 		{
 			"storage": "agents/skills/enterprise-veneer/agents/openai.yaml",
@@ -172,103 +172,103 @@
 			"storage": "agents/skills/enterprise-veneer/references/classes.md",
 			"destination": ".agents/skills/enterprise-veneer/references/classes.md",
 			"executable": false,
-			"digest": "124d96da42ae57c67e159c297095005300b691ffc6545193acf0edce31e0249f"
+			"digest": "475c24e37eade015c92487d9850d98458b94f3e38c008c26bdcba279a6425540"
 		},
 		{
 			"storage": "agents/skills/enterprise-veneer/references/engines-components.md",
 			"destination": ".agents/skills/enterprise-veneer/references/engines-components.md",
 			"executable": false,
-			"digest": "ea76bdab51d859859511707edc416312c00a29a4d9ff209e1187e5e290027036"
+			"digest": "46409f2f0a143b8fbfd5a2fe0647425e0829b54ef6fe4475472125ada1079676"
 		},
 		{
 			"storage": "agents/skills/enterprise-veneer/references/engines-content.md",
 			"destination": ".agents/skills/enterprise-veneer/references/engines-content.md",
 			"executable": false,
-			"digest": "268951104872082ce67ed02490867575ac25275cf8e6286c493e76ee27ed1546"
+			"digest": "5462df8106a3796d2496ce9762955e4aba117a5e0f19a7243fb16aedd302a384"
 		},
 		{
 			"storage": "agents/skills/enterprise-veneer/references/engines-forms.md",
 			"destination": ".agents/skills/enterprise-veneer/references/engines-forms.md",
 			"executable": false,
-			"digest": "06453399b458cfe3d916ce080ddd0773fa854dec0a8d5a27c6f88933bc9dd37b"
+			"digest": "50cc25131704d79dfa478c9e22c089025e0de7569e86a6a788c214a8012df4a6"
 		},
 		{
 			"storage": "agents/skills/enterprise-veneer/references/engines-lists.md",
 			"destination": ".agents/skills/enterprise-veneer/references/engines-lists.md",
 			"executable": false,
-			"digest": "e35924383887b38089fd6c08df79c55b6215cdbc6623e70fa2c36798a10594b3"
+			"digest": "620c3d0912ad05b690f917fa7e7150ad0eb938107f790bac6100ddebf6ff316c"
 		},
 		{
 			"storage": "agents/skills/enterprise-veneer/references/engines-platform.md",
 			"destination": ".agents/skills/enterprise-veneer/references/engines-platform.md",
 			"executable": false,
-			"digest": "91e24dfe98e5ca47924b124807c9853cbcca677d42773909e603c1dc0db8bd7d"
+			"digest": "69dff8abb6337884a8a5665339690f11b39c68b1dbe262cf135515fb1552635c"
 		},
 		{
 			"storage": "agents/skills/enterprise-veneer/references/fields.md",
 			"destination": ".agents/skills/enterprise-veneer/references/fields.md",
 			"executable": false,
-			"digest": "4b29381e88d888e44b2bb3ca948f516c460428661de487c0741b0aad8473d256"
+			"digest": "051146ac3ccbadc9b8fc8dba1c651eafaeaa4070a6d76d56ef18f1001f54c793"
 		},
 		{
 			"storage": "agents/skills/enterprise-veneer/references/layout.md",
 			"destination": ".agents/skills/enterprise-veneer/references/layout.md",
 			"executable": false,
-			"digest": "3e4e4be0f5342a3d3aa2af2cdf9869c39bff0391177a82f782cf459faaf8ccdc"
+			"digest": "cc853b87f573bb2527cccca347fec0533b43ad7aebd25ee5a802d43f8b3ff2dc"
 		},
 		{
 			"storage": "agents/skills/enterprise-veneer/references/notices.md",
 			"destination": ".agents/skills/enterprise-veneer/references/notices.md",
 			"executable": false,
-			"digest": "28efd8fe6e9c8755eba58d8e69dad531a5f798f3109ddbbf008fc209b71f8228"
+			"digest": "19f01a4be8e4b24da5d5116a5a1eae1d19f68d21579582437da5d3be2943ac01"
 		},
 		{
 			"storage": "agents/skills/enterprise-veneer/references/paint.md",
 			"destination": ".agents/skills/enterprise-veneer/references/paint.md",
 			"executable": false,
-			"digest": "9f9a761c3def3ebe24388ffb914d9ea09a5b764345830c36fa7220d699a88be3"
+			"digest": "fee7dd1e62d00d7476710b6b53d19d17ccd7af4c7499eb69fa450b72de6b566e"
 		},
 		{
 			"storage": "agents/skills/enterprise-veneer/references/patterns.md",
 			"destination": ".agents/skills/enterprise-veneer/references/patterns.md",
 			"executable": false,
-			"digest": "cc5aab504fa0548ed6167687a50ecf1e3220480abf76b212130dc95c1cea29ff"
+			"digest": "11b97306e01bd9d9ae8eb8f30b086ef1b285d9edfabc83842f79865c61df8975"
 		},
 		{
 			"storage": "agents/skills/enterprise-veneer/references/proof.md",
 			"destination": ".agents/skills/enterprise-veneer/references/proof.md",
 			"executable": false,
-			"digest": "a9e0ac40b4eeea89c85be36ff300ea5e66095a719f19b95c6e400f55818918f5"
+			"digest": "6d0092ac2b8e373ab1616cc714c526fd621ef07cf0aea1c79e7fe1629295f13c"
 		},
 		{
 			"storage": "agents/skills/enterprise-veneer/references/records.md",
 			"destination": ".agents/skills/enterprise-veneer/references/records.md",
 			"executable": false,
-			"digest": "933a3cb30051b7a367479e0e226f4d9ba330e4fe6855d7fc8d64e0054c3d8914"
+			"digest": "014a992d66cfac4d0c1671f21e1f03c0dcf1273cc5da89a0deef2f06ee3661cf"
 		},
 		{
 			"storage": "agents/skills/enterprise-veneer/references/scope.md",
 			"destination": ".agents/skills/enterprise-veneer/references/scope.md",
 			"executable": false,
-			"digest": "2c1e1c7547c5b8160add51c9e03e7613168f159e79e604049677dcb19de8eb00"
+			"digest": "a6bca957f4a13eb23353b38600e62d0b39a42408b48e0e38ea74e5190c8040d6"
 		},
 		{
 			"storage": "agents/skills/enterprise-veneer/references/screen.md",
 			"destination": ".agents/skills/enterprise-veneer/references/screen.md",
 			"executable": false,
-			"digest": "0fd2350c10e74aa274ebf6e42b1a0915f513f96fb75e755d064d0c876bd180f4"
+			"digest": "32785e17925e2fd2c3572e83b11d58a01dc36f1f1ba3b794f7d8cf422ce52283"
 		},
 		{
 			"storage": "agents/skills/enterprise-veneer/references/selection.md",
 			"destination": ".agents/skills/enterprise-veneer/references/selection.md",
 			"executable": false,
-			"digest": "28bad71e814a290a876ca137dfa1899bfb9ae52be92b26d46a23520d63f6cb94"
+			"digest": "3db96fe5e6aac2c6de287ff736b6aab24463a842755536e07d34b2dd2f192321"
 		},
 		{
 			"storage": "agents/skills/enterprise-veneer/references/surfaces.md",
 			"destination": ".agents/skills/enterprise-veneer/references/surfaces.md",
 			"executable": false,
-			"digest": "20d86e30d797f1d90688c2b3a40771e29d00471f15beb830f3c26860232cd385"
+			"digest": "daf5fe0b6d3c49ad4f391c8ff64878bc88adbb2e690009df1200058d0f685670"
 		},
 		{
 			"storage": "agents/skills/enterprise-veneer/references/symbols.md",
@@ -280,13 +280,13 @@
 			"storage": "agents/skills/enterprise-veneer/references/vue.md",
 			"destination": ".agents/skills/enterprise-veneer/references/vue.md",
 			"executable": false,
-			"digest": "770e681035568be0f60f143fdb58afd0fa5b4e688561e0cf17a14f96dd023e72"
+			"digest": "8add2210adc37a8ef08d5c752f0ef6bb8baf1902cd4077e86818272ccd2ff267"
 		},
 		{
 			"storage": "agents/skills/enterprise-veneer/references/ways.md",
 			"destination": ".agents/skills/enterprise-veneer/references/ways.md",
 			"executable": false,
-			"digest": "002831426c2ead90c3f580040fee65051e42d6374acf022f760f08ab13e1500c"
+			"digest": "21b19b8d9debdfd543edfbabdacbca4cdde987465cdf3a2e4513c0f04a61c27a"
 		},
 		{
 			"storage": "agents/skills/orkestrel-align/SKILL.md",
@@ -946,7 +946,7 @@
 			"storage": "claude/agents/orkestrel.md",
 			"destination": ".claude/agents/orkestrel.md",
 			"executable": false,
-			"digest": "7a44457aaf45db2decea67ca8c299ba5a0e1a283fc4f10a8d2d19843aa611319"
+			"digest": "5e69133bee07c8ce0220d84febe258da310e15f26112837e73f7c2e2ed655273"
 		},
 		{
 			"storage": "claude/agents/planner.md",
@@ -1522,7 +1522,7 @@
 			"storage": "guides/foundry.md",
 			"destination": "guides/foundry.md",
 			"executable": false,
-			"digest": "9335de93aa8ad4a4aec8386e5ad73f858dea1ca2586344d9d3b735e29ecab60d"
+			"digest": "0a3d932243a662586b93a887c880c793d5f6c9d0418551c0ace58b5f2935ef10"
 		},
 		{
 			"storage": "guides/guide.md",
@@ -1690,7 +1690,7 @@
 			"storage": "guides/scaffold.md",
 			"destination": "guides/scaffold.md",
 			"executable": false,
-			"digest": "23a2b39320fd465042e3404233f9d3ae69b56bfc0d37ef4380bc26a04896c012"
+			"digest": "a5e6bce4bed4d0bae66688b268dd9765dc8513c68560dabf803f7c19f047090c"
 		},
 		{
 			"storage": "guides/sea.md",
@@ -1768,13 +1768,13 @@
 			"storage": "guides/train.md",
 			"destination": "guides/train.md",
 			"executable": false,
-			"digest": "61ca61762cdb39f3c63dcbd8ce581b18235a544da45dd4074807981c12cd35e8"
+			"digest": "6cc41fe290a73a5e0027321bcb198b9d6d5b6399b5ffa6c2d19a0c96c8449d4a"
 		},
 		{
 			"storage": "guides/veneer.md",
 			"destination": "guides/veneer.md",
 			"executable": false,
-			"digest": "8fd6d64f905d1e651edef3a376d017806b8f1c8332614ce7aa39a11ffa5b137f"
+			"digest": "52fe976a4959358b2aab887a948e8df99bd30b7e558509942e674a64f37db690"
 		},
 		{
 			"storage": "guides/websocket.md",
@@ -1934,5 +1934,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "2789050cf8a11237634ab507b83ed5739f07f9dde0432d8b7a5bfbaccb20d52f"
+	"digest": "e890a1932a238b30bc39c2e920dd90f41cccadbc166b791bdf180058d3575e74"
 }

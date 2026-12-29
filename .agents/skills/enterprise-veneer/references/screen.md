@@ -9,7 +9,7 @@ With a bundler, write the sheets in a stylesheet of your own, in this order:
 @import '@orkestrel/veneer/styles';
 ```
 
-- With no bundler, `link` `dist/src/bootstrap/index.css`, then `dist/src/styles/index.css`, both from `node_modules/@orkestrel/veneer/`, and map the modules by `scope.md` § Load the sheets.
+- With no bundler, link `dist/src/bootstrap/index.css`, then `dist/src/styles/index.css`, both from `node_modules/@orkestrel/veneer/`, and map the modules by `scope.md` § Load the sheets.
 
 In the entry module, boot one scope:
 
@@ -188,61 +188,68 @@ createVeneer(document, { plugins: [...createBootstrapPlugins(), createVeneerCopi
 - On every screen of an application, write this frame. Change only the `h1`, the content of `main`, and the link with `aria-current="page"`.
 - For each group of links, write one `nav` with a title. Put a count in a link with `ms-auto`.
 - Refuse a second sidebar or a second list of links for the phone.
-- Start each `id` of a group title with `nav-`, as `nav-freight` does, so that no field of a screen takes the same one.
+- Start each `id` of a group title with `nav-`, as in `nav-freight`, and no `id` of a field.
 - For a banner over every screen, put it before the frame, write `sticky-offset` on the frame, and write `sticky-lg-below` in the place of `sticky-lg-top` on the sidebar. Keep `svh-lg-100`. Take the banner from `layout.md` § Clear a fixed banner.
-- Where the reader chooses the color mode, put the `btn-group` of `engines-platform.md` § VeneerMode in the `header`, after the `h1`: it shows at every width, with the sidebar closed.
+- Where the reader chooses the color mode, put the `btn-group` of `engines-platform.md` § VeneerMode in the `header`, after the `h1`.
 - Where the task names no signed-in person, leave out the `Person` `nav`.
-- Where the task names a signed-in person and no account page, write a `div` in the place of the `Person` `nav`, with `d-flex align-items-center gap-2 px-3 pt-3 mt-auto border-top`: an `avatar` with `aria-hidden="true"`, then the name of that person in `flex-grow-1 min-w-0 text-truncate`. Where the task names actions of that person, such as `Sign out`, keep the classes of the `nav` on the `div`, and make the `avatar` and the name the `nav-link dropdown-toggle d-flex align-items-center gap-2 w-100 text-start` button of a `nav-item dropup` in it, with the menu of `layout.md` § Open a drawer under a breakpoint.
+- Where the task names a signed-in person and no account page, write a `div` in the place of the `Person` `nav`, with `d-flex align-items-center gap-2 px-3 pt-3 mt-auto border-top`. Put in it an `avatar` with `aria-hidden="true"`, then the name of that person in `flex-grow-1 min-w-0 text-truncate`. Where the task names actions of that person, keep the classes of the `nav` on the `div`, add `flex-nowrap`, and put one `nav-item dropup` in it. Put the `avatar` and the name in its `nav-link dropdown-toggle d-flex align-items-center gap-2 w-100 text-start` button, and write its menu by `layout.md` § Open a drawer under a breakpoint.
 
 ## Write a button
 
-- Show an icon, an icon and one word, or one word: `New`, `Save`, `Delete`, `Edit`. Refuse a word that the heading, the title, or the row says: `New shipment`, `Change password`, `Delete account`.
+- Show an icon, an icon and one word, or one word, as `New`, `Save`, `Delete`, or `Edit`. Refuse a word that the heading, the title, or the row says, as in `New shipment`, `Change password`, and `Delete account`.
 - On an icon alone, write `aria-label` and the same `title`. On an icon with a word, write `d-inline-flex align-items-center gap-2`.
 - Give each page, each open dialog, and each open popover one `btn btn-primary` at most, with its word, and `btn-body` to each other button.
-- Where buttons of a region look alike, name the object in the accessible name alone: `aria-label="Remove manifest.pdf"`.
-- For a copy, show the icon alone: `engines-platform.md` § VeneerCopier draws the green check and the red x.
-- For a password, show an eye icon alone, a `btn btn-body` in the field's `input-group`, named `Show password`: `engines-forms.md` § VeneerPassword.
-- On a button that carries `aria-pressed`, keep one name in both states: the attribute tells the state.
+- Where buttons of a region look alike, name the object in the accessible name alone, as in `aria-label="Remove manifest.pdf"`.
+- For a copy, show the icon alone, by `engines-platform.md` § VeneerCopier.
+- For a password, show an eye icon alone, by `engines-forms.md` § VeneerPassword.
+- On a button that carries `aria-pressed`, keep one name in both states.
 
 ## Draw an icon
 
 - Take the project's icon set.
 - Where the project has none, take the `symbol` of each name from `symbols.md`, by the lines that open that file, and draw it by the `svg` of the frame.
-- For a name that `symbols.md` does not hold, copy the `path` of `bootstrap-icons/icons/NAME.svg` under `node_modules` into a `symbol` in the hidden `svg` of the frame, with the name as its `id`.
+- For a name that `symbols.md` does not hold, copy every child element of `bootstrap-icons/icons/NAME.svg` under `node_modules` into a `symbol` in the hidden `svg` of the frame, with that file's `viewBox` and the name as its `id`.
 - Where neither holds the name, write the word alone by § Write a button, and name the icon in the report by `SKILL.md` § Report a gap. Refuse a `path` of your own, and an install that the task does not ask for.
 
 ## Set the space
 
-- Heading over a card: `mb-3`. Heading over a caption: `mb-1`, and `small text-body-secondary mb-3` on the caption.
-- Card over a heading: `mb-4`. Cards of one group: `row g-3`.
-- Fields: `row g-3`, or `vstack gap-3` in one column.
-- Instruction that a phone cannot follow: `d-none d-lg-block`. Instruction for a phone alone: `d-lg-none`.
+| Part                                      | Write                                                       |
+| ----------------------------------------- | ----------------------------------------------------------- |
+| A heading over a card                     | `mb-3`                                                      |
+| A heading over a caption                  | `mb-1`, and `small text-body-secondary mb-3` on the caption |
+| A card over a heading                     | `mb-4`                                                      |
+| The cards of one group                    | `row g-3`                                                   |
+| The fields of one form                    | `row g-3`, or `vstack gap-3` in one column                  |
+| An instruction that a phone cannot follow | `d-none d-lg-block`                                         |
+| An instruction for a phone alone          | `d-lg-none`                                                 |
 
 ## Report without a jump
 
 - In a card with a button, put the status line in the row of the button, by the `output` of the frame. Hold its words to two lines at 390 pixels.
-- In a card with no button, put it in the row of the title: `flex-grow-1 text-end small min-lh-1`.
+- In a card with no button, put it in the row of the title, with `flex-grow-1 text-end small min-lh-1`.
 - Where the change itself shows, write `visually-hidden` on the line.
 - Refuse an empty line on a row of its own.
 
 ## Hint at the form of a value
 
-- Write a hint only where the label leaves the form of the value open, as for a code, an address, or a telephone number: a `form-text` named by `aria-describedby` that states the form, or a `placeholder` with a value of that form that no option and no record of the page holds. Write no `placeholder` on a name, a figure, or a note.
-- On a field that opens a list, a search, or a filter, write as `placeholder` the act alone, such as `Choose a terminal` or `Search loads`, or none. Refuse the name of an option or of a record there: it reads as a chosen value.
+- Write a hint only where the label leaves the form of the value open, as for a code, an address, or a telephone number. Write a `form-text` that states the form, and name it in `aria-describedby`, or write a `placeholder` with a value of that form that no option and no record of the page holds, or both. Write no `placeholder` on a name, a figure, or a note.
+- On a field that opens a list, a search, or a filter, write as `placeholder` the act alone, such as `Choose a terminal` or `Search loads`, or none. Refuse the name of an option or of a record there.
 - On a chip field, name the key that adds a value.
 
 ## Say what a field refuses
 
 - After a refused submit, show the words of every refused field under it, and focus the first.
-- Take `engines-forms.md` § VeneerForm, which does both. Without it, write a `div class="invalid-feedback"` under each field that a rule can refuse; and with no `data-vn-password-required`, write `novalidate` on the form, and add `was-validated` to it where `form.checkValidity()` is `false`.
+- Take `engines-forms.md` § VeneerForm. With no `VeneerForm`, write a `div class="invalid-feedback"` after each field that a rule can refuse. In an `input-group`, write it last in the group, and write `has-validation` on the group.
+- Under neither `VeneerForm` nor `VeneerWizard`, write `novalidate` on a form that holds no `data-vn-password-required`. In its `submit`, where `form.checkValidity()` is `false`, call `preventDefault()` on the event, add `was-validated` to the form, and focus its first `:invalid:not(fieldset)` control.
+- Under neither of the two, leave `novalidate` off a form that holds `data-vn-password-required`. Add `was-validated` to that form in a capture listener of `invalid`, as `form.addEventListener('invalid', mark, true)`.
 - Refuse one sentence beside the button in the place of the words under the fields.
 
 ## Stack on a phone
 
-- Under `lg`, stack a list over its details: `row g-3` with `col-lg-4` and `col-lg-8`.
-- On a split view, write `d-flex flex-column flex-lg-row` on the host and `d-none d-lg-block` on the separator. Write `data-vn-splitter` and construct the engine only while `matchMedia('(min-width: 992px)')` matches. When it stops, call `destroy()` and remove the attribute.
+- Under `lg`, stack a list over its details, by `row g-3` with `col-lg-4` and `col-lg-8`.
+- On a split view, write `d-flex flex-column flex-lg-row` on the host and `d-none d-lg-block` on the separator. Where `matchMedia('(min-width: 992px)')` matches, write `data-vn-splitter` on the host, then construct the engine. Where it matches no more, call `destroy()`, then remove the attribute. Do so at the load and at each `change`.
 
 ## Mark the current step
 
-- On the step in progress of a `steps` list, write `aria-current="step"`: `classes.md` § Components.
-- Put the `data-vn-wizard-markers` list inside the `data-vn-wizard` form, with `d-none d-md-flex`. Show the `data-vn-wizard-status` line at every width, and write `visually-hidden` on the `legend` of each step: the line names the step.
+- On the step in progress of a `steps` list without `VeneerWizard`, write `aria-current="step"`: `classes.md` § Components.
+- Put the `data-vn-wizard-markers` list inside the `data-vn-wizard` form, with `d-none d-md-flex`. Leave `aria-current="step"`, `disabled`, and the completed word on its markers to the engine. Show the `data-vn-wizard-status` line at every width. Outside a dialog, write `visually-hidden` on the `legend` of each step.

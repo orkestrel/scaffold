@@ -94,21 +94,21 @@
 ```
 
 - Construct the engine by `engines-platform.md` § VeneerSticky.
-- On the first part after the banner, write `sticky-offset`, one time. Refuse `m-N`, `mt-N`, and `my-N` beside it.
+- On the first part after the banner, write `sticky-offset`, one time. Refuse `m-*`, `mt-*`, and `my-*` beside it.
 - On a part that sticks as the page scrolls, write `sticky-below` or `sticky-BREAKPOINT-below`. Put the space over its words in its own padding.
 - On each part that a `#` link or a script goes to, write `sticky-target`. Call `scrollIntoView()` with no offset of your own.
 
 ## Place a bar at an edge
 
-| Bar                                            | Write                                                                |
-| ---------------------------------------------- | -------------------------------------------------------------------- |
-| At the top of the screen                       | `fixed-top bg-body border-bottom`: § Clear a fixed banner            |
-| At the foot of the screen                      | `fixed-bottom bg-body border-top`                                    |
-| At the top of a region that scrolls from `lg`  | `sticky-lg-top bg-body border-bottom`, the first child of the region |
-| At the foot of a region that scrolls from `lg` | `sticky-lg-bottom bg-body border-top`, the last child of the region  |
-| Over or under the region of a pane             | No class: a child of the `flex-column`, beside the region            |
+| Bar                                            | Write                                                                      |
+| ---------------------------------------------- | -------------------------------------------------------------------------- |
+| At the top of the screen                       | `fixed-top bg-body border-bottom`: § Clear a fixed banner                  |
+| At the foot of the screen                      | `fixed-bottom bg-body border-top`                                          |
+| At the top of a region that scrolls from `lg`  | `sticky-lg-top bg-body border-bottom`, the first child of the region       |
+| At the foot of a region that scrolls from `lg` | `sticky-lg-bottom bg-body border-top`, the last child of the region        |
+| Over or under the region of a pane             | No class: write the bar as a child of the `flex-column`, beside the region |
 
-- Before a `fixed-bottom` bar, write `pb-5 mb-5` on the content, and `pb-5` on the `body`.
+- Before a `fixed-bottom` bar of one row, write `pb-5 mb-5` on the content.
 - In the `content` of the `viewport` `meta`, write `viewport-fit=cover`.
 - Refuse `sticky-bottom` for a bar of the screen, and an `env()` padding of your own on a bar.
 
@@ -118,24 +118,25 @@
 
 ## Hold panes at one height
 
-- Where a switch between views that differ in height would move a part in sight, such as a button, a status line, the next card, or the edge of a centered card, write `tab-content level`, with each view a `tab-pane` child and `active` on the one that shows. In a window, and where no part in sight would move, as under the main tabs of a page, leave `level` off: it holds the height of the tallest view empty under a short one at every width.
+- Where a switch between views would move a button or another part in sight, write `tab-content level`. Write each view as a `tab-pane` child, and `active` on the one that shows.
+- In a window, and where no part in sight would move, as under the main tabs of a page, leave `level` off: it holds the height of the tallest view, empty under a short one.
 - For messages that replace one another in one place, take the same classes with no tabs, and move `active` in your script.
 - For the steps of a wizard, write `level` alone on the `div` that holds them: `engines-forms.md` § VeneerWizard.
 - Refuse `d-none`, `hidden`, `inert`, and `aria-hidden` on a pane.
 
 ## Open a drawer under a breakpoint
 
-| Panel                                   | Copy                                                                                                             |
+| Panel                                   | Take                                                                                                             |
 | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | The sidebar of the application          | `#menu` and its opener: `screen.md` § Build the frame                                                            |
 | Filters, or another column at the start | The same two parts under an `id` of their own, with no `sticky-lg-top svh-lg-100`, and with a word on the opener |
 | A record that a press in a list opens   | `#lane` of § Hold a window at one height, with no opener                                                         |
 
 - Write one breakpoint on the panel, on the opener, and on each class that serves one side of it. Refuse `offcanvas` beside `offcanvas-lg`.
-- On a nested `nav` too, write `nav-body`.
-- On a tab or a button in the panel whose press picks a view, write `data-bs-dismiss="offcanvas"`: the press closes the panel, though `data-bs-target` names a `tab-pane`.
-- On a menu inside the panel, write `data-bs-display="static"` and `w-100`. Write no script that closes it: the menu closes with the panel.
-- To show a panel from a press in a list, call `show(link)` on `createBootstrapOffcanvas(element)`, only while its `isFixed()` returns `true`.
+- On each `nav` in the panel, a nested one included, write `nav-body`.
+- On a tab or a button in the panel whose press picks a view, write `data-bs-dismiss="offcanvas"`, beside a `data-bs-target` that names a `tab-pane` too.
+- On a dropdown inside the panel, write `data-bs-display="static"` on its toggle and `w-100` on its `dropdown-menu`. Write no script that closes it.
+- Where a press in a list opens the record, call `show(link)` on `createBootstrapOffcanvas(element)`, and only where its `isFixed()` is `true`.
 
 ## Turn a column of links into a row
 
