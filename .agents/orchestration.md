@@ -60,7 +60,7 @@ Reassess plan and goal continuously against live evidence and realign tactics or
 
 ## Depth, breadth, and machinery
 
-Read `.agents/orchestration/plan.md` § Depth, breadth, and machinery before sizing effort or building a tool.
+Read `.agents/orchestration/plan.md` § Depth, breadth, and machinery before designing, moving a threshold, sizing effort, building a tool, or giving a model a calculation.
 
 ## Size gate
 
@@ -86,7 +86,7 @@ A large change opens with a concise goal and exit criterion, runs `.agents/orche
 - Keep judgment narrow: at most two blind lanes (one subjective, one objective) across at most two engines, one time; never three and never a loop.
 - One writer per checkout, except under `orkestrel-parallel`: disjoint file/region ownership for writers, and one `verifier` runner lane owning `T2`–`T4` gates and builds.
 - Shared files are report-only; writers return patches as edit files applied through `.agents/skills/orkestrel-dispatch/scripts/patch.ts`.
-- Scope validation by claim and input dependencies, not writer ownership alone. Read `.agents/orchestration/rounds.md` § Parallelism before dispatching parallel writers.
+- Scope validation by claim and input dependencies, not writer ownership alone. Read `.agents/orchestration/rounds.md` § Parallelism before dispatching parallel writers or running a gate.
 
 ## Permission floor
 

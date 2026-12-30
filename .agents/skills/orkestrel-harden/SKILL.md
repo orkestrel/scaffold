@@ -71,6 +71,10 @@ For a hardening selection, run § Execute the workflow inside these stages, whic
 
 Run `hardening.md` § Review deferral triggers as the non-blocking Part 2 of every reassessment, falsification, and closure round.
 
+- Before **Audit blind** and before any threshold moves, probe real inputs and route deterministic work per `.agents/orchestration/plan.md` § Depth, breadth, and machinery.
+- In **Lock contracts** and **Swarm the rubric**, prove synchronous multi-axis rules per `orkestrel-matrix` and asynchronous interleavings per `orkestrel-tla`.
+- Run every gate and close every unit per `.agents/orchestration/rounds.md` § Parallelism and § Acceptance.
+
 ### Settle on the deep pair
 
 - Dispatch both deep lanes of `.agents/orchestration/engines.md` § Engines together on every deep round, seat the listed fallback for a dark lane, and never advance on one lane alone.

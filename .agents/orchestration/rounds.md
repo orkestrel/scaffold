@@ -30,6 +30,7 @@
 - Worktree writers return guide-table rows as `patch.ts` edit files instead of editing the guide table. Writers needing unbriefed names stop per § Deviation protocol; serialize units when declarations cannot be pre-named.
 - Writers execute only `T0` (scoped format, lint, typecheck, `prove`/probe) and `T1` (touched test file or `npm run test:guides`), through `lane.ts` on shared hosts, then stop; assign no writer `T2` or `T3` suites.
 - `verifier` owns every `T2` (project), `T3` (tree-wide chunked through `lane.json`), `T4` (live/expensive), and build gate plus write holds.
+- Run every gate step through `lane.ts` with `--journal` and `--errors` paths no earlier step used, and keep each file until acceptance closes.
 - Never run tree-wide `format`, lint `--fix`, or `build` beside live writers, or `build`, `clean`, or `npm pack` beside a test, journey, or dev-server process in the same checkout.
 - Run one Grok lane at a time and queue the rest; an empty lane beside a live probe is starvation, not darkness. Run Orchestrator sweeps before or after writer units, never concurrently.
 
@@ -37,6 +38,9 @@
 
 - Close every size-gate review before acceptance; never defer a required review.
 - Every accepted claim or gate row cites its independent receipt (command, input identity, exit code); writer reports state implementation status, never closure.
+- Close a medium or large unit only after a `verifier` evidence audit returns `AUDIT: PASS`; `AUDIT: FAIL` names each failed check and reopens the unit.
+- Brief that audit to check firsthand: the diff and `git status --porcelain` against scope, lint and policy gates, each repair's red-then-green proof, each planted negative control, and each cited receipt and journal on disk.
+- Report every figure that lacks a preserved journal as quoted, never as verified.
 - `receipt.ts` gate rows record stored leaf receipt `key`, `commit`/`dirty` state, and `recorded` timestamp (never synthetic composite keys). Doc-only runtime reuse cites the reused receipt and commit.
 - Try the shipped result on the user's build before calling work ready, and report what did not run.
 - Substitute an engine only when the same session recorded its bench dark; name the fallback in brief and carrying commit.

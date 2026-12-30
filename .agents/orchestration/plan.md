@@ -28,6 +28,8 @@ Autonomous Reassess/Realign loop (execute after every unit return, milestone, pr
 
 - Size effort before spending: one lane for lookups per `.agents/orchestration.md` § Routing; fan out only independent high-value work per § Parallelism.
 - Probe broadly and cheaply first (shipped command, census, search); go deep in one lane with the narrowest instrument (counting probe or mutation) only on observed gaps.
+- Before designing, editing, or moving a threshold, run read-only probes on real inputs, weights, tokenizers, or evaluation rows. Move a threshold or loosen an assertion only after measuring the root cause.
+- While a long run is live, keep its frozen scorer and pinned `dist` snapshot unchanged, and read no output file that the run is still writing.
 - Prove uncertain viability breadth-first with throwaway `tmp/probes/` prototypes before deep design or builds. Update the plan immediately when a probe answers no.
 - Structure probes so cases and assertions promote cleanly into tests, studies, or journeys; rewrite surrounding code to rules on promotion.
 - Take model/service responses from seeded `@orkestrel/study` recordings (`--seed`, `--trial`, `--goals`, `--replay`) or scripted providers; run live only when no recording holds the response.
@@ -36,6 +38,8 @@ Autonomous Reassess/Realign loop (execute after every unit return, milestone, pr
 - Record every seam stop with its reopen condition in the plan; hold stops unless a proposal meets that condition or the user rules otherwise. Record whether continuations repair or reopen.
 - On recurring failures, read exact failing input/output and fix the cause before adding capability. Deepen in rounds, report usable results, and stop at the first green result naming gaps.
 - Prove changes in one consumer with green gates before spreading. Start with existing `@orkestrel` primitives per `AGENTS.md`; add machinery only after simpler methods fail a measured check.
+- Route calculation, unit conversion, numeric extraction, validation, narration, and clarification through declared `@orkestrel/reason`, `@orkestrel/interpret`, and `@orkestrel/intake` before an ad-hoc regex or a model guess.
+- Run table and multi-axis rule checks through `orkestrel-matrix`. Log every miss or limit of this machinery in the plan as an upstream hardening item with a concrete counterexample.
 - Inline one-use steps; keep single-unit tools under `tmp/` and delete with the unit. Move multi-unit tools to `.agents/skills/*/scripts/` (with mirrored proof) or a dedicated package if imported/pinned.
 - Write promotion and removal paths when creating a tool. If a throwaway grows mechanisms per step, stop and map against owning packages. Ship proven fixes before capped experiments.
 

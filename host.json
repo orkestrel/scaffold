@@ -16,7 +16,7 @@
 			"storage": "agents/orchestration.md",
 			"destination": ".agents/orchestration.md",
 			"executable": false,
-			"digest": "5065ca6ebc0ecfca969c1c7019a91a48ffc615cb34078c41268585dad2603dd5"
+			"digest": "dc76eddb5c616dc4fe8d3b2871e98462a14d10e67007e8078447e277eac22e3b"
 		},
 		{
 			"storage": "agents/orchestration/engines.md",
@@ -28,13 +28,13 @@
 			"storage": "agents/orchestration/plan.md",
 			"destination": ".agents/orchestration/plan.md",
 			"executable": false,
-			"digest": "efa68417afbcd32457f41f10492f01b92f7a04048c0c3378f8f202192064f9ff"
+			"digest": "250c2b3bbb2d8c4cdc6e14ee936fb8c3b9f495a48e7485c51de971d83ccb870b"
 		},
 		{
 			"storage": "agents/orchestration/rounds.md",
 			"destination": ".agents/orchestration/rounds.md",
 			"executable": false,
-			"digest": "7c0ee7c251515f09beff4dde8e047f166e0e8636769d5082c8655c50889ddf0c"
+			"digest": "18730116b90c9a233c1452a60bc360521c670d3d8e23ae170e9b5521164ef993"
 		},
 		{
 			"storage": "agents/orchestration/sessions.md",
@@ -496,7 +496,7 @@
 			"storage": "agents/skills/orkestrel-harden/SKILL.md",
 			"destination": ".agents/skills/orkestrel-harden/SKILL.md",
 			"executable": false,
-			"digest": "02f038cdbebe59ed1c4a14f7193d3bc8e6f1d8d3b32e1d4253dfcbd1a6c02c9b"
+			"digest": "5cc8d27a326f219cf0d43a26b0ecd3cc78704cdfe785c3a626110d0179a40150"
 		},
 		{
 			"storage": "agents/skills/orkestrel-harden/agents/openai.yaml",
@@ -1934,5 +1934,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "e890a1932a238b30bc39c2e920dd90f41cccadbc166b791bdf180058d3575e74"
+	"digest": "08c9289a8d5142a05e5d2d1c7e6d30c2520d672b3e15743c93296e801708214d"
 }
