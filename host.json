@@ -814,7 +814,7 @@
 			"storage": "agents/skills/orkestrel-publish/scripts/wave.ts",
 			"destination": ".agents/skills/orkestrel-publish/scripts/wave.ts",
 			"executable": false,
-			"digest": "de9de3717957bb4feb96219dd70671c93f41da97701af6f9c204ab1ac930a128"
+			"digest": "00275949bbf33cabb642862eea4b8625adca20dc512c6ecfb7df67d2ebb2277b"
 		},
 		{
 			"storage": "agents/skills/orkestrel-publish/scripts/window.ts",
@@ -1846,13 +1846,13 @@
 			"storage": "tests/policy.test.ts",
 			"destination": "tests/policy.test.ts",
 			"executable": false,
-			"digest": "8cd53f975597a04da48fc1710ab4ae567f8485f69619919986dfc5f4a1e9fc42"
+			"digest": "62d1ae5edcef287de94317f6c7ec27dcc149b6790fe9717f2aa81773b89bebda"
 		},
 		{
 			"storage": "tests/setupPolicy.ts",
 			"destination": "tests/setupPolicy.ts",
 			"executable": false,
-			"digest": "e68db7cbdffe370e833ec5c30093bf3c58b6d90bc61e13046274f4c6cfa9321c"
+			"digest": "a37d33049b4f49de5cc4d635f12e5bc63413728b0d86f826a850b795b849798c"
 		}
 	],
 	"roots": [
@@ -1934,5 +1934,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "08c9289a8d5142a05e5d2d1c7e6d30c2520d672b3e15743c93296e801708214d"
+	"digest": "9868747f77a1ccebc5c7dd3918cb79dde717486d404f5711c58bb6fb9bb5c690"
 }

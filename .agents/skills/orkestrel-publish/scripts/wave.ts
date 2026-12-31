@@ -424,6 +424,16 @@ export function normalizeSlashes(path: string): string {
 }
 
 /**
+ * Resolves a target path and uppercases a Windows drive letter so Vitest suite lookups stay canonical.
+ *
+ * @param target - Directory path supplied on the CLI.
+ * @returns The resolved directory path with an uppercase Windows drive letter when present.
+ */
+export function normalizeTargetPath(target: string): string {
+	return resolve(target).replace(/^[a-z]:/u, (drive) => drive.toUpperCase())
+}
+
+/**
  * Reads the last non-empty line of a text as a JSON object.
  *
  * @param text - Text whose last line a script printed as JSON.
@@ -2777,8 +2787,9 @@ export async function runVisit(values: Arguments['values']): Promise<Visit | und
 	}
 	const name = readString(manifest, 'name')
 	const version = readString(manifest, 'version')
+	const normalizedTarget = normalizeTargetPath(target)
 	const runner: Runner = {
-		target: resolve(target),
+		target: normalizedTarget,
 		dry: values['dry-run'] === true,
 		offline: values.offline === true,
 		regenerate: values.regenerate === true,
@@ -2788,7 +2799,7 @@ export async function runVisit(values: Arguments['values']): Promise<Visit | und
 			values['dry-run'] === true ||
 			(name === SCAFFOLD && from === STEPS.indexOf('record') && to === from)
 				? undefined
-				: readJournalDirectory(resolve(target)),
+				: readJournalDirectory(normalizedTarget),
 		steps: [],
 	}
 	if (runner.directory !== undefined) {
