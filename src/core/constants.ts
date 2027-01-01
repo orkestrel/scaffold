@@ -903,6 +903,7 @@ export const CAPTURE_DEV_DEPENDENCIES: Readonly<Record<string, string>> = Object
 export const BROWSER_ENTRIES: readonly string[] = Object.freeze([
 	'@orkestrel/browser',
 	'@orkestrel/console',
+	'@orkestrel/cortex',
 	'@orkestrel/database',
 	'@orkestrel/form',
 	'@orkestrel/image',
@@ -1016,7 +1017,7 @@ export const SHOWCASE_OVERRIDES: Readonly<Record<string, Readonly<Record<string,
 /** Lists the development dependencies a private server application adds. */
 export const APP_SERVER_DEV_DEPENDENCIES: Readonly<Record<string, string>> = Object.freeze({
 	'@orkestrel/emitter': manifest.dependencies['@orkestrel/emitter'],
-	'@orkestrel/middleware': '^0.0.49',
+	'@orkestrel/middleware': '^0.0.50',
 	'@orkestrel/router': '^0.0.34',
 	'@orkestrel/server': '^0.0.40',
 })
