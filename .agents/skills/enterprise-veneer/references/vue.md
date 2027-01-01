@@ -64,6 +64,7 @@ function retry(): void {
 
 - Call `useEngine` and `useEngineValue` in `setup`, before the first `await`.
 - Pass the host as a template ref, a getter, or the element, as `document.documentElement` for `createVeneerMode`.
+- After a render adds a `--mode` button, as under `v-if`, call `refresh()` in `nextTick`, by `engines-platform.md` § VeneerMode.
 - Pass every option in `create`: it runs one time for each element, and again at each activation under `KeepAlive`, and no reactive value that it reads builds the engine again. Change the `:key` of the host for another option. In `create`, never write the ref of the host, and never write a value that its getter reads.
 - Read `modal.value` in the script and `modal` in the template. Expect `undefined` until Vue renders the host, while `v-if` keeps the host out, and after the unmount: call a member as `modal.value?.show()`.
 - Refuse a write to either ref: both are readonly at run time.
@@ -162,6 +163,103 @@ watch(note, () => nextTick(() => editor.value?.refresh()))
 - From the engine to the model, write no code.
 - From the model to the engine, call `refresh()` in `nextTick`. Refuse a watcher with `flush: 'post'` for it: that watcher runs before Vue writes the select.
 - Render the options of the select with `v-for`. Leave the listbox and the region empty in the template.
+- Write an option that holds elements, such as a second line, as `<component is="option">`, never as `<option>`.
+
+## Look up a linked record
+
+```ts
+import { createVeneerCombobox } from '@orkestrel/veneer/browser'
+import { useEngine } from '@orkestrel/veneer/vue'
+import { computed, shallowRef, useTemplateRef } from 'vue'
+
+interface Booking {
+	readonly id: string
+	readonly title: string
+	readonly closed: boolean
+	readonly due: string
+	readonly tone: 'warning' | 'danger'
+}
+
+const chosen = shallowRef<Pick<Booking, 'id' | 'title'> | undefined>({
+	id: 'OS-2',
+	title: 'Oslo Quay 2',
+})
+const rows = shallowRef<readonly Booking[]>([])
+const listed = computed(() => rows.value.some((row) => row.id === chosen.value?.id))
+useEngine(useTemplateRef<HTMLDivElement>('lookup'), (element) =>
+	createVeneerCombobox(element, {
+		on: {
+			query: async ({ detail: { query, signal } }) => {
+				const reply = await fetch(`/bookings?q=${encodeURIComponent(query)}`, { signal })
+				if (!reply.ok) throw new Error('Booking search failed')
+				rows.value = await reply.json()
+			},
+			change: ({ detail: { to } }) => {
+				chosen.value = to ? { id: to.value, title: to.label } : undefined
+			},
+		},
+	}),
+)
+```
+
+```html
+<div ref="lookup" data-vn-combobox data-vn-filter="none" data-vn-min="2">
+	<select class="visually-hidden" aria-label="Linked booking">
+		<option value="" hidden></option>
+		<option
+			v-if="chosen && !listed"
+			:value="chosen.id"
+			:label="chosen.title"
+			selected
+			hidden
+		></option>
+		<component
+			:is="'option'"
+			v-for="row of rows"
+			:key="row.id"
+			:value="row.id"
+			:label="row.title"
+			:selected="row.id === chosen?.id"
+		>
+			<span class="d-flex align-items-center gap-2">
+				<svg
+					class="flex-shrink-0"
+					width="16"
+					height="16"
+					fill="currentColor"
+					aria-hidden="true"
+					data-vn-aside
+				>
+					<use href="#box-seam" />
+				</svg>
+				<span v-if="row.closed" class="flex-grow-1 text-truncate text-decoration-line-through"
+					>{{ row.title }}</span
+				>
+				<span v-else class="flex-grow-1 text-truncate">{{ row.title }}</span>
+				<span
+					class="small font-monospace text-nowrap px-1 rounded-1"
+					:data-vn-tone="row.tone"
+					data-vn-aside
+					>{{ row.due }}</span
+				>
+			</span>
+		</component>
+	</select>
+	<input class="form-select" type="text" autocomplete="off" aria-label="Linked booking" hidden />
+	<div class="dropdown-menu" popover="manual">
+		<div role="listbox" aria-label="Linked bookings"></div>
+		<p class="dropdown-item-text mb-0" data-vn-short hidden>Type at least 2 characters.</p>
+		<p class="dropdown-item-text mb-0" data-vn-slow hidden>Searching bookings.</p>
+		<p class="dropdown-item-text mb-0" data-vn-empty hidden>No matching bookings.</p>
+	</div>
+</div>
+```
+
+- Return a promise from an `async` `on.query` hook after writing the reactive option ref: the engine clears `aria-busy` after Vue patches the select and the Combobox renders its options.
+- Await any `async` watcher inside the `query` hook before resolving. A synchronous `watch` settles before `aria-busy` clears.
+- Hold one `option` with `selected` and `hidden` for the chosen record when the hits lack it: its label stays in the field and counts as no listed option under `data-vn-min`.
+- Hold the chosen record's `id` and `title` in one ref. Bind `:value="chosen.id"` on the stand-in `option`. Bind `:selected="row.id === chosen?.id"` on each listed row. Write `{ id: to.value, title: to.label }` or `undefined` in `on.change`: the select and combobox keep the chosen id when an answer returns the chosen record or omits it, and keep each later pick.
+- Paint a near or past date inside an option with `data-vn-tone="warning"` or `data-vn-tone="danger"`, and keep `text-body-secondary` off option parts: both tones hold 4.5:1 contrast at rest and on the active fill across all three packs, while `text-body-secondary` falls under 4.5:1 on the active fill.
 
 ## Keep what the engine writes
 
@@ -186,6 +284,7 @@ Inside a `Teleport`, write one element around the host of an engine that writes 
 | Text, children, or `v-html` in a part that the engine fills                                                                                 | Vue alone, after a change                                                                                           | Leave the part empty                                                                                                                                                                                                                                                                                                                                                    |
 | `v-for` on the options of a Combobox select                                                                                                 | Both                                                                                                                | Write it                                                                                                                                                                                                                                                                                                                                                                |
 | `v-for` on the rows of a `VeneerTable` body                                                                                                 | Both                                                                                                                | Write it with the row key in `:key` and `data-table-key` on each `tr`, `data-table-column` on each declared cell, the same first rows in the grid, and no `binding.row`. Through the array, add, move, or remove a row, or change a cell: the grid gives a row that Vue inserts or moves the place that it takes in the body, and a sort in force still orders the body |
+| `v-for` or `v-if` on the items of a `VeneerOverflow` row                                                                                    | Both                                                                                                                | Write a keyed `v-for` or `v-if` on the items, with no `:key` on the row and no watcher for the focus                                                                                                                                                                                                                                                                    |
 | `:value` or `v-model` on a control of a `VeneerForm`                                                                                        | Vue alone, and the document takes it at its next read                                                               | Refuse; § Bind a form                                                                                                                                                                                                                                                                                                                                                   |
 | `v-for` or `v-if` on a node that any other engine moves or removes                                                                          | The engine alone, and a later node lands wrong or raises an error                                                   | Prevent `move` of a `VeneerDrag`, or `close` of an Alert, and change the state; § Reorder a list                                                                                                                                                                                                                                                                        |
 | `TransitionGroup` over the nodes that an engine moves, as the items of a `VeneerDrag`                                                       | The engine alone; with the event prevented, Vue alone: an item that leaves stays in the host through its transition | Refuse; § Reorder a list                                                                                                                                                                                                                                                                                                                                                |

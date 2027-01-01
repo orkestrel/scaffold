@@ -48,6 +48,7 @@ Before a row that takes the reader to a place, follow the line of `ways.md` unde
 | Change the whole palette                     | `data-vn-theme`                                                             | class     | `paint.md` § Pick a pack and a mode  |
 | Let the reader choose a theme pack           | `data-vn-theme`                                                             | class     | `patterns.md` § Offer a theme choice |
 | Raise the contrast of controls               | `contrast-check`, `contrast-field`, `contrast-outline`, `contrast-disabled` | class     | `paint.md` § Hold the contrast bars  |
+| Raise the contrast of inline code            | `contrast-code`                                                             | class     | `paint.md` § Hold the contrast bars  |
 
 ## Layout
 
@@ -76,11 +77,14 @@ Before a row that shows a set, follow the line of `records.md` under § Componen
 | --------------------------------------------------- | ------------------------------------------------------------- | --------- | ---------------------------------------------------------------------------- |
 | Write running text                                  | `h2`, `p`, `ul`, `code`, `del`, `ins`, `address`              | element   | Design craft § Typography that fits the task                                 |
 | Size a heading or a lead                            | `h1` to `h6`, `display-N`, `lead`                             | bootstrap | Utilities § Text                                                             |
+| Change the size of a text at a breakpoint           | `fs-BREAKPOINT-N`                                             | class     | `classes.md` § Utilities                                                     |
 | Tune how text breaks and lines up                   | `text-balance`, `text-pretty`, `hyphens-auto`, `font-tabular` | class     | `classes.md` § Utilities                                                     |
+| Keep the line breaks of a text                      | `text-pre-wrap`                                               | class     | `classes.md` § Utilities                                                     |
 | Run items in columns                                | `columns-N`, `columns-BREAKPOINT-N`, `break-inside-avoid`     | class     | `classes.md` § Utilities                                                     |
 | Number clauses, or mark points as done              | `list-multilevel`, `list-check`                               | class     | `classes.md` § Utilities                                                     |
 | Show or edit a whole document                       | `prose`                                                       | class     | `patterns.md` § Show formatted text; `classes.md` § Components               |
 | Name a key to press                                 | `keycap`                                                      | class     | `classes.md` § Components                                                    |
+| Hide a key hint on a coarse pointer                 | `d-touch-none`                                                | class     | `classes.md` § Utilities                                                     |
 | Color the tokens of code, or draw a diff            | `syntax`, `syntax-FAMILY`, `syntax-line`, `syntax-inserted`   | class     | `classes.md` § Components                                                    |
 | Let the reader edit code in color                   | `syntax-field`                                                | class     | `classes.md` § Components                                                    |
 | Show a picture                                      | `img-fluid`, `img-thumbnail`                                  | bootstrap | Components § Content Components                                              |
@@ -184,12 +188,13 @@ Before a row that takes the reader to a place, by tabs, a `nav`, a sidebar, a pa
 | Show a count or a short label                            | `badge`                                                                                   | bootstrap | Signals § Badge                                                   |
 | Show a figure with its trend                             | `card`, `font-tabular`, `badge bg-KEY-subtle`                                             | class     | `patterns.md` § Show a figure with its trend                      |
 | Show a state as a mark                                   | `status-dot status-dot-KEY`                                                               | class     | `paint.md` § Ink a mark                                           |
-| Mark a thing that no role describes                      | `bg-purple-subtle`                                                                        | class     | `paint.md` § Ink a mark                                           |
+| Mark a thing that no role describes                      | `status-dot-purple`, `bg-purple-subtle`                                                   | class     | `paint.md` § Ink a mark                                           |
 | Show where a page stands                                 | `breadcrumb`, `breadcrumb-chevron`                                                        | bootstrap | Places § Breadcrumb; `classes.md` § Components                    |
 | Go to one place                                          | `a` with `href`, `icon-link`                                                              | element   | Places § Link                                                     |
 | Offer an action                                          | `btn btn-primary`, `btn btn-body`                                                         | bootstrap | `screen.md` § Write a button                                      |
 | Size a button for a dense row, or for one large action   | `btn-xs`, `btn-xl`                                                                        | class     | `classes.md` § Components                                         |
 | Give a small inline control a press target of 24 pixels  | `hit-area`                                                                                | class     | `classes.md` § Utilities                                          |
+| Give a control a press target for a finger               | `touch-target`                                                                            | class     | `classes.md` § Utilities                                          |
 | Show a button at work or unavailable                     | `aria-busy`, `aria-disabled`                                                              | bootstrap | `patterns.md` § Report a result; `classes.md` § Composables       |
 | Guard an action that loses something                     | `toast`, `createVeneerConfirm`, `tab-content level`, `modal`                              | engine    | `patterns.md` § Confirm a destructive action                      |
 | Confirm an action by two presses                         | `createVeneerConfirm`                                                                     | engine    | `engines-components.md` § VeneerConfirm                           |
@@ -283,30 +288,31 @@ Before a row that takes a value from a person, follow the line under § Forms.
 
 ## Utilities
 
-| Task                                              | Take                                                                  | Layer     | Open                                      |
-| ------------------------------------------------- | --------------------------------------------------------------------- | --------- | ----------------------------------------- |
-| Set a surface apart                               | `bg-body`, `bg-body-tertiary`, `bg-KEY-subtle`                        | bootstrap | Utilities § Background                    |
-| Edge or round a part                              | `border`, `border-SIDE`, `rounded-N`                                  | bootstrap | Utilities § Borders                       |
-| Color words                                       | `text-body-secondary`, `text-KEY-emphasis`                            | bootstrap | Utilities § Colors (Text)                 |
-| Show a part at some widths                        | `d-none`, `d-BREAKPOINT-block`, `d-print-none`                        | bootstrap | Utilities § Display                       |
-| Line up parts on one axis                         | `d-flex align-items-center gap-N`, `ms-auto`                          | bootstrap | Utilities § Flexbox                       |
-| Run text around a picture                         | `float-start`, `float-end`, `clearfix`                                | bootstrap | Utilities § Float                         |
-| Select a value in one press                       | `user-select-all`                                                     | bootstrap | Utilities § Interactions                  |
-| Set the line under a link                         | `link-underline-opacity-N`, `link-offset-N`                           | bootstrap | Utilities § Link                          |
-| Fit a picture to its frame                        | `object-fit-cover`, `object-fit-contain`                              | bootstrap | Utilities § Object Fit                    |
-| Fade a part                                       | `opacity-N`                                                           | bootstrap | Utilities § Opacity                       |
-| Scroll inside a part                              | `overflow-auto` with `tabindex="0"`                                   | bootstrap | Utilities § Overflow                      |
-| Place a part on the edge of another               | `position-absolute top-0 start-100 translate-middle`                  | bootstrap | Utilities § Position                      |
-| Lift a part over the page                         | `bg-body`, `shadow-lg`                                                | class     | `paint.md` § Paint a floating surface     |
-| Set a width or a height by its parent             | `w-N`, `h-N`, `mw-100`                                                | bootstrap | Utilities § Sizing                        |
-| Hold a window at one height                       | `svh-lg-75`, `max-svh-lg-50`                                          | class     | `layout.md` § Hold a window at one height |
-| Hold text to a readable length                    | `mw-measure`                                                          | class     | `classes.md` § Utilities                  |
-| Set the space between headings, cards, and fields | `mb-3`, `mb-4`, `row g-3`                                             | bootstrap | `screen.md` § Set the space               |
-| Set space in and around a part                    | `p-N`, `m-N`, `mb-N`                                                  | bootstrap | Utilities § Spacing                       |
-| Align, weigh, or wrap words                       | `text-end`, `text-center`, `fw-semibold`, `text-nowrap`, `text-break` | bootstrap | Utilities § Text                          |
-| Line up inline parts and cells                    | `align-middle`, `align-top`, `align-baseline`                         | bootstrap | Utilities § Vertical Align                |
-| Hide a part and keep its place                    | `invisible`, `visible`                                                | bootstrap | Utilities § Visibility                    |
-| Put a part over or under its neighbor             | `z-N`, `z-n1`                                                         | bootstrap | Utilities § Z-index                       |
+| Task                                                  | Take                                                                  | Layer     | Open                                      |
+| ----------------------------------------------------- | --------------------------------------------------------------------- | --------- | ----------------------------------------- |
+| Set a surface apart                                   | `bg-body`, `bg-body-tertiary`, `bg-KEY-subtle`                        | bootstrap | Utilities § Background                    |
+| Edge or round a part                                  | `border`, `border-SIDE`, `rounded-N`                                  | bootstrap | Utilities § Borders                       |
+| Color words                                           | `text-body-secondary`, `text-KEY-emphasis`                            | bootstrap | Utilities § Colors (Text)                 |
+| Show a part at some widths                            | `d-none`, `d-BREAKPOINT-block`, `d-print-none`                        | bootstrap | Utilities § Display                       |
+| Line up parts on one axis                             | `d-flex align-items-center gap-N`, `ms-auto`                          | bootstrap | Utilities § Flexbox                       |
+| Run text around a picture                             | `float-start`, `float-end`, `clearfix`                                | bootstrap | Utilities § Float                         |
+| Select a value in one press                           | `user-select-all`                                                     | bootstrap | Utilities § Interactions                  |
+| Set the line under a link                             | `link-underline-opacity-N`, `link-offset-N`                           | bootstrap | Utilities § Link                          |
+| Fit a picture to its frame                            | `object-fit-cover`, `object-fit-contain`                              | bootstrap | Utilities § Object Fit                    |
+| Fade a part                                           | `opacity-N`                                                           | bootstrap | Utilities § Opacity                       |
+| Scroll inside a part                                  | `overflow-auto` with `tabindex="0"`                                   | bootstrap | Utilities § Overflow                      |
+| Place a part on the edge of another                   | `position-absolute top-0 start-100 translate-middle`                  | bootstrap | Utilities § Position                      |
+| Lift a part over the page                             | `bg-body`, `shadow-lg`                                                | class     | `paint.md` § Paint a floating surface     |
+| Set a width or a height by its parent                 | `w-N`, `h-N`, `mw-100`                                                | bootstrap | Utilities § Sizing                        |
+| Hold a window at one height                           | `svh-lg-75`, `max-svh-lg-50`                                          | class     | `layout.md` § Hold a window at one height |
+| Cap a region at the window's height less a set length | `max-svh-offset`                                                      | class     | `classes.md` § Utilities                  |
+| Hold text to a readable length                        | `mw-measure`                                                          | class     | `classes.md` § Utilities                  |
+| Set the space between headings, cards, and fields     | `mb-3`, `mb-4`, `row g-3`                                             | bootstrap | `screen.md` § Set the space               |
+| Set space in and around a part                        | `p-N`, `m-N`, `mb-N`                                                  | bootstrap | Utilities § Spacing                       |
+| Align, weigh, or wrap words                           | `text-end`, `text-center`, `fw-semibold`, `text-nowrap`, `text-break` | bootstrap | Utilities § Text                          |
+| Line up inline parts and cells                        | `align-middle`, `align-top`, `align-baseline`                         | bootstrap | Utilities § Vertical Align                |
+| Hide a part and keep its place                        | `invisible`, `visible`                                                | bootstrap | Utilities § Visibility                    |
+| Put a part over or under its neighbor                 | `z-N`, `z-n1`                                                         | bootstrap | Utilities § Z-index                       |
 
 ## Platform
 

@@ -362,12 +362,12 @@
 
 ## VeneerIntake
 
-| Field     | Value                                                                                                                                                                                                   |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Take when | The page takes each file at the pick, the drop, or the paste, under a type, size, or count rule                                                                                                         |
-| Refuse    | A `dragover` handler of your own; a `paste` listener of your own for files, on the host or on the page; a plain pick of any file: take `form-control`; a form that posts the files: take `VeneerAttach` |
-| Create    | `createVeneerIntake(host, options)`; `createVeneerIntakePlugin(options)`                                                                                                                                |
-| Host      | `data-vn-intake` with the id of the input, on a `div` that wraps the input, or on one that wraps the page, without `drop-zone`                                                                          |
+| Field     | Value                                                                                                                                                                                                                                 |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Take when | The page takes each file at the pick, the drop, or the paste, under a type, size, or count rule                                                                                                                                       |
+| Refuse    | A `dragover` handler of your own; a `drop` or `paste` listener of your own for refused or accepted files, on the host or on the page; a plain pick of any file: take `form-control`; a form that posts the files: take `VeneerAttach` |
+| Create    | `createVeneerIntake(host, options)`; `createVeneerIntakePlugin(options)`                                                                                                                                                              |
+| Host      | `data-vn-intake` with the id of the input, on a `div` that wraps the input, or on one that wraps the page, without `drop-zone`                                                                                                        |
 
 ```html
 <div class="drop-zone rounded-3 p-3" data-vn-intake="papers" data-vn-limit-size="5242880">
@@ -408,11 +408,11 @@
 | `over`               | `boolean`          | Files are dragged over the host                                            |
 | `command="--browse"` | none               | Opens the file chooser of the input; nothing while the input is `disabled` |
 
-| Event              | Cancelable | Detail                  | Fires                                                                                                                                                                                                      |
-| ------------------ | ---------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `intake.vn.intake` | Yes        | `{ files, by }`         | Before a valid batch is delivered; prevented, nothing follows; `by` is `picker`, `drop`, or `paste`                                                                                                        |
-| `accept.vn.intake` | No         | `{ files, by }`         | After an `intake.vn.intake` that no listener prevented, where the host still takes files                                                                                                                   |
-| `refuse.vn.intake` | No         | `{ files, by, issues }` | With a batch refused whole; each entry of `issues` holds its `reason`; a `format` or a `size` issue of one file adds its `index` and its `file`; an `unreadable` issue of one entry adds its `index` alone |
+| Event              | Cancelable | Detail                  | Fires                                                                                                                                                                                                                                       |
+| ------------------ | ---------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `intake.vn.intake` | Yes        | `{ files, by }`         | Before a valid batch is delivered; prevented, nothing follows; `by` is `picker`, `drop`, or `paste`                                                                                                                                         |
+| `accept.vn.intake` | No         | `{ files, by }`         | After an `intake.vn.intake` that no listener prevented, where the host still takes files                                                                                                                                                    |
+| `refuse.vn.intake` | No         | `{ files, by, issues }` | With a batch refused whole; each entry of `issues` holds its `reason`; a `format` or a `size` issue of one file adds its `index` and its `file`; an `unreadable` issue of one entry adds its `index` alone; a `disabled` issue adds neither |
 
 | Code             | Thrown when                                                                                                                                                                                             |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -422,7 +422,7 @@
 
 - Take the files from `accept.vn.intake` and send them yourself: the engine empties the input and keeps no file.
 - List extensions and types in `accept`, as in `.png,image/png`. Write no wildcard but `image/*`, `audio/*`, and `video/*`: any other refuses every batch.
-- For each `reason`, write one sentence in the `output`: `format`, `size`, `count`, or `unreadable`. Expect `unreadable` for an entry that the browser cannot read, a batch of folders that hold no file, or a folder on an input without `webkitdirectory`.
+- For each `reason`, write one sentence in the `output`: `format`, `size`, `count`, `unreadable`, or `disabled`. Expect `disabled` where the input took `disabled` while the file chooser stood open, where a drop or paste reached a disabled input, a disabled `fieldset`, or an `aria-disabled="true"` host, or where any of those turned off while a folder was read. Expect `unreadable` for an entry that the browser cannot read, a batch of folders that hold no file, or a folder on an input without `webkitdirectory`.
 - Name the `file` of a `format` or a `size` issue in its sentence, where the issue holds one. Refuse `files[index]`: `index` counts every entry, and `files` holds the readable ones alone.
 - For a button of your own that opens the file chooser, write `type="button"`, `command="--browse"`, and the `id` of the host in `commandfor`. Refuse a script that calls `click()` on the file input.
 - Where that button stands in the place of the input, write `d-none` and `tabindex="-1"` on the input, and keep its `label`.
@@ -431,7 +431,7 @@
 - To refuse files, write `disabled` on the input. To refuse drops and pastes alone, write `aria-disabled="true"` on the host.
 - Expect a paste of files to pass as a drop does, with `paste` in `by`. Expect none while the focus stands outside the host.
 - In a text field, a `textarea`, or an editable region inside the host, expect a paste with plain text to stay with that field, and a paste of files without plain text, such as a picture copied from a page, to reach the host.
-- Expect no event from a paste that a listener prevented. Under `disabled` or `aria-disabled="true"`, expect none either: the engine leaves that paste to the browser.
+- Expect no event from a paste that a listener prevented. Under `disabled` or `aria-disabled="true"`, expect the engine to prevent the browser default and emit `refuse.vn.intake` with `disabled` for a file or folder drop or paste, with no directory entry in `files`.
 - For the state of a drag, observe `data-vn-over` on the host: no event reports it.
 - After `destroy()`, expect `data-vn-over` gone and the selection of the input kept.
 

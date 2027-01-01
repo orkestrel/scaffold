@@ -49,23 +49,23 @@
 | `describe`  | none                             | `describeListboxCount` | Returns the status sentence from `(count, query, disabled, more)`                              |
 | `on`        | none                             | none                   | Listeners `query`, `select`, `change`, `state`                                                 |
 
-| Member              | Returns                               | Effect                                                                                  |
-| ------------------- | ------------------------------------- | --------------------------------------------------------------------------------------- |
-| `show()`, `hide()`  | `boolean`                             | Opens the matches of the text, blank text included; closes the list and keeps the text  |
-| `select(option)`    | `boolean`                             | Commits an option                                                                       |
-| `clear()`           | `void`                                | Empties the field, with the `input` and `change` events of an edit                      |
-| `shown`             | `boolean`                             | The list shows                                                                          |
-| `current`           | `HTMLElement \| undefined`            | The active option                                                                       |
-| `input`, `listbox`  | elements                              | The field and the option list                                                           |
-| `choices`           | `VeneerListboxInterface \| undefined` | The listbox controller, which holds `fail()` and `retry()`                              |
-| `command="--clear"` | none                                  | On a `button` whose `commandfor` holds the input's id: empties the field and focuses it |
+| Member              | Returns                               | Effect                                                                                                                  |
+| ------------------- | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `show()`, `hide()`  | `boolean`                             | Opens the matches of the text, blank text included; closes the list and keeps the text                                  |
+| `select(option)`    | `boolean`                             | Commits an option                                                                                                       |
+| `clear()`           | `void`                                | Empties the field, with the `input` and `change` events of an edit; refuses a disabled or read-only field with no event |
+| `shown`             | `boolean`                             | The list shows                                                                                                          |
+| `current`           | `HTMLElement \| undefined`            | The active option                                                                                                       |
+| `input`, `listbox`  | elements                              | The field and the option list                                                                                           |
+| `choices`           | `VeneerListboxInterface \| undefined` | The listbox controller, which holds `fail()` and `retry()`                                                              |
+| `command="--clear"` | none                                  | On a `button` whose `commandfor` holds the input's id: empties the field and focuses it                                 |
 
-| Event                    | Cancelable | Detail                         | Fires                                                       |
-| ------------------------ | ---------- | ------------------------------ | ----------------------------------------------------------- |
-| `query.vn.autocomplete`  | No         | `{ query, signal }`            | When a host with `data-vn-filter="none"` needs options      |
-| `select.vn.autocomplete` | Yes        | `{ option, value, label, by }` | Before a pick writes; prevented, the text and the list stay |
-| `change.vn.autocomplete` | No         | `{ option, value, label, by }` | After a pick wrote the field and closed the list            |
-| `state.vn.autocomplete`  | No         | `{ shown, current, count }`    | After `shown`, `current`, or `count` changed                |
+| Event                    | Cancelable | Detail                         | Fires                                                                                                                                                                        |
+| ------------------------ | ---------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `query.vn.autocomplete`  | No         | `{ query, signal }`            | When a host with `data-vn-filter="none"` needs options; an `async` `on.query` hook clears `aria-busy` on resolution, and a hook returning nothing clears `aria-busy` by hand |
+| `select.vn.autocomplete` | Yes        | `{ option, value, label, by }` | Before a pick writes; prevented, the text and the list stay                                                                                                                  |
+| `change.vn.autocomplete` | No         | `{ option, value, label, by }` | After a pick wrote the field and closed the list                                                                                                                             |
+| `state.vn.autocomplete`  | No         | `{ shown, current, count }`    | After `shown`, `current`, or `count` changed                                                                                                                                 |
 
 | Code                        | Thrown when                                                                              |
 | --------------------------- | ---------------------------------------------------------------------------------------- |
@@ -131,29 +131,30 @@
 | `data-vn-chosen`                    | An option of the listbox  | Engine     | The choice of the select; the sheet draws a check on it                                                |
 | `is-invalid`, `aria-invalid="true"` | The input                 | Engine     | The field refused its text, or the select carries the same mark                                        |
 
-| Option     | Attribute | Default                             | Effect                                                            |
-| ---------- | --------- | ----------------------------------- | ----------------------------------------------------------------- |
-| `message`  | none      | `'Choose an option from the list.'` | Validity message of refused text; repeat it in `invalid-feedback` |
-| `describe` | none      | `describeListboxCount`              | Returns the status sentence from `(count, query, disabled, more)` |
-| `on`       | none      | none                                | Listeners `query`, `select`, `change`, `refuse`, `state`          |
+| Option     | Attribute     | Default                             | Effect                                                                                                                                                                                                                                                                                                                                                                    |
+| ---------- | ------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `min`      | `data-vn-min` | `0`                                 | Fewest characters of typed text that list a match or send a query; shorter text shows the `data-vn-short` row; a press, an arrow key, and `show()` open every option that the select holds; a select with no visible option of a value, a `hidden` stand-in included, shows `data-vn-short` over blank or short text and `data-vn-slow` over chosen text at or past `min` |
+| `message`  | none          | `'Choose an option from the list.'` | Validity message of refused text; repeat it in `invalid-feedback`                                                                                                                                                                                                                                                                                                         |
+| `describe` | none          | `describeListboxCount`              | Returns the status sentence from `(count, query, disabled, more)`                                                                                                                                                                                                                                                                                                         |
+| `on`       | none          | none                                | Listeners `query`, `select`, `change`, `refuse`, `state`                                                                                                                                                                                                                                                                                                                  |
 
-| Member                        | Returns                               | Effect                                                                                                                           |
-| ----------------------------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `show()`                      | `boolean`                             | Opens every option with the chosen one active; under `data-vn-filter="none"`, asks the source where the rows answer another text |
-| `hide()`                      | `boolean`                             | Closes the list and keeps the text                                                                                               |
-| `select(option)`              | `boolean`                             | Commits an option of `listbox`                                                                                                   |
-| `refresh()`                   | `void`                                | Reads the select again, writes its label over typed text, and clears a refusal                                                   |
-| `clear()`                     | `void`                                | Chooses the option with an empty value, or none, and clears a refusal                                                            |
-| `value`                       | `string`                              | The value of the select                                                                                                          |
-| `shown`                       | `boolean`                             | The list shows                                                                                                                   |
-| `option`, `current`           | `HTMLElement \| undefined`            | The chosen option of the listbox; the active option                                                                              |
-| `input`, `control`, `listbox` | elements                              | The field, the select, and the option list                                                                                       |
-| `choices`                     | `VeneerListboxInterface \| undefined` | The listbox controller                                                                                                           |
-| `command="--clear"`           | none                                  | On a `button` whose `commandfor` holds the input's id: clears the choice and focuses the field                                   |
+| Member                        | Returns                               | Effect                                                                                                                                |
+| ----------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `show()`                      | `boolean`                             | Opens every option with the chosen one active; under `data-vn-filter="none"`, asks the source where the rows answer another text      |
+| `hide()`                      | `boolean`                             | Closes the list and keeps the text                                                                                                    |
+| `select(option)`              | `boolean`                             | Commits an option of `listbox`                                                                                                        |
+| `refresh()`                   | `void`                                | Reads the select again, writes its label over typed text, and clears a refusal                                                        |
+| `clear()`                     | `void`                                | Chooses the option with an empty value, or none, and clears a refusal; refuses a disabled or read-only field with no event            |
+| `value`                       | `string`                              | The value of the select                                                                                                               |
+| `shown`                       | `boolean`                             | The list shows                                                                                                                        |
+| `option`, `current`           | `HTMLElement \| undefined`            | The chosen option of the listbox; the active option                                                                                   |
+| `input`, `control`, `listbox` | elements                              | The field, the select, and the option list                                                                                            |
+| `choices`                     | `VeneerListboxInterface \| undefined` | The listbox controller                                                                                                                |
+| `command="--clear"`           | none                                  | On a `button` whose `commandfor` holds the input's id: clears the choice and focuses the field; refuses a disabled or read-only field |
 
 | Event                | Cancelable | Detail                         | Fires                                                                                                                                                                                              |
 | -------------------- | ---------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `query.vn.combobox`  | No         | `{ query, signal }`            | When a host with `data-vn-filter="none"` needs options                                                                                                                                             |
+| `query.vn.combobox`  | No         | `{ query, signal }`            | When a host with `data-vn-filter="none"` needs options; an `async` `on.query` hook clears `aria-busy` on resolution, and a hook returning nothing clears `aria-busy` by hand                       |
 | `select.vn.combobox` | Yes        | `{ option, value, label, by }` | Before a pick writes; prevented, the text and the choice stay                                                                                                                                      |
 | `change.vn.combobox` | No         | `{ from, to, by }`             | After a pick, typed text, or `clear()` changed the value; a form reset and a value that the browser or your script writes fire none; `from` and `to` hold `{ value, label }`, absent for no choice |
 | `refuse.vn.combobox` | No         | `{ text, by }`                 | After Enter or a blur marked the text invalid                                                                                                                                                      |
@@ -168,12 +169,15 @@
 
 - Leave `hidden` on the input: the engine shows it in the place of the select.
 - Put the `id`, the `name`, `required`, and `aria-describedby` on the select, never on the input. Give the input an `id` only for `--clear`.
-- Name the select by a `label` element, never by `aria-label`.
+- Name the select by a `label` element, never by `aria-label`. Where no visible label fits, write `aria-label` or `aria-labelledby` on the input: it takes the place of the label.
+- For a read-only field, write `aria-readonly="true"` on the select: the engine sets `readonly` on the input and closes the list. The form still sends the value.
 - Write every option in the select, in an `optgroup` for a group, and leave the listbox empty.
 - Give the option that chooses nothing an empty `value`.
+- For `min` over `0`, write a `data-vn-short` row by § VeneerListbox, beside the `data-vn-empty` row and in its classes, with words that name the least count of characters.
 - On an `option` of the select, write `data-vn-pinned` or `data-vn-keywords`, and `data-vn-aside` on an element in it: the engine reads no other `data-vn-` attribute of the option.
+- For a second line in an `option` of the select, write `<span class="d-block small" data-vn-aside>` with no text color class.
 - On an `option` that cannot be chosen, write `disabled`, never `aria-disabled`.
-- Answer a query in the select: replace its options with `new Option(label, value)`, keep the chosen one, and call no `refresh()`.
+- Answer a query in the select: replace its options with `new Option(label, value)`, hold a `selected` and `hidden` stand-in `option` where the hits lack the chosen record, and call no `refresh()`.
 - For unlisted text, write no validity of your own: the engine sets the message on the input and on the select.
 - After your script writes the value of the select, call `refresh()`. After a form reset, call nothing: the engine reads the select itself.
 - After `destroy()`, expect the select shown again with its value.
@@ -239,7 +243,6 @@ const field = createVeneerAutocomplete(host, {
 					return option
 				}),
 			)
-			host.setAttribute('aria-busy', 'false')
 		},
 	},
 })
@@ -267,19 +270,19 @@ host
 | `hidden`                                                                     | An option, a group, a state row           | Engine     | The part does not show; a `hidden` that you write on an option or a group stays under every query |
 | A `visually-hidden` `output`                                                 | The host                                  | Engine     | Says the count of matches after the typing rests                                                  |
 
-| Option      | Attribute | Default                | Effect                                                                               |
-| ----------- | --------- | ---------------------- | ------------------------------------------------------------------------------------ |
-| `select`    | none      | required               | Receives each commit as `(option, by)`                                               |
-| `query`     | none      | none                   | Receives each query as `{ query, signal }`; a promise that rejects fails the query   |
-| `automatic` | none      | `false`                | Makes the best match active as the text changes                                      |
-| `min`       | none      | `0`                    | Fewest characters that list a match or send a query                                  |
-| `pressable` | none      | `false`                | A press on the closed field opens the list                                           |
-| `admit`     | none      | none                   | Lists an option on `true`, hides it on `false`, leaves it to the text on `undefined` |
-| `limit`     | none      | none                   | Most matches that show                                                               |
-| `delay`     | none      | none                   | Milliseconds from the query to the `data-vn-slow` row                                |
-| `describe`  | none      | `describeListboxCount` | Returns the status sentence from `(count, query, disabled, more)`                    |
-| `when`      | none      | none                   | Holds the list closed for typed text on `false`, from `(count, query)`               |
-| `state`     | none      | none                   | Receives `{ shown, current, count }` after a change                                  |
+| Option      | Attribute | Default                | Effect                                                                                                                                                    |
+| ----------- | --------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `select`    | none      | required               | Receives each commit as `(option, by)`                                                                                                                    |
+| `query`     | none      | none                   | Receives each query as `{ query, signal }`; a returned promise clears `aria-busy` on resolution after option writes settle, and rejects to fail the query |
+| `automatic` | none      | `false`                | Makes the best match active as the text changes                                                                                                           |
+| `min`       | none      | `0`                    | Fewest characters that list a match or send a query                                                                                                       |
+| `pressable` | none      | `false`                | A press on the closed field opens the list                                                                                                                |
+| `admit`     | none      | none                   | Lists an option on `true`, hides it on `false`, leaves it to the text on `undefined`                                                                      |
+| `limit`     | none      | none                   | Most matches that show                                                                                                                                    |
+| `delay`     | none      | none                   | Milliseconds from the query to the `data-vn-slow` row                                                                                                     |
+| `describe`  | none      | `describeListboxCount` | Returns the status sentence from `(count, query, disabled, more)`                                                                                         |
+| `when`      | none      | none                   | Holds the list closed for typed text on `false`, from `(count, query)`                                                                                    |
+| `state`     | none      | none                   | Receives `{ shown, current, count }` after a change                                                                                                       |
 
 | Member                      | Returns                    | Effect                                               |
 | --------------------------- | -------------------------- | ---------------------------------------------------- |
@@ -307,7 +310,9 @@ host
 - Put a flex row inside an option, a group, or a state row. Refuse a display utility on the part itself.
 - On an option that cannot be chosen, write `aria-disabled="true"`, and its reason in a `data-vn-aside` element.
 - Pass `signal` to the source, and write no option after it aborts.
-- After each answer, an empty one included, set the host's `aria-busy` to `false`.
+- Return a promise from an `async` `query` hook under `on` after writing options: the engine clears `aria-busy` to `false` on resolution, including an empty answer.
+- In a `query` hook with no promise, or in a listener added to the host, set the host's `aria-busy` to `false` by hand after each answer, an empty one included.
+- Resolve a returned query promise only after option writes start. Return nothing from a hook that clears `aria-busy` by hand later.
 - For a failure, let the promise of the `query` listener under `on` reject: the `data-vn-failed` row shows. In a listener added to the host, catch the rejection and, unless `signal` aborted, call `choices.fail()`.
 - From the Retry button of the `data-vn-failed` row, call `choices.retry()`.
 - Size the popup with `listbox-sm` or `listbox-lg` on the host, or with `--vn-listbox-height` by `paint.md` § Set a token.
@@ -445,11 +450,11 @@ host
 | `input`, `listbox`                   | elements                              | The field and the option list                                    |
 | `choices`                            | `VeneerListboxInterface \| undefined` | The listbox controller                                           |
 
-| Event               | Cancelable | Detail                                           | Fires                                                                                              |
-| ------------------- | ---------- | ------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
-| `query.vn.palette`  | No         | `{ query, signal }`                              | When a host with `data-vn-filter="none"` needs options                                             |
-| `select.vn.palette` | Yes        | `{ option, value, label, by, secondary, query }` | Before a choice runs; prevented, the palette stays; `secondary` reads `true` under Control or Meta |
-| `state.vn.palette`  | No         | `{ shown, current, count }`                      | After `shown`, `current`, or `count` changed                                                       |
+| Event               | Cancelable | Detail                                           | Fires                                                                                                                                                                        |
+| ------------------- | ---------- | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `query.vn.palette`  | No         | `{ query, signal }`                              | When a host with `data-vn-filter="none"` needs options; an `async` `on.query` hook clears `aria-busy` on resolution, and a hook returning nothing clears `aria-busy` by hand |
+| `select.vn.palette` | Yes        | `{ option, value, label, by, secondary, query }` | Before a choice runs; prevented, the palette stays; `secondary` reads `true` under Control or Meta                                                                           |
+| `state.vn.palette`  | No         | `{ shown, current, count }`                      | After `shown`, `current`, or `count` changed                                                                                                                                 |
 
 | Code                   | Thrown when                                                                                                                                             |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -544,11 +549,11 @@ host
 | `input`, `control`, `listbox` | elements                              | The field, the select, and the option list                 |
 | `choices`                     | `VeneerListboxInterface \| undefined` | The listbox controller                                     |
 
-| Event              | Cancelable | Detail                      | Fires                                                                                                                        |
-| ------------------ | ---------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `query.vn.tagger`  | No         | `{ query, signal }`         | When a host with `data-vn-filter="none"` needs options                                                                       |
-| `change.vn.tagger` | No         | `{ tokens }`                | After the reader, `add()`, or `remove()` changed the values, with every chosen value; `refresh()` and a form reset fire none |
-| `state.vn.tagger`  | No         | `{ shown, current, count }` | After `shown`, `current`, or `count` changed                                                                                 |
+| Event              | Cancelable | Detail                      | Fires                                                                                                                                                                        |
+| ------------------ | ---------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `query.vn.tagger`  | No         | `{ query, signal }`         | When a host with `data-vn-filter="none"` needs options; an `async` `on.query` hook clears `aria-busy` on resolution, and a hook returning nothing clears `aria-busy` by hand |
+| `change.vn.tagger` | No         | `{ tokens }`                | After the reader, `add()`, or `remove()` changed the values, with every chosen value; `refresh()` and a form reset fire none                                                 |
+| `state.vn.tagger`  | No         | `{ shown, current, count }` | After `shown`, `current`, or `count` changed                                                                                                                                 |
 
 | Code                  | Thrown when                                                                                                                                      |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |

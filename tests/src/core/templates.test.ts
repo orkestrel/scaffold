@@ -4355,4 +4355,141 @@ describe('templates emitted distribution classifier', () => {
 			workspace.destroy()
 		}
 	})
+
+	it('accepts styles-only packages while refusing empty, asset-only, untyped, broken, and missing exports', () => {
+		const workspace = createScratch({
+			parent: ensureTmpRoot(),
+			prefix: 'scaffold-styles-distribution-',
+		})
+		try {
+			const classifier = writeDistributionHarness(workspace)
+			const installed = workspace.ensure('installed')
+			workspace.write('installed/package.json', '{ "name": "styles-probe", "type": "module" }\n')
+			workspace.write('installed/styles.css', ':root { color: inherit; }\n')
+			workspace.write('installed/styles.scss', '$fg: inherit;\n')
+			workspace.write('installed/notes.txt', 'note\n')
+			workspace.write('installed/index.js', 'export const value = 1\n')
+			workspace.write('installed/index.d.ts', 'export declare const value: number\n')
+			workspace.write('installed/untyped.js', 'export const value = 1\n')
+			workspace.write('archive.tgz', '')
+			const cases = [
+				{
+					name: 'P1-css',
+					manifest: { exports: { './styles': './styles.css', './package.json': './package.json' } },
+					entries: true,
+					missing: [],
+					undeclared: [],
+					partitionedMatch: true,
+				},
+				{
+					name: 'P1-scss',
+					manifest: {
+						exports: { './styles': './styles.scss', './package.json': './package.json' },
+					},
+					entries: true,
+					missing: [],
+					undeclared: [],
+					partitionedMatch: true,
+				},
+				{
+					name: 'P2-module',
+					manifest: {
+						exports: { '.': { import: { types: './index.d.ts', default: './index.js' } } },
+					},
+					entries: true,
+					missing: [],
+					undeclared: [],
+					partitionedMatch: true,
+				},
+				{
+					name: 'P3-module-and-css',
+					manifest: {
+						exports: {
+							'.': { import: { types: './index.d.ts', default: './index.js' } },
+							'./styles': './styles.css',
+						},
+					},
+					entries: true,
+					missing: [],
+					undeclared: [],
+					partitionedMatch: true,
+				},
+				{
+					name: 'N1-empty',
+					manifest: { exports: {} },
+					entries: false,
+					missing: [],
+					undeclared: [],
+					partitionedMatch: true,
+				},
+				{
+					name: 'N2-package-only',
+					manifest: { exports: { './package.json': './package.json' } },
+					entries: false,
+					missing: [],
+					undeclared: [],
+					partitionedMatch: true,
+				},
+				{
+					name: 'N2-non-style-asset',
+					manifest: {
+						exports: { './notes': './notes.txt', './package.json': './package.json' },
+					},
+					entries: false,
+					missing: [],
+					undeclared: [],
+					partitionedMatch: true,
+				},
+				{
+					name: 'N3-untyped-js-and-css',
+					manifest: { exports: { '.': './untyped.js', './styles': './styles.css' } },
+					entries: false,
+					missing: [],
+					undeclared: ['.'],
+					partitionedMatch: true,
+				},
+				{
+					name: 'N4-broken-and-css',
+					manifest: { exports: { './broken': {}, './styles': './styles.css' } },
+					entries: true,
+					missing: [],
+					undeclared: [],
+					partitionedMatch: false,
+				},
+				{
+					name: 'N4-broken-and-package',
+					manifest: { exports: { './broken': {}, './package.json': './package.json' } },
+					entries: false,
+					missing: [],
+					undeclared: [],
+					partitionedMatch: false,
+				},
+				{
+					name: 'N5-missing-css',
+					manifest: {
+						exports: { './styles': './missing.css', './package.json': './package.json' },
+					},
+					entries: true,
+					missing: ['./missing.css'],
+					undeclared: [],
+					partitionedMatch: true,
+				},
+			]
+			const commands = cases.map(({ name, manifest }) => {
+				const stage = `{ ...classifier.classifyDistributionStage(${JSON.stringify(manifest)}, ${JSON.stringify(installed)}, 'styles-probe'), archives: [${JSON.stringify(join(workspace.path, 'archive.tgz'))}], installed: ${JSON.stringify(installed)} }`
+				return `(() => { const rows = classifier.buildDistributionCases({ scratch: ${JSON.stringify(workspace.path)}, start() {}, destroy() {}, read() { return ${stage} } }); const ctx = { skip(reason) { throw new Error(reason) } }; const pack = rows.find((row) => row.label.includes('packs one archive and installs it in isolation')).observe(ctx); const shipped = rows.find((row) => row.label.includes('ships every relative target its exports map names')).observe(ctx); const types = rows.find((row) => row.label.includes('declares types for every module it publishes')).observe(ctx); return { name: ${JSON.stringify(name)}, entries: pack.actual.entries, missing: shipped.actual.missing, undeclared: types.actual.undeclared, partitionedMatch: JSON.stringify(types.actual.partitioned) === JSON.stringify(types.expected.partitioned) } })()`
+			})
+			expect(driveModule(classifier, 'classifier', commands)).toStrictEqual(
+				cases.map(({ name, entries, missing, undeclared, partitionedMatch }) => ({
+					name,
+					entries,
+					missing,
+					undeclared,
+					partitionedMatch,
+				})),
+			)
+		} finally {
+			workspace.destroy()
+		}
+	})
 })

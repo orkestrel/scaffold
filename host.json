@@ -172,13 +172,13 @@
 			"storage": "agents/skills/enterprise-veneer/references/classes.md",
 			"destination": ".agents/skills/enterprise-veneer/references/classes.md",
 			"executable": false,
-			"digest": "475c24e37eade015c92487d9850d98458b94f3e38c008c26bdcba279a6425540"
+			"digest": "6b330b3fe8e75a3743f07d591946905c9b2069310b3aadf7c3aff8bde3972721"
 		},
 		{
 			"storage": "agents/skills/enterprise-veneer/references/engines-components.md",
 			"destination": ".agents/skills/enterprise-veneer/references/engines-components.md",
 			"executable": false,
-			"digest": "46409f2f0a143b8fbfd5a2fe0647425e0829b54ef6fe4475472125ada1079676"
+			"digest": "2d8d9553b474f03830d89c5030cfcb1303be84bf139d200f0222987fdb436b3d"
 		},
 		{
 			"storage": "agents/skills/enterprise-veneer/references/engines-content.md",
@@ -190,19 +190,19 @@
 			"storage": "agents/skills/enterprise-veneer/references/engines-forms.md",
 			"destination": ".agents/skills/enterprise-veneer/references/engines-forms.md",
 			"executable": false,
-			"digest": "50cc25131704d79dfa478c9e22c089025e0de7569e86a6a788c214a8012df4a6"
+			"digest": "a570e6471bc2e30dc952eb8144919b8d9fd9c80e096cd4b2b05aea092807d092"
 		},
 		{
 			"storage": "agents/skills/enterprise-veneer/references/engines-lists.md",
 			"destination": ".agents/skills/enterprise-veneer/references/engines-lists.md",
 			"executable": false,
-			"digest": "620c3d0912ad05b690f917fa7e7150ad0eb938107f790bac6100ddebf6ff316c"
+			"digest": "6cd7455a7e9add6501ac5db73bde98d487368015f4b7be9cf9140fee6fe34e23"
 		},
 		{
 			"storage": "agents/skills/enterprise-veneer/references/engines-platform.md",
 			"destination": ".agents/skills/enterprise-veneer/references/engines-platform.md",
 			"executable": false,
-			"digest": "69dff8abb6337884a8a5665339690f11b39c68b1dbe262cf135515fb1552635c"
+			"digest": "4ac7fc20fbac6e7d0bad4d321e467058f96b1042bf01edea100fbc55751a0cd9"
 		},
 		{
 			"storage": "agents/skills/enterprise-veneer/references/fields.md",
@@ -226,7 +226,7 @@
 			"storage": "agents/skills/enterprise-veneer/references/paint.md",
 			"destination": ".agents/skills/enterprise-veneer/references/paint.md",
 			"executable": false,
-			"digest": "fee7dd1e62d00d7476710b6b53d19d17ccd7af4c7499eb69fa450b72de6b566e"
+			"digest": "40dd372d2fb5bc6620d46bd7a5ea1da66324f916727be302bfb3b7be859178a5"
 		},
 		{
 			"storage": "agents/skills/enterprise-veneer/references/patterns.md",
@@ -256,13 +256,13 @@
 			"storage": "agents/skills/enterprise-veneer/references/screen.md",
 			"destination": ".agents/skills/enterprise-veneer/references/screen.md",
 			"executable": false,
-			"digest": "32785e17925e2fd2c3572e83b11d58a01dc36f1f1ba3b794f7d8cf422ce52283"
+			"digest": "3bd66535c8c3e6e3371ee9494f52a691591945c803c9e1486992da991a31536b"
 		},
 		{
 			"storage": "agents/skills/enterprise-veneer/references/selection.md",
 			"destination": ".agents/skills/enterprise-veneer/references/selection.md",
 			"executable": false,
-			"digest": "3db96fe5e6aac2c6de287ff736b6aab24463a842755536e07d34b2dd2f192321"
+			"digest": "43a7a35252d3258b56aecea7ddd0668d172be69eb2e9e1c92d3f5f801fa94071"
 		},
 		{
 			"storage": "agents/skills/enterprise-veneer/references/surfaces.md",
@@ -274,13 +274,13 @@
 			"storage": "agents/skills/enterprise-veneer/references/symbols.md",
 			"destination": ".agents/skills/enterprise-veneer/references/symbols.md",
 			"executable": false,
-			"digest": "5da04fa91134db72cfaec8483244cf2c711240c873eb7fca29fc1345f7306380"
+			"digest": "fb7ffedc12e86dda84e38db953169e8c226a995c21d795d1d7ab159929884edb"
 		},
 		{
 			"storage": "agents/skills/enterprise-veneer/references/vue.md",
 			"destination": ".agents/skills/enterprise-veneer/references/vue.md",
 			"executable": false,
-			"digest": "8add2210adc37a8ef08d5c752f0ef6bb8baf1902cd4077e86818272ccd2ff267"
+			"digest": "25039177858657bc082e7f9ee235fc991be09d8f9ae762cb089216b0b05b46e3"
 		},
 		{
 			"storage": "agents/skills/enterprise-veneer/references/ways.md",
@@ -994,7 +994,7 @@
 			"storage": "claude/rules/browser.md",
 			"destination": ".claude/rules/browser.md",
 			"executable": false,
-			"digest": "e1bddcedefd1a4f51598dbf2f45f621fa74395215e9ac9c483372302b3bd824e"
+			"digest": "6d24a3a9192444c28227fed94212a1798710f9346b9ca7855462d46c7caf5bd8"
 		},
 		{
 			"storage": "claude/rules/campaign.md",
@@ -1946,5 +1946,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "a6d2f021b4a3159c575c7a18e1f26753d9d88057b23cb4f929221a912a0eef48"
+	"digest": "883fe6d10dc90c851fd3623896ee4c04cdf8564529666734cb281a91ffc8193c"
 }

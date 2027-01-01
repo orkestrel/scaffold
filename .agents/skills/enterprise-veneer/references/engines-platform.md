@@ -224,12 +224,13 @@ Rules:
 | `print`  | `data-vn-mode-print` | none       | Mode on paper: `light` or `dark`                                                                                     |
 | `on`     | none                 | none       | Listener `change`                                                                                                    |
 
-| Member             | Returns                         | Effect                                          |
-| ------------------ | ------------------------------- | ----------------------------------------------- |
-| `select(choice)`   | `boolean`                       | Takes a choice; `false` where it stands already |
-| `choice`           | `'light' \| 'dark' \| 'system'` | The choice; `data-vn-mode` keeps the first one  |
-| `mode`             | `'light' \| 'dark'`             | The mode of the choice                          |
-| `command="--mode"` | none                            | Runs `select()` with the `value` of the button  |
+| Member             | Returns                         | Effect                                                                                  |
+| ------------------ | ------------------------------- | --------------------------------------------------------------------------------------- |
+| `select(choice)`   | `boolean`                       | Takes a choice; `false` where it stands already                                         |
+| `refresh()`        | `void`                          | Marks each `--mode` button that the page added after the engine started; fires no event |
+| `choice`           | `'light' \| 'dark' \| 'system'` | The choice; `data-vn-mode` keeps the first one                                          |
+| `mode`             | `'light' \| 'dark'`             | The mode of the choice                                                                  |
+| `command="--mode"` | none                            | Runs `select()` with the `value` of the button                                          |
 
 | Event            | Cancelable | Detail             | Fires                                                                                     |
 | ---------------- | ---------- | ------------------ | ----------------------------------------------------------------------------------------- |
@@ -250,8 +251,9 @@ Rules:
 - Read a stored value by `VENEER_MODE_CHOICES.find((choice) => choice === value) ?? 'system'`, with the list from `@orkestrel/veneer/browser`.
 - Write each button with `command="--mode"`, the `id` of the host in `commandfor`, and its choice in `value`, and add `createVeneerModePlugin()` to the scope, beside a factory call too: the plugin takes the press, and the engine writes `aria-pressed` and `active`. Refuse a `click` listener and a `select()` call of your own for these buttons.
 - For the page, write an `id` on `html`, and name it in `commandfor`.
-- Write the buttons in the markup: a button that arrives after the engine starts takes `aria-pressed` and `active` at the next change alone.
+- Write the buttons in the markup. After your script adds one, call `refresh()`: the button takes `aria-pressed` and `active`.
 - A `--mode` button of another `role`, such as a palette `option`, takes no `aria-pressed` and no `active`.
+- Write no `transition: none` rule and no class around a mode change: the engine paints controls in the destination mode at once.
 
 ## VeneerSticky
 

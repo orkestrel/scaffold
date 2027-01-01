@@ -346,12 +346,12 @@ Rules:
 
 ## VeneerOverflow
 
-| Field     | Value                                                               |
-| --------- | ------------------------------------------------------------------- |
-| Take when | A row of tabs, pills, links, or buttons can be wider than its place |
-| Refuse    | Tabs that wrap to a second row; a copy of an item in the menu       |
-| Create    | `createVeneerOverflowPlugin(options)`; no factory                   |
-| Host      | `data-vn-overflow` on the row                                       |
+| Field     | Value                                                                        |
+| --------- | ---------------------------------------------------------------------------- |
+| Take when | A row of tabs, pills, links, or buttons can be wider than its place          |
+| Refuse    | Tabs that wrap to a second row; a copy of an item in the menu                |
+| Create    | `createVeneerOverflow(host, options)`; `createVeneerOverflowPlugin(options)` |
+| Host      | `data-vn-overflow` on the row                                                |
 
 ```html
 <nav class="nav nav-pills gap-1" aria-label="Records" data-vn-overflow>
@@ -376,11 +376,12 @@ Rules:
 | ------------------------ | ------------------------- | ---------- | -------------------------------------------------------------------------------------------------- |
 | `data-vn-overflow-more`  | The last child of the row | You        | Holds the More button and a `dropdown-menu`; leave that menu empty, and write `hidden` on the part |
 | `hidden`                 | The More part             | Engine     | Removed while an item stands behind More                                                           |
-| `active`, `aria-current` | The More button           | Engine     | The present item stands behind More                                                                |
+| `active`, `aria-current` | The More button           | Engine     | The current item stands behind More                                                                |
 
-| Option | Attribute | Default | Effect            |
-| ------ | --------- | ------- | ----------------- |
-| `on`   | none      | none    | Listener `change` |
+| Option   | Attribute                              | Default | Effect                                                                                        |
+| -------- | -------------------------------------- | ------- | --------------------------------------------------------------------------------------------- |
+| `pinned` | `data-vn-overflow-pinned`, by presence | `false` | The current item stays in the row: the other items fold from the end first, and it folds last |
+| `on`     | none                                   | none    | Listener `change`                                                                             |
 
 | Member | Returns               | Effect                                      |
 | ------ | --------------------- | ------------------------------------------- |
@@ -406,6 +407,9 @@ Rules:
 - Find an item by its `id`, never by its place or its classes: the engine changes both in the menu.
 - Add `text-nowrap` to a row of buttons in a `d-flex`, and give each button a word: the menu shows the word.
 - Write `data-vn-rove` beside it on a toolbar: the arrow keys reach More.
+- For a current item that stays in sight, write `data-vn-overflow-pinned` on the row: an item that becomes current in the menu moves into the row.
+- After your script inserts an item in the row or replaces one, call nothing: the engine fits the row again, and an inserted item keeps its place in the order while others stand behind More.
+- Under Vue, write a keyed `v-for` and a `v-if` on the items, with no `:key` on the row and no watcher for the focus.
 
 ## VeneerRove
 

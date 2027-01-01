@@ -222,6 +222,7 @@ createVeneer(document, { plugins: [...createBootstrapPlugins(), createVeneerCopi
 | The fields of one form                    | `row g-3`, or `vstack gap-3` in one column                  |
 | An instruction that a phone cannot follow | `d-none d-lg-block`                                         |
 | An instruction for a phone alone          | `d-lg-none`                                                 |
+| A key hint that a finger cannot follow    | `d-touch-none`                                              |
 
 ## Report without a jump
 

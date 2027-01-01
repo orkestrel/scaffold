@@ -3327,7 +3327,7 @@ describe('blueprintToScripts config projects', () => {
 			'.filter(({ entry, files }) => entry === undefined && files.some(matchesDistributionModule))',
 		)
 		expect(content).toContain(
-			'.filter(({ entry, files }) => entry === undefined && !files.some(matchesDistributionModule))',
+			'entry === undefined && files.length > 0 && !files.some(matchesDistributionModule),',
 		)
 		expect(content).toContain('undeclared: stage.undeclared,')
 		expect(content).toContain('partitioned: stage.subpaths.toSorted()')

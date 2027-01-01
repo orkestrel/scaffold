@@ -26,6 +26,6 @@ function useTheme(): {
 ```
 
 - Use utility classes for layout (flex, gap, spacing, sizing) and token-backed semantic classes (`.surface`, `.button`, `.muted`, `.accent`) for color and chrome.
-- Changing `[data-theme]` must retheme the whole interface through tokens.
+- Theme changes must retheme the whole interface through tokens: `[data-bs-theme]` on Bootstrap or Veneer pages (with `VeneerMode` and `<meta name="color-scheme">` in step), or `[data-theme]` on custom token sheets.
 - Add custom SCSS only when no utility provides the behavior, following `.claude/rules/styles.md` (which owns literal colors and pinned recreations).
 - Prefer native platform APIs (Popover, `<dialog>`, `hashchange` routing, native events, storage, observers) over custom replacements or added dependencies.

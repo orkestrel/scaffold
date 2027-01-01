@@ -87,22 +87,24 @@ Take the bars from `enterprise-bootstrap` § Contrast bars and pattern rules, an
 
 ```html
 <body
-	class="bg-page contrast-check contrast-field contrast-outline contrast-disabled contrast-progress"
+	class="bg-page contrast-check contrast-field contrast-outline contrast-disabled contrast-progress contrast-code"
 ></body>
 ```
 
-| Class               | Lifts                                                                                                                                                                                                                                                |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `contrast-check`    | The edge of a check box, a radio, and a switch at rest; an empty box keeps the lift under the focus                                                                                                                                                  |
-| `contrast-field`    | The edge of a `form-control`, a `form-select`, and an `input-group-text` at rest; the edge of a field with the focus; `form-control-flush` keeps the edge of its own; the edge of a `btn-body`; the words of `valid-feedback` and `invalid-feedback` |
-| `contrast-outline`  | The ink and the edge of `btn-outline-primary`, `btn-outline-secondary`, `btn-outline-success`, and `btn-outline-danger`                                                                                                                              |
-| `contrast-disabled` | The words of a disabled button, check label, floating label, and menu item, and of a listbox option with `aria-disabled="true"`                                                                                                                      |
-| `contrast-progress` | In dark, the fill of a native `progress`, and the fill and label ink of a `progress-bar` with no `bg-*` fill utility                                                                                                                                 |
-| `contrast-none`     | Nothing: it keeps a part out of every class of this table                                                                                                                                                                                            |
+| Class               | Lifts                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `contrast-check`    | The edge of a check box, a radio, and a switch at rest; an empty box keeps the lift under the focus; the edge of a checked or indeterminate `form-check-input` on a subtle primary surface or a chosen `tile`, in `--bs-primary-text-emphasis`, while plain surfaces and validated inputs keep their own; the edge of a checked or indeterminate `form-check-input` inside a `table-primary` row or cell, in `--bs-table-color`; the thumb of an unchecked `form-switch` at rest and in focus, in `--bs-secondary-color`, yielding to forced colors |
+| `contrast-field`    | The edge of a `form-control`, a `form-select`, and an `input-group-text` at rest; the edge of a field with the focus; `form-control-flush` keeps the edge of its own; the edge of a `btn-body`; the words of `valid-feedback` and `invalid-feedback`; in a solid row by § Paint focus and selection, the edge of each enabled button but `btn-link`, in the ink of the row; the label of a disabled `btn-check` keeps the edge of its own                                                                                                           |
+| `contrast-outline`  | The ink and the edge of `btn-outline-primary`, `btn-outline-secondary`, `btn-outline-success`, and `btn-outline-danger`                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `contrast-disabled` | The words of a disabled button, check label, floating label, and menu item, and of a listbox option with `aria-disabled="true"`                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `contrast-progress` | In dark, the fill of a native `progress`, and the fill and label ink of a `progress-bar` with no `bg-*` fill utility                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `contrast-code`     | The ink of a `code` outside a `pre`, outside a link, and with no `syntax` class, to that of a syntax keyword, at 4.5:1 or more on a plain surface; a `code` on a fill, such as a `btn`, a `badge`, an `alert`, `text-bg-KEY`, or a solid row by § Paint focus and selection, takes the ink of the words on that fill                                                                                                                                                                                                                                |
+| `contrast-none`     | Nothing: it keeps a part out of every class of this table                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 
 - For the bars on each control of the page, write every lifting class on the `body`, and `contrast-none` on a part whose fill does not suit the mode (such as `bg-primary`, `bg-dark` in light, or `bg-light` in dark). For one part alone, write them on that part.
 - Refuse a `prefers-contrast` rule of your own: where the reader's device asks for more contrast, every lift applies with no class. There, a control keeps Bootstrap's paint on a fill that does not suit the mode, such as `bg-primary` in both, `bg-dark` in light, or `bg-light` in dark.
 - Refuse the `--bs-btn-color` repair of `btn-outline-secondary` that `enterprise-bootstrap` gives: take `btn-body`, or `contrast-outline`.
+- For a button with an icon alone, take `btn-body` under `contrast-field`, or `btn-outline-KEY` under `contrast-outline`, in the place of a solid `btn-KEY`.
 - Write a word that tells a state in `text-KEY-emphasis`, and a quiet word in `text-body-secondary`. Refuse `text-KEY` for a word.
 - On a link or a `btn-link` that stands on `bg-page`, `bg-body-tertiary`, or `bg-body-secondary`, write `link-body-emphasis`.
 - On a `blockquote-footer`, write `text-body-secondary`.
@@ -123,18 +125,19 @@ Take the bars from `enterprise-bootstrap` § Contrast bars and pattern rules, an
 
 - Keep the `status-dot` and its word in one `span`, in a `d-flex` row too.
 
-| Class                  | Draws                               | Take for             |
-| ---------------------- | ----------------------------------- | -------------------- |
-| `status-dot-primary`   | A disc with no sign                 | Scheduled, unread    |
-| `status-dot-secondary` | A disc with a dash                  | Queued, not started  |
-| `status-dot-success`   | A disc with a check                 | Complete             |
-| `status-dot-info`      | A disc with an `i`                  | Update               |
-| `status-dot-warning`   | A triangle with an exclamation mark | At risk              |
-| `status-dot-danger`    | An octagon with an exclamation mark | Failed               |
-| `status-dot-light`     | A ring                              | Draft                |
-| `status-dot-dark`      | A disc with a pause sign            | Paused               |
-| `status-dot-live`      | A disc in a ring that pulses        | In progress          |
-| `status-dot-sm`        | A plain disc of half the size       | The color of a label |
+| Class                  | Draws                               | Take for                       |
+| ---------------------- | ----------------------------------- | ------------------------------ |
+| `status-dot-primary`   | A disc with no sign                 | Scheduled, unread              |
+| `status-dot-secondary` | A disc with a dash                  | Queued, not started            |
+| `status-dot-success`   | A disc with a check                 | Complete                       |
+| `status-dot-info`      | A disc with an `i`                  | Update                         |
+| `status-dot-warning`   | A triangle with an exclamation mark | At risk                        |
+| `status-dot-danger`    | An octagon with an exclamation mark | Failed                         |
+| `status-dot-light`     | A ring                              | Draft                          |
+| `status-dot-dark`      | A disc with a pause sign            | Paused                         |
+| `status-dot-purple`    | A purple disc with no sign          | A thing that no role describes |
+| `status-dot-live`      | A disc in a ring that pulses        | In progress                    |
+| `status-dot-sm`        | A plain disc of half the size       | The color of a label           |
 
 - Write `status-dot-live` or `status-dot-sm` beside `status-dot` and `status-dot-KEY`. Neither draws the sign of the key: write a word beside it.
 - Refuse a `spinner-grow` for a thing that stays in progress: take `status-dot-live`.
@@ -148,7 +151,7 @@ Take the bars from `enterprise-bootstrap` § Contrast bars and pattern rules, an
 | A figure or a glyph of the icon set as a mark              | `badge text-bg-KEY` around it                                                                                                                                   |
 | The label of a `callout`                                   | `text-KEY-emphasis` on the words, and not on the mark                                                                                                           |
 | A `spinner-border`, a `spinner-grow`, or a `progress-ring` | `text-KEY` on a plain surface, but not `info`, `warning`, or `light` on a light one, nor `dark` on a dark one; no class on a tint; a word or a figure beside it |
-| A thing that no role describes                             | `bg-purple-subtle text-purple-emphasis`, with `border border-purple-subtle` for an edge                                                                         |
+| A thing that no role describes                             | `status-dot status-dot-purple` for a dot; `bg-purple-subtle text-purple-emphasis` for a fill, with `border border-purple-subtle` for an edge                    |
 
 - Beside each mark, write a word, and `aria-hidden="true"` on the mark. On a mark that stands alone, write `role="img"` and an `aria-label`.
 - Change a state by its `status-dot-KEY` class and its word together.
@@ -164,6 +167,7 @@ Take the bars from `enterprise-bootstrap` § Contrast bars and pattern rules, an
 ```
 
 - Leave the focus ring to the pack. Refuse `outline: none` and a ring of your own.
+- Read a `list-group-item` as a solid row where it is `active`, current, or a selected `role="option"` that fills by `classes.md` § Composables, and no contextual row; a disabled row is solid by `active` alone, and a `card` around the list changes none of it. In a solid row, add no class for the focus ring of a button, a `btn-close`, or a link: the sheet draws a white ring.
 - Give each `btn` a variant class, `btn-body` for a neutral one: a bare `btn` draws no ring.
 - Refuse `shadow`, `shadow-sm`, `shadow-lg`, and `shadow-none` on a control: each one hides its ring.
 - For another ring width in a part, set `--bs-focus-ring-width` on its scope. Leave the color to the pack.
