@@ -184,7 +184,7 @@
 			"storage": "agents/skills/enterprise-veneer/references/engines-content.md",
 			"destination": ".agents/skills/enterprise-veneer/references/engines-content.md",
 			"executable": false,
-			"digest": "5462df8106a3796d2496ce9762955e4aba117a5e0f19a7243fb16aedd302a384"
+			"digest": "73c3cf6c5685147288eb097a603231135791652182be1d90895abf08f45786f3"
 		},
 		{
 			"storage": "agents/skills/enterprise-veneer/references/engines-forms.md",
@@ -1946,5 +1946,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "883fe6d10dc90c851fd3623896ee4c04cdf8564529666734cb281a91ffc8193c"
+	"digest": "d02cfe583ab9635656ee6ce7c4bdc904eba309f131e3276d190f0165335a8e75"
 }

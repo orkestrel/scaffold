@@ -12,7 +12,7 @@
 | Refuse    | A `scrollTop` write on each line; a jump to the end under a reader of earlier lines |
 | Create    | `createVeneerFollow(host, options)`; `createVeneerFollowPlugin(options)`            |
 | Host      | `data-vn-follow` on the element that scrolls                                        |
-| Symbols   | `arrow-down`                                                                        |
+| Symbols   | `arrow-down`, `chat`, `send`                                                        |
 
 ```html
 <div
