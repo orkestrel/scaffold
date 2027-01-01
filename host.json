@@ -1690,7 +1690,7 @@
 			"storage": "guides/scaffold.md",
 			"destination": "guides/scaffold.md",
 			"executable": false,
-			"digest": "a5e6bce4bed4d0bae66688b268dd9765dc8513c68560dabf803f7c19f047090c"
+			"digest": "f071ba1009c8d10cd5cfe12e23b5d109e0bda54cb9316e2de58b2d4435f8f94f"
 		},
 		{
 			"storage": "guides/sea.md",
@@ -1846,13 +1846,13 @@
 			"storage": "tests/policy.test.ts",
 			"destination": "tests/policy.test.ts",
 			"executable": false,
-			"digest": "62d1ae5edcef287de94317f6c7ec27dcc149b6790fe9717f2aa81773b89bebda"
+			"digest": "9be1fe207a54626e22081168c0d32ff5a55bec5b3c67c521be816e949d1a5a81"
 		},
 		{
 			"storage": "tests/setupPolicy.ts",
 			"destination": "tests/setupPolicy.ts",
 			"executable": false,
-			"digest": "a37d33049b4f49de5cc4d635f12e5bc63413728b0d86f826a850b795b849798c"
+			"digest": "e891d855363d3f8b20fa8c1eb89a661118bdce22b496c14ed46bf71dfee3232c"
 		}
 	],
 	"roots": [
@@ -1934,5 +1934,5 @@
 		"scripts"
 	],
 	"surface": [],
-	"digest": "9868747f77a1ccebc5c7dd3918cb79dde717486d404f5711c58bb6fb9bb5c690"
+	"digest": "37c21a456100a2a497fe18aaa8fce7aaa6c6089869e85ce160865c230577adeb"
 }

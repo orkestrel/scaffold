@@ -2604,7 +2604,7 @@ describe('blueprintToDevDependencies compile tooling', () => {
 	it('keeps library publishing tools in a source workspace', () => {
 		const planned = blueprintToDevDependencies(buildBlueprint({ src: ['core'], app: [] }))
 
-		expect(planned['@microsoft/api-extractor']).toBe('^7.61.2')
+		expect(planned['@microsoft/api-extractor']).toBe('^7.61.3')
 	})
 
 	it('omits library publishing tools from an app-only workspace', () => {
@@ -2632,7 +2632,7 @@ describe('blueprintToDevDependencies compile tooling', () => {
 	it('keeps library publishing tools in an executable workspace', () => {
 		const planned = blueprintToDevDependencies(buildBlueprint({ src: [], app: [], bin: ['main'] }))
 
-		expect(planned['@microsoft/api-extractor']).toBe('^7.61.2')
+		expect(planned['@microsoft/api-extractor']).toBe('^7.61.3')
 	})
 
 	it('keeps the Vue extension toolchain in an app-only workspace', async () => {

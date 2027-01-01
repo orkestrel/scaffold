@@ -61,7 +61,7 @@
 	},
 	"dependencies": {},
 	"devDependencies": {
-		"@microsoft/api-extractor": "^7.61.2",
+		"@microsoft/api-extractor": "^7.61.3",
 		"@orkestrel/contract": "^0.0.34",
 		"@orkestrel/guide": "^0.0.47",
 		"@orkestrel/probe": "^0.0.43",
